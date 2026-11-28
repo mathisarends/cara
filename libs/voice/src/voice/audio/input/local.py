@@ -3,10 +3,8 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 
-import pyaudio
-
 from voice.audio.ports import AudioInput
-from voice.audio.session import PortAudioSession
+from voice.audio.session import PortAudioSession, pyaudio
 
 logger = logging.getLogger(__name__)
 

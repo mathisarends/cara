@@ -25,17 +25,21 @@ class _ConfigModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class GatewayConfig(_ConfigModel):
-    # The token should normally come from CARA_GATEWAY_TOKEN in .env.
-    # Ignore the Gateway server's other CARA_GATEWAY_* variables from .env.
-    model_config = ConfigDict(extra="ignore", frozen=True)
+class HermesConfig(_ConfigModel):
+    command: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
+        default=("hermes", "acp"), min_length=1
+    )
+    cwd: str = Field(default_factory=lambda: str(Path.cwd()), min_length=1)
 
-    url: str = "http://127.0.0.1:8000"
-    token: str = Field(min_length=1)
+
+class DeepgramConfig(_ConfigModel):
+    stt_model: str = Field(default="flux-general-multi", min_length=1)
+    tts_model: str = Field(default="aura-2-viktoria-de", min_length=1)
 
 
 class SessionConfig(_ConfigModel):
     channel: str = Field(default="voice", min_length=1)
+    speech_start_timeout: float = Field(default=8.0, gt=0)
 
 
 class WakeWordName(StrEnum):
@@ -119,7 +123,7 @@ class AudioConfig(_ConfigModel):
 
 
 class ToggleConfig(_ConfigModel):
-    enabled: bool = True
+    enabled: bool = False
 
 
 class HueConfig(_ConfigModel):
@@ -166,11 +170,12 @@ class VoiceSessionConfig(BaseSettings):
         yaml_file=DEFAULT_CONFIG_FILE,
     )
 
-    gateway: GatewayConfig
+    hermes: HermesConfig = Field(default_factory=HermesConfig)
+    deepgram: DeepgramConfig = Field(default_factory=DeepgramConfig)
     room: str = Field(default="default", min_length=1, pattern=r"\S")
     session: SessionConfig = Field(default_factory=SessionConfig)
     activation: ActivationConfig = Field(default_factory=ActivationConfig)
-    barge_in: BargeInConfig = Field(default_factory=WakeWordBargeInConfig)
+    barge_in: BargeInConfig = Field(default_factory=SpeechBargeInConfig)
     audio: AudioConfig = Field(default_factory=AudioConfig)
     integrations: IntegrationsConfig = Field(default_factory=IntegrationsConfig)
     sonos: SonosConfig | None = None
@@ -272,15 +277,6 @@ def _validate_document_root(document: object) -> None:
     if unknown_fields:
         rendered = ", ".join(str(field) for field in unknown_fields)
         raise VoiceConfigError(f"Unknown top-level configuration field(s): {rendered}")
-    gateway = document.get("gateway")
-    if isinstance(gateway, dict):
-        known_gateway_fields = set(GatewayConfig.model_fields)
-        unknown_gateway_fields = sorted(set(gateway) - known_gateway_fields)
-        if unknown_gateway_fields:
-            rendered = ", ".join(str(field) for field in unknown_gateway_fields)
-            raise VoiceConfigError(
-                f"Unknown configuration field(s) below gateway: {rendered}"
-            )
 
 
 def _format_validation_error(error: Mapping[str, Any]) -> str:

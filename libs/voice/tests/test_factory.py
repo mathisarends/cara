@@ -14,8 +14,6 @@ from voice.audio import AudioFormat
 from voice.backend import SessionClosed
 
 _CONFIG = """
-gateway:
-  token: test-token
 room: office
 activation:
   wake_word:

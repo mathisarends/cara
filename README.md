@@ -5,10 +5,10 @@ Cara is starting fresh. [vision.md](vision.md) describes the product ambition an
 ## Repository contents
 
 - [vision.md](vision.md): the product and technical vision, including room-aware interaction, integrations, persistent tasks, and subagent coordination.
-- [libs/voice](libs/voice): the previous voice package, preserved unchanged with its source, tests, and assets as a reference.
+- [libs/voice](libs/voice/README.md) runs the device-side voice client. It streams speech through Deepgram using Vocalbin and talks to Hermes Agent over ACP.
 - [AGENTS.md](AGENTS.md): repository instructions for coding agents.
 
-The retained voice package depends on components from the archived implementation, including generated Gateway clients and the former workspace configuration. It is a reference for the rewrite and is not a standalone runnable application in this repository state.
+With a configured Hermes installation and `DEEPGRAM_API_KEY`, start the client from this directory with `uv run --project libs/voice --python 3.14 cara-voice`. Say “Hey Mycroft” to begin.
 
 ## Archived implementation
 

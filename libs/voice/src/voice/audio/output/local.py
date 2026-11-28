@@ -3,10 +3,8 @@ import asyncio
 import logging
 import sys
 
-import pyaudio
-
 from voice.audio.ports import AudioOutput
-from voice.audio.session import PortAudioSession
+from voice.audio.session import PortAudioSession, pyaudio
 from voice.audio.volume import VolumeControl, clamp_volume
 
 logger = logging.getLogger(__name__)
@@ -68,13 +66,26 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
             self._session.close()
 
     async def play_chunk(self, chunk: bytes) -> None:
-        if self._stream is None:
+        if self._stream is None or self._sample_rate is None or self._channels is None:
             raise RuntimeError("Audio output is not active.")
         self._writing = True
         try:
-            await asyncio.to_thread(
-                self._stream.write, _apply_volume(chunk, self._volume)
+            # A PortAudio write occupies its worker until the hardware accepts
+            # it. Bound that interval so barge-in can drop the rest of a large
+            # synthesis packet and teardown cannot race an outstanding write.
+            block_size = (
+                max(1, self._sample_rate // 50) * self._channels * _BYTES_PER_SAMPLE
             )
+            for offset in range(0, len(chunk), block_size):
+                block = _apply_volume(chunk[offset : offset + block_size], self._volume)
+                write = asyncio.create_task(
+                    asyncio.to_thread(self._stream.write, block)
+                )
+                try:
+                    await asyncio.shield(write)
+                except asyncio.CancelledError:
+                    await write
+                    raise
         finally:
             self._writing = False
 

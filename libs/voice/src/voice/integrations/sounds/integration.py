@@ -4,8 +4,7 @@ from uuid import UUID
 
 from voice.integrations import VoiceIntegration, VoiceIntegrationContext
 
-# parents[4]: sounds -> integrations -> voice -> src -> voice (project)
-_DEFAULT_SOUNDS_DIR = Path(__file__).parents[4] / "static" / "sounds"
+DEFAULT_SOUNDS_DIR = Path(__file__).parent
 
 
 class Earcon(StrEnum):
@@ -20,7 +19,7 @@ class SoundIntegration(VoiceIntegration):
     """Adds earcons to the agent lifecycle through the integration API."""
 
     def __init__(self, *, sounds_dir: Path | None = None) -> None:
-        self._sounds_dir = sounds_dir or _DEFAULT_SOUNDS_DIR
+        self._sounds_dir = sounds_dir or DEFAULT_SOUNDS_DIR
         self._context: VoiceIntegrationContext | None = None
         self._earcons: dict[Earcon, bytes] = {}
 
