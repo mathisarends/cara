@@ -7,7 +7,7 @@ import pytest
 from voice.audio import AudioPlayback
 from voice.integrations import VoiceIntegrationContext
 from voice.integrations.sounds import Earcon, SoundIntegration
-from voice.integrations.sounds.integration import _DEFAULT_SOUNDS_DIR as _SOUNDS_DIR
+from voice.integrations.sounds.integration import DEFAULT_SOUNDS_DIR
 
 
 class _RecordingAudioPlayer(AudioPlayback):
@@ -20,7 +20,7 @@ class _RecordingAudioPlayer(AudioPlayback):
 
 @pytest.mark.parametrize("earcon", list(Earcon))
 def test_earcon_asset_is_16_bit_pcm_wav(earcon: Earcon) -> None:
-    path = _SOUNDS_DIR / f"{earcon}.wav"
+    path = DEFAULT_SOUNDS_DIR / f"{earcon}.wav"
 
     assert path.is_file()
     with wave.open(str(path)) as audio:

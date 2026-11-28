@@ -3,12 +3,11 @@ from collections.abc import Callable
 from typing import Protocol, cast
 from unittest.mock import Mock
 
-import pyaudio
 import pytest
 
 import voice.audio.input.local as local_module
 from voice.audio.input import MicrophoneAudioInput
-from voice.audio.session import PortAudioSession
+from voice.audio.session import PortAudioSession, pyaudio
 
 
 class _Stream(Protocol):

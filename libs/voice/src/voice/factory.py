@@ -5,7 +5,7 @@ from pathlib import Path
 from sonosify import SonosClient
 
 from voice.activation import ActivationSource, WakeWordActivationSource
-from voice.adapters.gateway import GatewayVoiceBackendConnector
+from voice.adapters.deepgram import DeepgramVoiceConnector
 from voice.audio import (
     AudioDeviceFactory,
     AudioDevices,
@@ -44,7 +44,7 @@ _OUTPUT_FORMAT = AudioFormat(sample_rate=24_000)
 class VoiceSessionFactory:
     """Composes voice sessions from configuration and opens their resources.
 
-    The defaults connect to the configured Gateway and use local audio
+    The defaults connect to Hermes and Deepgram and use local audio
     hardware; tests and embedders inject their own connector or devices.
     """
 
@@ -60,9 +60,7 @@ class VoiceSessionFactory:
         sonos_client: SonosClient | None = None,
     ) -> None:
         self._config = config
-        self._backend_connector = backend_connector or GatewayVoiceBackendConnector(
-            config.gateway.url, token=config.gateway.token
-        )
+        self._backend_connector = backend_connector or DeepgramVoiceConnector(config)
         self._audio_devices = audio_devices
         self._activation_sources = tuple(activation_sources)
         self._additional_integrations = tuple(integrations)

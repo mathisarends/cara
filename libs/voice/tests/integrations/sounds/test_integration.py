@@ -5,7 +5,7 @@ from voice.audio import AudioPlayback
 from voice.integrations import VoiceIntegrationContext
 from voice.integrations.notifier import VoiceIntegrationNotifier
 from voice.integrations.sounds.integration import (
-    _DEFAULT_SOUNDS_DIR,
+    DEFAULT_SOUNDS_DIR,
     Earcon,
     SoundIntegration,
 )
@@ -37,7 +37,7 @@ def _played(event: VoiceLifecycleEvent) -> list[bytes]:
 
 
 def _earcon(earcon: Earcon) -> bytes:
-    return (_DEFAULT_SOUNDS_DIR / f"{earcon}.wav").read_bytes()
+    return (DEFAULT_SOUNDS_DIR / f"{earcon}.wav").read_bytes()
 
 
 def test_wake_word_detected_plays_the_wake_earcon() -> None:

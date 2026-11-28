@@ -1,8 +1,12 @@
+import sys
 import threading
 from types import TracebackType
 from typing import Self
 
-import pyaudio
+if sys.platform == "win32" and sys.version_info >= (3, 14):
+    import pyaudiowpatch as pyaudio
+else:
+    import pyaudio
 
 
 class PortAudioSession:

@@ -10,8 +10,8 @@ def test_loads_friendly_yaml_values(tmp_path: Path) -> None:
     config_path = _write(
         tmp_path,
         """
-gateway:
-  token: test-token
+hermes:
+  command: [hermes, acp]
 room: kitchen
 activation:
   wake_word:
@@ -36,8 +36,6 @@ def test_reports_allowed_values_for_invalid_strategy(tmp_path: Path) -> None:
     config_path = _write(
         tmp_path,
         """
-gateway:
-  token: test-token
 barge_in:
   type: shouting
 """,
@@ -55,7 +53,7 @@ barge_in:
 
 
 def test_reports_malformed_yaml_with_its_path(tmp_path: Path) -> None:
-    config_path = _write(tmp_path, "gateway: [\n")
+    config_path = _write(tmp_path, "hermes: [\n")
 
     with pytest.raises(VoiceConfigError) as raised:
         VoiceSessionConfig.from_yaml(config_path)
@@ -69,8 +67,6 @@ def test_rejects_unknown_yaml_fields(tmp_path: Path) -> None:
     config_path = _write(
         tmp_path,
         """
-gateway:
-  token: test-token
 integrations:
   hue:
     enabled: true
@@ -85,7 +81,7 @@ integrations:
 def test_accepts_legacy_yaml_filename(tmp_path: Path, monkeypatch) -> None:
     legacy_path = tmp_path / "voice.yaml"
     legacy_path.write_text(
-        "gateway:\n  token: test-token\nroom: bedroom\n",
+        "room: bedroom\n",
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)

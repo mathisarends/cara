@@ -14,7 +14,7 @@ from voice.backend.models import (
 
 
 class VoiceBackend(ABC):
-    """A remote voice session that transcribes, answers and synthesizes turns."""
+    """Transcribes input, runs conversation turns and streams synthesized audio."""
 
     @property
     @abstractmethod
