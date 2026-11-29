@@ -17,8 +17,6 @@ dependencies = [
     "wakewordkit>=0.4.0",
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
-    "winrt-windows-devices-geolocation>=4!10.0.28000.2957 ; sys_platform == 'win32'",
-    "winrt-windows-foundation>=4!10.0.28000.2957 ; sys_platform == 'win32'",
     "tzlocal>=5.4.5",
 ]
 

@@ -3,12 +3,15 @@ from datetime import datetime
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-import httpx2
 import pytest
-from harnessed.testing import mount_plugin
+from harnessed.models import ToolMessage
+from harnessed.plugins import Filesystem
+from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
+from cara.agent import CaraAgent
 from cara.plugins.clock import Clock
-from cara.plugins.location import Location
+from cara.plugins.memory import memory_plugins
+from cara.plugins.text import Terminal
 
 
 def test_clock_resolves_date_and_weekday_across_the_date_line():
@@ -32,25 +35,34 @@ def test_clock_resolves_date_and_weekday_across_the_date_line():
     asyncio.run(exercise())
 
 
-def test_device_coordinates_survive_locality_outage(monkeypatch):
-    monkeypatch.setenv("CARA_DEVICE_COORDINATES", "52.52015,13.41021")
+def test_agent_remembers_user_supplied_location_after_restart(tmp_path, monkeypatch):
+    memory_directory = tmp_path / "memory"
+    first = ScriptedModel(
+        [
+            call(Filesystem.read_file, path="location.txt"),
+            reply("In welchem Ort steht das Geraet?"),
+            call(Filesystem.write_file, path="location.txt", text="10178 Berlin"),
+            reply("Standort gespeichert."),
+        ]
+    )
+    returning = ScriptedModel(
+        [call(Filesystem.read_file, path="location.txt"), reply("Berlin.")]
+    )
+    for model, prompts in [
+        (first, ["Wo bin ich?", "10178 Berlin", "/exit"]),
+        (returning, ["In welchem Ort steht das Geraet?", "/exit"]),
+    ]:
+        inputs = iter(prompts)
+        monkeypatch.setattr("builtins.input", lambda _, inputs=inputs: next(inputs))
+        terminal = Terminal()
+        workspace, memory = memory_plugins(memory_directory)
+        agent = CaraAgent(model, plugins=[terminal, workspace, memory])
+        asyncio.run(agent.run())
 
-    async def offline(transport, request):
-        assert request.url.params["lat"] == "52.52"
-        assert request.url.params["lon"] == "13.41"
-        return httpx2.Response(503)
-
-    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", offline)
-
-    async def exercise():
-        location = Location()
-        async with mount_plugin(location) as plugin:
-            position = await plugin.device_location()
-            assert position.source == "fixed installation"
-            assert (position.latitude, position.longitude) == (52.52015, 13.41021)
-            assert position.locality is None
-            monkeypatch.setenv("CARA_DEVICE_COORDINATES", "120,35")
-            with pytest.raises(ValueError, match="latitude,longitude"):
-                await plugin.device_location()
-
-    asyncio.run(exercise())
+    assert (memory_directory / "location.txt").read_text(
+        encoding="utf-8"
+    ) == "10178 Berlin"
+    (result,) = [
+        m for m in returning.requests[-1].messages if isinstance(m, ToolMessage)
+    ]
+    assert "10178 Berlin" in result.text

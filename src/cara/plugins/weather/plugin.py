@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from cara.geo import Coordinates, Latitude, Longitude
 from cara.plugins.provider_ring import ProviderRing
+from cara.plugins.weather.geocoding import OpenMeteoGeocoding, Place
 from cara.plugins.weather.providers import Forecast, OpenMeteo, Wttr
 
 
@@ -26,6 +27,7 @@ class Weather(Plugin):
             headers={"User-Agent": "Cara (https://github.com/mathisarends/cara)"}
         )
         await scope.enter(http_client)
+        self._place_lookup = OpenMeteoGeocoding(http_client=http_client)
         providers: tuple[
             tuple[WeatherProvider, Callable[[Coordinates], Awaitable[Forecast]]], ...
         ] = (
@@ -35,10 +37,17 @@ class Weather(Plugin):
         self._forecast = ProviderRing("weather", providers, rotate=False)
 
     @tool(readonly=True)
+    async def find_place(self, place: str) -> list[Place]:
+        """Find coordinates for a town or postcode. Confirm the town for a bare postcode,
+        ambiguous matches or results inconsistent with the user's location.
+        """
+        return await self._place_lookup(place)
+
+    @tool(readonly=True)
     async def weather_forecast(
         self, latitude: Latitude, longitude: Longitude
     ) -> WeatherReport:
-        """Get current weather and a three-day forecast in Celsius. Use device_location for weather here."""
+        """Get current weather and a three-day forecast in Celsius. Use find_place for named locations."""
         coordinates = Coordinates(latitude=latitude, longitude=longitude)
         provider, forecast = await self._forecast(coordinates)
         return WeatherReport(provider=provider, forecast=forecast)

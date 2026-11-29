@@ -8,7 +8,7 @@ from harnessed.kernel import PluginBase
 from cara.agent import CaraAgent
 from cara.config import CaraConfig
 from cara.plugins.clock import Clock
-from cara.plugins.location import Location
+from cara.plugins.memory import memory_plugins
 from cara.plugins.text import Terminal
 from cara.plugins.weather import Weather
 from cara.plugins.web_search import WebSearch
@@ -25,9 +25,10 @@ async def _run(config_path: Path | None, interface: str | None) -> None:
         plugins = voice_plugins(config)
     web_search = WebSearch()
     weather = Weather()
-    location = Location()
     clock = Clock()
-    plugins.extend((web_search, weather, location, clock))
+    memory_directory = Path.home() / ".cara" / "memory"
+    workspace, memory = memory_plugins(memory_directory)
+    plugins.extend((web_search, weather, clock, workspace, memory))
     agent = CaraAgent(config.model, plugins=plugins)
     await agent.run()
 
