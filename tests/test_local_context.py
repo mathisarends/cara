@@ -4,6 +4,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from doubles import ScriptedPrompts
 from harnessed.models import ToolMessage
 from harnessed.plugins import Filesystem
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
@@ -11,7 +12,6 @@ from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 from cara.agent import CaraAgent
 from cara.clock import Clock
 from cara.memory import memory_plugins
-from cara.terminal import Terminal
 
 
 def test_clock_resolves_date_and_weekday_across_the_date_line():
@@ -35,7 +35,7 @@ def test_clock_resolves_date_and_weekday_across_the_date_line():
     asyncio.run(exercise())
 
 
-def test_agent_remembers_user_supplied_location_after_restart(tmp_path, monkeypatch):
+def test_agent_remembers_user_supplied_location_after_restart(tmp_path):
     memory_directory = tmp_path / "memory"
     first = ScriptedModel(
         [
@@ -49,14 +49,14 @@ def test_agent_remembers_user_supplied_location_after_restart(tmp_path, monkeypa
         [call(Filesystem.read_file, path="location.txt"), reply("Berlin.")]
     )
     for model, prompts in [
-        (first, ["Wo bin ich?", "10178 Berlin", "/exit"]),
-        (returning, ["In welchem Ort steht das Geraet?", "/exit"]),
+        (first, ["Wo bin ich?", "10178 Berlin"]),
+        (returning, ["In welchem Ort steht das Geraet?"]),
     ]:
-        inputs = iter(prompts)
-        monkeypatch.setattr("builtins.input", lambda _, inputs=inputs: next(inputs))
-        terminal = Terminal()
+        scripted_prompts = ScriptedPrompts(*prompts)
         workspace, memory = memory_plugins(memory_directory)
-        agent = CaraAgent(model, plugins=[terminal, workspace, memory])
+        agent = CaraAgent(
+            model, plugins=[workspace, memory], runtime_plugins=[scripted_prompts]
+        )
         asyncio.run(agent.run())
 
     assert (memory_directory / "location.txt").read_text(

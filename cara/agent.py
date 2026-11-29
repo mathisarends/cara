@@ -3,7 +3,7 @@ from contextlib import AsyncExitStack, aclosing, asynccontextmanager
 
 from harnessed import Agent, Plugin, Session, events
 from harnessed.events.stream import StreamItem, TurnResultEvent
-from harnessed.kernel import Emit, PluginBase, Scope
+from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, UserMessage
 
 
@@ -52,24 +52,21 @@ class CaraAgent:
         self,
         model: Model | str,
         *,
-        plugins: Iterable[PluginBase],
+        plugins: Iterable[Plugin] = (),
+        runtime_plugins: Iterable[Plugin] = (),
         instructions: str | None = None,
     ) -> None:
-        recipes = tuple(plugins)
-        agent_plugins = [recipe for recipe in recipes if isinstance(recipe, Plugin)]
         self._agent = Agent(
-            model=model, plugins=agent_plugins, instructions=instructions
+            model=model, plugins=tuple(plugins), instructions=instructions
         )
-        self._channel_plugins = tuple(
-            recipe for recipe in recipes if not isinstance(recipe, Plugin)
-        )
+        self._runtime_plugins = tuple(runtime_plugins)
 
     async def run(self) -> None:
         async with Scope() as scope:
             conversation = Conversation(self._agent)
             scope.provide(Conversation, conversation)
             scope.effect(conversation.close)
-            await scope.install(self._channel_plugins, strict=True)
+            await scope.install(self._runtime_plugins, strict=True)
             started = AgentStarted()
             await scope.dispatch(started)
 

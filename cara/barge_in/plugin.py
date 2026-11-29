@@ -1,4 +1,4 @@
-from harnessed.kernel import PluginBase, Scope, hook, needs
+from harnessed import Plugin, PluginScope, hook, needs
 
 from cara.audio import BufferedAudioInput
 from cara.barge_in.speech import SpeechBargeIn
@@ -6,7 +6,7 @@ from cara.voice.activation import ActivationKind
 from cara.voice.hooks import BargeInSignal, CollectVoiceInputs, RespondingActivation
 
 
-class InterruptOnSpeech(PluginBase):
+class InterruptOnSpeech(Plugin):
     _audio_input = needs(BufferedAudioInput)
 
     def __init__(
@@ -23,7 +23,7 @@ class InterruptOnSpeech(PluginBase):
         self._min_speech_seconds = min_speech_seconds
         self._max_echo_confidence = max_echo_confidence
 
-    async def setup(self, scope: Scope) -> None:
+    async def setup(self, scope: PluginScope) -> None:
         self._detector = SpeechBargeIn(
             self._audio_input,
             min_level_dbfs=self._min_level_dbfs,
@@ -37,7 +37,7 @@ class InterruptOnSpeech(PluginBase):
         event.interruptions.append(self._detector.signals)
 
 
-class InterruptOnWakeWord(PluginBase):
+class InterruptOnWakeWord(Plugin):
     @hook(RespondingActivation)
     def _interrupt(self, event: RespondingActivation) -> BargeInSignal | None:
         activation = event.activation

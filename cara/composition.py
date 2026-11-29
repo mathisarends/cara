@@ -1,52 +1,30 @@
 import asyncio
 import logging
 from pathlib import Path
-from typing import Literal
-
-from harnessed.kernel import PluginBase
 
 from cara.agent import CaraAgent
+from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
+from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
+from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.memory import memory_plugins
-from cara.terminal import Terminal
+from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
+from cara.voice import SpokenConversation, VoiceTurns
+from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.weather import Weather
 from cara.web_search import WebSearch
 
 
-def run_agent(interface: Literal["voice", "text"] = "voice") -> None:
+def run_agent() -> None:
     logging.basicConfig(level=logging.INFO)
     try:
-        agent = create_agent(interface)
+        agent = create_agent()
         asyncio.run(agent.run())
     except KeyboardInterrupt:
         pass
 
 
-def create_agent(interface: Literal["voice", "text"] = "voice") -> CaraAgent:
-    plugins: list[PluginBase]
-    if interface == "text":
-        terminal = Terminal()
-        plugins = [terminal]
-    else:
-        plugins = _voice_plugins()
-
-    web_search = WebSearch()
-    weather = Weather()
-    clock = Clock()
-    memory_directory = Path.home() / ".cara" / "memory"
-    workspace, memory = memory_plugins(memory_directory)
-    plugins.extend((web_search, weather, clock, workspace, memory))
-    return CaraAgent("openai:gpt-4.1-mini", plugins=plugins)
-
-
-def _voice_plugins() -> list[PluginBase]:
-    from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
-    from cara.barge_in import InterruptOnSpeech
-    from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
-    from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
-    from cara.voice import SpokenConversation, VoiceTurns
-    from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
-
+def create_agent() -> CaraAgent:
     device_factory = LocalDevices()
     devices = Devices(device_factory)
     echo_settings = EchoCancellationSettings()
@@ -64,7 +42,13 @@ def _voice_plugins() -> list[PluginBase]:
         max_echo_confidence=0.5,
     )
     turns = VoiceTurns(max_echo_confidence=0.5)
-    return [
+    web_search = WebSearch()
+    weather = Weather()
+    clock = Clock()
+    memory_directory = Path.home() / ".cara" / "memory"
+    workspace, memory = memory_plugins(memory_directory)
+
+    runtime_plugins = [
         devices,
         echo_cancellation,
         buffered_audio,
@@ -75,3 +59,9 @@ def _voice_plugins() -> list[PluginBase]:
         barge_in,
         turns,
     ]
+    session_plugins = [web_search, weather, clock, workspace, memory]
+    return CaraAgent(
+        "openai:gpt-4.1-mini",
+        plugins=session_plugins,
+        runtime_plugins=runtime_plugins,
+    )

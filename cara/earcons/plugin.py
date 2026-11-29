@@ -1,7 +1,7 @@
 from enum import StrEnum
 from pathlib import Path
 
-from harnessed.kernel import PluginBase, Scope, hook
+from harnessed import Plugin, PluginScope, hook
 
 from cara.audio import AudioPlayback
 from cara.voice.lifecycle.events import (
@@ -12,7 +12,7 @@ from cara.voice.lifecycle.events import (
     WakeWordDetected,
 )
 
-DEFAULT_SOUNDS_DIR = Path(__file__).parent
+DEFAULT_SOUNDS_DIR = Path(__file__).parent / "sounds"
 
 
 class Earcon(StrEnum):
@@ -23,7 +23,7 @@ class Earcon(StrEnum):
     SLEEP = "sleep"
 
 
-class Earcons(PluginBase):
+class Earcons(Plugin):
     """Adds earcons to the agent lifecycle through the integration API."""
 
     def __init__(self, *, sounds_dir: Path | None = None) -> None:
@@ -32,7 +32,7 @@ class Earcons(PluginBase):
         self._playback: AudioPlayback | None = None
         self._earcons: dict[Earcon, bytes] = {}
 
-    async def setup(self, scope: Scope) -> None:
+    async def setup(self, scope: PluginScope) -> None:
         self._earcons = {
             earcon: (self._sounds_dir / f"{earcon}.wav").read_bytes()
             for earcon in Earcon

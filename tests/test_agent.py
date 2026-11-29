@@ -1,9 +1,14 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 
-from doubles import CHUNK, Calculator, FakeAudioDevices, ManualActivationSource
-from harnessed import Plugin, Skill, SkillSource
-from harnessed.kernel import PluginBase, hook
+from doubles import (
+    CHUNK,
+    Calculator,
+    FakeAudioDevices,
+    ManualActivationSource,
+    ScriptedPrompts,
+)
+from harnessed import Plugin, Skill, SkillSource, hook
 from harnessed.models import ToolMessage
 from harnessed.skills.tools import SkillTools
 from harnessed.testing import ScriptedModel, call, reply
@@ -12,7 +17,6 @@ from vocalbin.deepgram import events
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices
 from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
-from cara.terminal import Terminal
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.voice.activation import ListenActivation
 from cara.voice.hooks import CollectVoiceInputs
@@ -25,22 +29,21 @@ from cara.voice.lifecycle import (
 )
 
 
-def test_terminal_uses_the_supplied_model_and_tool(monkeypatch, capsys):
-    prompts = iter(("What is two plus three?", "/exit"))
-    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+def test_agent_uses_the_supplied_model_and_tool():
+    replies: list[str] = []
+    prompts = ScriptedPrompts("What is two plus three?", on_reply=replies.append)
     model = ScriptedModel([call(Calculator.add, left=2, right=3), reply("Five.")])
-    terminal = Terminal()
     calculator = Calculator()
-    agent = CaraAgent(model, plugins=[terminal, calculator])
+    agent = CaraAgent(model, plugins=[calculator], runtime_plugins=[prompts])
 
     asyncio.run(agent.run())
 
-    assert capsys.readouterr().out == "Five.\n"
+    assert replies == ["Five."]
     (result,) = [m for m in model.requests[1].messages if isinstance(m, ToolMessage)]
     assert result.text == "5"
 
 
-def test_terminal_loads_a_skill_contributed_by_a_plugin(tmp_path, monkeypatch, capsys):
+def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
     skill_dir = tmp_path / "greetings"
     skill_dir.mkdir()
     (skill_dir / "SKILL.md").write_text(
@@ -55,8 +58,8 @@ def test_terminal_loads_a_skill_contributed_by_a_plugin(tmp_path, monkeypatch, c
             skill = Skill.from_dir(skill_dir)
             return [skill]
 
-    prompts = iter(("What is the local greeting?", "/exit"))
-    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+    replies: list[str] = []
+    prompts = ScriptedPrompts("What is the local greeting?", on_reply=replies.append)
     model = ScriptedModel(
         [
             call(SkillTools.load_skill, name="greetings"),
@@ -64,13 +67,12 @@ def test_terminal_loads_a_skill_contributed_by_a_plugin(tmp_path, monkeypatch, c
             reply("Moin!"),
         ]
     )
-    terminal = Terminal()
     greetings = Greetings()
-    agent = CaraAgent(model, plugins=[terminal, greetings])
+    agent = CaraAgent(model, plugins=[greetings], runtime_plugins=[prompts])
 
     asyncio.run(agent.run())
 
-    assert capsys.readouterr().out == "Moin!\n"
+    assert replies == ["Moin!"]
     loaded, resource = [
         message
         for message in model.requests[-1].messages
@@ -124,7 +126,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
                 phrases.append(phrase)
                 yield CHUNK
 
-    class Button(PluginBase):
+    class Button(Plugin):
         @hook(CollectVoiceInputs)
         def _register(self, event):
             event.activations.append(activation)
@@ -163,7 +165,8 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
     turns = VoiceTurns()
     agent = CaraAgent(
         model,
-        plugins=[
+        plugins=[calculator],
+        runtime_plugins=[
             audio_devices,
             buffered_audio,
             recognition,
@@ -171,7 +174,6 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
             conversation,
             turns,
             button,
-            calculator,
         ],
     )
 

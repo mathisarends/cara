@@ -1,13 +1,14 @@
-"""In-memory test doubles for the voice-owned ports."""
+"""In-memory test doubles for agent plugins and voice ports."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from uuid import uuid4
 
-from harnessed import Plugin, tool
+from harnessed import Plugin, events, hook, needs, tool
 
+from cara.agent import AgentStarted, Conversation
 from cara.audio import (
     AudioDeviceFactory,
     AudioDevices,
@@ -226,6 +227,28 @@ class RecordingObserver(VoiceLifecycleObserver):
     @property
     def names(self) -> list[str]:
         return [type(event).__name__ for event in self.events]
+
+
+class ScriptedPrompts(Plugin):
+    _conversation = needs(Conversation)
+
+    def __init__(
+        self, *prompts: str, on_reply: Callable[[str], None] | None = None
+    ) -> None:
+        super().__init__()
+        self._prompts = prompts
+        self._on_reply = on_reply
+
+    @hook(AgentStarted)
+    async def _send_prompts(self, event: AgentStarted) -> None:
+        for prompt in self._prompts:
+            deltas: list[str] = []
+            async with self._conversation.stream(prompt) as stream:
+                async for update in stream:
+                    if isinstance(update, events.TextDeltaEvent):
+                        deltas.append(update.text)
+            if self._on_reply is not None:
+                self._on_reply("".join(deltas))
 
 
 class Calculator(Plugin):

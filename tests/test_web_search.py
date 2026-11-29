@@ -3,12 +3,12 @@ import json
 
 import httpx2
 import pytest
+from doubles import ScriptedPrompts
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
 from cara.provider_ring import ProviderError
-from cara.terminal import Terminal
 from cara.web_search import WebSearch
 from cara.web_search.ring import SearchProvider, SearchRing
 
@@ -27,14 +27,12 @@ def test_web_search_returns_sources_through_the_agent(monkeypatch):
         )
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
-    prompts = iter(("Search for Python", "/exit"))
-    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+    prompts = ScriptedPrompts("Search for Python")
     model = ScriptedModel(
         [call(WebSearch.web_search, query="Python", limit=2), reply("Done.")]
     )
-    terminal = Terminal()
     web_search = WebSearch()
-    agent = CaraAgent(model, plugins=[terminal, web_search])
+    agent = CaraAgent(model, plugins=[web_search], runtime_plugins=[prompts])
     asyncio.run(agent.run())
     (message,) = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
     assert json.loads(message.text) == {

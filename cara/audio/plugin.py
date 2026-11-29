@@ -1,6 +1,6 @@
 from contextlib import AsyncExitStack
 
-from harnessed.kernel import PluginBase, Scope, needs, observes
+from harnessed import Plugin, PluginScope, needs, observes
 
 from cara.audio.buffered_input import BufferedAudioInput
 from cara.audio.devices import AudioDeviceFactory, AudioDeviceProcessor, AudioDevices
@@ -19,23 +19,23 @@ class LocalDevices(AudioDeviceFactory):
         return AudioDevices(microphone, speaker)
 
 
-class Devices(PluginBase):
+class Devices(Plugin):
     def __init__(self, device_factory: AudioDeviceFactory) -> None:
         super().__init__()
         self._device_factory = device_factory
 
-    async def setup(self, scope: Scope) -> None:
+    async def setup(self, scope: PluginScope) -> None:
         resources = AsyncExitStack()
         await scope.enter(resources)
         devices = await self._device_factory.open(resources)
         scope.provide(AudioDevices, devices)
 
 
-class BufferedAudio(PluginBase):
+class BufferedAudio(Plugin):
     _audio_devices = needs(AudioDevices)
     _audio_device_processor = observes(AudioDeviceProcessor)
 
-    async def setup(self, scope: Scope) -> None:
+    async def setup(self, scope: PluginScope) -> None:
         devices = self._audio_devices
         processor = self._audio_device_processor
         if processor is not None:
