@@ -14,8 +14,8 @@ from sonosify import (
 )
 
 from cara.audio import AudioOutput
-from cara.audio.plugin import BufferedAudio
-from cara.sonos import SonosDevices, SonosSettings
+from cara.audio.plugin import BufferedAudio, Devices
+from cara.sonos import SonosDeviceFactory, SonosSettings
 from cara.sonos.output import SonosOutput
 
 _SAMPLE_RATE = 16_000
@@ -95,9 +95,10 @@ def test_sonos_devices_supplies_playback_and_closes_its_connection(monkeypatch) 
             assert ip_address == client.ip
             return client
 
-        monkeypatch.setattr("cara.sonos.plugin.SonosClient", connect)
+        monkeypatch.setattr("cara.sonos.devices.SonosClient", connect)
         settings = SonosSettings(ip_address=client.ip)
-        devices = SonosDevices(settings)
+        device_factory = SonosDeviceFactory(settings)
+        devices = Devices(device_factory)
         buffered = BufferedAudio()
         async with Scope() as scope:
             await scope.install([devices, buffered], strict=True)

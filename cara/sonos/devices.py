@@ -4,18 +4,11 @@ from sonosify import SonosClient
 
 from cara.audio.devices import AudioDeviceFactory, AudioDevices
 from cara.audio.input import MicrophoneAudioInput
-from cara.audio.plugin import Devices
 from cara.sonos.output import SonosOutput
 from cara.sonos.settings import SonosSettings
 
 
-class SonosDevices(Devices):
-    def __init__(self, settings: SonosSettings) -> None:
-        device_factory = _SonosDeviceFactory(settings)
-        super().__init__(device_factory)
-
-
-class _SonosDeviceFactory(AudioDeviceFactory):
+class SonosDeviceFactory(AudioDeviceFactory):
     def __init__(self, settings: SonosSettings) -> None:
         self._settings = settings
 

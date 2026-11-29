@@ -2,7 +2,7 @@ from harnessed import Plugin, PluginScope, hook, needs
 
 from cara.agent import AgentStarted, Conversation
 from cara.audio import AudioOutput, BufferedAudioInput
-from cara.speech.ports import SpeechRecognition, SpeechSynthesis
+from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 from cara.voice.lifecycle import VoiceLifecycleEvent
 from cara.voice.lifecycle.trace import LifecycleTrace
 from cara.voice.runtime import VoiceRuntime
@@ -13,8 +13,8 @@ from cara.voice.spoken.turns import SpokenTurns
 class SpokenConversation(Plugin):
     _conversation = needs(Conversation)
     _audio_input = needs(BufferedAudioInput)
-    _recognition = needs(SpeechRecognition)
-    _synthesis = needs(SpeechSynthesis)
+    _recognition = needs(SPEECH_RECOGNITION)
+    _synthesis = needs(SPEECH_SYNTHESIS)
 
     def __init__(self, speech_start_timeout: float) -> None:
         super().__init__()
