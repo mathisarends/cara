@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from doubles import ScriptedPrompts
-from harnessed.models import ToolMessage
+from harnessed.models import SystemMessage, ToolMessage
 from harnessed.plugins import Filesystem
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
@@ -58,6 +58,12 @@ def test_agent_remembers_user_supplied_location_after_restart(tmp_path):
             model, plugins=[workspace, memory], runtime_plugins=[scripted_prompts]
         )
         asyncio.run(agent.run())
+        (system_message,) = [
+            message
+            for message in model.requests[0].messages
+            if isinstance(message, SystemMessage)
+        ]
+        assert "read location.txt" in system_message.text
 
     assert (memory_directory / "location.txt").read_text(
         encoding="utf-8"
