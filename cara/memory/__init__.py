@@ -1,3 +1,3 @@
-from .plugin import memory_plugins
+from .plugin import Memory
 
-__all__ = ["memory_plugins"]
+__all__ = ["Memory"]

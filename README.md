@@ -30,7 +30,7 @@ The default composition includes `WebSearch`. The tool returns titles, URLs and 
 Cara also includes weather, local time and persistent memory.
 
 - `Weather` returns current conditions and a three-day forecast for coordinates, with daily highs and lows in °C. It tries [Open-Meteo](https://open-meteo.com/) first, then [wttr.in](https://wttr.in/) if the first provider is unavailable. Both use the same circuit breaker as web search.
-- Cara uses the Harnessed filesystem as memory in `~/.cara/memory/`. When a local question first needs the device's location, Cara asks for the town or postcode and writes the answer to `location.txt`. Later conversations read it from there. Tell Cara when the device moves to update the note. For weather, Cara can look up the coordinates of the named town or postcode using Open-Meteo geocoding.
+- `Memory` reads and writes three Markdown files in `~/.cara/memory/`. `User.md` holds the user profile, preferences, and device location. `Memory.md` holds durable notes. `Soul.md` sets Cara's persona and speaking style at the start of each conversation. Cara reads the profile and notes as needed. If the device location is unknown, Cara asks for the town or postcode and saves it in `User.md`. An existing `location.txt` remains the location fallback until `User.md` is saved.
 - `Clock` returns the current date, weekday, time, UTC offset and timezone. It uses the host's timezone by default and also accepts an IANA timezone such as `Europe/Berlin`.
 
 For a question like “Wann schließt der MediaMarkt heute?”, Cara can combine the locality and local date with web search to check the relevant branch's published hours. Custom agents select these tools through their plugin list.
