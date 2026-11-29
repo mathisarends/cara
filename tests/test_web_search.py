@@ -32,7 +32,7 @@ def test_web_search_returns_sources_through_the_agent(monkeypatch):
         [call(WebSearch.web_search, query="Python", limit=2), reply("Done.")]
     )
     web_search = WebSearch()
-    agent = CaraAgent(model, plugins=[prompts, web_search])
+    agent = CaraAgent(model, plugins=[web_search], runtime_plugins=[prompts])
     asyncio.run(agent.run())
     (message,) = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
     assert json.loads(message.text) == {

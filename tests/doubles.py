@@ -6,8 +6,7 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from uuid import uuid4
 
-from harnessed import Plugin, events, tool
-from harnessed.kernel import PluginBase, hook, needs
+from harnessed import Plugin, events, hook, needs, tool
 
 from cara.agent import AgentStarted, Conversation
 from cara.audio import (
@@ -230,12 +229,13 @@ class RecordingObserver(VoiceLifecycleObserver):
         return [type(event).__name__ for event in self.events]
 
 
-class ScriptedPrompts(PluginBase):
+class ScriptedPrompts(Plugin):
     _conversation = needs(Conversation)
 
     def __init__(
         self, *prompts: str, on_reply: Callable[[str], None] | None = None
     ) -> None:
+        super().__init__()
         self._prompts = prompts
         self._on_reply = on_reply
 

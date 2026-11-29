@@ -48,7 +48,7 @@ def create_agent() -> CaraAgent:
     memory_directory = Path.home() / ".cara" / "memory"
     workspace, memory = memory_plugins(memory_directory)
 
-    plugins = [
+    runtime_plugins = [
         devices,
         echo_cancellation,
         buffered_audio,
@@ -58,10 +58,10 @@ def create_agent() -> CaraAgent:
         activation,
         barge_in,
         turns,
-        web_search,
-        weather,
-        clock,
-        workspace,
-        memory,
     ]
-    return CaraAgent("openai:gpt-4.1-mini", plugins=plugins)
+    session_plugins = [web_search, weather, clock, workspace, memory]
+    return CaraAgent(
+        "openai:gpt-4.1-mini",
+        plugins=session_plugins,
+        runtime_plugins=runtime_plugins,
+    )

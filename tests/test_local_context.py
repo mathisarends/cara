@@ -54,7 +54,9 @@ def test_agent_remembers_user_supplied_location_after_restart(tmp_path):
     ]:
         scripted_prompts = ScriptedPrompts(*prompts)
         workspace, memory = memory_plugins(memory_directory)
-        agent = CaraAgent(model, plugins=[scripted_prompts, workspace, memory])
+        agent = CaraAgent(
+            model, plugins=[workspace, memory], runtime_plugins=[scripted_prompts]
+        )
         asyncio.run(agent.run())
 
     assert (memory_directory / "location.txt").read_text(

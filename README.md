@@ -19,11 +19,11 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 - Set the wake word in `WakeWordSettings` and the speech-start timeout in `SpokenConversation`. The timeout stops counting once speech begins.
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
 - Use `SonosDevices(settings)` in place of the local devices plugin to play through Sonos. Create `settings` with `SonosSettings(ip_address="…")` and import both from `cara.sonos`.
-- Add `Earcons()` from `cara.earcons` to play sounds for voice events. Echo cancellation is enabled by including `EchoCancellation` in the voice plugins.
+- Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
 
 ## Compose an agent
 
-`CaraAgent` takes a Harnessed model object or provider string and a list of plugins. Add a Harnessed `Plugin` with a `@tool` method to the composition to give the model a callable tool.
+`CaraAgent` takes a Harnessed model object or provider string. The composition passes `harnessed.Plugin` instances through two arguments. Use `runtime_plugins` for capabilities that start with the application and `plugins` for capabilities that mount with each conversation. A conversation plugin can expose a model tool with `@tool`.
 
 The default composition includes `WebSearch`. The tool returns titles, URLs and snippets from Exa, Parallel, Firecrawl or Keenable. It rotates across these providers without API keys. If a provider becomes unavailable, the search continues with the next provider. After 60 seconds the affected provider can serve one recovery probe.
 
@@ -35,11 +35,11 @@ Cara also includes weather, local time and persistent memory.
 
 For a question like “Wann schließt der MediaMarkt heute?”, Cara can combine the locality and local date with web search to check the relevant branch's published hours. Custom agents select these tools through their plugin list.
 
-Harnessed SDK `Plugin` recipes mount per conversation. They expose model tools and model hooks. With Harnessed 0.30, a plugin can bring skills through `skills()` and MCP connections through `mcp_servers()`. Each follows the plugin's activation. Cara installs both Harnessed extras, so plugins passed to `CaraAgent` can use `Skill.from_dir(...)` for on-disk skills and `MCP.http(...)` or `MCP.stdio(...)` for MCP servers. See the [Harnessed skills guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/skills.md) and the [MCP guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/mcp.md).
+Conversation plugins can bring skills through `skills()` and MCP connections through `mcp_servers()`. Each follows the plugin's activation. Cara installs both Harnessed extras, so these plugins can use `Skill.from_dir(...)` for on-disk skills and `MCP.http(...)` or `MCP.stdio(...)` for MCP servers. See the [Harnessed skills guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/skills.md) and the [MCP guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/mcp.md).
 
 Pass `harnessed.experimental.Extensions(directory)` as a plugin to let the model load, replace and unload Python plugins in the running conversation. Their instructions join the system prompt while mounted. Extensions execute in Cara's process with its privileges. See the [Harnessed extensions guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/extensions.md).
 
-Harnessed kernel `PluginBase` recipes mount for the lifetime of the local application. They own devices, recognition and synthesis connections, wake word detection and interruption policies. Each capability keeps its plugin entry point beside its implementation, such as the listener and activation source in [wake_word/](cara/wake_word/). Cara can discard an inactive conversation while keeping its devices available for the next wake word.
+Runtime plugins own devices, recognition and synthesis connections, wake word detection and interruption policies. Each capability keeps its plugin entry point beside its implementation, such as the listener and activation source in [wake_word/](cara/wake_word/). Cara can discard an inactive conversation while keeping its devices available for the next wake word.
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 

@@ -3,7 +3,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, replace
 
-from harnessed.kernel import Scope
+from harnessed import PluginScope
 
 from cara.audio import AudioOutput, BufferedAudioInput
 from cara.voice import spoken as backend
@@ -73,7 +73,7 @@ class VoiceRuntime:
         backend: VoiceBackend,
         audio_input: BufferedAudioInput,
         audio_output: AudioOutput,
-        scope: Scope,
+        scope: PluginScope,
         max_echo_confidence: float = 0.5,
     ) -> None:
         if audio_input.format.sample_rate != backend.input_format.sample_rate:

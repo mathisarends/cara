@@ -8,8 +8,7 @@ from doubles import (
     ManualActivationSource,
     ScriptedPrompts,
 )
-from harnessed import Plugin, Skill, SkillSource
-from harnessed.kernel import PluginBase, hook
+from harnessed import Plugin, Skill, SkillSource, hook
 from harnessed.models import ToolMessage
 from harnessed.skills.tools import SkillTools
 from harnessed.testing import ScriptedModel, call, reply
@@ -35,7 +34,7 @@ def test_agent_uses_the_supplied_model_and_tool():
     prompts = ScriptedPrompts("What is two plus three?", on_reply=replies.append)
     model = ScriptedModel([call(Calculator.add, left=2, right=3), reply("Five.")])
     calculator = Calculator()
-    agent = CaraAgent(model, plugins=[prompts, calculator])
+    agent = CaraAgent(model, plugins=[calculator], runtime_plugins=[prompts])
 
     asyncio.run(agent.run())
 
@@ -69,7 +68,7 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
         ]
     )
     greetings = Greetings()
-    agent = CaraAgent(model, plugins=[prompts, greetings])
+    agent = CaraAgent(model, plugins=[greetings], runtime_plugins=[prompts])
 
     asyncio.run(agent.run())
 
@@ -127,7 +126,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
                 phrases.append(phrase)
                 yield CHUNK
 
-    class Button(PluginBase):
+    class Button(Plugin):
         @hook(CollectVoiceInputs)
         def _register(self, event):
             event.activations.append(activation)
@@ -166,7 +165,8 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
     turns = VoiceTurns()
     agent = CaraAgent(
         model,
-        plugins=[
+        plugins=[calculator],
+        runtime_plugins=[
             audio_devices,
             buffered_audio,
             recognition,
@@ -174,7 +174,6 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
             conversation,
             turns,
             button,
-            calculator,
         ],
     )
 

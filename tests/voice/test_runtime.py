@@ -64,7 +64,7 @@ class _Harness:
             backend=self.backend,
             audio_input=BufferedAudioInput(self.microphone),
             audio_output=self.output,
-            scope=self.scope,
+            scope=self.scope.plugin_scope,
         )
         self._run: asyncio.Task[None] | None = None
         self._awaited = False

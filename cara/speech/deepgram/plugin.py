@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 
-from harnessed.kernel import PluginBase, Scope, needs
+from harnessed import Plugin, PluginScope, needs
 from vocalbin.deepgram import StreamingSpeechToText, TextToSpeech, events
 
 from cara.audio import AudioFormat, BufferedAudioInput
@@ -13,14 +13,14 @@ from cara.speech.ports import (
 )
 
 
-class DeepgramRecognition(PluginBase, SpeechRecognition, provides=SpeechRecognition):
+class DeepgramRecognition(Plugin, SpeechRecognition, provides=SpeechRecognition):
     _audio_input = needs(BufferedAudioInput)
 
     def __init__(self, model: str) -> None:
         super().__init__()
         self._model = model
 
-    async def setup(self, scope: Scope) -> None:
+    async def setup(self, scope: PluginScope) -> None:
         fmt = self._audio_input.format
         if fmt.channels != 1 or fmt.sample_width != 2:
             raise ValueError("Deepgram requires mono PCM16 input")
@@ -44,7 +44,7 @@ class DeepgramRecognition(PluginBase, SpeechRecognition, provides=SpeechRecognit
                     yield SpeechDetected()
 
 
-class DeepgramSynthesis(PluginBase, SpeechSynthesis, provides=SpeechSynthesis):
+class DeepgramSynthesis(Plugin, SpeechSynthesis, provides=SpeechSynthesis):
     def __init__(self, model: str, sample_rate: int = 24_000) -> None:
         super().__init__()
         self._model = model
@@ -54,7 +54,7 @@ class DeepgramSynthesis(PluginBase, SpeechSynthesis, provides=SpeechSynthesis):
     def output_format(self) -> AudioFormat:
         return self._output_format
 
-    async def setup(self, scope: Scope) -> None:
+    async def setup(self, scope: PluginScope) -> None:
         synthesizer = TextToSpeech(
             model=self._model,
             sample_rate=self.output_format.sample_rate,
