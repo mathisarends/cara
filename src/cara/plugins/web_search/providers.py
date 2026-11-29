@@ -1,10 +1,9 @@
-import json
 import re
+from typing import Literal, TypedDict
 from uuid import uuid4
 
-import httpx
-from httpx_sse import EventSource
-from pydantic import AliasChoices, BaseModel, Field, TypeAdapter
+import httpx2
+from pydantic import AliasChoices, AliasPath, BaseModel, Field
 
 
 class SearchHit(BaseModel):
@@ -20,7 +19,41 @@ class _VendorHit(SearchHit):
     excerpts: list[str] = Field(default_factory=list)
 
 
-_HITS = TypeAdapter(list[_VendorHit])
+class _SearchResponse(BaseModel):
+    results: list[_VendorHit]
+
+
+class _FirecrawlResponse(BaseModel):
+    success: Literal[True]
+    results: list[_VendorHit] = Field(validation_alias=AliasPath("data", "web"))
+
+
+class _ExaArguments(TypedDict):
+    query: str
+    numResults: int
+
+
+class _ParallelArguments(TypedDict):
+    objective: str
+    search_queries: list[str]
+    session_id: str
+
+
+class _McpContent(BaseModel):
+    type: str
+    text: str | None = None
+
+
+class _McpResult(BaseModel):
+    is_error: bool = Field(default=False, alias="isError")
+    content: list[_McpContent] = Field(default_factory=list)
+
+
+class _McpMessage(BaseModel):
+    id: int | str | None = None
+    result: _McpResult | None = None
+
+
 _PARALLEL_SESSION = uuid4().hex
 
 
@@ -28,22 +61,22 @@ class ProviderError(RuntimeError):
     """The provider could not serve a search or returned an invalid response."""
 
 
-def _hits(rows: object, limit: int) -> list[SearchHit]:
+def _hits(rows: list[_VendorHit], limit: int) -> list[SearchHit]:
     return [
         SearchHit(
             url=row.url,
             title=row.title,
             snippet=(row.snippet or " ".join(row.excerpts))[:1000],
         )
-        for row in _HITS.validate_python(rows)[:limit]
+        for row in rows[:limit]
     ]
 
 
 async def _mcp_text(
-    http_client: httpx.AsyncClient,
+    http_client: httpx2.AsyncClient,
     url: str,
     tool: str,
-    arguments: dict,
+    arguments: _ExaArguments | _ParallelArguments,
 ) -> str:
     response = await http_client.post(
         url,
@@ -57,28 +90,25 @@ async def _mcp_text(
     )
     response.raise_for_status()
     if "text/event-stream" in response.headers.get("content-type", ""):
-        events = EventSource(response)
-        messages = (event.json() for event in events.iter_sse() if event.data)
+        events = httpx2.EventSource(response)
+        payloads = (event.data for event in events if event.data)
     else:
-        messages = (response.json(),)
-    for message in messages:
-        if not isinstance(message, dict) or message.get("id") != 1:
+        payloads = (response.content,)
+    for payload in payloads:
+        message = _McpMessage.model_validate_json(payload)
+        if message.id != 1:
             continue
-        result = message.get("result")
-        if not isinstance(result, dict) or result.get("isError"):
+        result = message.result
+        if result is None or result.is_error:
             raise ProviderError("MCP tool call failed")
-        for part in result.get("content", []):
-            if (
-                isinstance(part, dict)
-                and part.get("type") == "text"
-                and isinstance(part.get("text"), str)
-            ):
-                return part["text"]
+        for part in result.content:
+            if part.type == "text" and part.text is not None:
+                return part.text
     raise ProviderError("Missing MCP search result")
 
 
 async def exa(
-    http_client: httpx.AsyncClient, query: str, limit: int
+    http_client: httpx2.AsyncClient, query: str, limit: int
 ) -> list[SearchHit]:
     text = await _mcp_text(
         http_client,
@@ -86,7 +116,7 @@ async def exa(
         "web_search_exa",
         {"query": query, "numResults": limit},
     )
-    hits = []
+    hits: list[SearchHit] = []
     for block in text.split("\n---\n"):
         url = re.search(r"^URL:[ \t]*(https?://\S+)", block, re.MULTILINE)
         if url:
@@ -102,7 +132,7 @@ async def exa(
 
 
 async def parallel(
-    http_client: httpx.AsyncClient, query: str, limit: int
+    http_client: httpx2.AsyncClient, query: str, limit: int
 ) -> list[SearchHit]:
     text = await _mcp_text(
         http_client,
@@ -114,25 +144,24 @@ async def parallel(
             "session_id": _PARALLEL_SESSION,
         },
     )
-    return _hits(json.loads(text)["results"], limit)
+    payload = _SearchResponse.model_validate_json(text)
+    return _hits(payload.results, limit)
 
 
 async def firecrawl(
-    http_client: httpx.AsyncClient, query: str, limit: int
+    http_client: httpx2.AsyncClient, query: str, limit: int
 ) -> list[SearchHit]:
     response = await http_client.post(
         "https://api.firecrawl.dev/v2/search",
         json={"query": query, "limit": limit},
     )
     response.raise_for_status()
-    payload = response.json()
-    if not payload["success"]:
-        raise ProviderError("Firecrawl search failed")
-    return _hits(payload["data"]["web"], limit)
+    payload = _FirecrawlResponse.model_validate_json(response.content)
+    return _hits(payload.results, limit)
 
 
 async def keenable(
-    http_client: httpx.AsyncClient, query: str, limit: int
+    http_client: httpx2.AsyncClient, query: str, limit: int
 ) -> list[SearchHit]:
     response = await http_client.post(
         "https://api.keenable.ai/v1/search/public",
@@ -140,4 +169,5 @@ async def keenable(
         json={"query": query, "max_results": limit},
     )
     response.raise_for_status()
-    return _hits(response.json()["results"], limit)
+    payload = _SearchResponse.model_validate_json(response.content)
+    return _hits(payload.results, limit)

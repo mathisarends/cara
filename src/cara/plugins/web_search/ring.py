@@ -2,22 +2,30 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from enum import StrEnum
 from time import monotonic
 
-import httpx
-from pydantic import BaseModel
+import httpx2
+from pydantic import BaseModel, ValidationError
 
 from cara.plugins.web_search import providers
 from cara.plugins.web_search.providers import ProviderError, SearchHit
 
-type _Search = Callable[[httpx.AsyncClient, str, int], Awaitable[list[SearchHit]]]
+type _Search = Callable[[httpx2.AsyncClient, str, int], Awaitable[list[SearchHit]]]
 
-_LOG = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 _COOLDOWN_SECONDS = 60
 
 
+class SearchProvider(StrEnum):
+    EXA = "exa"
+    PARALLEL = "parallel"
+    FIRECRAWL = "firecrawl"
+    KEENABLE = "keenable"
+
+
 class SearchResult(BaseModel):
-    provider: str
+    provider: SearchProvider
     results: list[SearchHit]
 
 
@@ -28,13 +36,13 @@ class _Circuit:
 
 
 class SearchRing:
-    def __init__(self, http_client: httpx.AsyncClient) -> None:
+    def __init__(self, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
-        self._providers: tuple[tuple[str, _Search], ...] = (
-            ("exa", providers.exa),
-            ("parallel", providers.parallel),
-            ("firecrawl", providers.firecrawl),
-            ("keenable", providers.keenable),
+        self._providers: tuple[tuple[SearchProvider, _Search], ...] = (
+            (SearchProvider.EXA, providers.exa),
+            (SearchProvider.PARALLEL, providers.parallel),
+            (SearchProvider.FIRECRAWL, providers.firecrawl),
+            (SearchProvider.KEENABLE, providers.keenable),
         )
         self._circuits = [_Circuit() for _ in self._providers]
         self._cursor = 0
@@ -58,7 +66,7 @@ class SearchRing:
             try:
                 async with asyncio.timeout(8):
                     hits = await search(self._http_client, query, limit)
-            except httpx.HTTPStatusError as error:
+            except httpx2.HTTPStatusError as error:
                 status = error.response.status_code
                 if status in (400, 413, 422):
                     raise ValueError(
@@ -66,12 +74,10 @@ class SearchRing:
                     ) from error
                 reason = f"HTTP {status}"
             except (
-                httpx.RequestError,
+                httpx2.RequestError,
                 TimeoutError,
                 ProviderError,
-                KeyError,
-                TypeError,
-                ValueError,
+                ValidationError,
             ) as error:
                 reason = type(error).__name__
             else:
@@ -85,7 +91,7 @@ class SearchRing:
                 self._circuits[index] = _Circuit(
                     retry_at=monotonic() + _COOLDOWN_SECONDS
                 )
-                _LOG.warning(
+                logger.warning(
                     "Web search provider %s unavailable (%s)", provider_name, reason
                 )
         raise ProviderError(

@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-import httpx
+import httpx2
 import pytest
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
@@ -10,7 +10,7 @@ from cara.agent import CaraAgent
 from cara.plugins.text import Terminal
 from cara.plugins.web_search import WebSearch
 from cara.plugins.web_search.providers import ProviderError
-from cara.plugins.web_search.ring import SearchRing
+from cara.plugins.web_search.ring import SearchProvider, SearchRing
 
 
 def test_web_search_returns_sources_through_the_agent(monkeypatch):
@@ -20,13 +20,13 @@ def test_web_search_returns_sources_through_the_agent(monkeypatch):
         assert arguments == {"query": "Python", "numResults": 2}
         text = "Title: Python\nURL: https://python.org\nHighlights:\nDie Programmiersprache"
         data = {"id": 1, "result": {"content": [{"type": "text", "text": text}]}}
-        return httpx.Response(
+        return httpx2.Response(
             200,
             headers={"Content-Type": "text/event-stream"},
             text=f"event: message\ndata: {json.dumps(data)}\n\n",
         )
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
     prompts = iter(("Search for Python", "/exit"))
     monkeypatch.setattr("builtins.input", lambda _: next(prompts))
     model = ScriptedModel(
@@ -62,14 +62,16 @@ def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
         async def respond(request):
             attempts.append(request.url.host)
             if now == 100 or request.url.host != "search.parallel.ai":
-                return httpx.Response(429)
+                return httpx2.Response(429)
             probing.set()
             await release.wait()
             payload = {"text": '{"results": []}', "type": "text"}
-            return httpx.Response(200, json={"id": 1, "result": {"content": [payload]}})
+            return httpx2.Response(
+                200, json={"id": 1, "result": {"content": [payload]}}
+            )
 
-        transport = httpx.MockTransport(respond)
-        async with httpx.AsyncClient(transport=transport) as client:
+        transport = httpx2.MockTransport(respond)
+        async with httpx2.AsyncClient(transport=transport) as client:
             ring = SearchRing(client)
             for _ in range(2):
                 with pytest.raises(ProviderError, match="temporarily unavailable"):
@@ -88,7 +90,7 @@ def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
                 await ring.search("python", 1)
             assert attempts.count("search.parallel.ai") == 2
             release.set()
-            assert (await first).provider == "parallel"
+            assert (await first).provider is SearchProvider.PARALLEL
             assert (await ring.search("python", 1)).results == []
 
     asyncio.run(exercise())
@@ -100,24 +102,26 @@ def test_failover_normalizes_rest_results_and_preserves_empty_searches():
     def respond(request):
         attempts.append(request.url.host)
         if request.url.host == "mcp.exa.ai":
-            return httpx.Response(200, json={"id": 1, "result": {"isError": True}})
+            return httpx2.Response(200, json={"id": 1, "result": {"isError": True}})
         if request.url.host == "search.parallel.ai":
-            return httpx.Response(200, text="malformed")
+            return httpx2.Response(200, text="malformed")
         if request.url.host == "api.firecrawl.dev":
-            return httpx.Response(200, json={"success": True, "data": {"web": []}})
+            return httpx2.Response(200, json={"success": True, "data": {"web": []}})
         assert request.headers["X-Keenable-Title"] == "cara"
         hit = {"url": "https://python.org", "description": "Python"}
-        return httpx.Response(200, json={"results": [hit]})
+        return httpx2.Response(200, json={"results": [hit]})
 
     async def exercise():
-        transport = httpx.MockTransport(respond)
-        async with httpx.AsyncClient(transport=transport) as client:
+        transport = httpx2.MockTransport(respond)
+        async with httpx2.AsyncClient(transport=transport) as client:
             ring = SearchRing(client)
             for _ in range(3):
                 result = await ring.search("python", 5)
-                assert result.provider == "firecrawl" and result.results == []
+                assert (
+                    result.provider is SearchProvider.FIRECRAWL and result.results == []
+                )
             result = await ring.search("python", 5)
-            assert result.provider == "keenable"
+            assert result.provider is SearchProvider.KEENABLE
             assert result.results[0].snippet == "Python"
         assert attempts.count("mcp.exa.ai") == attempts.count("search.parallel.ai") == 1
 
@@ -129,11 +133,11 @@ def test_invalid_input_does_not_trip_circuits_or_retry():
 
     def respond(request):
         requests.append(request.url.host)
-        return httpx.Response(400)
+        return httpx2.Response(400)
 
     async def exercise():
-        transport = httpx.MockTransport(respond)
-        async with httpx.AsyncClient(transport=transport) as client:
+        transport = httpx2.MockTransport(respond)
+        async with httpx2.AsyncClient(transport=transport) as client:
             ring = SearchRing(client)
             for query, limit in [(" ", 5), ("python", 11)]:
                 with pytest.raises(ValueError):

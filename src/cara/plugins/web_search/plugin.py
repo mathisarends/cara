@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 from harnessed import Plugin, PluginScope, tool
 
 from cara.plugins.web_search.ring import SearchResult, SearchRing
@@ -6,7 +6,7 @@ from cara.plugins.web_search.ring import SearchResult, SearchRing
 
 class WebSearch(Plugin):
     async def setup(self, scope: PluginScope) -> None:
-        http_client = httpx.AsyncClient(headers={"User-Agent": "cara"})
+        http_client = httpx2.AsyncClient(headers={"User-Agent": "cara"})
         await scope.enter(http_client)
         self._search_ring = SearchRing(http_client)
 
