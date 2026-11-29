@@ -12,7 +12,7 @@ from cara.voice.lifecycle.events import (
     WakeWordDetected,
 )
 
-DEFAULT_SOUNDS_DIR = Path(__file__).parent
+DEFAULT_SOUNDS_DIR = Path(__file__).parent / "sounds"
 
 
 class Earcon(StrEnum):
