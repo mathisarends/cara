@@ -7,7 +7,7 @@ from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
 from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
 from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.memory import memory_plugins
+from cara.memory import Memory
 from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
@@ -46,7 +46,7 @@ def create_agent() -> CaraAgent:
     weather = Weather()
     clock = Clock()
     memory_directory = Path.home() / ".cara" / "memory"
-    workspace, memory = memory_plugins(memory_directory)
+    memory = Memory(memory_directory)
 
     runtime_plugins = [
         devices,
@@ -59,7 +59,7 @@ def create_agent() -> CaraAgent:
         barge_in,
         turns,
     ]
-    session_plugins = [web_search, weather, clock, workspace, memory]
+    session_plugins = [web_search, weather, clock, memory]
     return CaraAgent(
         "openai:gpt-4.1-mini",
         plugins=session_plugins,

@@ -8,9 +8,8 @@ from doubles import (
     ManualActivationSource,
     ScriptedPrompts,
 )
-from harnessed import Plugin, Skill, SkillSource, hook
+from harnessed import Plugin, Skill, SkillSource, SkillTools, hook
 from harnessed.models import ToolMessage
-from harnessed.skills.tools import SkillTools
 from harnessed.testing import ScriptedModel, call, reply
 from vocalbin.deepgram import events
 

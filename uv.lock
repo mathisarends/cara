@@ -119,7 +119,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = ">=0.30.0,<0.31" },
+    { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = "==0.31.0" },
     { name = "httpx2", specifier = ">=2.16.2,<3" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "onnxruntime", specifier = ">=1.24.3" },
@@ -483,14 +483,14 @@ wheels = [
 
 [[package]]
 name = "harnessed"
-version = "0.30.0"
+version = "0.31.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/63/8acad16ea98e6ed65d5d3da1f6f9d6e6a0d4252763cb45747d8951bdf7da/harnessed-0.30.0.tar.gz", hash = "sha256:2b66978b241c668c44fbc22456d6ba12da5b65e74fe24ffbf797e6fbbd8b3af6", size = 279906, upload-time = "2026-11-29T11:40:01.02Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/b5/7d239fa5bfe79d853d61edc5596ea0099c797fba503329785b9ba32c46e7/harnessed-0.31.0.tar.gz", hash = "sha256:d720c116f40ed48b4ecbc3eec707fcd3b917ce61f4df762b9f53741a7c4e265f", size = 286149, upload-time = "2026-11-29T14:19:15.443Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/27/9b/17f73bcb17b36a7f91b087d9e16d0406000dd830d18bb2b1133c0a2ffd60/harnessed-0.30.0-py3-none-any.whl", hash = "sha256:dd23bb1b0404d084586f4db060acb153bfd025f8c9bee1f0971c1440c1a499a2", size = 343601, upload-time = "2026-11-29T11:39:59.443Z" },
+    { url = "https://files.pythonhosted.org/packages/60/ab/36386e305e4172b84e9a9250f00d91a3731568964bea45fe28ee72f80772/harnessed-0.31.0-py3-none-any.whl", hash = "sha256:db852af10af23f16be3f35fd44e38c5a3649443eed29ecec9930cb574f7b987c", size = 350487, upload-time = "2026-11-29T14:19:14.006Z" },
 ]
 
 [package.optional-dependencies]
