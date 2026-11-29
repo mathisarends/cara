@@ -1,7 +1,7 @@
 import httpx2
 from pydantic import BaseModel, Field
 
-from cara.plugins.web_search.providers.models import ProviderError
+from cara.plugins.provider_ring import ProviderError
 
 
 class _McpContent(BaseModel):

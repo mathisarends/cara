@@ -18,10 +18,6 @@ class SearchResponse(BaseModel):
     results: list[VendorHit]
 
 
-class ProviderError(RuntimeError):
-    """The provider could not serve a search or returned an invalid response."""
-
-
 def normalize_hits(rows: list[VendorHit], limit: int) -> list[SearchHit]:
     return [
         SearchHit(

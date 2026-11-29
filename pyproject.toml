@@ -17,6 +17,7 @@ dependencies = [
     "wakewordkit>=0.4.0",
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
+    "tzlocal>=5.4.5",
 ]
 
 [project.scripts]
