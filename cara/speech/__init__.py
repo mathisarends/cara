@@ -1,3 +1,8 @@
-from .ports import SpeechRecognition, SpeechSynthesis
+from .ports import (
+    SPEECH_RECOGNITION,
+    SPEECH_SYNTHESIS,
+    SpeechRecognition,
+    SpeechSynthesis,
+)
 
-__all__ = ["SpeechRecognition", "SpeechSynthesis"]
+__all__ = ["SPEECH_RECOGNITION", "SPEECH_SYNTHESIS", "SpeechRecognition", "SpeechSynthesis"]

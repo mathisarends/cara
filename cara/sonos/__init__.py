@@ -1,4 +1,4 @@
-from .plugin import SonosDevices
+from .devices import SonosDeviceFactory
 from .settings import SonosSettings
 
-__all__ = ["SonosDevices", "SonosSettings"]
+__all__ = ["SonosDeviceFactory", "SonosSettings"]

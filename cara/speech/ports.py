@@ -1,6 +1,8 @@
-from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
+from typing import Protocol
+
+from harnessed.kernel import Key
 
 from cara.audio.models import AudioFormat
 
@@ -15,17 +17,18 @@ class FinalTranscript:
     text: str
 
 
-class SpeechRecognition(ABC):
-    @abstractmethod
+class SpeechRecognition(Protocol):
     def recognize(
         self, audio: AsyncIterator[bytes]
     ) -> AsyncGenerator[SpeechDetected | FinalTranscript]: ...
 
 
-class SpeechSynthesis(ABC):
+class SpeechSynthesis(Protocol):
     @property
-    @abstractmethod
     def output_format(self) -> AudioFormat: ...
 
-    @abstractmethod
     def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]: ...
+
+
+SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
+SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")

@@ -3,7 +3,7 @@ from contextlib import AsyncExitStack
 from harnessed import Plugin, PluginScope, needs, observes
 
 from cara.audio.buffered_input import BufferedAudioInput
-from cara.audio.devices import AudioDeviceFactory, AudioDeviceProcessor, AudioDevices
+from cara.audio.devices import AUDIO_DEVICE_TRANSFORM, AudioDeviceFactory, AudioDevices
 from cara.audio.input import MicrophoneAudioInput
 from cara.audio.output import LocalAudioOutput
 from cara.audio.ports import AudioOutput
@@ -33,13 +33,13 @@ class Devices(Plugin):
 
 class BufferedAudio(Plugin):
     _audio_devices = needs(AudioDevices)
-    _audio_device_processor = observes(AudioDeviceProcessor)
+    _audio_device_transform = observes(AUDIO_DEVICE_TRANSFORM)
 
     async def setup(self, scope: PluginScope) -> None:
         devices = self._audio_devices
-        processor = self._audio_device_processor
-        if processor is not None:
-            devices = processor.process(devices)
+        transform = self._audio_device_transform
+        if transform is not None:
+            devices = transform(devices)
         buffered = BufferedAudioInput(devices.input, echo_presence=devices.echo_presence)
         scope.provide(BufferedAudioInput, buffered)
         scope.provide(AudioOutput, devices.output)

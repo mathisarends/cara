@@ -18,7 +18,7 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 
 - Set the wake word in `WakeWordSettings` and the speech-start timeout in `SpokenConversation`. The timeout stops counting once speech begins.
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
-- Use `SonosDevices(settings)` in place of the local devices plugin to play through Sonos. Create `settings` with `SonosSettings(ip_address="…")` and import both from `cara.sonos`.
+- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`.
 - Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
 
 ## Compose an agent

@@ -6,14 +6,14 @@ from vocalbin.deepgram import StreamingSpeechToText, TextToSpeech, events
 
 from cara.audio import AudioFormat, BufferedAudioInput
 from cara.speech.ports import (
+    SPEECH_RECOGNITION,
+    SPEECH_SYNTHESIS,
     FinalTranscript,
     SpeechDetected,
-    SpeechRecognition,
-    SpeechSynthesis,
 )
 
 
-class DeepgramRecognition(Plugin, SpeechRecognition, provides=SpeechRecognition):
+class DeepgramRecognition(Plugin, provides=SPEECH_RECOGNITION):
     _audio_input = needs(BufferedAudioInput)
 
     def __init__(self, model: str) -> None:
@@ -44,7 +44,7 @@ class DeepgramRecognition(Plugin, SpeechRecognition, provides=SpeechRecognition)
                     yield SpeechDetected()
 
 
-class DeepgramSynthesis(Plugin, SpeechSynthesis, provides=SpeechSynthesis):
+class DeepgramSynthesis(Plugin, provides=SPEECH_SYNTHESIS):
     def __init__(self, model: str, sample_rate: int = 24_000) -> None:
         super().__init__()
         self._model = model
