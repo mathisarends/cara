@@ -5,6 +5,8 @@ from uuid import uuid4
 import httpx2
 from pydantic import AliasChoices, AliasPath, BaseModel, Field
 
+from cara.plugins.provider_ring import ProviderError
+
 
 class SearchHit(BaseModel):
     url: str = Field(min_length=1)
@@ -55,10 +57,6 @@ class _McpMessage(BaseModel):
 
 
 _PARALLEL_SESSION = uuid4().hex
-
-
-class ProviderError(RuntimeError):
-    """The provider could not serve a search or returned an invalid response."""
 
 
 def _hits(rows: list[_VendorHit], limit: int) -> list[SearchHit]:

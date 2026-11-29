@@ -40,6 +40,14 @@ Set `barge_in.type` to `speech`, `wake_word` or `disabled`. The speech-start tim
 
 Both CLI profiles include the `WebSearch` plugin. To include web search in a custom agent, add `WebSearch()` to its plugin list as shown below. The tool returns titles, URLs and snippets from Exa, Parallel, Firecrawl or Keenable. It rotates across these providers without API keys. If a provider becomes unavailable, the search continues with the next provider. After 60 seconds the affected provider can serve one recovery probe.
 
+Both profiles also include three independently mountable plugins:
+
+- `Weather` returns current conditions and a three-day forecast for coordinates, with daily highs and lows in °C. It tries [Open-Meteo](https://open-meteo.com/) first, then [wttr.in](https://wttr.in/) if the first provider is unavailable. Both use the same circuit breaker as web search.
+- `Location` looks up the Cara host's position on demand. On Windows it uses the system location permission and returns the position source, accuracy in metres and fix time. For a stationary device on any platform, set `CARA_DEVICE_COORDINATES` in the launch environment to `latitude,longitude`. This takes precedence over the system sensor. To look up the town, district and postcode, Cara sends coordinates rounded to three decimal places to [Photon](https://photon.komoot.io/) using [OpenStreetMap data](https://www.openstreetmap.org/copyright). If that lookup fails, the coordinates are still available.
+- `Clock` returns the current date, weekday, time, UTC offset and timezone. It uses the host's timezone by default and also accepts an IANA timezone such as `Europe/Berlin`.
+
+For a question like “Wann schließt der MediaMarkt heute?”, Cara can combine the locality and local date with web search to check the relevant branch's published hours. If the device cannot provide its location, Cara can ask for the town or postcode. Custom agents select these tools through their plugin list.
+
 ```python
 import asyncio
 
