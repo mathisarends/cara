@@ -73,6 +73,7 @@ def _hits(rows: list[_VendorHit], limit: int) -> list[SearchHit]:
 
 
 async def _mcp_text(
+    *,
     http_client: httpx2.AsyncClient,
     url: str,
     tool: str,
@@ -107,15 +108,7 @@ async def _mcp_text(
     raise ProviderError("Missing MCP search result")
 
 
-async def exa(
-    http_client: httpx2.AsyncClient, query: str, limit: int
-) -> list[SearchHit]:
-    text = await _mcp_text(
-        http_client,
-        "https://mcp.exa.ai/mcp",
-        "web_search_exa",
-        {"query": query, "numResults": limit},
-    )
+def _exa_hits(text: str, limit: int) -> list[SearchHit]:
     hits: list[SearchHit] = []
     for block in text.split("\n---\n"):
         url = re.search(r"^URL:[ \t]*(https?://\S+)", block, re.MULTILINE)
@@ -131,43 +124,63 @@ async def exa(
     return hits[:limit]
 
 
-async def parallel(
-    http_client: httpx2.AsyncClient, query: str, limit: int
-) -> list[SearchHit]:
-    text = await _mcp_text(
-        http_client,
-        "https://search.parallel.ai/mcp",
-        "web_search",
-        {
-            "objective": query,
-            "search_queries": [query],
-            "session_id": _PARALLEL_SESSION,
-        },
-    )
-    payload = _SearchResponse.model_validate_json(text)
-    return _hits(payload.results, limit)
+class Exa:
+    def __init__(self, http_client: httpx2.AsyncClient) -> None:
+        self._http_client = http_client
+
+    async def __call__(self, query: str, limit: int) -> list[SearchHit]:
+        text = await _mcp_text(
+            http_client=self._http_client,
+            url="https://mcp.exa.ai/mcp",
+            tool="web_search_exa",
+            arguments={"query": query, "numResults": limit},
+        )
+        return _exa_hits(text, limit)
 
 
-async def firecrawl(
-    http_client: httpx2.AsyncClient, query: str, limit: int
-) -> list[SearchHit]:
-    response = await http_client.post(
-        "https://api.firecrawl.dev/v2/search",
-        json={"query": query, "limit": limit},
-    )
-    response.raise_for_status()
-    payload = _FirecrawlResponse.model_validate_json(response.content)
-    return _hits(payload.results, limit)
+class Parallel:
+    def __init__(self, http_client: httpx2.AsyncClient) -> None:
+        self._http_client = http_client
+
+    async def __call__(self, query: str, limit: int) -> list[SearchHit]:
+        text = await _mcp_text(
+            http_client=self._http_client,
+            url="https://search.parallel.ai/mcp",
+            tool="web_search",
+            arguments={
+                "objective": query,
+                "search_queries": [query],
+                "session_id": _PARALLEL_SESSION,
+            },
+        )
+        payload = _SearchResponse.model_validate_json(text)
+        return _hits(payload.results, limit)
 
 
-async def keenable(
-    http_client: httpx2.AsyncClient, query: str, limit: int
-) -> list[SearchHit]:
-    response = await http_client.post(
-        "https://api.keenable.ai/v1/search/public",
-        headers={"X-Keenable-Title": "cara"},
-        json={"query": query, "max_results": limit},
-    )
-    response.raise_for_status()
-    payload = _SearchResponse.model_validate_json(response.content)
-    return _hits(payload.results, limit)
+class Firecrawl:
+    def __init__(self, http_client: httpx2.AsyncClient) -> None:
+        self._http_client = http_client
+
+    async def __call__(self, query: str, limit: int) -> list[SearchHit]:
+        response = await self._http_client.post(
+            "https://api.firecrawl.dev/v2/search",
+            json={"query": query, "limit": limit},
+        )
+        response.raise_for_status()
+        payload = _FirecrawlResponse.model_validate_json(response.content)
+        return _hits(payload.results, limit)
+
+
+class Keenable:
+    def __init__(self, http_client: httpx2.AsyncClient) -> None:
+        self._http_client = http_client
+
+    async def __call__(self, query: str, limit: int) -> list[SearchHit]:
+        response = await self._http_client.post(
+            "https://api.keenable.ai/v1/search/public",
+            headers={"X-Keenable-Title": "cara"},
+            json={"query": query, "max_results": limit},
+        )
+        response.raise_for_status()
+        payload = _SearchResponse.model_validate_json(response.content)
+        return _hits(payload.results, limit)

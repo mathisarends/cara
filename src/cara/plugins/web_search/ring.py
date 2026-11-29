@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 from cara.plugins.web_search import providers
 from cara.plugins.web_search.providers import ProviderError, SearchHit
 
-type _Search = Callable[[httpx2.AsyncClient, str, int], Awaitable[list[SearchHit]]]
+type _Search = Callable[[str, int], Awaitable[list[SearchHit]]]
 
 logger = logging.getLogger(__name__)
 _COOLDOWN_SECONDS = 60
@@ -37,12 +37,11 @@ class _Circuit:
 
 class SearchRing:
     def __init__(self, http_client: httpx2.AsyncClient) -> None:
-        self._http_client = http_client
         self._providers: tuple[tuple[SearchProvider, _Search], ...] = (
-            (SearchProvider.EXA, providers.exa),
-            (SearchProvider.PARALLEL, providers.parallel),
-            (SearchProvider.FIRECRAWL, providers.firecrawl),
-            (SearchProvider.KEENABLE, providers.keenable),
+            (SearchProvider.EXA, providers.Exa(http_client=http_client)),
+            (SearchProvider.PARALLEL, providers.Parallel(http_client=http_client)),
+            (SearchProvider.FIRECRAWL, providers.Firecrawl(http_client=http_client)),
+            (SearchProvider.KEENABLE, providers.Keenable(http_client=http_client)),
         )
         self._circuits = [_Circuit() for _ in self._providers]
         self._cursor = 0
@@ -65,7 +64,7 @@ class SearchRing:
             circuit.probing = circuit.retry_at > 0
             try:
                 async with asyncio.timeout(8):
-                    hits = await search(self._http_client, query, limit)
+                    hits = await search(query, limit)
             except httpx2.HTTPStatusError as error:
                 status = error.response.status_code
                 if status in (400, 413, 422):
