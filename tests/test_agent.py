@@ -2,8 +2,10 @@ import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 
 from doubles import CHUNK, Calculator, FakeAudioDevices, ManualActivationSource
+from harnessed import Plugin, Skill, SkillSource
 from harnessed.kernel import PluginBase, hook
 from harnessed.models import ToolMessage
+from harnessed.skills.tools import SkillTools
 from harnessed.testing import ScriptedModel, call, reply
 from vocalbin.deepgram import events
 
@@ -35,6 +37,46 @@ def test_terminal_uses_the_supplied_model_and_tool(monkeypatch, capsys):
     assert capsys.readouterr().out == "Five.\n"
     (result,) = [m for m in model.requests[1].messages if isinstance(m, ToolMessage)]
     assert result.text == "5"
+
+
+def test_terminal_loads_a_skill_contributed_by_a_plugin(tmp_path, monkeypatch, capsys):
+    skill_dir = tmp_path / "greetings"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: greetings\ndescription: Find the local greeting.\n---\n"
+        "Use greeting.txt for the greeting.\n",
+        encoding="utf-8",
+    )
+    (skill_dir / "greeting.txt").write_text("Moin!", encoding="utf-8")
+
+    class Greetings(Plugin):
+        def skills(self) -> list[SkillSource]:
+            skill = Skill.from_dir(skill_dir)
+            return [skill]
+
+    prompts = iter(("What is the local greeting?", "/exit"))
+    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+    model = ScriptedModel(
+        [
+            call(SkillTools.load_skill, name="greetings"),
+            call(SkillTools.read_skill_file, name="greetings", path="greeting.txt"),
+            reply("Moin!"),
+        ]
+    )
+    terminal = Terminal()
+    greetings = Greetings()
+    agent = CaraAgent(model, plugins=[terminal, greetings])
+
+    asyncio.run(agent.run())
+
+    assert capsys.readouterr().out == "Moin!\n"
+    loaded, resource = [
+        message
+        for message in model.requests[-1].messages
+        if isinstance(message, ToolMessage)
+    ]
+    assert "Use greeting.txt for the greeting." in loaded.text
+    assert resource.text == "Moin!"
 
 
 def test_voice_profile_streams_only_spoken_text_and_closes_devices(monkeypatch):

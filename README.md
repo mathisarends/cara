@@ -49,7 +49,11 @@ agent = CaraAgent("openai:gpt-4.1-mini", plugins=[terminal])
 asyncio.run(agent.run())
 ```
 
-Harnessed SDK `Plugin` recipes mount per conversation. They expose model tools and model hooks. Harnessed kernel `PluginBase` recipes mount for the lifetime of the local application. They own devices, recognition and synthesis connections, wake word detection and interruption policies. The voice profile composes these recipes in [profiles.py](src/cara/profiles.py). The distinction lets Cara discard an inactive conversation while keeping its devices available for the next wake word.
+Harnessed SDK `Plugin` recipes mount per conversation. They expose model tools and model hooks. With Harnessed 0.30, a plugin can bring skills through `skills()` and MCP connections through `mcp_servers()`. Each follows the plugin's activation. Cara installs both Harnessed extras, so plugins passed to `CaraAgent` can use `Skill.from_dir(...)` for on-disk skills and `MCP.http(...)` or `MCP.stdio(...)` for MCP servers. See the [Harnessed skills guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/skills.md) and the [MCP guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/mcp.md).
+
+Pass `harnessed.experimental.Extensions(directory)` as a plugin to let the model load, replace and unload Python plugins in the running conversation. Their instructions join the system prompt while mounted. Extensions execute in Cara's process with its privileges. See the [Harnessed extensions guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/extensions.md).
+
+Harnessed kernel `PluginBase` recipes mount for the lifetime of the local application. They own devices, recognition and synthesis connections, wake word detection and interruption policies. The voice profile composes these recipes in [profiles.py](src/cara/profiles.py). The distinction lets Cara discard an inactive conversation while keeping its devices available for the next wake word.
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 
