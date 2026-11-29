@@ -36,16 +36,20 @@ Set `barge_in.type` to `speech`, `wake_word` or `disabled`. The speech-start tim
 
 ## Compose an agent
 
-`CaraAgent` takes a Harnessed model object or provider string and a list of plugins. Pass a Harnessed `Plugin` with a `@tool` method to give either profile a model-callable tool. The default profiles run without domain tools.
+`CaraAgent` takes a Harnessed model object or provider string and a list of plugins. Pass a Harnessed `Plugin` with a `@tool` method to give either profile a model-callable tool.
+
+Both CLI profiles include the `WebSearch` plugin. To include web search in a custom agent, add `WebSearch()` to its plugin list as shown below. The tool returns titles, URLs and snippets from Exa, Parallel, Firecrawl or Keenable. It rotates across these providers without API keys. If a provider becomes unavailable, the search continues with the next provider. After 60 seconds the affected provider can serve one recovery probe.
 
 ```python
 import asyncio
 
 from cara import CaraAgent
 from cara.plugins.text import Terminal
+from cara.plugins.web_search import WebSearch
 
 terminal = Terminal()
-agent = CaraAgent("openai:gpt-4.1-mini", plugins=[terminal])
+web_search = WebSearch()
+agent = CaraAgent("openai:gpt-4.1-mini", plugins=[terminal, web_search])
 asyncio.run(agent.run())
 ```
 

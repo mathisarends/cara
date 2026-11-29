@@ -3,19 +3,25 @@ import asyncio
 import logging
 from pathlib import Path
 
+from harnessed.kernel import PluginBase
+
 from cara.agent import CaraAgent
 from cara.config import CaraConfig
 from cara.plugins.text import Terminal
+from cara.plugins.web_search import WebSearch
 
 
 async def _run(config_path: Path | None, interface: str | None) -> None:
     config = CaraConfig.load(config_path)
+    plugins: list[PluginBase]
     if (interface or config.interface) == "text":
         plugins = [Terminal()]
     else:
         from cara.profiles import voice_plugins
 
         plugins = voice_plugins(config)
+    web_search = WebSearch()
+    plugins.append(web_search)
     agent = CaraAgent(config.model, plugins=plugins)
     await agent.run()
 
