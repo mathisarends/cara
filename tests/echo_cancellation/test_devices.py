@@ -3,18 +3,44 @@ import io
 import wave
 from pathlib import Path
 
+from doubles import FakeAudioDevices
 from harnessed.kernel import Scope
 
 from cara.audio import AudioFormat
-from cara.audio.playback import PlaybackController
+from cara.audio.plugin import BufferedAudio, Devices
 from cara.audio.ports import AudioOutput
-from cara.echo_cancellation import PlaybackReference, ReferenceTapOutput
-from cara.lifecycle import WakeWordDetected
-from cara.lifecycle.events import VoiceOpening
-from cara.plugins.earcons import Earcon, Earcons
+from cara.earcons import Earcon, Earcons
+from cara.echo_cancellation import (
+    EchoCancellation,
+    EchoCancellationSettings,
+    PlaybackReference,
+    ReferenceTapOutput,
+)
+from cara.voice.lifecycle import WakeWordDetected
+from cara.voice.lifecycle.events import VoiceOpening
+from cara.voice.playback import PlaybackController
 
 _SAMPLE_RATE = 16_000
 _FRAMES = 160
+
+
+def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> None:
+    async def run() -> None:
+        hardware = FakeAudioDevices()
+        devices = Devices(hardware)
+        buffered = BufferedAudio()
+        settings = EchoCancellationSettings()
+        cancellation = EchoCancellation(settings)
+
+        async with Scope() as scope:
+            await scope.install([devices, buffered], strict=True)
+            assert scope.get(AudioOutput) is hardware.output
+
+        async with Scope() as scope:
+            await scope.install([devices, buffered, cancellation], strict=True)
+            assert isinstance(scope.get(AudioOutput), ReferenceTapOutput)
+
+    asyncio.run(run())
 
 
 class RecordingOutput(AudioOutput):

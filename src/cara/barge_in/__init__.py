@@ -1,4 +1,3 @@
-from .port import BargeInSignal
-from .speech import SpeechBargeIn
+from .plugin import InterruptOnSpeech, InterruptOnWakeWord
 
-__all__ = ["BargeInSignal", "SpeechBargeIn"]
+__all__ = ["InterruptOnSpeech", "InterruptOnWakeWord"]

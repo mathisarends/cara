@@ -1,9 +1,9 @@
-from cara.audio.ports import AudioInput, AudioOutput
+from cara.audio.ports import AudioInput, AudioOutput, EchoPresence
 from cara.echo_cancellation.alignment import ReferenceAligner
 from cara.echo_cancellation.cancellers import NlmsEchoCanceller
 from cara.echo_cancellation.devices import EchoCancellingInput, ReferenceTapOutput
 from cara.echo_cancellation.models import EchoCancellationSettings
-from cara.echo_cancellation.ports import EchoCanceller, EchoPresence
+from cara.echo_cancellation.ports import EchoCanceller
 from cara.echo_cancellation.reference import PlaybackReference
 
 

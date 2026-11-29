@@ -7,10 +7,10 @@ from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
-from cara.plugins.provider_ring import ProviderError
-from cara.plugins.text import Terminal
-from cara.plugins.web_search import WebSearch
-from cara.plugins.web_search.ring import SearchProvider, SearchRing
+from cara.provider_ring import ProviderError
+from cara.terminal import Terminal
+from cara.web_search import WebSearch
+from cara.web_search.ring import SearchProvider, SearchRing
 
 
 def test_web_search_returns_sources_through_the_agent(monkeypatch):
@@ -51,7 +51,7 @@ def test_web_search_returns_sources_through_the_agent(monkeypatch):
 
 def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
     now = 100
-    monkeypatch.setattr("cara.plugins.provider_ring.monotonic", lambda: now)
+    monkeypatch.setattr("cara.provider_ring.monotonic", lambda: now)
     attempts = []
 
     async def exercise():

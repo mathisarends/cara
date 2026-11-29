@@ -9,19 +9,20 @@ from harnessed.skills.tools import SkillTools
 from harnessed.testing import ScriptedModel, call, reply
 from vocalbin.deepgram import events
 
-from cara.activation import ListenActivation
-from cara.activation.hooks import CollectVoiceInputs
 from cara.agent import CaraAgent
-from cara.config import CaraConfig
-from cara.lifecycle import (
+from cara.audio.plugin import BufferedAudio, Devices
+from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
+from cara.terminal import Terminal
+from cara.voice import SpokenConversation, VoiceTurns
+from cara.voice.activation import ListenActivation
+from cara.voice.hooks import CollectVoiceInputs
+from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantToolCompleted,
     AssistantToolStarted,
     SessionStarted,
     UserTurnStarted,
 )
-from cara.plugins.text import Terminal
-from cara.profiles import voice_plugins
 
 
 def test_terminal_uses_the_supplied_model_and_tool(monkeypatch, capsys):
@@ -79,7 +80,7 @@ def test_terminal_loads_a_skill_contributed_by_a_plugin(tmp_path, monkeypatch, c
     assert resource.text == "Moin!"
 
 
-def test_voice_profile_streams_only_spoken_text_and_closes_devices(monkeypatch):
+def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
     devices = FakeAudioDevices()
     activation = ManualActivationSource()
     tool_activity = []
@@ -145,25 +146,34 @@ def test_voice_profile_streams_only_spoken_text_and_closes_devices(monkeypatch):
         def _finish(self, event):
             activation.end()
 
-    monkeypatch.setattr("cara.profiles.LocalDevices", lambda: devices)
     monkeypatch.setattr(
-        "cara.plugins.deepgram.StreamingSpeechToText", lambda **_: Capture()
+        "cara.speech.deepgram.plugin.StreamingSpeechToText", lambda **_: Capture()
     )
-    monkeypatch.setattr("cara.plugins.deepgram.TextToSpeech", lambda **_: Speaker())
-    settings = CaraConfig.model_validate(
-        {
-            "activation": {"wake_word": {"enabled": False}},
-            "barge_in": {"type": "disabled"},
-            "audio": {"echo_cancellation": {"enabled": False}},
-        }
-    )
+    monkeypatch.setattr("cara.speech.deepgram.plugin.TextToSpeech", lambda **_: Speaker())
     model = ScriptedModel(
         [call(Calculator.add, left=2, right=3), reply("Five.", reasoning="private")]
     )
     button = Button()
     calculator = Calculator()
-    plugins = voice_plugins(settings)
-    agent = CaraAgent(model, plugins=[button, *plugins, calculator])
+    audio_devices = Devices(devices)
+    buffered_audio = BufferedAudio()
+    recognition = DeepgramRecognition(model="flux-general-multi")
+    synthesis = DeepgramSynthesis(model="aura-2-viktoria-de")
+    conversation = SpokenConversation(speech_start_timeout=8.0)
+    turns = VoiceTurns()
+    agent = CaraAgent(
+        model,
+        plugins=[
+            audio_devices,
+            buffered_audio,
+            recognition,
+            synthesis,
+            conversation,
+            turns,
+            button,
+            calculator,
+        ],
+    )
 
     async def run():
         async with asyncio.timeout(5):

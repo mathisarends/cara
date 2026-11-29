@@ -1,46 +1,34 @@
 # Cara
 
-Cara runs a Harnessed agent with a configurable model, tools and interaction plugins. The default voice profile listens for ?Hey Mycroft?, streams a confirmed utterance from Deepgram Flux to the model and speaks the response using Deepgram Aura. The text profile runs the same model and tools in a terminal.
+Cara runs a Harnessed agent with a configurable model, tools and interaction plugins. In voice mode Cara listens for “Hey Mycroft”, streams a confirmed utterance from Deepgram Flux to the model and speaks the response using Deepgram Aura. Text mode runs the same model and tools in a terminal.
 
 ## Run
 
-Set `OPENAI_API_KEY` in the launch environment for the default OpenAI model. Voice also requires `DEEPGRAM_API_KEY`, a microphone and a playback device. From the repository root, choose a profile.
+Set `OPENAI_API_KEY` in the launch environment for the default OpenAI model. Voice also requires `DEEPGRAM_API_KEY`, a microphone and a playback device. Run either module from the repository root.
 
 ```sh
-uv run --python 3.14 cara
-uv run --python 3.14 cara --interface text
+uv run python -m cara
+uv run python -m cara.terminal
 ```
 
 Speak during a response to interrupt it. The follow-up listening window opens when playback finishes. In the terminal, enter `/exit` to quit.
 
 ## Configuration
 
-Cara reads `cara.yml` in the launch directory. Use `--config PATH` to select another file. Existing `voice.yml` and `voice.yaml` files are also discovered. When migrating from Hermes, replace the `hermes` command and working directory section with a `model` value and remove obsolete `room`, `session.channel`, Hue and Sonos audio-focus settings. The standard installation includes the Harnessed OpenAI provider.
+Set the model, plugins and their options in [composition.py](src/cara/composition.py). Move any settings from an existing YAML profile to the corresponding constructor there. The default voice composition uses local audio devices, echo cancellation, and `InterruptOnSpeech`.
 
-```yaml
-model: openai:gpt-4.1-mini
-interface: voice
-deepgram:
-  stt_model: flux-general-multi
-  tts_model: aura-2-viktoria-de
-activation:
-  wake_word:
-    word: hey_mycroft
-barge_in:
-  type: speech
-session:
-  speech_start_timeout: 8
-```
-
-Set `barge_in.type` to `speech`, `wake_word` or `disabled`. The speech-start timeout stops counting once speech begins. The voice profile supports local and Sonos playback, echo cancellation and optional earcons through `integrations.sounds.enabled`.
+- Set the wake word in `WakeWordSettings` and the speech-start timeout in `SpokenConversation`. The timeout stops counting once speech begins.
+- Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
+- Use `SonosDevices(settings)` in place of the local devices plugin to play through Sonos. Create `settings` with `SonosSettings(ip_address="…")` and import both from `cara.sonos`.
+- Add `Earcons()` from `cara.earcons` to play sounds for voice events. Echo cancellation is enabled by including `EchoCancellation` in the voice plugins.
 
 ## Compose an agent
 
 `CaraAgent` takes a Harnessed model object or provider string and a list of plugins. Pass a Harnessed `Plugin` with a `@tool` method to give either profile a model-callable tool.
 
-Both CLI profiles include the `WebSearch` plugin. To include web search in a custom agent, add `WebSearch()` to its plugin list as shown below. The tool returns titles, URLs and snippets from Exa, Parallel, Firecrawl or Keenable. It rotates across these providers without API keys. If a provider becomes unavailable, the search continues with the next provider. After 60 seconds the affected provider can serve one recovery probe.
+Both modes include the `WebSearch` plugin. To include web search in a custom agent, add `WebSearch()` to its plugin list as shown below. The tool returns titles, URLs and snippets from Exa, Parallel, Firecrawl or Keenable. It rotates across these providers without API keys. If a provider becomes unavailable, the search continues with the next provider. After 60 seconds the affected provider can serve one recovery probe.
 
-Both profiles also include weather, local time and persistent memory:
+Both modes also include weather, local time and persistent memory.
 
 - `Weather` returns current conditions and a three-day forecast for coordinates, with daily highs and lows in °C. It tries [Open-Meteo](https://open-meteo.com/) first, then [wttr.in](https://wttr.in/) if the first provider is unavailable. Both use the same circuit breaker as web search.
 - Cara uses the Harnessed filesystem as memory in `~/.cara/memory/`, shared by the voice and text profiles. When a local question first needs the device's location, Cara asks for the town or postcode and writes the answer to `location.txt`. Later conversations read it from there. Tell Cara when the device moves to update the note. For weather, Cara can look up the coordinates of the named town or postcode using Open-Meteo geocoding.
@@ -52,8 +40,8 @@ For a question like “Wann schließt der MediaMarkt heute?”, Cara can combine
 import asyncio
 
 from cara import CaraAgent
-from cara.plugins.text import Terminal
-from cara.plugins.web_search import WebSearch
+from cara.terminal import Terminal
+from cara.web_search import WebSearch
 
 terminal = Terminal()
 web_search = WebSearch()
@@ -65,7 +53,7 @@ Harnessed SDK `Plugin` recipes mount per conversation. They expose model tools a
 
 Pass `harnessed.experimental.Extensions(directory)` as a plugin to let the model load, replace and unload Python plugins in the running conversation. Their instructions join the system prompt while mounted. Extensions execute in Cara's process with its privileges. See the [Harnessed extensions guide](https://github.com/mathisarends/harnessed/blob/v0.30.0/docs/guides/extensions.md).
 
-Harnessed kernel `PluginBase` recipes mount for the lifetime of the local application. They own devices, recognition and synthesis connections, wake word detection and interruption policies. The voice profile composes these recipes in [profiles.py](src/cara/profiles.py). The distinction lets Cara discard an inactive conversation while keeping its devices available for the next wake word.
+Harnessed kernel `PluginBase` recipes mount for the lifetime of the local application. They own devices, recognition and synthesis connections, wake word detection and interruption policies. Each capability keeps its plugin entry point beside its implementation, such as the listener and activation source in [wake_word/](src/cara/wake_word/). Cara can discard an inactive conversation while keeping its devices available for the next wake word.
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 
