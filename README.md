@@ -1,40 +1,60 @@
 # Cara
 
-Cara is starting fresh. [vision.md](vision.md) describes the product ambition and technical qualities that guide the new implementation. The technology stack and architecture remain open.
+Cara runs a Harnessed agent with a configurable model, tools and interaction plugins. The default voice profile listens for ?Hey Mycroft?, streams a confirmed utterance from Deepgram Flux to the model and speaks the response using Deepgram Aura. The text profile runs the same model and tools in a terminal.
 
-## Repository contents
+## Run
 
-- [vision.md](vision.md): the product and technical vision, including room-aware interaction, integrations, persistent tasks, and subagent coordination.
-- [libs/voice](libs/voice/README.md) runs the device-side voice client. It streams speech through Deepgram using Vocalbin and talks to Hermes Agent over ACP.
-- [AGENTS.md](AGENTS.md): repository instructions for coding agents.
-
-With a configured Hermes installation and `DEEPGRAM_API_KEY`, start the client from this directory with `uv run --project libs/voice --python 3.14 cara-voice`. Say “Hey Mycroft” to begin.
-
-## Hermes Agent terminal chat
-
-With `uv` and a configured Hermes Agent installation, run the chat from the repo root.
+Set `OPENAI_API_KEY` in the launch environment for the default OpenAI model. Voice also requires `DEEPGRAM_API_KEY`, a microphone and a playback device. From the repository root, choose a profile.
 
 ```sh
-hermes acp --check
-uv run examples/hermes_acp_chat.py
+uv run --python 3.14 cara
+uv run --python 3.14 cara --interface text
 ```
 
-The standalone client launches `hermes acp` and uses the ACP Python SDK over stdio. It initializes the connection, opens a session with the current directory, and streams text updates from each prompt. All prompts in one run share that session. Type `/exit` or press Ctrl+C to quit. The client declines ACP tool approval requests. [Client source](examples/hermes_acp_chat.py) · [ACP Python SDK](https://agentclientprotocol.github.io/python-sdk/quickstart/)
+Speak during a response to interrupt it. The follow-up listening window opens when playback finishes. In the terminal, enter `/exit` to quit.
 
-Hermes uses the launcher's profile and provider configuration. Run `hermes model` on the Hermes host if you still need to configure a provider. If `hermes acp --check` fails, follow the [Hermes ACP setup guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp).
+## Configuration
 
-Pass a custom launch command after `--` to select a profile or use an existing Hermes installation over SSH. For SSH, use a host alias you can already connect to and set `--cwd` to an absolute path on that host.
+Cara reads `cara.yml` in the launch directory. Use `--config PATH` to select another file. Existing `voice.yml` and `voice.yaml` files are also discovered. When migrating from Hermes, replace the `hermes` command and working directory section with a `model` value and remove obsolete `room`, `session.channel`, Hue and Sonos audio-focus settings. The standard installation includes the Harnessed OpenAI provider.
 
-```sh
-uv run examples/hermes_acp_chat.py -- hermes -p my-profile acp
-uv run examples/hermes_acp_chat.py --cwd /home/me/project -- ssh -T my-hermes /home/me/.local/bin/hermes acp
+```yaml
+model: openai:gpt-4.1-mini
+interface: voice
+deepgram:
+  stt_model: flux-general-multi
+  tts_model: aura-2-viktoria-de
+activation:
+  wake_word:
+    word: hey_mycroft
+barge_in:
+  type: speech
+session:
+  speech_start_timeout: 8
 ```
 
-## Archived implementation
+Set `barge_in.type` to `speech`, `wake_word` or `disabled`. The speech-start timeout stops counting once speech begins. The voice profile supports local and Sonos playback, echo cancellation and optional earcons through `integrations.sounds.enabled`.
 
-The complete implementation before the rewrite is preserved under:
+## Compose an agent
 
-- Branch: `codex/archive/pre-rewrite-2026-10-30`
-- Annotated tag: `archive/pre-rewrite-2026-10-30`
+`CaraAgent` takes a Harnessed model object or provider string and a list of plugins. Pass a Harnessed `Plugin` with a `@tool` method to give either profile a model-callable tool. The default profiles run without domain tools.
 
-The archive includes the local room integration specification changes. Its snapshot's second parent also preserves the original staged state.
+```python
+import asyncio
+
+from cara import CaraAgent
+from cara.plugins.text import Terminal
+
+terminal = Terminal()
+agent = CaraAgent("openai:gpt-4.1-mini", plugins=[terminal])
+asyncio.run(agent.run())
+```
+
+Harnessed SDK `Plugin` recipes mount per conversation. They expose model tools and model hooks. Harnessed kernel `PluginBase` recipes mount for the lifetime of the local application. They own devices, recognition and synthesis connections, wake word detection and interruption policies. The voice profile composes these recipes in [profiles.py](src/cara/profiles.py). The distinction lets Cara discard an inactive conversation while keeping its devices available for the next wake word.
+
+The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
+
+## Development
+
+Run the offline suite with `uv run --python 3.14 pytest tests`. It exercises the voice profile with simulated devices and providers, including the embedded agent loop with a real tool plugin.
+
+The [product vision](vision.md) describes Cara?s longer-term goals. The [standalone Hermes ACP example](examples/hermes_acp_chat.py) can still be run independently. The implementation before the rewrite is archived at the tag `archive/pre-rewrite-2026-10-30`.
