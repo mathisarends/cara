@@ -8,7 +8,6 @@ from uuid import uuid4
 
 from harnessed import Plugin, tool
 
-from cara.activation import Activation, ActivationSource
 from cara.audio import (
     AudioDeviceFactory,
     AudioDevices,
@@ -17,7 +16,10 @@ from cara.audio import (
     AudioInput,
     AudioOutput,
 )
-from cara.backend import (
+from cara.voice.activation import Activation, ActivationSource
+from cara.voice.hooks import BargeInSignal
+from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
+from cara.voice.spoken import (
     BackendAudio,
     BackendEvent,
     StartedTurn,
@@ -25,8 +27,6 @@ from cara.backend import (
     TurnRef,
     VoiceBackend,
 )
-from cara.barge_in import BargeInSignal
-from cara.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
 
 CHUNK = b"\x00\x00" * 1_280
 

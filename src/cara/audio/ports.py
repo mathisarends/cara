@@ -9,6 +9,15 @@ class AudioPlayback(ABC):
     async def play(self, audio: bytes) -> None: ...
 
 
+class EchoPresence(ABC):
+    """Reports how much of the captured audio is the assistant's own playback."""
+
+    @property
+    @abstractmethod
+    def echo_confidence(self) -> float:
+        """The playback's share of the recent microphone audio, in 0..1."""
+
+
 class AudioFrameSource(ABC):
     """Sequenced frames from a shared microphone capture."""
 

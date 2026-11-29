@@ -9,9 +9,9 @@ from harnessed.plugins import Filesystem
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
 from cara.agent import CaraAgent
-from cara.plugins.clock import Clock
-from cara.plugins.memory import memory_plugins
-from cara.plugins.text import Terminal
+from cara.clock import Clock
+from cara.memory import memory_plugins
+from cara.terminal import Terminal
 
 
 def test_clock_resolves_date_and_weekday_across_the_date_line():
@@ -20,7 +20,7 @@ def test_clock_resolves_date_and_weekday_across_the_date_line():
     async def exercise():
         clock = Clock()
         async with mount_plugin(clock) as plugin:
-            with patch("cara.plugins.clock.datetime") as clock_time:
+            with patch("cara.clock.plugin.datetime") as clock_time:
                 clock_time.now.side_effect = instant.astimezone
                 west = await plugin.local_datetime("Pacific/Honolulu")
                 east = await plugin.local_datetime("Pacific/Kiritimati")
