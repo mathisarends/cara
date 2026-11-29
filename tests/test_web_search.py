@@ -104,10 +104,16 @@ def test_failover_normalizes_rest_results_and_preserves_empty_searches():
         if request.url.host == "mcp.exa.ai":
             return httpx2.Response(200, json={"id": 1, "result": {"isError": True}})
         if request.url.host == "search.parallel.ai":
+            arguments = json.loads(request.content)["params"]["arguments"]
+            session_id = arguments.pop("session_id")
+            assert isinstance(session_id, str) and session_id
+            assert arguments == {"objective": "python", "search_queries": ["python"]}
             return httpx2.Response(200, text="malformed")
         if request.url.host == "api.firecrawl.dev":
+            assert json.loads(request.content) == {"query": "python", "limit": 5}
             return httpx2.Response(200, json={"success": True, "data": {"web": []}})
         assert request.headers["X-Keenable-Title"] == "cara"
+        assert json.loads(request.content) == {"query": "python", "max_results": 5}
         hit = {"url": "https://python.org", "description": "Python"}
         return httpx2.Response(200, json={"results": [hit]})
 
