@@ -1,4 +1,4 @@
-from .plugin import STT, TTS
+from .plugin import SpeechToText, TextToSpeech
 from .ports import (
     SPEECH_RECOGNITION,
     SPEECH_SYNTHESIS,
@@ -9,8 +9,8 @@ from .ports import (
 __all__ = [
     "SPEECH_RECOGNITION",
     "SPEECH_SYNTHESIS",
-    "STT",
-    "TTS",
     "SpeechRecognition",
     "SpeechSynthesis",
+    "SpeechToText",
+    "TextToSpeech",
 ]

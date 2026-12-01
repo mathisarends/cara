@@ -14,14 +14,14 @@ from cara.speech.ports import (
 )
 
 
-class STT(Plugin, provides=SPEECH_RECOGNITION):
+class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
     _audio_input = needs(BufferedAudioInput)
     _streaming_stt_factory = needs(STREAMING_STT_FACTORY)
 
     async def setup(self, scope: PluginScope) -> None:
         audio_format = self._audio_input.format
         if audio_format.channels != 1 or audio_format.sample_width != 2:
-            raise ValueError("STT requires mono PCM16 input")
+            raise ValueError("Speech-to-text requires mono PCM16 input")
         self._streaming_stt = self._streaming_stt_factory(audio_format.sample_rate)
 
     async def recognize(
@@ -38,7 +38,7 @@ class STT(Plugin, provides=SPEECH_RECOGNITION):
                     yield SpeechDetected()
 
 
-class TTS(Plugin, provides=SPEECH_SYNTHESIS):
+class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
     _incremental_tts_factory = needs(INCREMENTAL_TTS_FACTORY)
 
     def __init__(self, sample_rate: int = 24_000) -> None:
@@ -65,7 +65,8 @@ class TTS(Plugin, provides=SPEECH_SYNTHESIS):
                 or audio_format.container is not None
             ):
                 raise ValueError(
-                    f"TTS requires raw mono PCM16 output at {self._output_format.sample_rate} Hz"
+                    "Text-to-speech requires raw mono PCM16 output at "
+                    f"{self._output_format.sample_rate} Hz"
                 )
             async for chunk in speech:
                 yield chunk

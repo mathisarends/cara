@@ -17,7 +17,7 @@ from vocalbin.deepgram import events as deepgram_events
 
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices
-from cara.speech import STT, TTS
+from cara.speech import SpeechToText, TextToSpeech
 from cara.speech.deepgram import Deepgram
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.voice.activation import ListenActivation
@@ -196,8 +196,8 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     calculator = Calculator()
     audio_devices = Devices(devices)
     buffered_audio = BufferedAudio()
-    stt = STT()
-    tts = TTS()
+    speech_to_text = SpeechToText()
+    text_to_speech = TextToSpeech()
     if share_client:
         deepgram = Deepgram(
             stt_model="flux-general-multi",
@@ -219,8 +219,8 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         runtime_plugins=[
             audio_devices,
             buffered_audio,
-            stt,
-            tts,
+            speech_to_text,
+            text_to_speech,
             *speech_providers,
             conversation,
             turns,
