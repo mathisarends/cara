@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from time import monotonic
 
 _BYTES_PER_SAMPLE = 2
 
@@ -19,10 +20,11 @@ class PlaybackReference:
         if history_seconds <= 0:
             raise ValueError("history_seconds must be positive")
         self._sample_rate = sample_rate
-        self._capacity = round(history_seconds * sample_rate)
+        self._capacity = max(1, round(history_seconds * sample_rate))
         self._generation = 0
         self._first_sample = 0
         self._pcm = bytearray()
+        self._expires_at: float | None = None
 
     @property
     def sample_rate(self) -> int:
@@ -32,14 +34,32 @@ class PlaybackReference:
     def generation(self) -> int:
         return self._generation
 
+    @property
+    def history_seconds(self) -> float:
+        return self._capacity / self._sample_rate
+
+    @property
+    def has_recent_playback(self) -> bool:
+        return bool(self._pcm) and (
+            self._expires_at is None or monotonic() < self._expires_at
+        )
+
     def start_playback(self) -> None:
+        self._expires_at = None
         self._generation += 1
         self._first_sample = 0
         self._pcm.clear()
 
+    def finish_playback(self) -> None:
+        # Allow the device buffer and room reflections to decay, then stop
+        # looking for old syllables in a new user's speech.
+        self._expires_at = monotonic() + 0.5
+
     def write(self, chunk: bytes) -> None:
         if len(chunk) % _BYTES_PER_SAMPLE:
             raise ValueError("Reference PCM must contain complete samples.")
+        if chunk:
+            self._expires_at = None
         self._pcm.extend(chunk)
         excess = len(self._pcm) // _BYTES_PER_SAMPLE - self._capacity
         if excess <= 0:

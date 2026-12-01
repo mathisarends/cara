@@ -51,12 +51,10 @@ def test_diverging_filter_is_reduced_before_adaptation() -> None:
     canceller = NlmsEchoCanceller(block_size=4)
     canceller._weights.fill(2)
     history = np.ones_like(canceller._weights)
-    spectrum = np.ones(canceller._bins)
     residual_spectrum = np.ones(canceller._bins)
 
     canceller._adapt(
         history,
-        spectrum,
         residual_spectrum,
         np.ones(4),
         np.full(4, 3.0),

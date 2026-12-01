@@ -28,6 +28,7 @@ class WakeWordListener:
         settings: WakeWordSettings,
     ) -> None:
         self._buffered_audio_input = buffered_audio_input
+        self._max_echo_confidence = settings.max_echo_confidence
         self._phrase = _WAKE_WORD_PHRASES[settings.wake_word]
         self._detector = WakeWordDetector(
             settings.wake_word,
@@ -49,10 +50,17 @@ class WakeWordListener:
         return self._phrase
 
     async def detections(self) -> AsyncIterator[WakeWordDetection]:
+        skipping_echo = False
         while self._buffered_audio_input.is_running:
             reader = await self._buffered_audio_input.open_reader()
             try:
                 async for frame in reader:
+                    if frame.echo_confidence >= self._max_echo_confidence:
+                        if not skipping_echo:
+                            self._detector.reset()
+                        skipping_echo = True
+                        continue
+                    skipping_echo = False
                     before = time.monotonic()
                     detection = await self._detector.process(
                         frame.pcm,

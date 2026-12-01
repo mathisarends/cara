@@ -16,6 +16,7 @@ dependencies = [
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
     "tzlocal>=5.4.5",
+    "pywebrtc-audio>=0.2,<0.3",
 ]
 
 [project.optional-dependencies]

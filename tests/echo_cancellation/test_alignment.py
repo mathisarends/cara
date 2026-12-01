@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 import numpy as np
 
+from cara.echo_cancellation import reference as reference_module
 from cara.echo_cancellation.alignment import ReferenceAligner
 from cara.echo_cancellation.reference import PlaybackReference
 
@@ -183,6 +184,23 @@ def _reference(samples: np.ndarray) -> PlaybackReference:
     reference.start_playback()
     reference.write(samples.astype("<i2").tobytes())
     return reference
+
+
+def test_finished_playback_only_matches_during_the_room_tail(
+    monkeypatch, clock
+) -> None:
+    playback = np.random.default_rng(39).integers(-10000, 10000, 8000, dtype="<i2")
+    reference = _reference(playback)
+    aligner = _aligner(reference)
+    monkeypatch.setattr(reference_module, "monotonic", clock)
+    reference.finish_playback()
+    aligner.read(playback[:1600].tobytes())
+    assert aligner.echo_confidence > 0.9
+
+    clock.now += 1
+    heard = playback[1600:3200].tobytes()
+    assert aligner.read(heard) == bytes(len(heard))
+    assert aligner.echo_confidence == 0
 
 
 def _aligner(reference: PlaybackReference) -> ReferenceAligner:
