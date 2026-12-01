@@ -137,7 +137,7 @@ requires-dist = [
     { name = "sherpa-onnx", marker = "extra == 'speakers'", specifier = ">=2.0.3,<3" },
     { name = "sonosify", specifier = ">=0.5.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
-    { name = "vocalbin", extras = ["deepgram"], specifier = ">=0.8,<0.9" },
+    { name = "vocalbin", extras = ["deepgram"], specifier = "==0.9.0" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
 ]
 provides-extras = ["speakers"]
@@ -378,7 +378,7 @@ wheels = [
 
 [[package]]
 name = "deepgram-sdk"
-version = "5.3.4"
+version = "7.20.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
@@ -387,9 +387,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/50/8c/e7a8f8294aaa38935b95c6e08f5d372cf537c37ff9c628e657b823726645/deepgram_sdk-5.3.4.tar.gz", hash = "sha256:04eedc66f69d2387f6ec4c40d9dc96bbb7eade17ecfeff6a98dfc3a090c12cdf", size = 151917, upload-time = "2026-06-26T16:13:34.822Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/34/00ad0a83be13d11c652a08fb3d6f53b2bd6e273b52d859ad4fffc2d6cfe5/deepgram_sdk-7.20.0.tar.gz", hash = "sha256:2d908ea322b2040ea4b741c377cf8a77b8ed957eca41f22bf7426ae6b21bfd3f", size = 268696, upload-time = "2026-11-30T11:09:33.455Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/fc/39c4d50a9a062ec5776cb00bca25e3a6e547194433f250c317ca59c8096e/deepgram_sdk-5.3.4-py3-none-any.whl", hash = "sha256:4d10356b52ad1232ea28cbf7be76c9cff31d7949d27320625f54c51e50d035b3", size = 395161, upload-time = "2026-06-26T16:13:33.185Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/fe/663c15b7f389a70e72484bbbe627c578acde164a7a180c7d0640219a76f4/deepgram_sdk-7.20.0-py3-none-any.whl", hash = "sha256:b2144141cece9843f754ecf6fe8c1855889857e43216eec55afa3600f7618952", size = 690506, upload-time = "2026-11-30T11:09:32.209Z" },
 ]
 
 [[package]]
@@ -1709,21 +1709,23 @@ wheels = [
 
 [[package]]
 name = "vocalbin"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "httpx2" },
     { name = "openai" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/84/d5/3d86eaf49b1acd13f59bc995183c3ffdad7d3c82c322874990a2bcb754df/vocalbin-0.8.0.tar.gz", hash = "sha256:d9b189c0cf6cb233329816fb866504978e3f3c47560a08e22e652f86859d1ab9", size = 5851393, upload-time = "2026-10-29T21:09:00.641Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/a2/6d1ae25f62afe0ddbabbf4e60e3259992a29162aff3614a91c2d0243cb30/vocalbin-0.9.0.tar.gz", hash = "sha256:2bc6d6107be6a82a9332cdafe3b2ce7cf6f0b04db72b623cda8c66165353cd2d", size = 254687, upload-time = "2026-12-01T21:29:44.862Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/61/67bb9be211a40778de62fca0e7ac41a55c645689983c27de2ecdf04eff73/vocalbin-0.8.0-py3-none-any.whl", hash = "sha256:36edc9b080348566771b6375c629d2b5787bf4b3c68ae90b27e9ed95c7117a3f", size = 89119, upload-time = "2026-10-29T21:08:55.007Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/b0/3863a58eb9e022d66fa0bb3c9ea14a7f749e9563abe81bee8f98b3b60728/vocalbin-0.9.0-py3-none-any.whl", hash = "sha256:97fbeb0e9f6e1288af77d9955f50a4703b19b16389373c0576599560ceaf0a28", size = 97102, upload-time = "2026-12-01T21:29:43.656Z" },
 ]
 
 [package.optional-dependencies]
 deepgram = [
     { name = "deepgram-sdk" },
+    { name = "httpx" },
 ]
 
 [[package]]

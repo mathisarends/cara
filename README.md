@@ -36,6 +36,7 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
 - For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`.
 - Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
+- Add `Deepgram()` from `cara.speech.deepgram` to share a client between `DeepgramRecognition` and `DeepgramSynthesis` in a custom runtime plugin list. To give multilingual Flux language hints, pass `language_hints=["de", "en"]` to `DeepgramRecognition` with `model="flux-general-multi"`.
 
 With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker as the echo reference. It matches that audio against the microphone to track network delay and room reflections. At the default 16 kHz microphone rate, WebRTC AEC3 suppresses echo and a parallel adaptive filter helps preserve a quieter person speaking over playback. Wake word detection, barge-in and speech recognition use the cleaned microphone signal and its remaining similarity to playback. Audio from other apps on the speaker would need its own playback reference.
 
