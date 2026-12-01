@@ -1,70 +1,48 @@
-from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing
+from harnessed import Plugin, PluginScope
+from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
+from vocalbin.deepgram import Client, Credentials
 
-from harnessed import Plugin, PluginScope, needs
-from vocalbin.deepgram import StreamingSpeechToText, TextToSpeech, events
-
-from cara.audio import AudioFormat, BufferedAudioInput
-from cara.speech.ports import (
-    SPEECH_RECOGNITION,
-    SPEECH_SYNTHESIS,
-    FinalTranscript,
-    SpeechDetected,
-)
+from cara.speech.ports import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
 
 
-class DeepgramRecognition(Plugin, provides=SPEECH_RECOGNITION):
-    _audio_input = needs(BufferedAudioInput)
-
-    def __init__(self, model: str) -> None:
+class Deepgram(Plugin):
+    def __init__(
+        self,
+        *,
+        stt_model: str | None = None,
+        tts_model: str | None = None,
+        language_hints: list[str] | None = None,
+    ) -> None:
         super().__init__()
-        self._model = model
+        if stt_model is None and tts_model is None:
+            raise ValueError("Configure a Deepgram STT or TTS model")
+        self._stt_model = stt_model
+        self._tts_model = tts_model
+        self._language_hints = None if language_hints is None else language_hints.copy()
 
     async def setup(self, scope: PluginScope) -> None:
-        fmt = self._audio_input.format
-        if fmt.channels != 1 or fmt.sample_width != 2:
-            raise ValueError("Deepgram requires mono PCM16 input")
-        recognizer = StreamingSpeechToText(
-            model=self._model, sample_rate=fmt.sample_rate
-        )
-        self._recognizer = await scope.enter(recognizer)
+        credentials = Credentials(_env_file=".env")
+        deepgram_client = Client(api_key=credentials.api_key.get_secret_value())
+        await scope.enter(deepgram_client)
 
-    async def recognize(
-        self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
-        stream = self._recognizer.stream(audio)
-        async with aclosing(stream):
-            async for event in stream:
-                if isinstance(event, events.TurnEnd):
-                    yield FinalTranscript(event.transcript.strip())
-                    return
-                if isinstance(event, events.TurnStart) or (
-                    isinstance(event, events.TurnUpdate) and event.transcript.strip()
-                ):
-                    yield SpeechDetected()
+        if (stt_model := self._stt_model) is not None:
 
+            def create_stt(sample_rate: int) -> StreamingSpeechToText:
+                return deepgram_client.streaming_stt(
+                    model=stt_model,
+                    sample_rate=sample_rate,
+                    language_hints=self._language_hints,
+                )
 
-class DeepgramSynthesis(Plugin, provides=SPEECH_SYNTHESIS):
-    def __init__(self, model: str, sample_rate: int = 24_000) -> None:
-        super().__init__()
-        self._model = model
-        self._output_format = AudioFormat(sample_rate=sample_rate)
+            scope.provide(STREAMING_STT_FACTORY, create_stt)
 
-    @property
-    def output_format(self) -> AudioFormat:
-        return self._output_format
+        if (tts_model := self._tts_model) is not None:
 
-    async def setup(self, scope: PluginScope) -> None:
-        synthesizer = TextToSpeech(
-            model=self._model,
-            sample_rate=self.output_format.sample_rate,
-            flush_on="chunk",
-        )
-        self._synthesizer = await scope.enter(synthesizer)
-        await self._synthesizer.connect()
+            def create_tts(sample_rate: int) -> IncrementalTextToSpeech:
+                return deepgram_client.tts(
+                    model=tts_model,
+                    sample_rate=sample_rate,
+                    flush_on="chunk",
+                )
 
-    async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
-        stream = self._synthesizer.stream_incremental(phrases)
-        async with aclosing(stream):
-            async for chunk in stream:
-                yield chunk
+            scope.provide(INCREMENTAL_TTS_FACTORY, create_tts)

@@ -47,7 +47,7 @@ _PUNCTUATION = re.compile(r"[.!?;:,\n](?:\s|$)")
 
 def _phrase_boundary(text: str, first_phrase: bool) -> int:
     # After the first audio, larger phrases preserve prosody and conserve
-    # Deepgram's per-connection flush budget.
+    # the speech provider's flush budget.
     minimum, maximum = (0, 56) if first_phrase else (80, 220)
     punctuation = _PUNCTUATION.search(text, minimum, maximum)
     if punctuation:

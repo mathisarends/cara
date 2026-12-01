@@ -1,3 +1,3 @@
-from .plugin import DeepgramRecognition, DeepgramSynthesis
+from .plugin import Deepgram
 
-__all__ = ["DeepgramRecognition", "DeepgramSynthesis"]
+__all__ = ["Deepgram"]

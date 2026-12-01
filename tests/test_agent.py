@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 
+import pytest
 from doubles import (
     CHUNK,
     Calculator,
@@ -11,11 +12,13 @@ from doubles import (
 from harnessed import Plugin, Skill, SkillSource, SkillTools, hook
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
-from vocalbin.deepgram import events
+from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
+from vocalbin.deepgram import events as deepgram_events
 
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices
-from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
+from cara.speech import SpeechToText, TextToSpeech
+from cara.speech.deepgram import Deepgram
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.voice.activation import ListenActivation
 from cara.voice.hooks import CollectVoiceInputs
@@ -81,21 +84,27 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
     assert resource.text == "Moin!"
 
 
-def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
+@pytest.mark.parametrize("share_client", [True, False], ids=["shared", "separate"])
+def test_voice_plugins_stream_only_spoken_text_and_close_devices(
+    monkeypatch, tmp_path, share_client
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEEPGRAM_API_KEY", raising=False)
+    (tmp_path / ".env").write_text("DEEPGRAM_API_KEY=offline-test\n", encoding="utf-8")
     devices = FakeAudioDevices()
     activation = ManualActivationSource()
     tool_activity = []
-    closed = []
+    lifecycle = []
     phrases = []
 
     class Capture:
-        async def __aenter__(self):
-            return self
+        def listen(self, audio: AsyncIterator[bytes]) -> Stream[events.Event]:
+            turns = self._turns(audio)
+            return Stream(turns)
 
-        async def __aexit__(self, *_):
-            closed.append("recognition")
-
-        async def stream(self, audio: AsyncIterator[bytes]):
+        async def _turns(
+            self, audio: AsyncIterator[bytes]
+        ) -> AsyncGenerator[events.Event]:
             async for frame in audio:
                 assert frame == CHUNK
                 fields = {
@@ -103,27 +112,59 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
                     "turn_index": 0,
                     "end_of_turn_confidence": 0.9,
                 }
-                yield events.TurnUpdate(transcript="partial", **fields)
-                yield events.TurnEagerEnd(transcript="tentative", **fields)
-                yield events.TurnEnd(transcript="What is two plus three?", **fields)
+                try:
+                    yield deepgram_events.TurnUpdate(transcript="partial", **fields)
+                    yield deepgram_events.TurnEagerEnd(transcript="tentative", **fields)
+                    yield deepgram_events.TurnEnd(
+                        transcript="What is two plus three?", **fields
+                    )
+                finally:
+                    lifecycle.append("recognition stream closed")
                 return
 
-    class Speaker:
+    class Speaker(Connectable):
+        async def connect(self):
+            lifecycle.append("synthesis connected")
+
+        def stream(self, text: AsyncIterator[str]) -> SpeechStream:
+            chunks = self._synthesize(text)
+            audio_format = AudioFormat(Encoding.PCM_S16LE, 24_000)
+            return SpeechStream(chunks, audio_format)
+
+        async def _synthesize(self, text: AsyncIterator[str]) -> AsyncGenerator[bytes]:
+            try:
+                async for phrase in text:
+                    phrases.append(phrase)
+                    yield CHUNK
+            finally:
+                lifecycle.append("synthesis stream closed")
+
+    class DeepgramClient:
+        def __init__(self, *, api_key: str) -> None:
+            assert api_key == "offline-test"
+
         async def __aenter__(self):
+            lifecycle.append("client opened")
             return self
 
         async def __aexit__(self, *_):
-            closed.append("synthesis")
+            lifecycle.append("client closed")
 
-        async def connect(self):
-            pass
+        def streaming_stt(self, *, model, sample_rate, language_hints):
+            assert (model, sample_rate, language_hints) == (
+                "flux-general-multi",
+                16_000,
+                ["de", "en"],
+            )
+            return Capture()
 
-        async def stream_incremental(
-            self, text: AsyncIterator[str]
-        ) -> AsyncGenerator[bytes]:
-            async for phrase in text:
-                phrases.append(phrase)
-                yield CHUNK
+        def tts(self, *, model, sample_rate, flush_on):
+            assert (model, sample_rate, flush_on) == (
+                "aura-2-viktoria-de",
+                24_000,
+                "chunk",
+            )
+            return Speaker()
 
     class Button(Plugin):
         @hook(CollectVoiceInputs)
@@ -147,10 +188,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
         def _finish(self, event):
             activation.end()
 
-    monkeypatch.setattr(
-        "cara.speech.deepgram.plugin.StreamingSpeechToText", lambda **_: Capture()
-    )
-    monkeypatch.setattr("cara.speech.deepgram.plugin.TextToSpeech", lambda **_: Speaker())
+    monkeypatch.setattr("cara.speech.deepgram.plugin.Client", DeepgramClient)
     model = ScriptedModel(
         [call(Calculator.add, left=2, right=3), reply("Five.", reasoning="private")]
     )
@@ -158,8 +196,21 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
     calculator = Calculator()
     audio_devices = Devices(devices)
     buffered_audio = BufferedAudio()
-    recognition = DeepgramRecognition(model="flux-general-multi")
-    synthesis = DeepgramSynthesis(model="aura-2-viktoria-de")
+    speech_to_text = SpeechToText()
+    text_to_speech = TextToSpeech()
+    if share_client:
+        deepgram = Deepgram(
+            stt_model="flux-general-multi",
+            tts_model="aura-2-viktoria-de",
+            language_hints=["de", "en"],
+        )
+        speech_providers = [deepgram]
+    else:
+        deepgram_stt = Deepgram(
+            stt_model="flux-general-multi", language_hints=["de", "en"]
+        )
+        deepgram_tts = Deepgram(tts_model="aura-2-viktoria-de")
+        speech_providers = [deepgram_stt, deepgram_tts]
     conversation = SpokenConversation(speech_start_timeout=8.0)
     turns = VoiceTurns()
     agent = CaraAgent(
@@ -168,8 +219,9 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
         runtime_plugins=[
             audio_devices,
             buffered_audio,
-            recognition,
-            synthesis,
+            speech_to_text,
+            text_to_speech,
+            *speech_providers,
             conversation,
             turns,
             button,
@@ -188,5 +240,13 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(monkeypatch):
         (AssistantToolStarted, "add"),
         (AssistantToolCompleted, "add"),
     ]
-    assert closed == ["synthesis", "recognition"]
+    client_count = 1 if share_client else 2
+    expected_lifecycle = ["client opened"] * client_count
+    expected_lifecycle += [
+        "synthesis connected",
+        "recognition stream closed",
+        "synthesis stream closed",
+    ]
+    expected_lifecycle += ["client closed"] * client_count
+    assert lifecycle == expected_lifecycle
     assert devices.input.stop_calls == devices.output.stop_calls == 1
