@@ -37,6 +37,10 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 - For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`.
 - Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
 
+With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker as the echo reference. It matches that audio against the microphone to track network delay and room reflections. At the default 16 kHz microphone rate, WebRTC AEC3 suppresses echo and a parallel adaptive filter helps preserve a quieter person speaking over playback. Wake word detection, barge-in and speech recognition use the cleaned microphone signal and its remaining similarity to playback. Audio from other apps on the speaker would need its own playback reference.
+
+The default reference history is eight seconds. Cara allows up to four seconds of queued audio ahead of real time, leaving the other half available for speaker delay. For a speaker with a larger prebuffer or a longer delay, increase `EchoCancellationSettings(reference_history_seconds=...)` accordingly.
+
 ## Compose an agent
 
 `CaraAgent` takes a Harnessed model object or provider string. The composition passes `harnessed.Plugin` instances through two arguments. Use `runtime_plugins` for capabilities that start with the application and `plugins` for capabilities that mount with each conversation. A conversation plugin can expose a model tool with `@tool`.
@@ -62,5 +66,7 @@ The voice control loop serializes changes of speaker. At barge-in it stops playb
 ## Development
 
 Run the offline suite with `uv run --python 3.14 pytest tests`. It exercises the voice runtime with simulated devices and providers, including the embedded agent loop with a real tool plugin.
+
+Run `uv run --locked pytest tests/echo_cancellation` for the offline acoustic stress tests. They exercise burst delivery, delay jumps, independent device clocks, speaker clipping and room reflections. The double-talk case checks how much of a known second voice survives and reaches the default echo gate.
 
 The [product vision](vision.md) describes Cara?s longer-term goals. The [standalone Hermes ACP example](examples/hermes_acp_chat.py) can still be run independently. The implementation before the rewrite is archived at the tag `archive/pre-rewrite-2026-10-30`.

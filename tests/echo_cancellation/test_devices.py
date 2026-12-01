@@ -3,7 +3,8 @@ import io
 import wave
 from pathlib import Path
 
-from doubles import FakeAudioDevices
+import numpy as np
+from doubles import FakeAudioDevices, RecordingAudioOutput
 from harnessed.kernel import Scope
 
 from cara.audio import AudioFormat
@@ -16,6 +17,7 @@ from cara.echo_cancellation import (
     PlaybackReference,
     ReferenceTapOutput,
 )
+from cara.echo_cancellation import devices as echo_devices
 from cara.voice.lifecycle import WakeWordDetected
 from cara.voice.lifecycle.events import VoiceOpening
 from cara.voice.playback import PlaybackController
@@ -103,3 +105,69 @@ def test_earcon_playback_is_available_as_mono_microphone_reference(
     assert reference.read(0, _FRAMES) == (
         (1000).to_bytes(2, "little", signed=True) * _FRAMES
     )
+
+
+def test_fractional_rate_reference_is_independent_of_stereo_chunk_boundaries() -> None:
+    rng = np.random.default_rng(101)
+    stereo = rng.integers(-16384, 16384, (44100, 2), dtype="<i2")
+
+    async def render(chunk_frames: int) -> bytes:
+        reference = PlaybackReference(_SAMPLE_RATE)
+        output = RecordingAudioOutput()
+        tap = ReferenceTapOutput(output, reference)
+        await tap.start(sample_rate=44_100, channels=2)
+        for start in range(0, len(stereo), chunk_frames):
+            await tap.play_chunk(stereo[start : start + chunk_frames].tobytes())
+        assert b"".join(output.chunks) == stereo.tobytes()
+        return reference.snapshot().pcm
+
+    whole = asyncio.run(render(len(stereo)))
+    assert len(whole) == 2 * _SAMPLE_RATE
+    assert asyncio.run(render(67)) == whole
+
+
+def test_large_tts_burst_keeps_audible_samples_in_history(monkeypatch, clock) -> None:
+    reference = PlaybackReference(_SAMPLE_RATE, history_seconds=2)
+    output = RecordingAudioOutput()
+    tap = ReferenceTapOutput(output, reference)
+    data = np.random.default_rng(13).integers(
+        -16384, 16384, 6 * _SAMPLE_RATE, dtype="<i2"
+    )
+    checked = []
+
+    async def advance(seconds: float) -> None:
+        clock.now += seconds
+        # A listener hears the stream 750 ms after the acoustic clock started.
+        index = int((clock.now - 0.75) * _SAMPLE_RATE)
+        if index >= 0:
+            assert reference.read(index, 160) == data[index : index + 160].tobytes()
+            checked.append(index)
+
+    monkeypatch.setattr(echo_devices, "monotonic", clock)
+    monkeypatch.setattr(echo_devices, "sleep", advance)
+
+    async def run() -> None:
+        await tap.start(sample_rate=_SAMPLE_RATE, channels=1)
+        await tap.play_chunk(data.tobytes())
+
+    asyncio.run(run())
+    assert checked and checked[-1] >= 4 * _SAMPLE_RATE
+    assert b"".join(output.chunks) == data.tobytes()
+
+
+def test_interrupted_burst_does_not_resume_after_clear(monkeypatch) -> None:
+    reference = PlaybackReference(_SAMPLE_RATE, history_seconds=1)
+    output = RecordingAudioOutput()
+    tap = ReferenceTapOutput(output, reference)
+
+    async def interrupt(_: float) -> None:
+        await tap.clear_buffer()
+
+    monkeypatch.setattr(echo_devices, "sleep", interrupt)
+
+    async def run() -> None:
+        await tap.start(sample_rate=_SAMPLE_RATE, channels=1)
+        await tap.play_chunk(bytes(4 * _SAMPLE_RATE))
+
+    asyncio.run(run())
+    assert len(b"".join(output.chunks)) == _SAMPLE_RATE

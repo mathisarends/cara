@@ -159,6 +159,33 @@ def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
     assert "overran the audio buffer" in caplog.text
 
 
+def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
+    detector_factory: Callable[..., list[_Detector]],
+    detection_result: _DetectionResult,
+) -> None:
+    created = detector_factory(None, detection_result)
+    buffered_input = _BufferedInput(
+        [
+            AudioFrame(0, b"start of phrase"),
+            AudioFrame(1, b"speaker wake word", echo_confidence=0.8),
+            AudioFrame(2, b"speaker tail", echo_confidence=0.7),
+            AudioFrame(3, b"user wake word", echo_confidence=0.1),
+        ]
+    )
+    settings = WakeWordSettings()
+    listener = WakeWordListener(
+        cast(BufferedAudioInput, buffered_input), settings=settings
+    )
+
+    detections = asyncio.run(_collect(listener.detections()))
+    assert [d.sequence for d in detections] == [3]
+    assert created[0].reset_count == 1
+    assert [pcm for pcm, _ in created[0].calls] == [
+        b"start of phrase",
+        b"user wake word",
+    ]
+
+
 async def _collect(
     detections: AsyncIterator[WakeWordDetection],
 ) -> list[WakeWordDetection]:

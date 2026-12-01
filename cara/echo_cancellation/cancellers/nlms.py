@@ -84,13 +84,15 @@ class NlmsEchoCanceller(EchoCanceller):
             self._gain = 0.5 * self._gain + 0.5
             return residual
 
-        self._adapt(history, spectrum, residual_spectrum, near, residual)
+        self._adapt(history, residual_spectrum, near, residual)
+        if self._residual_leakage <= 0:
+            return residual
+        echo_spectrum = np.fft.rfft(np.concatenate([self._pad, echo]))
         return self._suppress(echo_spectrum, residual_spectrum, residual)
 
     def _adapt(
         self,
         history: np.ndarray,
-        spectrum: np.ndarray,
         residual_spectrum: np.ndarray,
         near: np.ndarray,
         residual: np.ndarray,
@@ -100,8 +102,12 @@ class NlmsEchoCanceller(EchoCanceller):
             self._weights *= 0.5
             return
 
-        self._power = 0.8 * self._power + 0.2 * np.abs(spectrum) ** 2
-        step = self._step_size / (self._partitions * self._power + _EPS)
+        # Every delayed partition contributes to the gradient. Normalizing by
+        # just the newest render block makes older, louder speech unstable
+        # when playback falls quiet.
+        power = np.sum(np.abs(history) ** 2, axis=0)
+        self._power = 0.8 * self._power + 0.2 * power
+        step = self._step_size / (np.maximum(power, self._power) + _EPS)
         self._weights += self._constrain(np.conj(history) * (step * residual_spectrum))
 
     def _constrain(self, gradient: np.ndarray) -> np.ndarray:
@@ -116,9 +122,6 @@ class NlmsEchoCanceller(EchoCanceller):
         residual_spectrum: np.ndarray,
         residual: np.ndarray,
     ) -> np.ndarray:
-        if self._residual_leakage <= 0:
-            return residual
-
         residual_power = np.abs(residual_spectrum) ** 2
         echo_power = np.abs(echo_spectrum) ** 2
         target = residual_power / (
