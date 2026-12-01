@@ -12,6 +12,8 @@ from cara.agent import Conversation
 from cara.audio.models import AudioFormat, AudioFrame
 from cara.speech.ports import (
     FinalTranscript,
+    SpeakerMatch,
+    SpeakerRecognizer,
     SpeechDetected,
     SpeechRecognition,
     SpeechSynthesis,
@@ -34,7 +36,12 @@ class SpokenTurns(VoiceBackend):
         synthesizer: SpeechSynthesis,
         conversation: Conversation,
         speech_start_timeout: float,
+        *,
+        speaker_recognizer: SpeakerRecognizer | None = None,
     ) -> None:
+        if speaker_recognizer is not None and input_format != AudioFormat():
+            raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
+        self._speaker_recognizer = speaker_recognizer
         self._input_format = input_format
         self._transcriber = transcriber
         self._synthesizer = synthesizer
@@ -106,12 +113,24 @@ class SpokenTurns(VoiceBackend):
 
     async def _run_turn(self, turn: TurnRef, microphone: asyncio.Queue[bytes]) -> None:
         try:
-            transcript = await self._transcribe(turn, microphone)
+            sample = bytearray() if self._speaker_recognizer is not None else None
+            transcript = await self._transcribe(turn, microphone, sample)
             if not transcript:
                 self._events.put_nowait(backend.TurnDiscarded(turn))
                 await self._end_conversation("inactivity")
                 return
-            self._events.put_nowait(backend.TranscriptCompleted(turn))
+            speaker = None
+            if self._speaker_recognizer is not None and sample is not None:
+                try:
+                    speaker = await asyncio.to_thread(
+                        self._speaker_recognizer.identify, bytes(sample)
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not identify the speaker for turn %s", turn.id
+                    )
+                    speaker = SpeakerMatch()
+            self._events.put_nowait(backend.TranscriptCompleted(turn, speaker))
             await self._speak(turn, transcript)
             audio_end = backend.BackendAudioEnd(turn)
             await self._audio.put(audio_end)
@@ -122,8 +141,10 @@ class SpokenTurns(VoiceBackend):
         finally:
             microphone.shutdown(immediate=True)
 
-    async def _transcribe(self, turn: TurnRef, microphone: asyncio.Queue[bytes]) -> str:
-        audio = _microphone_frames(microphone)
+    async def _transcribe(
+        self, turn: TurnRef, microphone: asyncio.Queue[bytes], sample: bytearray | None
+    ) -> str:
+        audio = _microphone_frames(microphone, sample)
         stream = self._transcriber.recognize(audio)
         heard_speech = False
         async with aclosing(audio), aclosing(stream):
@@ -235,12 +256,19 @@ class SpokenTurns(VoiceBackend):
             self._events.put_nowait(backend.SessionClosed("closed"))
 
 
-async def _microphone_frames(microphone: asyncio.Queue[bytes]) -> AsyncGenerator[bytes]:
+async def _microphone_frames(
+    microphone: asyncio.Queue[bytes], sample: bytearray | None
+) -> AsyncGenerator[bytes]:
     while True:
         try:
-            yield await microphone.get()
+            frame = await microphone.get()
         except asyncio.QueueShutDown:
             return
+        if sample is not None:
+            sample.extend(frame)
+            # Keep recent audio so a long wake/follow-up pause cannot fill the sample.
+            del sample[: -12 * 16_000 * 2]
+        yield frame
 
 
 async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncIterator[str]:

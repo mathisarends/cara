@@ -1,8 +1,9 @@
-from harnessed import Plugin, PluginScope, hook, needs
+from harnessed import Plugin, PluginScope, hook, needs, observes
 
 from cara.agent import AgentStarted, Conversation
 from cara.audio import AudioOutput, BufferedAudioInput
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
+from cara.speech.ports import SPEAKER_RECOGNITION
 from cara.voice.lifecycle import VoiceLifecycleEvent
 from cara.voice.lifecycle.trace import LifecycleTrace
 from cara.voice.runtime import VoiceRuntime
@@ -14,6 +15,7 @@ class SpokenConversation(Plugin):
     _conversation = needs(Conversation)
     _audio_input = needs(BufferedAudioInput)
     _recognition = needs(SPEECH_RECOGNITION)
+    _speaker_recognizer = observes(SPEAKER_RECOGNITION)
     _synthesis = needs(SPEECH_SYNTHESIS)
 
     def __init__(self, speech_start_timeout: float) -> None:
@@ -27,6 +29,7 @@ class SpokenConversation(Plugin):
             self._synthesis,
             self._conversation,
             self._speech_start_timeout,
+            speaker_recognizer=self._speaker_recognizer,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)

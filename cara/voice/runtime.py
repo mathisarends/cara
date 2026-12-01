@@ -255,8 +255,8 @@ class VoiceRuntime:
                 await self._begin_capture(turn)
             case backend.TranscriptUpdated(turn=turn):
                 self._on_user_speech(turn)
-            case backend.TranscriptCompleted(turn=turn):
-                await self._on_transcript_completed(turn)
+            case backend.TranscriptCompleted() as completed:
+                await self._on_transcript_completed(completed)
             case backend.AssistantTextStarted(turn=turn):
                 self._publish(AssistantTextStarted(turn_id=turn.id))
             case backend.AssistantToolStarted(turn=turn, name=name):
@@ -284,7 +284,10 @@ class VoiceRuntime:
                 self._state = replace(capturing, speech_detected=True)
                 self._publish(UserSpeechStarted(turn_id=turn.id))
 
-    async def _on_transcript_completed(self, turn: TurnRef) -> None:
+    async def _on_transcript_completed(
+        self, completed: backend.TranscriptCompleted
+    ) -> None:
+        turn = completed.turn
         capturing = self._state
         if not isinstance(capturing, _Capturing) or capturing.turn != turn:
             logger.debug("Ignoring the transcript of inactive voice turn %s", turn.id)
@@ -292,7 +295,7 @@ class VoiceRuntime:
         await self._stop_upload()
         if not capturing.speech_detected:
             self._publish(UserSpeechStarted(turn_id=turn.id))
-        self._publish(UserSpeechEnded(turn_id=turn.id))
+        self._publish(UserSpeechEnded(turn_id=turn.id, speaker=completed.speaker))
         await self._await_assistant(turn)
 
     async def _on_barge_in(self, signal: BargeInSignal) -> None:

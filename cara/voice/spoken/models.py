@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from cara.speech.ports import SpeakerMatch
 from cara.voice.activation import ActivationKind
 
 
@@ -51,6 +52,7 @@ class TranscriptCompleted:
     """The user's part of the turn is over; the assistant takes it from here."""
 
     turn: TurnRef
+    speaker: SpeakerMatch | None = None
 
 
 @dataclass(frozen=True, slots=True)
