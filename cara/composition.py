@@ -8,6 +8,8 @@ from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
 from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.memory import Memory
+from cara.speakers import SpeakerIdentification
+from cara.speakers.recognizer import DATABASE_FILENAME
 from cara.speech.deepgram import DeepgramRecognition, DeepgramSynthesis
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
@@ -54,11 +56,12 @@ def create_agent() -> CaraAgent:
         buffered_audio,
         recognition,
         synthesis,
-        conversation,
-        activation,
-        barge_in,
-        turns,
     ]
+    speakers = Path.home() / ".cara" / "speakers"
+    if (speakers / DATABASE_FILENAME).is_file():
+        speaker_identification = SpeakerIdentification(speakers)
+        runtime_plugins.append(speaker_identification)
+    runtime_plugins.extend([conversation, activation, barge_in, turns])
     session_plugins = [web_search, weather, clock, memory]
     return CaraAgent(
         "openai:gpt-4.1-mini",

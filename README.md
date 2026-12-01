@@ -12,6 +12,22 @@ uv run python -m cara
 
 Speak during a response to interrupt it. The follow-up listening window opens when playback finishes. Press Ctrl+C to quit.
 
+## Local speaker identification
+
+Enroll each participant once. Speak a different sentence during each of the three five-second microphone recordings.
+
+```sh
+uv run --extra speakers python -m cara.speakers enroll Mathis
+uv run --extra speakers python -m cara.speakers identify
+uv run --extra speakers python -m cara
+```
+
+The first enrollment downloads a checksum-verified 30 MB speaker model. The standalone commands run locally without API keys. Enrollment stores the name and a voice embedding in `~/.cara/speakers/voices.sqlite3`. You can also pass one or more 16 kHz mono PCM16 WAV files after the enrollment name, or one WAV after `identify`.
+
+Once enrolled, Cara logs the speaker name or `unknown` at the end of each utterance, including follow-ups. Plugins can read the match from `UserSpeechEnded.speaker`. The matcher uses up to the last twelve seconds of input and requires at least one second of detected speech. It rejects weak or ambiguous matches. This version labels one speaker per utterance. Everyone still shares the same conversation and memory.
+
+To reproduce the synthetic voice test on Windows with the German OneCore voices Hedda, Stefan and Katja installed, set `$env:CARA_TEST_SPEAKERS = '1'` in PowerShell and run `uv run --extra speakers pytest tests/speakers`. The test uses a temporary enrollment directory.
+
 ## Configuration
 
 Set the model, plugins and their options in [composition.py](cara/composition.py). Move any settings from an existing YAML profile to the corresponding constructor there. The default composition uses local audio devices, echo cancellation, and `InterruptOnSpeech`.

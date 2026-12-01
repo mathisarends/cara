@@ -17,6 +17,16 @@ class FinalTranscript:
     text: str
 
 
+@dataclass(frozen=True, slots=True)
+class SpeakerMatch:
+    name: str | None = None
+    similarity: float | None = None
+
+
+class SpeakerRecognizer(Protocol):
+    def identify(self, pcm: bytes) -> SpeakerMatch: ...
+
+
 class SpeechRecognition(Protocol):
     def recognize(
         self, audio: AsyncIterator[bytes]
@@ -31,4 +41,5 @@ class SpeechSynthesis(Protocol):
 
 
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
+SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
