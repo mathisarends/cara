@@ -10,7 +10,8 @@ from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.memory import Memory
 from cara.speakers import SpeakerIdentification
 from cara.speakers.recognizer import DATABASE_FILENAME
-from cara.speech.deepgram import Deepgram, DeepgramRecognition, DeepgramSynthesis
+from cara.speech import STT, TTS
+from cara.speech.deepgram import Deepgram
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.weather import Weather
@@ -32,9 +33,9 @@ def create_agent() -> CaraAgent:
     echo_settings = EchoCancellationSettings()
     echo_cancellation = EchoCancellation(echo_settings)
     buffered_audio = BufferedAudio()
-    deepgram = Deepgram()
-    recognition = DeepgramRecognition(model="flux-general-multi")
-    synthesis = DeepgramSynthesis(model="aura-2-viktoria-de")
+    deepgram = Deepgram(stt_model="flux-general-multi", tts_model="aura-2-viktoria-de")
+    stt = STT()
+    tts = TTS()
     conversation = SpokenConversation(speech_start_timeout=8.0)
     wake_word_settings = WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
     activation = WakeWordActivation(wake_word_settings)
@@ -56,8 +57,8 @@ def create_agent() -> CaraAgent:
         echo_cancellation,
         buffered_audio,
         deepgram,
-        recognition,
-        synthesis,
+        stt,
+        tts,
     ]
     speakers = Path.home() / ".cara" / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():

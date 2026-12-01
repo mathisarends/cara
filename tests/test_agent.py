@@ -12,12 +12,13 @@ from doubles import (
 from harnessed import Plugin, Skill, SkillSource, SkillTools, hook
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
-from vocalbin import AudioFormat, Encoding, SpeechStream, Stream, events
+from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
 from vocalbin.deepgram import events as deepgram_events
 
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices
-from cara.speech.deepgram import Deepgram, DeepgramRecognition, DeepgramSynthesis
+from cara.speech import STT, TTS
+from cara.speech.deepgram import Deepgram
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.voice.activation import ListenActivation
 from cara.voice.hooks import CollectVoiceInputs
@@ -121,7 +122,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
                     lifecycle.append("recognition stream closed")
                 return
 
-    class Speaker:
+    class Speaker(Connectable):
         async def connect(self):
             lifecycle.append("synthesis connected")
 
@@ -195,14 +196,21 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     calculator = Calculator()
     audio_devices = Devices(devices)
     buffered_audio = BufferedAudio()
-    deepgram = Deepgram()
-    recognition = DeepgramRecognition(
-        model="flux-general-multi", language_hints=["de", "en"]
-    )
-    synthesis = DeepgramSynthesis(model="aura-2-viktoria-de")
-    speech_plugins = [recognition, synthesis]
+    stt = STT()
+    tts = TTS()
     if share_client:
-        speech_plugins.append(deepgram)
+        deepgram = Deepgram(
+            stt_model="flux-general-multi",
+            tts_model="aura-2-viktoria-de",
+            language_hints=["de", "en"],
+        )
+        speech_providers = [deepgram]
+    else:
+        deepgram_stt = Deepgram(
+            stt_model="flux-general-multi", language_hints=["de", "en"]
+        )
+        deepgram_tts = Deepgram(tts_model="aura-2-viktoria-de")
+        speech_providers = [deepgram_stt, deepgram_tts]
     conversation = SpokenConversation(speech_start_timeout=8.0)
     turns = VoiceTurns()
     agent = CaraAgent(
@@ -211,7 +219,9 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         runtime_plugins=[
             audio_devices,
             buffered_audio,
-            *speech_plugins,
+            stt,
+            tts,
+            *speech_providers,
             conversation,
             turns,
             button,

@@ -1,8 +1,9 @@
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
 from harnessed.kernel import Key
+from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
 
 from cara.audio.models import AudioFormat
 
@@ -43,3 +44,9 @@ class SpeechSynthesis(Protocol):
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
 SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
+STREAMING_STT_FACTORY = Key[Callable[[int], StreamingSpeechToText]](
+    "cara.speech.streaming_stt_factory"
+)
+INCREMENTAL_TTS_FACTORY = Key[Callable[[int], IncrementalTextToSpeech]](
+    "cara.speech.incremental_tts_factory"
+)
