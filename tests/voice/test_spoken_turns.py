@@ -5,7 +5,7 @@ from contextlib import AsyncExitStack
 import pytest
 from doubles import Calculator
 from harnessed import Agent, Plugin, hook, tool
-from harnessed.events import TurnEndedEvent
+from harnessed.events import InboxAddedEvent, TextDeltaEvent, TurnEndedEvent
 from harnessed.kernel import Scope
 from harnessed.models import (
     ModelChunk,
@@ -45,12 +45,19 @@ class _Synthesizer:
 
 class _TrainSearch(Plugin):
     def __init__(
-        self, started: asyncio.Event, release: asyncio.Event, finished: asyncio.Event
+        self,
+        started: asyncio.Event,
+        release: asyncio.Event,
+        finished: asyncio.Event,
+        *,
+        hold_result: bool,
     ) -> None:
         super().__init__()
         self._started = started
         self._release = release
         self._finished = finished
+        self._follow_up_admitted = asyncio.Event()
+        self._hold_result = hold_result
 
     @tool(readonly=True)
     async def connections(self) -> str:
@@ -63,6 +70,11 @@ class _TrainSearch(Plugin):
     async def _turn_finished(self, event: SessionAppended) -> None:
         if isinstance(event.event, TurnEndedEvent):
             self._finished.set()
+            if self._hold_result:
+                # The turn has committed, but its result handle is still pending.
+                await self._follow_up_admitted.wait()
+        elif isinstance(event.event, InboxAddedEvent) and self._finished.is_set():
+            self._follow_up_admitted.set()
 
 
 @pytest.mark.parametrize("finish_during_capture", [False, True])
@@ -74,7 +86,9 @@ def test_spoken_corrections_steer_one_running_search(
     async def run() -> None:
         started, release = asyncio.Event(), asyncio.Event()
         finished = asyncio.Event()
-        search = _TrainSearch(started, release, finished)
+        search = _TrainSearch(
+            started, release, finished, hold_result=finish_during_capture
+        )
         responses: list[str | ModelResponse] = [call(_TrainSearch.connections)]
         if finish_during_capture:
             responses.append("Two trains available.")
@@ -174,6 +188,46 @@ def test_spoken_corrections_steer_one_running_search(
     asyncio.run(run())
 
 
+def test_correction_reaches_the_running_model_turn_before_it_finishes() -> None:
+    async def run() -> None:
+        finish_draft = asyncio.Event()
+        correction = "Only direct trains."
+
+        async def answer(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+            if any(message.text == correction for message in request.messages):
+                yield ModelChunk(text="The direct train leaves at eight.")
+                return
+            yield ModelChunk(text="There are two options. ")
+            await finish_draft.wait()
+            yield ModelChunk(text="One requires a transfer.")
+
+        model = CallbackModel(answer)
+        agent = Agent(model=model)
+        conversation = Conversation(agent)
+        async with asyncio.timeout(5), AsyncExitStack() as resources:
+            resources.push_async_callback(conversation.close)
+            async with conversation.stream("Find trains to Hamburg.") as stream:
+                async for event in stream:
+                    if isinstance(event, TextDeltaEvent):
+                        break
+                conversation.detach_playback()
+            async with conversation.steer(correction) as stream:
+                finish_draft.set()
+                spoken = [
+                    event.text
+                    async for event in stream
+                    if isinstance(event, TextDeltaEvent)
+                ]
+            assert "".join(spoken) == "The direct train leaves at eight."
+            assert len(model.requests) == 2
+            assert any(
+                "One requires a transfer." in message.text
+                for message in model.requests[-1].messages
+            )
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize(
     "outcome", ["feedback", "answer", "interrupt", "error", "skip"]
 )
@@ -238,6 +292,7 @@ def test_acknowledgement_races_the_answer_in_one_voice_turn(outcome: str) -> Non
             await asyncio.gather(main_started.wait(), feedback_started.wait())
             if outcome == "interrupt":
                 await turns.interrupt(turn, 1)
+                await turns.close()
             else:
                 if outcome != "answer":
                     release_feedback.set()
@@ -302,7 +357,6 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
                 started.turn, b"Sitzung 1. "
             )
             await voice_backend.interrupt(started.turn, 1)
-            assert cancelled.is_set()
             replacement = await voice_backend.start_turn(request)
             frame = AudioFrame(1, b"Hallo")
             await voice_backend.send_input(replacement.turn, frame)
@@ -313,6 +367,7 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
                 replacement.turn, b"Hallo"
             )
             assert await anext(audio) == backend.BackendAudioEnd(replacement.turn)
+            assert cancelled.is_set()
 
             await voice_backend.playback_completed(replacement.turn)
             async for event in updates:

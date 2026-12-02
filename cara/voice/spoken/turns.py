@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, aclosing
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -192,7 +192,12 @@ class SpokenTurns(VoiceBackend):
                 origin = VoiceOrigin(self._room_id, name)
             token = VOICE_ORIGIN.set(origin)
             try:
-                await self._answer(turn, transcript, acknowledgement, steering=steering)
+                response = (
+                    self._conversation.steer(transcript)
+                    if steering
+                    else self._conversation.stream(transcript)
+                )
+                await self._answer(turn, response, acknowledgement)
             finally:
                 VOICE_ORIGIN.reset(token)
         except Exception as error:
@@ -213,7 +218,8 @@ class SpokenTurns(VoiceBackend):
                 audio_end = models.BackendAudioEnd(turn)
                 await self._audio.put(audio_end)
             else:
-                await self._answer(turn, prompt)
+                response = self._conversation.stream(prompt)
+                await self._answer(turn, response)
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
             await self._fail(turn, error)
@@ -253,29 +259,20 @@ class SpokenTurns(VoiceBackend):
     async def _answer(
         self,
         turn: TurnRef,
-        prompt: str,
+        response: AbstractAsyncContextManager[AsyncIterator[StreamItem[None]]],
         acknowledgement: asyncio.Task[str | None] | None = None,
-        *,
-        steering: bool = False,
     ) -> None:
         started = asyncio.get_running_loop().time()
-        async with self._answer_phrases(turn, prompt, steering=steering) as answer:
-            if acknowledgement is None:
-                await self._synthesize(turn, answer, started)
-            else:
-                async with acknowledged_phrases(answer, acknowledgement) as phrases:
-                    await self._synthesize(turn, phrases, started)
+        async with response as stream:
+            deltas = self._text_deltas(turn, stream)
+            async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as answer:
+                if acknowledgement is None:
+                    await self._synthesize(turn, answer, started)
+                else:
+                    async with acknowledged_phrases(answer, acknowledgement) as phrases:
+                        await self._synthesize(turn, phrases, started)
         audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
-
-    @asynccontextmanager
-    async def _answer_phrases(
-        self, turn: TurnRef, prompt: str, *, steering: bool
-    ) -> AsyncGenerator[AsyncIterator[str]]:
-        async with self._conversation.stream(prompt, steering=steering) as stream:
-            deltas = self._text_deltas(turn, stream)
-            async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as phrases:
-                yield phrases
 
     async def _text_deltas(
         self, turn: TurnRef, stream: AsyncIterator[StreamItem[None]]
@@ -332,7 +329,7 @@ class SpokenTurns(VoiceBackend):
         task = self._turn_task
         self._turn = None
         if sequence is not None and self._last_request_origin is not None:
-            self._conversation.keep_running_tool()
+            self._conversation.detach_playback()
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
