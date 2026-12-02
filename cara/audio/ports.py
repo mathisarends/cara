@@ -63,6 +63,9 @@ class AudioInput(ABC):
 
 
 class AudioOutput(ABC):
+    async def wait_for_playout(self) -> None:
+        """Anchor feedback to the first write, or the speaker fetching buffered audio."""
+
     def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
         """Temporarily lower background playback if this output controls it."""
         return nullcontext()

@@ -5,6 +5,7 @@ from typing import cast
 import pytest
 from sonosify import (
     AudioClip,
+    AudioClipOptions,
     ClipLEDBehavior,
     ClipPriority,
     ClipStatus,
@@ -152,12 +153,14 @@ def test_start_opens_a_streaming_clip_and_writes_a_wav_header() -> None:
     assert client.opened == [
         {
             "local_host": None,
-            "app_id": "cara",
-            "name": "Cara",
-            "volume": 45,
-            "priority": ClipPriority.HIGH,
-            "clip_type": ClipType.CUSTOM,
-            "led_behavior": ClipLEDBehavior.WHITE_LED_QUICK_BREATHING,
+            "options": AudioClipOptions(
+                app_id="cara",
+                name="Cara",
+                volume=45,
+                priority=ClipPriority.HIGH,
+                clip_type=ClipType.CUSTOM,
+                led_behavior=ClipLEDBehavior.WHITE_LED_QUICK_BREATHING,
+            ),
             # 0.25s of head start at 16 kHz mono 16-bit
             "prebuffer_bytes": 8_000,
         }
@@ -239,7 +242,9 @@ def test_clips_play_above_the_speakers_own_volume(
 
     client = asyncio.run(run())
 
-    assert client.opened[0]["volume"] == expected
+    options = client.opened[0]["options"]
+    assert isinstance(options, AudioClipOptions)
+    assert options.volume == expected
 
 
 def test_prebuffer_is_configurable() -> None:

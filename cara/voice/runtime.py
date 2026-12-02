@@ -135,7 +135,7 @@ class VoiceRuntime:
 
     async def _start(self) -> None:
         self._lifecycle.start()
-        opening = VoiceOpening(self._playback)
+        opening = VoiceOpening(self._playback, self._playback.observe_speech)
         await self._scope.dispatch(opening)
         await self._audio_input.start()
         self._publish(SessionStarted())

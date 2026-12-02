@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, suppress
 
 from sonosify import (
     AudioClip,
+    AudioClipOptions,
     AudioClipStream,
     ClipLEDBehavior,
     ClipPriority,
@@ -92,14 +93,17 @@ class SonosOutput(AudioOutput, VolumeControl):
         frame_size = channels * _BYTES_PER_SAMPLE
         prebuffer_seconds = self._settings.clip_prebuffer_seconds
         volume = await self._clip_volume(client)
-        stream = await client.stream_audio_clip(
-            local_host=self._settings.local_host,
+        options = AudioClipOptions(
             app_id=_CLIP_APP_ID,
             name=_CLIP_NAME,
             volume=volume,
             priority=ClipPriority.HIGH,
             clip_type=ClipType.CUSTOM,
             led_behavior=ClipLEDBehavior.WHITE_LED_QUICK_BREATHING,
+        )
+        stream = await client.stream_audio_clip(
+            local_host=self._settings.local_host,
+            options=options,
             prebuffer_bytes=round(prebuffer_seconds * sample_rate) * frame_size,
         )
         self._sample_rate = sample_rate
@@ -122,6 +126,10 @@ class SonosOutput(AudioOutput, VolumeControl):
             raise RuntimeError("Audio output is not active.")
         self._pcm_bytes += len(chunk)
         await self._stream.write(chunk)
+
+    async def wait_for_playout(self) -> None:
+        if self._stream is not None:
+            await self._stream.wait_until_fetched()
 
     async def finish_response(self) -> None:
         stream = self._stream

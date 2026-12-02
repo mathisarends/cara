@@ -31,6 +31,9 @@ class ReferenceTapOutput(AudioOutput):
     def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
         return self._output.duck_while_listening()
 
+    async def wait_for_playout(self) -> None:
+        await self._output.wait_for_playout()
+
     async def start(self, *, sample_rate: int, channels: int) -> None:
         await self._output.start(sample_rate=sample_rate, channels=channels)
         self._reference.start_playback()

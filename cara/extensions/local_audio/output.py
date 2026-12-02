@@ -89,6 +89,10 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
         finally:
             self._writing = False
 
+    async def wait_for_playout(self) -> None:
+        if self._stream is not None:
+            await asyncio.sleep(self._stream.get_output_latency())
+
     async def finish_response(self) -> None:
         if not self._trailing_silence_seconds or self._sample_rate is None:
             return

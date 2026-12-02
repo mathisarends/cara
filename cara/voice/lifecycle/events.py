@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -15,6 +16,7 @@ class VoiceLifecycleEvent(Emit):
 @dataclass(frozen=True, slots=True)
 class VoiceOpening(Emit):
     playback: AudioPlayback
+    observe_speech: Callable[[], Callable[[UUID], float]] | None = None
 
 
 @dataclass(frozen=True, slots=True)

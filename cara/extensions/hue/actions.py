@@ -6,39 +6,40 @@ from hueify.models import NamedResource, ResourceType
 
 from cara.extensions.hue.rules import (
     FadeOff,
-    HueAction,
     LabeledResource,
     LightAction,
     Pulse,
     RecallScene,
     Selector,
+    StaticAction,
 )
 
 
-async def apply_action(hue_bridge: Hueify, action: HueAction) -> None:
+async def apply_action(hue_bridge: Hueify, action: StaticAction) -> None:
     if action.lights == []:
         return
     resources = hue_bridge.lights if action.kind == "light" else hue_bridge.rooms
-    target = _lookup_key(action.target)
+    target = lookup_key(action.target)
     if isinstance(target, UUID):
         target_id = target
     else:
         available = await resources.list()
-        _check_response(available)
-        target_id = _select(available.data, target).id
+        check_response(available)
+        target_id = select_resource(available.data, target).id
 
     light_ids = None
     if action.lights is not None:
         members = await hue_bridge.rooms.lights(target_id)
         light_ids = list(
             dict.fromkeys(
-                _select(members, _lookup_key(light)).id for light in action.lights
+                select_resource(members, lookup_key(light)).id
+                for light in action.lights
             )
         )
 
     if isinstance(action, RecallScene):
         scenes = await hue_bridge.rooms.scenes(target_id)
-        scene = _select(scenes, _lookup_key(action.scene))
+        scene = select_resource(scenes, lookup_key(action.scene))
         await _apply_scene(hue_bridge, scene, light_ids)
     elif light_ids is None:
         await _apply_light_action(resources, target_id, action)
@@ -47,7 +48,7 @@ async def apply_action(hue_bridge: Hueify, action: HueAction) -> None:
             await _apply_light_action(hue_bridge.lights, light_id, action)
 
 
-def _lookup_key(selector: Selector) -> str | UUID:
+def lookup_key(selector: Selector) -> str | UUID:
     if isinstance(selector, LabeledResource):
         return selector.id
     try:
@@ -56,7 +57,9 @@ def _lookup_key(selector: Selector) -> str | UUID:
         return selector
 
 
-def _select[T: NamedResource](resources: Sequence[T], selector: str | UUID) -> T:
+def select_resource[T: NamedResource](
+    resources: Sequence[T], selector: str | UUID
+) -> T:
     matches = [
         resource
         for resource in resources
@@ -74,7 +77,7 @@ async def _apply_scene(
 ) -> None:
     if light_ids is None:
         response = await hue_bridge.scenes.activate(scene.id)
-        _check_response(response)
+        check_response(response)
         return
     states = {
         entry.target.rid: entry.action
@@ -88,7 +91,7 @@ async def _apply_scene(
         )
     for light_id in light_ids:
         response = await hue_bridge.lights.apply(light_id, states[light_id])
-        _check_response(response)
+        check_response(response)
 
 
 async def _apply_light_action(
@@ -109,9 +112,9 @@ async def _apply_light_action(
         response = await resources.turn_on(
             target_id, brightness=action.brightness, transition=action.seconds
         )
-    _check_response(response)
+    check_response(response)
 
 
-def _check_response(response: HueApiResponse) -> None:
+def check_response(response: HueApiResponse) -> None:
     if response.errors:
         raise RuntimeError(f"Hue bridge returned errors: {response.errors}")

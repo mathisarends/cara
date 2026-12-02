@@ -1,0 +1,325 @@
+import asyncio
+import logging
+from collections import deque
+from dataclasses import dataclass, replace
+from time import monotonic
+from uuid import UUID
+
+from hueify import (
+    ConnectionStatus,
+    EntertainmentConfiguration,
+    HueApiResponse,
+    Hueify,
+    Light,
+    Room,
+)
+from hueify.credentials import HueBridgeCredentials
+from hueify.http import HttpClient
+from hueify.models import (
+    EntertainmentConfigurationEvent,
+    HueEvent,
+    LightEvent,
+    ResourceReference,
+    ResourceType,
+    StreamingStatus,
+)
+from pydantic import BaseModel, TypeAdapter
+
+from cara.extensions.hue.actions import check_response, lookup_key, select_resource
+from cara.extensions.hue.rules import Ambient
+
+logger = logging.getLogger(__name__)
+
+_REFRESH_RETRY_SECONDS = 2
+
+
+class _EntertainmentService(BaseModel):
+    id: UUID
+    owner: ResourceReference
+
+
+@dataclass(frozen=True, slots=True)
+class _Overlay:
+    baseline: float
+    last: float
+    changed_at: float
+    confirmed: bool = False
+
+
+class _Echoes:
+    # Hue may coalesce our dimming writes and report them after restoration.
+    def __init__(self) -> None:
+        self._recent: deque[tuple[float, float]] = deque(maxlen=32)
+
+    def record(self, now: float, brightness: float) -> None:
+        self._recent.append((now, brightness))
+
+    def consume(self, value: float, now: float) -> bool:
+        while self._recent and now - self._recent[0][0] >= 3:
+            self._recent.popleft()
+        for index, (_, brightness) in enumerate(self._recent):
+            if abs(brightness - value) < 0.5:
+                # The stream is ordered, but one report can cover several writes.
+                for _ in range(index + 1):
+                    self._recent.popleft()
+                return True
+        return False
+
+
+class HueState:
+    """The user's current light settings, with Cara's temporary REST writes tracked separately."""
+
+    def __init__(
+        self,
+        hue_bridge: Hueify,
+        credentials: HueBridgeCredentials,
+        changed: asyncio.Event,
+    ) -> None:
+        self._hue_bridge = hue_bridge
+        self._credentials = credentials
+        self._changed = changed
+        self._lights: dict[UUID, Light] = {}
+        self._rooms: list[Room] = []
+        self._areas: list[EntertainmentConfiguration] = []
+        self._area_releases: dict[UUID, int] = {}
+        self._service_owners: dict[UUID, UUID] = {}
+        self._overlays: dict[UUID, _Overlay] = {}
+        self._echoes: dict[UUID, _Echoes] = {}
+        self._ready = False
+
+    async def start(self) -> None:
+        self._hue_bridge.on(ResourceType.LIGHT, self._light_changed)
+        self._hue_bridge.on(ResourceType.ROOM, self._topology_changed)
+        self._hue_bridge.on(ResourceType.ENTERTAINMENT, self._topology_changed)
+        self._hue_bridge.on(
+            ResourceType.ENTERTAINMENT_CONFIGURATION, self._area_changed
+        )
+        self._hue_bridge.on_connection_change(self._connection_changed)
+        await self._hue_bridge.start_stream()
+
+    @property
+    def ready(self) -> bool:
+        return self._ready
+
+    def light(self, light_id: UUID) -> Light | None:
+        return self._lights.get(light_id)
+
+    def targets(self, rules: list[Ambient]) -> set[UUID]:
+        targets: set[UUID] = set()
+        if not self._ready:
+            return targets
+        lights = list(self._lights.values())
+        for rule in rules:
+            try:
+                target = lookup_key(rule.target)
+                if rule.kind == "light":
+                    targets.add(select_resource(lights, target).id)
+                    continue
+                room = select_resource(self._rooms, target)
+                children = {child.rid for child in room.children}
+                members = [
+                    lamp
+                    for lamp in lights
+                    if lamp.id in children or lamp.owner.rid in children
+                ]
+                if rule.lights is not None:
+                    members = [
+                        select_resource(members, lookup_key(selector))
+                        for selector in rule.lights
+                    ]
+                targets.update(lamp.id for lamp in members)
+            except ValueError as error:
+                logger.warning("Skipping ambient Hue target %s: %s", rule.target, error)
+        return targets
+
+    def stream_area(
+        self, targets: set[UUID], *, current: UUID | None = None
+    ) -> tuple[EntertainmentConfiguration, dict[int, UUID]] | None:
+        if not targets or not self._ready:
+            return None
+        if current is None and any(area.is_streaming for area in self._areas):
+            return None
+        owners = {self._lights[i].owner.rid: i for i in targets}
+        if any(
+            not self._lights[i].is_on or self._lights[i].brightness is None
+            for i in targets
+        ):
+            return None
+        for area in self._areas:
+            if area.is_streaming and area.id != current:
+                continue
+            if (
+                area.light_services
+                and {item.rid for item in area.light_services} != targets
+            ):
+                continue
+            channels: dict[int, UUID] = {}
+            for channel in area.channels:
+                if len(channel.members) != 1:
+                    break
+                service = channel.members[0].service
+                if (
+                    service.rtype == ResourceType.ENTERTAINMENT
+                    and service.rid in self._service_owners
+                ):
+                    light_id = owners.get(self._service_owners[service.rid])
+                elif service.rtype == ResourceType.LIGHT and service.rid in targets:
+                    light_id = service.rid
+                else:
+                    break
+                if light_id is None:
+                    break
+                channels[channel.channel_id] = light_id
+            else:
+                if set(channels.values()) == targets:
+                    return area, channels
+        return None
+
+    def overlay_ids(self) -> tuple[UUID, ...]:
+        return tuple(self._overlays)
+
+    def area_releases(self, area_id: UUID) -> int:
+        return self._area_releases.get(area_id, 0)
+
+    def last_write(self, light_id: UUID) -> tuple[float, float] | None:
+        overlay = self._overlays.get(light_id)
+        if overlay:
+            return (
+                overlay.last if overlay.confirmed else overlay.baseline,
+                overlay.changed_at,
+            )
+        return None
+
+    async def dim(self, light_id: UUID, brightness: float, transition: float) -> None:
+        lamp = self._lights.get(light_id)
+        if (
+            not self._ready
+            or lamp is None
+            or not lamp.is_on
+            or lamp.brightness is None
+            or lamp.mode == "streaming"
+        ):
+            return
+        now = monotonic()
+        overlay = _Overlay(lamp.brightness, brightness, now)
+        self._overlays[light_id] = overlay
+        if light_id not in self._echoes:
+            self._echoes[light_id] = _Echoes()
+        self._echoes[light_id].record(now, brightness)
+        # A brightness-only write cannot switch a lamp back on in an off-event race.
+        response = await self._hue_bridge.lights.set_state(
+            light_id, brightness=brightness, transition=transition
+        )
+        check_response(response)
+        if self._overlays.get(light_id) is not overlay:
+            return
+        if brightness == overlay.baseline:
+            del self._overlays[light_id]
+        else:
+            self._overlays[light_id] = replace(overlay, confirmed=True)
+
+    async def restore(self, light_id: UUID) -> None:
+        overlay = self._overlays.get(light_id)
+        if overlay is not None:
+            await self.dim(light_id, overlay.baseline, 0.3)
+
+    async def _connection_changed(self, status: ConnectionStatus) -> None:
+        self._ready = False
+        self._changed.set()
+        if status.connected:
+            await self._refresh()
+
+    async def _topology_changed(self, event: HueEvent) -> None:
+        await self._refresh()
+
+    async def _refresh(self) -> None:
+        self._ready = False
+        self._changed.set()
+        while self._hue_bridge.events.connected:
+            try:
+                lights, rooms = await asyncio.gather(
+                    self._hue_bridge.lights.list(), self._hue_bridge.rooms.list()
+                )
+                check_response(lights)
+                check_response(rooms)
+                self._lights = {lamp.id: lamp for lamp in lights.data}
+                self._rooms = rooms.data
+                await self._load_areas()
+                for light_id, overlay in list(self._overlays.items()):
+                    lamp = self._lights.get(light_id)
+                    if (
+                        lamp
+                        and lamp.is_on
+                        and lamp.dimming
+                        and abs(lamp.dimming.brightness - overlay.last) < 0.5
+                    ):
+                        lamp.dimming.brightness = overlay.baseline
+                    else:
+                        del self._overlays[light_id]
+                self._ready = True
+                self._changed.set()
+                return
+            except Exception:
+                logger.exception("Could not refresh Hue light state")
+                await asyncio.sleep(_REFRESH_RETRY_SECONDS)
+
+    async def _load_areas(self) -> None:
+        self._areas = []
+        self._service_owners.clear()
+        if not self._credentials.hue_client_key:
+            return
+        try:
+            areas = await self._hue_bridge.entertainment.list()
+            check_response(areas)
+            if areas.data:
+                # Channel members reference entertainment services, not lamp IDs.
+                adapter = TypeAdapter(HueApiResponse[_EntertainmentService])
+                async with HttpClient(self._credentials) as resources:
+                    services = await resources.get("entertainment", adapter)
+                check_response(services)
+                self._service_owners = {
+                    service.id: service.owner.rid for service in services.data
+                }
+                self._areas = areas.data
+        except Exception:
+            logger.exception("Could not resolve Hue entertainment channels")
+
+    async def _area_changed(self, event: EntertainmentConfigurationEvent) -> None:
+        area = next((area for area in self._areas if area.id == event.id), None)
+        if area is None or event.channels is not None or event.status is None:
+            await self._refresh()
+        else:
+            owner_changed = (
+                event.active_streamer is not None
+                and area.active_streamer not in (None, event.active_streamer)
+            )
+            if event.status == StreamingStatus.INACTIVE or owner_changed:
+                self._area_releases[area.id] = self.area_releases(area.id) + 1
+            area.status = event.status
+            if "active_streamer" in event.model_fields_set:
+                area.active_streamer = event.active_streamer
+            self._changed.set()
+
+    async def _light_changed(self, event: LightEvent) -> None:
+        lamp = self._lights.get(event.id)
+        fields = event.model_dump(exclude_unset=True, exclude={"type", "id", "id_v1"})
+        if lamp is None or not fields:
+            await self._refresh()
+            return
+        if event.on is not None and not event.on.on:
+            self._overlays.pop(event.id, None)
+        if event.brightness is not None:
+            echoes = self._echoes.get(event.id)
+            if echoes and echoes.consume(event.brightness, monotonic()):
+                fields.pop("dimming", None)
+            else:
+                self._overlays.pop(event.id, None)
+        # Resource events are patches; e.g. a name update omits the archetype.
+        data = lamp.model_dump()
+        for key, value in fields.items():
+            if isinstance(value, dict) and isinstance(data.get(key), dict):
+                data[key].update(value)
+            else:
+                data[key] = value
+        self._lights[event.id] = Light.model_validate(data)
+        self._changed.set()
