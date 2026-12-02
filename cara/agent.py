@@ -93,10 +93,7 @@ class Conversation:
         self._active_run: RunHandle[None] | None = None
         self._held_run: RunHandle[None] | None = None
 
-    @asynccontextmanager
-    async def stream(
-        self, prompt: str, *, steering: bool = False
-    ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
+    async def _session_for_origin(self) -> Session:
         origin = VOICE_ORIGIN.get()
         thread_scope = origin.thread_scope if origin is not None else None
         if self._thread_scope != thread_scope:
@@ -105,30 +102,18 @@ class Conversation:
         if self._session is None:
             manager = await self._open_session()
             self._session = await self._resources.enter_async_context(manager)
-        session = self._session
-        if steering:
-            notice = UserMessage(
-                "The user spoke during the last response. Apply their latest input "
-                "to the ongoing request if it changes it. Reuse completed actions "
-                "and tool results. Briefly reflect the changed detail in your answer "
-                "so the user can hear what you understood. The voice layer handles "
-                "standalone acknowledgements."
-            )
-            session.observe(notice, source="voice_steering")
+        return self._session
+
+    @asynccontextmanager
+    async def stream(
+        self, prompt: str
+    ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
+        session = await self._session_for_origin()
         held = self._held_run
         self._held_run = None
         if held is not None and not held.done():
-            if not steering:
-                await held.cancel()
-            elif await _steer_running_turn(session, held, prompt):
-                try:
-                    async with aclosing(_steered_answer(held)) as answer:
-                        yield answer
-                finally:
-                    await self._release_run(held)
-                if await self._thread_replaced():
-                    await self.close()
-                return
+            await held.cancel()
+        origin = VOICE_ORIGIN.get()
         if origin is not None:
             notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
             session.observe(notice, source="voice_room")
@@ -143,17 +128,42 @@ class Conversation:
         if await self._thread_replaced():
             await self.close()
 
-    def keep_running_tool(self) -> None:
-        """Let an issued tool finish while voice captures a possible correction."""
-        session = self._session
-        turn = session.log.open_turn if session is not None else None
-        if turn is None or not turn.steps:
-            return
-        step = turn.steps[-1]
-        if not step.closed and any(
-            isinstance(event, events.ToolCallRequestedEvent) for event in step.events
+    def detach_playback(self) -> None:
+        """Keep the session-owned run alive while voice captures an interruption."""
+        self._held_run = self._active_run
+
+    @asynccontextmanager
+    async def steer(
+        self, correction: str
+    ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
+        """Deliver a correction to the interrupted run, or follow up if it finished."""
+        session = await self._session_for_origin()
+        notice = UserMessage(
+            "The user spoke during the last response. Apply their latest input "
+            "to the ongoing request if it changes it. Reuse completed actions "
+            "and tool results. Briefly reflect the changed detail in your answer "
+            "so the user can hear what you understood. The voice layer handles "
+            "standalone acknowledgements."
+        )
+        session.observe(notice, source="voice_steering")
+        held = self._held_run
+        if (
+            held is None
+            or held.done()
+            or not await _steer_running_turn(session, held, correction)
         ):
-            self._held_run = self._active_run
+            self._held_run = None
+            async with self.stream(correction) as updates:
+                yield updates
+            return
+        self._held_run = None
+        try:
+            async with aclosing(_steered_answer(held)) as answer:
+                yield answer
+        finally:
+            await self._release_run(held)
+        if await self._thread_replaced():
+            await self.close()
 
     async def _release_run(self, run: RunHandle[None]) -> None:
         if self._held_run is run:
@@ -293,9 +303,12 @@ async def _steer_running_turn(
     try:
         await session.inbox.steer(prompt, during_run=run.id)
     except SessionStateError:
-        if not run.done():
+        # A committed turn can still be notifying hooks before its handle resolves.
+        if not run.done() and not any(
+            turn.closed and turn.start.input_id == run.id
+            for turn in reversed(session.log.turns)
+        ):
             raise
-        # The last step committed while this utterance was being admitted.
         return False
     return True
 
