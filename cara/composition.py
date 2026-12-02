@@ -16,7 +16,7 @@ from cara.extensions.automations import (
     Scheduler,
 )
 from cara.extensions.barge_in import InterruptOnSpeech
-from cara.extensions.camera import Camera, CameraSettings
+from cara.extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
@@ -65,8 +65,12 @@ def create_agent() -> CaraAgent:
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
     dreamer = Dreamer(thread_store, switchable_model, cara_directory)
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
+    webcam = Webcam(settings.camera)
+    # A recording outlives the session that started it, so Cara can watch
+    # beyond the end of a voice conversation.
+    recorder = Recorder(webcam, settings.camera.max_recording_seconds)
     runtime_plugins = _runtime_plugins(
-        cara_directory, scheduler, dreaming, switchable_output
+        cara_directory, scheduler, dreaming, switchable_output, recorder
     )
     session_plugins = _session_plugins(
         cara_directory,
@@ -74,7 +78,8 @@ def create_agent() -> CaraAgent:
         scheduler,
         switchable_model,
         switchable_output,
-        settings.camera,
+        webcam,
+        recorder,
     )
     # The model Cara currently runs on sets when to compact.
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
@@ -104,6 +109,7 @@ def _runtime_plugins(
     scheduler: Scheduler,
     dreaming: Dreaming,
     switchable_output: SwitchableOutput,
+    recorder: Recorder,
 ) -> list[Plugin]:
     microphone_factory = LocalMicrophone()
     device_factory = SwitchableOutputDevices(microphone_factory, switchable_output)
@@ -135,6 +141,7 @@ def _runtime_plugins(
         ),
         Automations(scheduler),
         dreaming,
+        CameraRecording(recorder),
         VoiceTurns(max_echo_confidence=0.5),
     ]
 
@@ -145,7 +152,8 @@ def _session_plugins(
     scheduler: Scheduler,
     switchable_model: SwitchableModel,
     switchable_output: SwitchableOutput,
-    camera_settings: CameraSettings,
+    webcam: Webcam,
+    recorder: Recorder,
 ) -> list[Plugin]:
     # Skills are workspace files that Cara can read and edit. Harnessed rejects
     # a missing skill folder, so an empty workspace starts with an empty one.
@@ -157,7 +165,7 @@ def _session_plugins(
         WebSearch(),
         Weather(),
         Clock(),
-        Camera(camera_settings),
+        Camera(webcam, recorder),
         LocalWorkspace(root=cara_directory),
         Filesystem(),
         Commands(programs=("hueify", "sonos", "spogo")),
