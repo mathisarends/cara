@@ -7,17 +7,13 @@ from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMe
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
-from cara.conversations import (
-    ConversationHistory,
-    ConversationSettings,
-    ConversationStore,
-)
+from cara.threads import ThreadHistory, ThreadSettings, ThreadStore
 
-ALWAYS_CONTINUE = ConversationSettings(idle_hours=None, day_starts_at=None)
-ALWAYS_NEW = ConversationSettings(idle_hours=1e-9, day_starts_at=None)
+ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
+ALWAYS_NEW = ThreadSettings(idle_hours=1e-9, day_starts_at=None)
 
 
-def test_conversation_continues_after_restart(tmp_path):
+def test_thread_continues_after_restart(tmp_path):
     first = ScriptedModel([reply("Notiert: Lasagne.")])
     returning = ScriptedModel([reply("Lasagne.")])
 
@@ -31,7 +27,7 @@ def test_conversation_continues_after_restart(tmp_path):
     ]
 
 
-def test_a_conversation_over_by_the_settings_starts_without_history(tmp_path):
+def test_a_thread_over_by_the_settings_starts_without_history(tmp_path):
     first = ScriptedModel([reply("Notiert: Lasagne.")])
     returning = ScriptedModel([reply("Das weiss ich nicht.")])
 
@@ -41,11 +37,11 @@ def test_a_conversation_over_by_the_settings_starts_without_history(tmp_path):
     assert _dialogue(returning.requests[0]) == ["Was gibt es heute Abend?"]
 
 
-def test_new_conversation_takes_effect_with_the_next_turn(tmp_path):
+def test_new_thread_takes_effect_with_the_next_turn(tmp_path):
     model = ScriptedModel(
         [
             reply("Gerne."),
-            call(ConversationHistory.new_conversation),
+            call(ThreadHistory.new_thread),
             reply("Okay, neues Thema."),
             reply("Sonnig."),
         ]
@@ -65,12 +61,12 @@ def test_new_conversation_takes_effect_with_the_next_turn(tmp_path):
     assert _dialogue(model.requests[-1]) == ["Wie wird das Wetter?"]
 
 
-def test_search_finds_compound_words_in_earlier_conversations(tmp_path):
+def test_search_finds_compound_words_in_earlier_threads(tmp_path):
     first = ScriptedModel([reply("Ich merke es mir.")])
     _run(first, tmp_path, ALWAYS_NEW, "Die Schreibtischlampe flackert seit gestern.")
     searching = ScriptedModel(
         [
-            call(ConversationHistory.search_conversations, query="Lampe flackern"),
+            call(ThreadHistory.search_threads, query="Lampe flackern"),
             reply("Die Schreibtischlampe flackert."),
         ]
     )
@@ -81,11 +77,11 @@ def test_search_finds_compound_words_in_earlier_conversations(tmp_path):
     match = matches["Die Schreibtischlampe flackert seit gestern."]
     assert match["role"] == "user"
 
-    first_id = match["conversation_id"]
+    first_id = match["thread_id"]
     reading = ScriptedModel(
         [
-            call(ConversationHistory.read_conversation, conversation_id=first_id),
-            call(ConversationHistory.read_conversation, conversation_id="unknown"),
+            call(ThreadHistory.read_thread, thread_id=first_id),
+            call(ThreadHistory.read_thread, thread_id="unknown"),
             reply("Erledigt."),
         ]
     )
@@ -103,18 +99,18 @@ def test_search_finds_compound_words_in_earlier_conversations(tmp_path):
 def _run(
     model: ScriptedModel,
     directory: Path,
-    settings: ConversationSettings,
+    settings: ThreadSettings,
     *prompts: str,
 ) -> None:
-    conversation_store = ConversationStore(directory / "conversations.sqlite3")
-    conversation_history = ConversationHistory(conversation_store)
+    thread_store = ThreadStore(directory / "threads.sqlite3")
+    thread_history = ThreadHistory(thread_store)
     scripted_prompts = ScriptedPrompts(*prompts)
     agent = CaraAgent(
         model,
-        plugins=[conversation_history],
+        plugins=[thread_history],
         runtime_plugins=[scripted_prompts],
-        conversation_store=conversation_store,
-        conversation_settings=settings,
+        thread_store=thread_store,
+        thread_settings=settings,
     )
     asyncio.run(agent.run())
 

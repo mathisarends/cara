@@ -3,8 +3,8 @@ from datetime import datetime, time
 import pytest
 from pydantic import ValidationError
 
-from cara.conversations import ConversationSettings
 from cara.settings import load_settings
+from cara.threads import ThreadSettings
 
 
 @pytest.mark.parametrize(
@@ -17,29 +17,29 @@ from cara.settings import load_settings
         ("2026-12-02T08:00", "2026-12-02T11:59", False),
     ],
 )
-def test_conversation_ends_after_idle_hours_or_at_the_start_of_the_day(
+def test_thread_ends_after_idle_hours_or_at_the_start_of_the_day(
     last_active, now, starts_new
 ):
-    settings = ConversationSettings(idle_hours=4, day_starts_at=time(4, 0))
+    settings = ThreadSettings(idle_hours=4, day_starts_at=time(4, 0))
 
-    result = settings.starts_new_conversation(_local(last_active), _local(now))
+    result = settings.starts_new_thread(_local(last_active), _local(now))
 
     assert result is starts_new
 
 
 def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
     path = tmp_path / "cara.yml"
-    assert load_settings(path).conversations == ConversationSettings()
+    assert load_settings(path).threads == ThreadSettings()
 
     path.write_text(
-        'conversations:\n  idle_hours: 2\n  day_starts_at: "05:30"\n',
+        'threads:\n  idle_hours: 2\n  day_starts_at: "05:30"\n',
         encoding="utf-8",
     )
-    conversations = load_settings(path).conversations
-    assert conversations.idle_hours == 2
-    assert conversations.day_starts_at == time(5, 30)
+    threads = load_settings(path).threads
+    assert threads.idle_hours == 2
+    assert threads.day_starts_at == time(5, 30)
 
-    path.write_text("conversations:\n  day_starts_at: 5:30\n", encoding="utf-8")
+    path.write_text("threads:\n  day_starts_at: 5:30\n", encoding="utf-8")
     with pytest.raises(ValidationError, match="quote the time"):
         load_settings(path)
 

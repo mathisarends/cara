@@ -12,8 +12,8 @@ from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
 from cara.agent import CaraAgent
 from cara.clock import Clock
-from cara.conversations import ConversationStore
 from cara.memory import Memory
+from cara.threads import ThreadStore
 
 
 def test_clock_resolves_date_and_weekday_across_the_date_line():
@@ -103,12 +103,12 @@ def _workspace_agent(
     local_workspace = LocalWorkspace(root=workspace)
     filesystem = Filesystem()
     memory = Memory(workspace)
-    store = ConversationStore(workspace / "conversations.sqlite3")
+    store = ThreadStore(workspace / "threads.sqlite3")
     return CaraAgent(
         model,
         plugins=[local_workspace, filesystem, memory],
         runtime_plugins=[prompts],
-        conversation_store=store,
+        thread_store=store,
     )
 
 

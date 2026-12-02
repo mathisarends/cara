@@ -4,13 +4,13 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class ConversationSettings(BaseModel):
-    """When a wake word starts a new conversation instead of continuing the last one.
+class ThreadSettings(BaseModel):
+    """When a wake word starts a new thread instead of continuing the last one.
 
-    ``idle_hours`` starts a new conversation after that long without activity.
+    ``idle_hours`` starts a new thread after that long without activity.
     ``day_starts_at`` starts one once this local time has passed since the last
     activity, so each morning begins fresh. ``None`` disables a rule; with both
-    disabled, Cara always continues the last conversation.
+    disabled, Cara always continues the last thread.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -27,8 +27,8 @@ class ConversationSettings(BaseModel):
             raise ValueError('quote the time, for example "04:00"')  # noqa: TRY004
         return value
 
-    def starts_new_conversation(self, last_active: datetime, now: datetime) -> bool:
-        """Whether a conversation last active at ``last_active`` is over at ``now``.
+    def starts_new_thread(self, last_active: datetime, now: datetime) -> bool:
+        """Whether a thread last active at ``last_active`` is over at ``now``.
 
         Both datetimes must be timezone-aware; ``day_starts_at`` is read in the
         timezone of ``now``.

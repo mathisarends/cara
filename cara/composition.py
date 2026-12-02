@@ -10,7 +10,6 @@ from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
 from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
 from cara.commands import Commands
-from cara.conversations import ConversationHistory, ConversationStore
 from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.hue import HueActivity, HueSkills
 from cara.memory import Memory
@@ -21,6 +20,7 @@ from cara.speakers.recognizer import DATABASE_FILENAME
 from cara.speech import SpeechToText, TextToSpeech
 from cara.speech.deepgram import Deepgram
 from cara.spotify import SpotifySkills
+from cara.threads import ThreadHistory, ThreadStore
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.weather import Weather
@@ -68,8 +68,8 @@ def create_agent() -> CaraAgent:
     memory = Memory(cara_directory)
     hue_activity = HueActivity(cara_directory / "hue.yaml")
     settings = load_settings(cara_directory / "cara.yml")
-    conversation_store = ConversationStore(cara_directory / "conversations.sqlite3")
-    conversation_history = ConversationHistory(conversation_store)
+    thread_store = ThreadStore(cara_directory / "threads.sqlite3")
+    thread_history = ThreadHistory(thread_store)
     compaction = Compaction(at=0.8)
     context = Context(max_tokens=64_000, compaction=compaction)
 
@@ -99,7 +99,7 @@ def create_agent() -> CaraAgent:
         hue_skills,
         sonos_skills,
         spotify_skills,
-        conversation_history,
+        thread_history,
         memory,
     ]
     return CaraAgent(
@@ -107,6 +107,6 @@ def create_agent() -> CaraAgent:
         plugins=session_plugins,
         runtime_plugins=runtime_plugins,
         context=context,
-        conversation_store=conversation_store,
-        conversation_settings=settings.conversations,
+        thread_store=thread_store,
+        thread_settings=settings.threads,
     )
