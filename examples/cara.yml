@@ -117,6 +117,10 @@ automations:
   # The check never speaks; she mentions what she found the next time you
   # talk to her. Quote the expression. null disables the heartbeat.
   heartbeat_schedule: "0 7-22 * * *"
+skill_review:
+  # Seconds of quiet in a thread before Cara reviews its completed interactions
+  # and may edit workspace skills. null disables review.
+  idle_delay_seconds: 120
 dreaming:
   # Each night after this local time, Cara reads what you said in the day's
   # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
