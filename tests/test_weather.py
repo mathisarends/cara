@@ -3,13 +3,13 @@ import asyncio
 import httpx2
 from harnessed.testing import mount_plugin
 
-from cara.weather import Weather
-from cara.weather.plugin import WeatherProvider
+from cara.extensions.weather import Weather
+from cara.extensions.weather.plugin import WeatherProvider
 
 
 def test_weather_falls_back_on_incomplete_days_and_probes_open_meteo_again(monkeypatch):
     now = 100
-    monkeypatch.setattr("cara.provider_ring.monotonic", lambda: now)
+    monkeypatch.setattr("cara.extensions.provider_ring.monotonic", lambda: now)
     attempts = []
     dates = ["2026-11-29", "2026-11-30", "2026-12-01"]
 

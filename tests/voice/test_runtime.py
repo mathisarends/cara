@@ -18,13 +18,16 @@ from doubles import (
 )
 from harnessed.kernel import Scope
 
-from cara.audio import BufferedAudioInput
-from cara.barge_in import InterruptOnWakeWord
-from cara.voice.activation import ActivationKind, ListenActivation, WakeWordDetection
-from cara.voice.hooks import CollectVoiceInputs
-from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
-from cara.voice.runtime import VoiceRuntime
-from cara.voice.spoken import (
+from cara.core.audio import BufferedAudioInput
+from cara.core.voice.activation import (
+    ActivationKind,
+    ListenActivation,
+    WakeWordDetection,
+)
+from cara.core.voice.hooks import CollectVoiceInputs
+from cara.core.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
+from cara.core.voice.runtime import VoiceRuntime
+from cara.core.voice.spoken import (
     BackendAudioEnd,
     BackendAudioFrame,
     BackendStreamEndedError,
@@ -36,6 +39,7 @@ from cara.voice.spoken import (
     TurnRef,
     TurnStarted,
 )
+from cara.extensions.barge_in import InterruptOnWakeWord
 
 
 class _Harness:
@@ -170,7 +174,7 @@ def test_rejects_an_activation_while_a_turn_is_active(
             assert len(harness.backend.start_requests) == 1
             assert "WakeWordDetected" in harness.observer.names
 
-    with caplog.at_level("INFO", logger="cara.voice.runtime"):
+    with caplog.at_level("INFO", logger="cara.core.voice.runtime"):
         _run(scenario)
 
     assert "Ignoring the wake_word activation" in caplog.text

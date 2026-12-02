@@ -1,8 +1,8 @@
 import asyncio
 import struct
 
-import cara.audio.session as session_module
-from cara.audio.output import LocalAudioOutput
+import cara.extensions.local_audio.session as session_module
+from cara.extensions.local_audio.output import LocalAudioOutput
 
 
 class _OutputStream:

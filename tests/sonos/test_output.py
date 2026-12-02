@@ -13,12 +13,12 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio import AudioOutput
-from cara.audio.plugin import BufferedAudio, Devices
-from cara.echo_cancellation.devices import ReferenceTapOutput
-from cara.echo_cancellation.reference import PlaybackReference
-from cara.sonos import SonosDeviceFactory, SonosSettings
-from cara.sonos.output import SonosOutput
+from cara.core.audio import AudioOutput
+from cara.core.audio.plugin import BufferedAudio, Devices
+from cara.extensions.echo_cancellation.devices import ReferenceTapOutput
+from cara.extensions.echo_cancellation.reference import PlaybackReference
+from cara.extensions.sonos import SonosDeviceFactory, SonosSettings
+from cara.extensions.sonos.output import SonosOutput
 
 _SAMPLE_RATE = 16_000
 _HEADER = streaming_wav_header(_SAMPLE_RATE, 1, 2)
@@ -105,7 +105,7 @@ def test_sonos_devices_supplies_playback_and_closes_its_connection(monkeypatch) 
             assert ip_address == client.ip
             return client
 
-        monkeypatch.setattr("cara.sonos.devices.SonosClient", connect)
+        monkeypatch.setattr("cara.extensions.sonos.devices.SonosClient", connect)
         settings = SonosSettings(ip_address=client.ip)
         device_factory = SonosDeviceFactory(settings)
         devices = Devices(device_factory)
@@ -126,7 +126,7 @@ def test_sonos_devices_supplies_playback_and_closes_its_connection(monkeypatch) 
 def test_listening_renews_and_releases_ducking_through_echo_cancellation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("cara.sonos.output._DUCK_SECONDS", 1)
+    monkeypatch.setattr("cara.extensions.sonos.output._DUCK_SECONDS", 1)
 
     async def run() -> None:
         client = FakeSonosClient()

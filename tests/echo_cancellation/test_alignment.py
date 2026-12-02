@@ -2,9 +2,9 @@ from collections.abc import Callable
 
 import numpy as np
 
-from cara.echo_cancellation import reference as reference_module
-from cara.echo_cancellation.alignment import ReferenceAligner
-from cara.echo_cancellation.reference import PlaybackReference
+from cara.extensions.echo_cancellation import reference as reference_module
+from cara.extensions.echo_cancellation.alignment import ReferenceAligner
+from cara.extensions.echo_cancellation.reference import PlaybackReference
 
 _SAMPLE_RATE = 8_000
 _CHUNK_SAMPLES = 800

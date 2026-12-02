@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from harnessed import Plugin, events, hook, needs, tool
 
-from cara.agent import AgentStarted, Conversation
-from cara.audio import (
+from cara.core.agent import AgentStarted, Conversation
+from cara.core.audio import (
     AudioDeviceFactory,
     AudioDevices,
     AudioFormat,
@@ -17,10 +17,10 @@ from cara.audio import (
     AudioInput,
     AudioOutput,
 )
-from cara.voice.activation import Activation, ActivationSource
-from cara.voice.hooks import BargeInSignal
-from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
-from cara.voice.spoken import (
+from cara.core.voice.activation import Activation, ActivationSource
+from cara.core.voice.hooks import BargeInSignal
+from cara.core.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
+from cara.core.voice.spoken import (
     BackendAudio,
     BackendEvent,
     StartedTurn,

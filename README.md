@@ -17,8 +17,8 @@ Speak during a response to interrupt it. The follow-up listening window opens wh
 Enroll each participant once. Speak a different sentence during each of the three five-second microphone recordings.
 
 ```sh
-uv run --extra speakers python -m cara.speakers enroll Mathis
-uv run --extra speakers python -m cara.speakers identify
+uv run --extra speakers python -m cara.extensions.speakers enroll Mathis
+uv run --extra speakers python -m cara.extensions.speakers identify
 uv run --extra speakers python -m cara
 ```
 
@@ -30,15 +30,17 @@ To reproduce the synthetic voice test on Windows with the German OneCore voices 
 
 ## Configuration
 
+The agent, voice loop and shared audio and speech contracts live in [core/](cara/core/). Device adapters, speech providers and optional capabilities live in [extensions/](cara/extensions/).
+
 Set the model, plugins and their options in [composition.py](cara/composition.py). Move any settings from an existing YAML profile to the corresponding constructor there. The default composition uses local audio devices, echo cancellation, and `InterruptOnSpeech`.
 
 - Set the wake word in `WakeWordSettings` and the speech-start timeout in `SpokenConversation`. The timeout stops counting once speech begins.
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
-- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`. Cara lowers background playback on the speaker while listening, including during follow-ups and interruptions, and releases it when capture ends.
-- Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
-- Use `SpeechToText()` and `TextToSpeech()` from `cara.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
+- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.extensions.sonos`. Cara lowers background playback on the speaker while listening, including during follow-ups and interruptions, and releases it when capture ends.
+- Add `Earcons()` from `cara.extensions.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
+- Use `SpeechToText()` and `TextToSpeech()` from `cara.core.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
 
-A speech provider plugin owns its client and registers either or both factories from `cara.speech.ports`. `STREAMING_STT_FACTORY` receives the microphone sample rate and returns a Vocalbin `StreamingSpeechToText` handle. `INCREMENTAL_TTS_FACTORY` receives the playback sample rate and returns a Vocalbin `IncrementalTextToSpeech` handle configured for raw mono PCM16. A Cartesia provider can use `client.stt(sample_rate=...)` and `client.tts(..., output_format=RawOutputFormat(sample_rate=...))`.
+A speech provider plugin owns its client and registers either or both factories from `cara.core.speech.ports`. `STREAMING_STT_FACTORY` receives the microphone sample rate and returns a Vocalbin `StreamingSpeechToText` handle. `INCREMENTAL_TTS_FACTORY` receives the playback sample rate and returns a Vocalbin `IncrementalTextToSpeech` handle configured for raw mono PCM16. A Cartesia provider can use `client.stt(sample_rate=...)` and `client.tts(..., output_format=RawOutputFormat(sample_rate=...))`.
 
 With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker as the echo reference. It matches that audio against the microphone to track network delay and room reflections. At the default 16 kHz microphone rate, WebRTC AEC3 suppresses echo and a parallel adaptive filter helps preserve a quieter person speaking over playback. Wake word detection, barge-in and speech recognition use the cleaned microphone signal and its remaining similarity to playback. Audio from other apps on the speaker would need its own playback reference.
 
@@ -48,7 +50,7 @@ The default reference history is eight seconds. Cara allows up to four seconds o
 
 Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"` and follow the link-button prompt.
 
-Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/hue/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
+Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/extensions/hue/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
 
 For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and replace the example UUIDs with resource IDs from your bridge. Each `target`, `scene`, or entry in `lights` can pair a readable `label` with an `id`. Cara uses the ID, so renaming a lamp, room, or scene in the Hue app keeps the rule working. A bare UUID or exact Hue name also works. To look up IDs, run `uv run hueify --plain light list`, using `room list` or `scene list` for the other resources.
 
@@ -72,7 +74,7 @@ Conversation plugins can bring skills through `skills()` and MCP connections thr
 
 Pass `harnessed.experimental.Extensions(directory)` as a plugin to let the model load, replace and unload Python plugins in the running conversation. Their instructions join the system prompt while mounted. Extensions execute in Cara's process with its privileges. See the [Harnessed extensions guide](https://github.com/mathisarends/harnessed/blob/v0.31.0/docs/guides/extensions.md).
 
-Runtime plugins own devices, recognition and synthesis connections, wake word detection and interruption policies. Each capability keeps its plugin entry point beside its implementation, such as the listener and activation source in [wake_word/](cara/wake_word/). Cara can discard an inactive conversation while keeping its devices available for the next wake word.
+Runtime plugins own devices, recognition and synthesis connections, wake word detection and interruption policies. Each capability keeps its plugin entry point beside its implementation, such as the listener and activation source in [wake_word/](cara/extensions/wake_word/). Cara can discard an inactive conversation while keeping its devices available for the next wake word.
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 
@@ -88,7 +90,7 @@ The system prompt is rendered once each time the session opens, so every model r
 
 ## Device skills
 
-`HueSkills`, `SonosSkills` and `SpotifySkills` contribute skills only, without dedicated model tools. Each skill explains a command-line program, and `Commands` runs exactly those programs through `run_command`: [`hueify`](cara/hue/skills/hue-lights/SKILL.md) for Hue lights, [`sonos`](cara/sonos/skills/sonos/SKILL.md) for Sonos speakers and [`spogo`](cara/spotify/skills/spotify/SKILL.md) for Spotify. Every other program is rejected. `hueify` installs with Cara. Install `sonos` and `spogo` separately, put them on `PATH`, and import Spotify's browser cookies once with `spogo auth import`. Cara records which speaker or lamp belongs to which room in `TOOLS.md`.
+`HueSkills`, `SonosSkills` and `SpotifySkills` contribute skills only, without dedicated model tools. Each skill explains a command-line program, and `Commands` runs exactly those programs through `run_command`: [`hueify`](cara/extensions/hue/skills/hue-lights/SKILL.md) for Hue lights, [`sonos`](cara/extensions/sonos/skills/sonos/SKILL.md) for Sonos speakers and [`spogo`](cara/extensions/spotify/skills/spotify/SKILL.md) for Spotify. Every other program is rejected. `hueify` installs with Cara. Install `sonos` and `spogo` separately, put them on `PATH`, and import Spotify's browser cookies once with `spogo auth import`. Cara records which speaker or lamp belongs to which room in `TOOLS.md`.
 
 ## Development
 

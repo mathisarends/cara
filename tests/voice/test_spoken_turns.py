@@ -7,12 +7,12 @@ from harnessed import Agent
 from harnessed.models import ModelChunk, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import CallbackModel, ScriptedModel, call
 
-from cara.agent import Conversation
-from cara.audio import AudioFormat, AudioFrame
-from cara.speech.ports import FinalTranscript, SpeechDetected
-from cara.voice import spoken as backend
-from cara.voice.activation import ActivationKind
-from cara.voice.spoken.turns import SpokenTurns
+from cara.core.agent import Conversation
+from cara.core.audio import AudioFormat, AudioFrame
+from cara.core.speech.ports import FinalTranscript, SpeechDetected
+from cara.core.voice import spoken as backend
+from cara.core.voice.activation import ActivationKind
+from cara.core.voice.spoken.turns import SpokenTurns
 
 
 class _Transcriber:

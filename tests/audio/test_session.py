@@ -1,7 +1,7 @@
 import pytest
 
-import cara.audio.session as session_module
-from cara.audio import PortAudioSession
+import cara.extensions.local_audio.session as session_module
+from cara.extensions.local_audio.session import PortAudioSession
 
 
 class _PyAudio:

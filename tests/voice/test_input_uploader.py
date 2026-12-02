@@ -5,9 +5,9 @@ from uuid import uuid4
 
 from doubles import CHUNK, EndInput, FakeVoiceBackend
 
-from cara.audio import AudioFrame, AudioReader
-from cara.voice.input_uploader import TurnInputUploader
-from cara.voice.spoken import TurnRef
+from cara.core.audio import AudioFrame, AudioReader
+from cara.core.voice.input_uploader import TurnInputUploader
+from cara.core.voice.spoken import TurnRef
 
 _TURN = TurnRef(uuid4())
 

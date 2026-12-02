@@ -1,0 +1,146 @@
+from collections.abc import AsyncGenerator, AsyncIterator, Iterable
+from contextlib import (
+    AbstractAsyncContextManager,
+    AsyncExitStack,
+    aclosing,
+    asynccontextmanager,
+)
+from datetime import datetime
+
+from harnessed import Agent, Plugin, Session, events
+from harnessed.context import ContextStrategy
+from harnessed.events.stream import StreamItem, TurnResultEvent
+from harnessed.kernel import Emit, Scope
+from harnessed.models import Model, UserMessage
+
+from cara.core.threads import ThreadSettings, ThreadStore
+
+
+class AgentStarted(Emit):
+    """The configured channel can now accept input until shutdown."""
+
+
+class Conversation:
+    """One live conversation. Device plugins can outlive several conversations.
+
+    With a store, each conversation continues the latest thread unless the
+    settings say it is over, so the history survives closed voice conversations
+    and restarts. When a turn starts a new thread, the next turn opens it.
+    """
+
+    def __init__(
+        self,
+        agent: Agent,
+        thread_store: ThreadStore | None = None,
+        thread_settings: ThreadSettings | None = None,
+    ) -> None:
+        self._agent = agent
+        self._thread_store = thread_store
+        if thread_settings is None:
+            thread_settings = ThreadSettings()
+        self._thread_settings = thread_settings
+        self._resources = AsyncExitStack()
+        self._session: Session | None = None
+        self._thread_id: str | None = None
+
+    @asynccontextmanager
+    async def stream(
+        self, prompt: str
+    ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
+        if self._session is None:
+            manager = await self._open_session()
+            self._session = await self._resources.enter_async_context(manager)
+        session = self._session
+        async with session.stream(prompt) as run:
+            try:
+                updates = _updates(session, aiter(run))
+                async with aclosing(updates) as stream:
+                    yield stream
+            finally:
+                if not run.done():
+                    await run.cancel()
+        if await self._thread_replaced():
+            await self.close()
+
+    async def _open_session(self) -> AbstractAsyncContextManager[Session]:
+        store = self._thread_store
+        if store is None:
+            return self._agent.session()
+        thread_id = await self._current_thread_id(store)
+        self._thread_id = thread_id
+        return self._agent.session(id=thread_id, store=store)
+
+    async def _current_thread_id(self, store: ThreadStore) -> str:
+        latest = await store.latest_thread()
+        now = datetime.now().astimezone()
+        if latest is None or self._thread_settings.starts_new_thread(
+            latest.last_active_at, now
+        ):
+            return await store.start_thread()
+        return latest.thread_id
+
+    async def _thread_replaced(self) -> bool:
+        store = self._thread_store
+        if store is None or self._thread_id is None:
+            return False
+        latest = await store.latest_thread()
+        return latest is not None and latest.thread_id != self._thread_id
+
+    async def append_context(self, message: UserMessage) -> None:
+        if self._session is not None:
+            await self._session.append_message(message)
+
+    async def close(self) -> None:
+        self._session = None
+        self._thread_id = None
+        await self._resources.aclose()
+
+
+class CaraAgent:
+    """Compose process-lifetime channel plugins and conversation-lifetime model tools."""
+
+    def __init__(
+        self,
+        model: Model | str,
+        *,
+        plugins: Iterable[Plugin] = (),
+        runtime_plugins: Iterable[Plugin] = (),
+        instructions: str | None = None,
+        context: ContextStrategy | None = None,
+        thread_store: ThreadStore | None = None,
+        thread_settings: ThreadSettings | None = None,
+    ) -> None:
+        self._agent = Agent(
+            model=model,
+            plugins=tuple(plugins),
+            instructions=instructions,
+            context=context,
+        )
+        self._runtime_plugins = tuple(runtime_plugins)
+        self._thread_store = thread_store
+        self._thread_settings = thread_settings
+
+    async def run(self) -> None:
+        async with Scope() as scope:
+            if self._thread_store is not None:
+                await scope.enter(self._thread_store)
+            conversation = Conversation(
+                self._agent, self._thread_store, self._thread_settings
+            )
+            scope.provide(Conversation, conversation)
+            scope.effect(conversation.close)
+            await scope.install(self._runtime_plugins, strict=True)
+            started = AgentStarted()
+            await scope.dispatch(started)
+
+
+async def _updates(
+    session: Session, stream: AsyncIterator[StreamItem[None]]
+) -> AsyncGenerator[StreamItem[None]]:
+    async for event in stream:
+        if isinstance(event, events.ApprovalNeededEvent):
+            await session.approvals.deny(event.request_id)
+        elif isinstance(event, TurnResultEvent) and not event.result.completed:
+            raise RuntimeError(f"Agent turn ended with {event.result.stop_reason}")
+        else:
+            yield event
