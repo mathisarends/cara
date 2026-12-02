@@ -4,6 +4,7 @@ from cara.agent import AgentStarted, Conversation, ProactivePrompts
 from cara.audio import AudioOutput, BufferedAudioInput
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 from cara.speech.ports import SPEAKER_RECOGNITION
+from cara.voice.acknowledgement import ACKNOWLEDGE
 from cara.voice.activation import ProactivePromptActivations
 from cara.voice.hooks import CollectVoiceInputs
 from cara.voice.lifecycle import VoiceLifecycleEvent
@@ -18,6 +19,7 @@ class SpokenConversation(Plugin):
     _audio_input = needs(BufferedAudioInput)
     _recognition = needs(SPEECH_RECOGNITION)
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
+    _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
 
     def __init__(self, speech_start_timeout: float) -> None:
@@ -32,6 +34,7 @@ class SpokenConversation(Plugin):
             self._conversation,
             self._speech_start_timeout,
             speaker_recognizer=self._speaker_recognizer,
+            acknowledge=self._acknowledge,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)
