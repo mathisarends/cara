@@ -70,6 +70,8 @@ The voice control loop serializes changes of speaker. At barge-in it stops playb
 
 The default composition gives Cara a persistent Linux workspace for command-line tools. Start a local Docker Engine or Docker Desktop in Linux container mode to use it. Cara starts the container on the first workspace request. Voice, memory and other tools can run with Docker offline.
 
+The Linux AMD64 and ARM64 images include `spoti` 0.3.0 for Spotify, `huego` 0.3.0 for Philips Hue and `sonos` 0.3.6 for Sonos. Cara can find their guides with `workspace_skills`. The Sonos guide comes from [OpenClaw's sonoscli skill](https://github.com/openclaw/openclaw/blob/43ba2666b8646cc94fec162de43bbfc94b2bd180/skills/sonoscli/SKILL.md). Spotify authorization and Hue bridge pairing use the container's persistent home directory. A matching skill in `/workspace/skills` or executable in `/workspace/bin` takes precedence over its bundled copy.
+
 For example, place an audio file in `~/.cara/tools/workspace/` and ask Cara to convert it to MP3 and save the procedure. Cara can install the Debian `ffmpeg` package, run it against the file, write a script under `scripts/` and describe it in `skills/<name>/SKILL.md`. The skill file uses YAML frontmatter with a matching `name` and a `description`. The `workspace_skills` tool can discover and load it immediately, including in a later conversation.
 
 - `install_packages` adds Debian packages to the environment. The host builds and starts a candidate image, waits for current commands to finish and saves the accepted package list in `~/.cara/tools/packages.json`. A failed build leaves the current environment available. Docker reuses the local image on restart.

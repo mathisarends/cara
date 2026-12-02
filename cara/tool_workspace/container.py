@@ -11,8 +11,13 @@ from harnessed.integrations.sandbox.process import WorkerProcess, finish, run_pr
 async def build_image(packages: list[str]) -> str:
     context = Path(__file__).with_name("image")
     digest = hashlib.sha256(json.dumps(packages).encode())
-    for filename in ("Dockerfile", "worker.py"):
-        digest.update((context / filename).read_bytes())
+    inputs = [context / "Dockerfile", context / "worker.py"]
+    inputs.extend(
+        sorted(path for path in (context / "skills").rglob("*") if path.is_file())
+    )
+    for path in inputs:
+        digest.update(path.relative_to(context).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
     tag = "cara-tools:" + digest.hexdigest()
     existing = await run_process(
         ["docker", "image", "ls", "--no-trunc", "--quiet", tag], timeout_seconds=20

@@ -100,9 +100,29 @@ async def _use_and_rebuild(directory, next_conversation):
         ]
     )
     assert save.exit_code == 0
-    assert await next_conversation.workspace_skills() == [
-        {"name": "tone", "description": "Generate a short MP3."}
+    skills = await next_conversation.workspace_skills()
+    assert {"name": "tone", "description": "Generate a short MP3."} in skills
+    for binary, skill, version in (
+        ("spoti", "spoti", "0.3.0"),
+        ("huego", "huego", "0.3.0"),
+        ("sonos", "sonoscli", "0.3.6"),
+    ):
+        assert any(entry["name"] == skill for entry in skills)
+        assert binary in await next_conversation.workspace_skills(skill)
+        result = await next_conversation.run_command([binary, "--version"])
+        assert result.exit_code == 0
+        assert version in result.text
+    local_skill = directory / "workspace" / "skills" / "spoti"
+    local_skill.mkdir()
+    (local_skill / "SKILL.md").write_text(
+        "---\nname: spoti\ndescription: My Spotify workflow\n---\nUse my playlist.\n",
+        encoding="utf-8",
+    )
+    skills = await next_conversation.workspace_skills()
+    assert [entry["description"] for entry in skills if entry["name"] == "spoti"] == [
+        "My Spotify workflow"
     ]
+    assert "Use my playlist" in await next_conversation.workspace_skills("spoti")
     with pytest.raises(RuntimeError):
         await next_conversation.install_packages(["cara-package-that-does-not-exist"])
     assert json.loads((directory / "packages.json").read_text()) == ["ffmpeg"]
