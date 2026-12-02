@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from contextlib import suppress
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager, suppress
 
 from sonosify import (
     AudioClip,
@@ -24,6 +25,8 @@ _CLIP_NAME = "Cara"
 _BYTES_PER_SAMPLE = 2
 _MIN_CLIP_DURATION_SECONDS = 1.5
 _MAX_CLIP_VOLUME = 100
+# Sonos restores playback on expiry even if Cara disconnects mid-turn.
+_DUCK_SECONDS = 12
 
 
 class SonosOutput(AudioOutput, VolumeControl):
@@ -47,6 +50,36 @@ class SonosOutput(AudioOutput, VolumeControl):
     @property
     def is_playing(self) -> bool:
         return self._stream is not None
+
+    @asynccontextmanager
+    async def duck_while_listening(self) -> AsyncGenerator[None]:
+        finished = asyncio.Event()
+        # Capture can start while the speaker acknowledges the first command.
+        ducking = asyncio.create_task(self._maintain_ducking(finished))
+        try:
+            yield
+        finally:
+            finished.set()
+            await ducking
+
+    async def _maintain_ducking(self, finished: asyncio.Event) -> None:
+        if finished.is_set():
+            return
+        try:
+            while not finished.is_set():
+                try:
+                    await self._client.duck(duration_millis=_DUCK_SECONDS * 1000)
+                except Exception:
+                    logger.exception("Could not duck Sonos playback while listening.")
+                try:
+                    await asyncio.wait_for(finished.wait(), timeout=_DUCK_SECONDS / 2)
+                except TimeoutError:
+                    continue
+        finally:
+            try:
+                await self._client.unduck()
+            except Exception:
+                logger.exception("Could not release Sonos playback ducking.")
 
     async def start(self, *, sample_rate: int, channels: int) -> None:
         if sample_rate <= 0:

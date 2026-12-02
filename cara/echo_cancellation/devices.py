@@ -1,5 +1,6 @@
 from asyncio import sleep
 from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager
 from time import monotonic
 
 import numpy as np
@@ -26,6 +27,9 @@ class ReferenceTapOutput(AudioOutput):
     @property
     def is_playing(self) -> bool:
         return self._output.is_playing
+
+    def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
+        return self._output.duck_while_listening()
 
     async def start(self, *, sample_rate: int, channels: int) -> None:
         await self._output.start(sample_rate=sample_rate, channels=channels)

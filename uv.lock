@@ -135,7 +135,7 @@ requires-dist = [
     { name = "pysilero-vad", specifier = ">=3.4.0" },
     { name = "pywebrtc-audio", specifier = ">=0.2,<0.3" },
     { name = "sherpa-onnx", marker = "extra == 'speakers'", specifier = ">=2.0.3,<3" },
-    { name = "sonosify", specifier = ">=0.5.0" },
+    { name = "sonosify", specifier = ">=0.6.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "vocalbin", extras = ["deepgram"], specifier = "==0.9.0" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
@@ -1542,17 +1542,17 @@ wheels = [
 
 [[package]]
 name = "sonosify"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "httpx" },
+    { name = "httpx2" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/ae/df5fc50fd97623c1e7b4ec390ecbf79d3d73df35ba04adecce05b85d9fd9/sonosify-0.5.0.tar.gz", hash = "sha256:56cb77ef60f3583975ff3e1d7d5762547501d0bd5727f34f1e657b697d9c3df8", size = 9848135, upload-time = "2026-08-20T06:40:31.959Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/82/11db2e264ac2e92048850ffcd04cd4167cabc9326938d5c005385b4bc817/sonosify-0.6.0.tar.gz", hash = "sha256:53e507749edb04db93161a2f16b8a305ba59ed667788c2c31e6238201b459e58", size = 6612801, upload-time = "2026-11-29T14:55:52.471Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/d5/1000a655d3f9f4bbf5e7b8cc06243829d0eb167ea5abfb5396ff0e43a43e/sonosify-0.5.0-py3-none-any.whl", hash = "sha256:c6ccd8fad3d1d3f43054fee70ced6e662767d130d8f438117baf01d0844c7dac", size = 47298, upload-time = "2026-08-20T06:40:26.266Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/6e/1795043bbbeb084394d6a0f03ef2fbead097b4ca4ac42ee35a8153cf830a/sonosify-0.6.0-py3-none-any.whl", hash = "sha256:cf0e79e4c410dc918426d1b4b12c1acbee68884cf196d8d981a76a24aac18111", size = 47492, upload-time = "2026-11-29T14:55:50.947Z" },
 ]
 
 [[package]]

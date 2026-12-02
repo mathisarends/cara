@@ -82,6 +82,7 @@ class VoiceRuntime:
             )
         self._backend = backend
         self._audio_input = audio_input
+        self._audio_output = audio_output
         self._signals: asyncio.Queue[_Signal] = asyncio.Queue()
         self._playback = PlaybackController(
             audio_output,
@@ -375,7 +376,8 @@ class VoiceRuntime:
 
     async def _upload_input(self, turn: TurnRef, uploader: TurnInputUploader) -> None:
         try:
-            await uploader.run()
+            async with self._audio_output.duck_while_listening():
+                await uploader.run()
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - report the upload failure on the control loop

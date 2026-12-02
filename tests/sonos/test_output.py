@@ -15,6 +15,8 @@ from sonosify import (
 
 from cara.audio import AudioOutput
 from cara.audio.plugin import BufferedAudio, Devices
+from cara.echo_cancellation.devices import ReferenceTapOutput
+from cara.echo_cancellation.reference import PlaybackReference
 from cara.sonos import SonosDeviceFactory, SonosSettings
 from cara.sonos.output import SonosOutput
 
@@ -62,6 +64,8 @@ class FakeSonosClient:
         self.opened: list[dict[str, object]] = []
         self.closed = False
         self.volume = volume
+        self.duck_durations: asyncio.Queue[int] = asyncio.Queue()
+        self.unduck_calls = 0
 
     async def __aenter__(self):
         return self
@@ -71,6 +75,12 @@ class FakeSonosClient:
 
     async def get_volume(self) -> int:
         return self.volume
+
+    async def duck(self, duration_millis: int) -> None:
+        self.duck_durations.put_nowait(duration_millis)
+
+    async def unduck(self) -> None:
+        self.unduck_calls += 1
 
     async def stream_audio_clip(self, **kwargs: object) -> FakeAudioClipStream:
         self.opened.append(kwargs)
@@ -109,6 +119,26 @@ def test_sonos_devices_supplies_playback_and_closes_its_connection(monkeypatch) 
             assert client.opened
             assert not client.closed
         assert client.closed
+
+    asyncio.run(run())
+
+
+def test_listening_renews_and_releases_ducking_through_echo_cancellation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("cara.sonos.output._DUCK_SECONDS", 1)
+
+    async def run() -> None:
+        client = FakeSonosClient()
+        sonos_output = _output(client)
+        reference = PlaybackReference()
+        output = ReferenceTapOutput(sonos_output, reference)
+        async with asyncio.timeout(3):
+            async with output.duck_while_listening():
+                assert await client.duck_durations.get() == 1000
+                assert await client.duck_durations.get() == 1000
+                assert client.unduck_calls == 0
+        assert client.unduck_calls == 1
 
     asyncio.run(run())
 

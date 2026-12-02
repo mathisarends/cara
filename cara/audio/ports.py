@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager, nullcontext
 
 from cara.audio.models import AudioFormat, AudioFrame
 
@@ -62,6 +63,10 @@ class AudioInput(ABC):
 
 
 class AudioOutput(ABC):
+    def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
+        """Temporarily lower background playback if this output controls it."""
+        return nullcontext()
+
     @property
     @abstractmethod
     def is_playing(self) -> bool: ...
