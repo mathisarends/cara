@@ -1,36 +1,54 @@
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 type Activity = Literal["wake_word", "listening", "thinking", "speaking", "idle"]
+type _Selector = Annotated[str, Field(min_length=1)]
 
 
 class _Target(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    target: _Selector
+    lights: list[_Selector] | None = None
+
+
+class _ControlTarget(_Target):
     kind: Literal["light", "room"]
-    target: Annotated[str, Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check_light_filter(self) -> Self:
+        if self.lights is not None and self.kind != "room":
+            raise ValueError("A lights filter requires a room target")
+        return self
 
 
-class Pulse(_Target):
+class Pulse(_ControlTarget):
     action: Literal["pulse"]
 
 
-class FadeOff(_Target):
+class FadeOff(_ControlTarget):
     action: Literal["fade_off"]
     seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.3
 
 
-class _FadeOn(_Target):
+class _FadeOn(_ControlTarget):
     action: Literal["fade_on"]
     seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.3
     brightness: Annotated[float, Field(gt=0, le=100)] = 60
     color: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
 
 
-type HueAction = Annotated[Pulse | FadeOff | _FadeOn, Field(discriminator="action")]
+class RecallScene(_Target):
+    kind: Literal["room"]
+    action: Literal["scene"]
+    scene: _Selector
+
+
+type LightAction = Pulse | FadeOff | _FadeOn
+type HueAction = Annotated[LightAction | RecallScene, Field(discriminator="action")]
 _rules = TypeAdapter(dict[Activity, list[HueAction]])
 
 

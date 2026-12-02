@@ -3,16 +3,23 @@ wake_word:
     target: Schreibtischlampe
     action: pulse
 listening: []
-thinking: []
+thinking:
+  - kind: room
+    target: Arbeitszimmer
+    action: scene
+    scene: Konzentration
+    lights: [Schreibtischlampe, Leselampe]
 speaking:
   - kind: room
     target: Arbeitszimmer
     action: fade_on
     color: "#ffc080"
+    lights: [Schreibtischlampe]
     brightness: 35
     seconds: 0.5
 idle:
   - kind: room
     target: Arbeitszimmer
     action: fade_off
+    lights: [Schreibtischlampe, Leselampe]
     seconds: 1
