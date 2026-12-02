@@ -9,6 +9,7 @@
 #   idioms/prefer-callable-instance: advice that does not match how Cara is written.
 # - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
 #   Cara has no project exception or model base class.
+# - frameworks/forbidden-settings-default: Cara has no BaseSettings subclasses.
 # - Layer, third-party and test-mirror rules: extensions have no inner layers,
 #   and tests are grouped by topic rather than mirroring the source tree.
 version: 2
@@ -17,6 +18,8 @@ project:
   source_roots: [.]
   test_roots: [tests]
   exclude:
+    - path: "temp/**"
+      reason: Git-ignored scratch directory for local builds, environments and test runs.
     - path: "examples/**"
       reason: Example scripts and configs for users; not part of the cara package.
 
@@ -127,6 +130,7 @@ rules:
   typing/anonymous-tuple-type: hint
   typing/prefer-inline-type-parameters: warning
   typing/anonymous-dict-type: hint
+  typing/duplicate-enum-literal: hint
   # complexity
   complexity/excess-attribute-depth: hint
   complexity/inline-call-argument: warning
@@ -161,5 +165,7 @@ rules:
   tests/duplicate-test-double: hint
   tests/missing-mock-spec: hint
   tests/duplicate-fixture-name: hint
+  tests/parameter-dependent-branch: hint
+  tests/inline-cleanup: hint
   # meta
   meta/missing-tool-suppression-reason: warning

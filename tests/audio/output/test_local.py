@@ -1,6 +1,8 @@
 import asyncio
 import struct
 
+from pytest import MonkeyPatch
+
 import cara.extensions.local_audio.session as session_module
 from cara.extensions.local_audio.output import LocalAudioOutput
 
@@ -35,24 +37,20 @@ class _PyAudio:
         self.terminated = True
 
 
-def test_local_output_streams_volume_adjusted_pcm_and_closes() -> None:
-    async def run() -> _PyAudio:
-        backend = _PyAudio()
-        monkeypatch.setattr(session_module.pyaudio, "PyAudio", lambda: backend)
+def test_local_output_streams_volume_adjusted_pcm_and_closes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    backend = _PyAudio()
+    monkeypatch.setattr(session_module.pyaudio, "PyAudio", lambda: backend)
+
+    async def run() -> None:
         output = LocalAudioOutput(trailing_silence_seconds=0)
         await output.set_volume(50)
         await output.start(sample_rate=16_000, channels=1)
         await output.play_chunk(struct.pack("<2h", 100, -100))
         await output.stop()
-        return backend
 
-    from pytest import MonkeyPatch
-
-    monkeypatch = MonkeyPatch()
-    try:
-        backend = asyncio.run(run())
-    finally:
-        monkeypatch.undo()
+    asyncio.run(run())
 
     assert backend.stream.writes == [struct.pack("<2h", 50, -50)]
     assert backend.stream.stopped
