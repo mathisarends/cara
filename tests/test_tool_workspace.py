@@ -102,12 +102,12 @@ async def _use_and_rebuild(directory, next_conversation):
     assert save.exit_code == 0
     skills = await next_conversation.workspace_skills()
     assert {"name": "tone", "description": "Generate a short MP3."} in skills
+    assert {entry["name"] for entry in skills} == {"huego", "sonoscli", "spoti", "tone"}
     for binary, skill, version in (
         ("spoti", "spoti", "0.3.0"),
         ("huego", "huego", "0.3.0"),
         ("sonos", "sonoscli", "0.3.6"),
     ):
-        assert any(entry["name"] == skill for entry in skills)
         assert binary in await next_conversation.workspace_skills(skill)
         result = await next_conversation.run_command([binary, "--version"])
         assert result.exit_code == 0

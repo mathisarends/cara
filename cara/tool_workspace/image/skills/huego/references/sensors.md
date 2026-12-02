@@ -1,7 +1,4 @@
----
-name: huego-sensors
-description: Read Philips Hue motion, temperature, daylight or contact sensors and diagnose a device's battery or bridge connectivity.
----
+# Sensors
 
 For “how warm is it by the hallway sensor?”, start with `huego sensor list --type temperature --json`. Match the sensor to the named device using `huego device get SENSOR_ID --json`, which accepts the sensor's service ID. If several sensors fit, use their device names to disambiguate. Read the selected measurement with `huego sensor get SENSOR_ID --json` and report it in °C.
 
