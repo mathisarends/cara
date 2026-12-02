@@ -14,6 +14,8 @@ from cara.extensions.automations import (
     Automations,
     AutomationStore,
     AutomationTools,
+    Heartbeat,
+    HeartbeatTools,
     Scheduler,
 )
 from cara.extensions.barge_in import InterruptOnSpeech
@@ -65,6 +67,15 @@ def create_agent() -> CaraAgent:
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
     automation_store = AutomationStore(cara_directory / "automations.sqlite3")
     scheduler = Scheduler(automation_store, settings.automations)
+    heartbeat = None
+    heartbeat_schedule = settings.automations.heartbeat_schedule
+    if heartbeat_schedule is not None:
+        heartbeat = Heartbeat(
+            automation_store,
+            heartbeat_schedule,
+            cara_directory / "HEARTBEAT.md",
+            cara_directory / "heartbeat.json",
+        )
     switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
     output_factories = [
         _audio_output_factory(output_settings)
@@ -103,6 +114,7 @@ def create_agent() -> CaraAgent:
         switchable_output,
         switchable_model,
         recorder=recorder,
+        heartbeat=heartbeat,
         language=settings.language,
         microphone_indices=settings.audio.inputs,
         room_routing=room_routing,
@@ -124,6 +136,9 @@ def create_agent() -> CaraAgent:
     if room_routing is not None:
         announcements = RoomAnnouncements(room_routing, proactive_prompts)
         session_plugins.append(announcements)
+    if heartbeat is not None:
+        heartbeat_tools = HeartbeatTools(heartbeat)
+        session_plugins.append(heartbeat_tools)
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
     return CaraAgent(
@@ -156,6 +171,7 @@ def _runtime_plugins(
     switchable_model: SwitchableModel,
     *,
     recorder: Recorder,
+    heartbeat: Heartbeat | None,
     language: str | None,
     microphone_indices: dict[str, int | None],
     room_routing: RoomRouting | None,
@@ -201,7 +217,7 @@ def _runtime_plugins(
             min_speech_seconds=0.35,
             max_echo_confidence=0.5,
         ),
-        Automations(scheduler),
+        Automations(scheduler, heartbeat),
         dreaming,
         CameraRecording(recorder),
         VoiceTurns(max_echo_confidence=0.5, room_routing=room_routing),

@@ -112,6 +112,11 @@ automations:
   # Deliver a reminder that fell due while Cara was not running up to this
   # many hours late; older ones count as missed.
   catch_up_hours: 12
+  # When Cara silently works through HEARTBEAT.md and looks at failed
+  # reminders and routines, as a cron expression in the device's time zone.
+  # The check never speaks; she mentions what she found the next time you
+  # talk to her. Quote the expression. null disables the heartbeat.
+  heartbeat_schedule: "0 7-22 * * *"
 dreaming:
   # Each night after this local time, Cara reads what you said in the day's
   # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists

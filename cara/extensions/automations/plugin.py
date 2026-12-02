@@ -3,12 +3,20 @@ import logging
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from harnessed import Plugin, PluginScope, SystemPrompt, needs, tool
+from harnessed import Plugin, PluginScope, SystemPrompt, hook, needs, tool
+from harnessed.hooks import Next, PreStep, StepDecision
+from harnessed.models import UserMessage
 from harnessed.tools import ToolError
 from pydantic import Field
 
-from cara.agent import IsolatedTurns, ProactivePrompts
-from cara.extensions.automations.models import Automation, AutomationStatus
+from cara.agent import ISOLATED_TURN, IsolatedTurns, ProactivePrompts
+from cara.extensions.automations.heartbeat import Heartbeat
+from cara.extensions.automations.models import (
+    Automation,
+    AutomationStatus,
+    HeartbeatStatus,
+    Notice,
+)
 from cara.extensions.automations.scheduler import Scheduler
 from cara.situation.rooms import VOICE_ORIGIN, RoomRouting
 
@@ -21,6 +29,19 @@ _INSTRUCTIONS = (
     "time the tool resolved. A message that starts with [Automation] comes "
     "from your scheduler, not from the user: follow it, and do not thank the "
     "user for it."
+)
+_HEARTBEAT_INSTRUCTIONS = (
+    "On a regular schedule you run a silent check in the background that "
+    "works through HEARTBEAT.md in your workspace and looks at reminders and "
+    "routines that went wrong. Add a line to HEARTBEAT.md when you promise to "
+    "follow up on something, or when the user asks you to keep an eye on "
+    "something without a fixed time: what to check, how, and until when. For "
+    "a fixed time, use remind instead. The check never speaks. What it finds "
+    "reaches you as a <heartbeat_notice> message, which does not come from the "
+    "user. Mention a notice briefly once you have answered what the user said; "
+    "skip it if it no longer matters. A message that starts with [Heartbeat] "
+    "is that check. Use pause_heartbeat when the user wants no checks for a "
+    "while."
 )
 
 
@@ -111,15 +132,70 @@ class AutomationTools(Plugin):
         return room_id
 
 
+class HeartbeatTools(Plugin):
+    """Let Cara pause her scheduled checks and hear what they found."""
+
+    def __init__(self, heartbeat: Heartbeat) -> None:
+        super().__init__()
+        self._heartbeat = heartbeat
+
+    def instructions(self) -> SystemPrompt:
+        return SystemPrompt(_HEARTBEAT_INSTRUCTIONS)
+
+    @hook(PreStep)
+    async def _show_notices(
+        self, event: PreStep, next_: Next[StepDecision]
+    ) -> StepDecision:
+        # A background turn would take the notices before the user hears them.
+        if not ISOLATED_TURN.get():
+            notices = await self._heartbeat.take_notices()
+            if notices:
+                # One message per step: a newer observation from the same
+                # source replaces one the model has not seen yet.
+                message = _notices_message(notices)
+                event.session.observe(message, source="heartbeat_notices")
+        return await next_()
+
+    @tool(readonly=True)
+    async def heartbeat_status(self) -> HeartbeatStatus:
+        """Show when your last and next check are and whether checks are paused."""
+        return self._heartbeat.status()
+
+    @tool
+    async def pause_heartbeat(
+        self,
+        for_minutes: Annotated[float, Field(gt=0)] | None = None,
+        until: str | None = None,
+    ) -> HeartbeatStatus:
+        """Skip your scheduled checks for for_minutes or until a local time.
+
+        Give exactly one of for_minutes and until. until is an ISO 8601 date
+        and time such as 2026-12-03T07:30; without an offset it is the
+        device's local time.
+        """
+        paused_until = _resolve_time(
+            for_minutes, until, parameters="for_minutes and until"
+        )
+        return self._heartbeat.pause(paused_until)
+
+    @tool
+    async def resume_heartbeat(self) -> HeartbeatStatus:
+        """Run your scheduled checks again after a pause."""
+        return self._heartbeat.resume()
+
+
 class Automations(Plugin):
-    """Carry out due automations for as long as the agent runs."""
+    """Carry out due automations and heartbeat checks for as long as the agent runs."""
 
     _proactive_prompts = needs(ProactivePrompts)
     _isolated_turns = needs(IsolatedTurns)
 
-    def __init__(self, scheduler: Scheduler) -> None:
+    def __init__(
+        self, scheduler: Scheduler, heartbeat: Heartbeat | None = None
+    ) -> None:
         super().__init__()
         self._scheduler = scheduler
+        self._heartbeat = heartbeat
 
     async def setup(self, scope: PluginScope) -> None:
         await scope.enter(self._scheduler)
@@ -127,9 +203,29 @@ class Automations(Plugin):
         task = asyncio.create_task(runner, name="automations")
         task.add_done_callback(_report_failure)
         scope.effect(lambda: _stop(task))
+        if self._heartbeat is not None:
+            checks = self._heartbeat.run(self._isolated_turns)
+            heartbeat_task = asyncio.create_task(checks, name="heartbeat")
+            heartbeat_task.add_done_callback(_report_failure)
+            scope.effect(lambda: _stop(heartbeat_task))
 
 
-def _resolve_time(in_minutes: float | None, at: str | None) -> datetime:
+def _notices_message(notices: list[Notice]) -> UserMessage:
+    tags = []
+    for notice in notices:
+        found_at = notice.created_at.strftime("%Y-%m-%d %H:%M")
+        tag = f'<heartbeat_notice found="{found_at}">{notice.text}</heartbeat_notice>'
+        tags.append(tag)
+    text = "\n".join(tags)
+    return UserMessage(text)
+
+
+def _resolve_time(
+    in_minutes: float | None,
+    at: str | None,
+    *,
+    parameters: str = "in_minutes and at",
+) -> datetime:
     now = datetime.now().astimezone()
     match in_minutes, at:
         case float() | int() as minutes, None:
@@ -145,7 +241,7 @@ def _resolve_time(in_minutes: float | None, at: str | None) -> datetime:
                 raise ToolError(f"{due_at.isoformat()} has already passed")
             return due_at
         case _:
-            raise ToolError("Give exactly one of in_minutes and at")
+            raise ToolError(f"Give exactly one of {parameters}")
 
 
 async def _stop(task: asyncio.Task[None]) -> None:

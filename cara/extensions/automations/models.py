@@ -48,3 +48,21 @@ class AutomationRun:
     outcome: RunOutcome | None
     # The routine's result or the failure message.
     detail: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Notice:
+    """Something a heartbeat check found that the user has not heard yet."""
+
+    text: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class HeartbeatStatus:
+    schedule: str
+    timezone: str
+    last_check_at: datetime | None
+    next_check_at: datetime
+    # ``None`` unless the user paused the checks until a time still ahead.
+    paused_until: datetime | None
