@@ -277,3 +277,31 @@ def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None
             await run()
 
     asyncio.run(bounded_run())
+
+
+def test_output_only_room_announcement_plays_the_exact_words_then_closes() -> None:
+    async def run() -> None:
+        model = ScriptedModel([])
+        agent = Agent(model=model)
+        conversation = Conversation(agent)
+        audio_format = AudioFormat()
+        transcriber = _Transcriber()
+        synthesizer = _Synthesizer()
+        turns = SpokenTurns(audio_format, transcriber, synthesizer, conversation, 1)
+        async with asyncio.timeout(3), AsyncExitStack() as resources:
+            resources.push_async_callback(turns.close)
+            started = await turns.start_assistant_turn(
+                "Dinner is ready.", room_id="hall", follow_up=False, verbatim=True
+            )
+            audio = turns.output_audio()
+            assert await anext(audio) == backend.BackendAudioFrame(
+                started.turn, b"Dinner is ready."
+            )
+            assert await anext(audio) == backend.BackendAudioEnd(started.turn)
+            await turns.playback_completed(started.turn)
+            events = turns.events()
+            lifecycle = [await anext(events) for _ in range(4)]
+            assert lifecycle[-1] == backend.ConversationEnded("completed")
+            assert model.requests == []
+
+    asyncio.run(run())

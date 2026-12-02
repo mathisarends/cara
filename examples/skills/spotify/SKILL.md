@@ -23,6 +23,6 @@ Build a URI from a result as `spotify:<type>:<id>`, for example `spotify:playlis
 
 For the user's personal references, such as "meine Fokus-Playlist", check the user's own playlists before you search the catalog. Note lasting matches in TOOLS.md or USER.md.
 
-When the music should play on a Sonos speaker, pass the URI to the sonos skill's `sonos open` instead of `spogo play`. Otherwise play on the active device, or on the device that TOOLS.md names for the room. Say what you are starting, such as the playlist or song name, in one short sentence.
+When Cara supplies a room directory, use the requested room's music output. For Sonos, pass the URI to the sonos skill's `sonos open`. For Spotify Connect, select the matching playback device and ask if it is unavailable. In a single-room setup without a directory, use the Sonos speaker or Spotify device named in TOOLS.md, or the active device. Say what you are starting in one short sentence.
 
 If a command reports missing cookies, tell the user to run `spogo auth import` on the computer. Do not try to sign in yourself.

@@ -15,8 +15,11 @@ logger = logging.getLogger(__name__)
 class WakeWordActivationSource(ActivationSource):
     """Activates on every wake word detection."""
 
-    def __init__(self, listener: WakeWordListener) -> None:
+    def __init__(
+        self, listener: WakeWordListener, microphone: str | None = None
+    ) -> None:
         self._listener = listener
+        self._microphone = microphone
 
     async def activations(self) -> AsyncIterator[Activation]:
         async for detection in self._listener.detections():
@@ -30,4 +33,5 @@ class WakeWordActivationSource(ActivationSource):
                 sequence=detection.sequence,
                 kind=ActivationKind.WAKE_WORD,
                 detection=detection,
+                microphone=self._microphone,
             )

@@ -21,7 +21,7 @@ sonos group join --name "Bath" --to "Kitchen"
 sonos group solo --name "Bath"
 ```
 
-Check TOOLS.md for which speaker belongs to which room and for the user's default speaker. If no speaker is known, run `discover`. Use the only speaker if there is one, otherwise ask. Save the room mapping in TOOLS.md.
+When Cara supplies a room directory, use the target room's music output. Match its IP to the speaker returned by `discover` and use the exact Sonos name. Ask when the room has no suitable music output. In a single-room setup without a directory, check TOOLS.md for the default speaker. If no speaker is known, run `discover`. Use the only speaker if there is one, otherwise ask. Save learned mappings in TOOLS.md.
 
 To play Spotify music on Sonos, find the item's Spotify URI with the spotify skill, then start it with `sonos open`. Use `enqueue` to add something without interrupting the current track.
 

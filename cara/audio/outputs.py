@@ -102,7 +102,7 @@ class SwitchableOutput(AudioOutput):
         return self._current.is_playing
 
     def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
-        return self._current.duck_while_listening()
+        return self._outputs[self._selected.name].duck_while_listening()
 
     async def wait_for_playout(self) -> None:
         await self._current.wait_for_playout()

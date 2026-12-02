@@ -77,8 +77,8 @@ def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
 
     now, prompt, automations, runs = asyncio.run(exercise())
 
-    assert "Reminder: Muell rausbringen" in prompt
-    assert "comes late" in prompt
+    assert "Reminder: Muell rausbringen" in prompt.prompt
+    assert "comes late" in prompt.prompt
     by_instruction = {a.instruction: a for a in automations}
     assert by_instruction["Pflanzen giessen"].status is AutomationStatus.MISSED
     assert by_instruction["Muell rausbringen"].status is AutomationStatus.DONE
@@ -131,8 +131,8 @@ def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
 
     prompt, runs = asyncio.run(exercise())
 
-    assert prompt.startswith("[Automation]")
-    assert "'Wetterbericht' failed" in prompt
+    assert prompt.prompt.startswith("[Automation]")
+    assert "'Wetterbericht' failed" in prompt.prompt
     assert [run.outcome for run in runs] == [RunOutcome.FAILED]
 
 

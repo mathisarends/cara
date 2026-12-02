@@ -10,6 +10,7 @@ from pydantic import Field
 from cara.agent import IsolatedTurns, ProactivePrompts
 from cara.extensions.automations.models import Automation, AutomationStatus
 from cara.extensions.automations.scheduler import Scheduler
+from cara.situation.rooms import VOICE_ORIGIN, RoomRouting
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +27,12 @@ _INSTRUCTIONS = (
 class AutomationTools(Plugin):
     """Let Cara schedule, list and cancel reminders and routines."""
 
-    def __init__(self, scheduler: Scheduler) -> None:
+    def __init__(
+        self, scheduler: Scheduler, room_routing: RoomRouting | None = None
+    ) -> None:
         super().__init__()
         self._scheduler = scheduler
+        self._room_routing = room_routing
 
     def instructions(self) -> SystemPrompt:
         return SystemPrompt(_INSTRUCTIONS)
@@ -39,6 +43,7 @@ class AutomationTools(Plugin):
         message: str,
         in_minutes: Annotated[float, Field(gt=0)] | None = None,
         at: str | None = None,
+        room_id: str | None = None,
     ) -> Automation:
         """Remind the user of message once, in in_minutes or at a local time.
 
@@ -47,11 +52,16 @@ class AutomationTools(Plugin):
         time. When the reminder is due, you tell the user in the current thread.
         """
         due_at = _resolve_time(in_minutes, at)
-        return await self._scheduler.remind(message, due_at)
+        destination = self._destination(room_id)
+        return await self._scheduler.remind(message, due_at, room_id=destination)
 
     @tool
     async def schedule_routine(
-        self, instruction: str, cron: str, timezone: str | None = None
+        self,
+        instruction: str,
+        cron: str,
+        timezone: str | None = None,
+        room_id: str | None = None,
     ) -> Automation:
         """Carry out instruction repeatedly on a cron schedule.
 
@@ -61,7 +71,10 @@ class AutomationTools(Plugin):
         turn with your tools; afterwards you tell the user its result.
         """
         try:
-            return await self._scheduler.add_routine(instruction, cron, timezone)
+            destination = self._destination(room_id)
+            return await self._scheduler.add_routine(
+                instruction, cron, timezone, room_id=destination
+            )
         except ValueError as error:
             raise ToolError(str(error)) from error
 
@@ -84,6 +97,18 @@ class AutomationTools(Plugin):
                 f"({automation.status}), so there is nothing to cancel"
             )
         return automation
+
+    def _destination(self, room_id: str | None) -> str | None:
+        origin = VOICE_ORIGIN.get()
+        if room_id is None:
+            return origin.room_id if origin is not None else None
+        if self._room_routing is None:
+            raise ToolError("No rooms are configured")
+        try:
+            self._room_routing.speech_output(room_id)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        return room_id
 
 
 class Automations(Plugin):

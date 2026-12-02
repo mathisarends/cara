@@ -39,9 +39,11 @@ def test_rejects_invalid_audio_format(
         create()
 
 
+@pytest.mark.parametrize("device_index", [None, 3])
 def test_starts_streams_and_stops_an_injected_session(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
+    device_index: int | None,
 ) -> None:
     stream = stream_factory(b"chunk")
     audio_session.streams.append(stream)
@@ -49,6 +51,7 @@ def test_starts_streams_and_stops_an_injected_session(
         sample_rate=24_000,
         channels=2,
         frames_per_chunk=480,
+        device_index=device_index,
         session=cast(PortAudioSession, audio_session),
     )
 
@@ -71,6 +74,7 @@ def test_starts_streams_and_stops_an_injected_session(
             "channels": 2,
             "format": pyaudio.paInt16,
             "input": True,
+            "input_device_index": device_index,
             "frames_per_buffer": 480,
         }
     ]

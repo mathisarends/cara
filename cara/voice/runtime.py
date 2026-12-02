@@ -6,14 +6,15 @@ from dataclasses import dataclass, replace
 
 from harnessed import PluginScope
 
-from cara.audio import AudioOutput, BufferedAudioInput
+from cara.agent import PromptActivation
+from cara.audio import AudioFormat, AudioOutput, BufferedAudioInput
+from cara.situation.rooms import RoomRouting
 from cara.voice import spoken as backend
 from cara.voice.activation import (
     Activation,
     ActivationKind,
     ActivationSource,
     ListenActivation,
-    PromptActivation,
 )
 from cara.voice.hooks import (
     BargeInSignal,
@@ -77,17 +78,17 @@ class VoiceRuntime:
         self,
         *,
         backend: VoiceBackend,
-        audio_input: BufferedAudioInput,
+        audio_input: BufferedAudioInput | dict[str, BufferedAudioInput],
         audio_output: AudioOutput,
         scope: PluginScope,
         max_echo_confidence: float = 0.5,
+        room_routing: RoomRouting | None = None,
     ) -> None:
-        if audio_input.format.sample_rate != backend.input_format.sample_rate:
-            raise ValueError(
-                "Audio input sample rate does not match the negotiated backend format"
-            )
         self._backend = backend
-        self._audio_input = audio_input
+        self._microphones = _microphone_buffers(audio_input, backend.input_format)
+        self._active_microphone = next(iter(self._microphones))
+        self._allow_interruption = True
+        self._room_routing = room_routing
         self._audio_output = audio_output
         self._signals: asyncio.Queue[_Signal] = asyncio.Queue()
         self._playback = PlaybackController(
@@ -101,6 +102,7 @@ class VoiceRuntime:
         self._state: _TurnState = _Ready()
         self._upload: asyncio.Task[None] | None = None
         self._prompts: deque[PromptActivation] = deque()
+        self._announcement: PromptActivation | None = None
         self._tasks: set[asyncio.Task[None]] = set()
         self._started = False
         self._stopped = False
@@ -137,7 +139,9 @@ class VoiceRuntime:
         self._lifecycle.start()
         opening = VoiceOpening(self._playback, self._playback.observe_speech)
         await self._scope.dispatch(opening)
-        await self._audio_input.start()
+        for name, microphone in self._microphones.items():
+            await microphone.start()
+            self._supervise(f"{name} microphone capture", microphone.wait_stopped())
         self._publish(SessionStarted())
         inputs = CollectVoiceInputs()
         await self._scope.dispatch(inputs)
@@ -148,7 +152,6 @@ class VoiceRuntime:
             )
         self._supervise("backend event stream", self._pump_backend_events())
         self._supervise("backend audio stream", self._pump_backend_audio())
-        self._supervise("microphone capture", self._audio_input.wait_stopped())
         for signals in inputs.interruptions:
             self._supervise(
                 "barge-in detection", self._pump_barge_in(signals()), ends_session=False
@@ -173,8 +176,9 @@ class VoiceRuntime:
                     return
                 case _StopRequested(error=error) if error is not None:
                     raise error
-            if self._prompts and isinstance(self._state, _Ready):
-                await self._start_prompted_turn()
+            while self._prompts and isinstance(self._state, _Ready):
+                if not await self._start_prompted_turn():
+                    break
 
     async def _on_activation(self, activation: Activation) -> None:
         match activation:
@@ -182,8 +186,26 @@ class VoiceRuntime:
                 # Held until the session is free; the control loop starts it.
                 self._prompts.append(activation)
             case ListenActivation(detection=detection):
+                if not self._allow_interruption and not isinstance(self._state, _Ready):
+                    return
+                if (
+                    activation.microphone is not None
+                    and activation.microphone != self._active_microphone
+                    and not isinstance(self._state, _Ready)
+                ):
+                    if not (
+                        isinstance(self._state, _Capturing)
+                        and self._state.follow_up
+                        and not self._state.speech_detected
+                    ):
+                        return
+                    previous = self._state.turn
+                    await self._backend.interrupt(previous, None)
+                    await self._end_turn(previous)
                 await self._handle_activation(activation)
-                if detection is not None:
+                if detection is not None and (
+                    self._room_routing is None or not isinstance(self._state, _Ready)
+                ):
                     self._publish(
                         WakeWordDetected(
                             name=detection.name,
@@ -209,19 +231,50 @@ class VoiceRuntime:
             self._state_turn_id(),
         )
 
-    async def _start_prompted_turn(self) -> None:
-        prompt = self._prompts[0].prompt
+    async def _start_prompted_turn(self) -> bool:
+        scheduled = self._prompts[0]
+        microphones = (self._active_microphone,)
+        if scheduled.room_id is not None or self._room_routing is not None:
+            try:
+                if self._room_routing is None:
+                    raise ValueError("Room configuration was removed")
+                microphones = await self._room_routing.select_room(scheduled.room_id)
+            except Exception:
+                # Device-specific failures must never redirect a private announcement.
+                logger.exception(
+                    "Cannot deliver announcement to room %s", scheduled.room_id
+                )
+                self._prompts.popleft()
+                scheduled.finish(played=False)
+                return True
         try:
-            started = await self._backend.start_assistant_turn(prompt)
+            started = await self._backend.start_assistant_turn(
+                scheduled.prompt,
+                room_id=scheduled.room_id,
+                follow_up=bool(microphones) and not scheduled.verbatim,
+                verbatim=scheduled.verbatim,
+            )
         except TurnAlreadyActiveError:
             # The backend still listens for a follow-up or ends its turn; its
             # next event brings the runtime back here.
             logger.debug("Holding the assistant's prompt until the backend is free")
-            return
+            return False
         self._prompts.popleft()
+        self._announcement = scheduled
+        self._allow_interruption = bool(microphones)
+        if microphones:
+            self._active_microphone = microphones[0]
         await self._await_assistant(started.turn)
+        return True
 
     async def _on_barge_in(self, signal: BargeInSignal) -> None:
+        if not self._allow_interruption:
+            return
+        if (
+            signal.microphone is not None
+            and signal.microphone != self._active_microphone
+        ):
+            return
         match self._state:
             case _WaitingForAssistant() | _Playing() as responding:
                 await self._interrupt(responding.turn, signal)
@@ -246,9 +299,19 @@ class VoiceRuntime:
         await self._start_turn(activation)
 
     async def _start_turn(self, activation: ListenActivation) -> None:
+        microphone = activation.microphone or self._active_microphone
+        room_id = None
+        if self._room_routing is not None:
+            try:
+                room_id = await self._room_routing.accept_microphone(microphone)
+            except Exception:
+                # Network outputs may be offline. Never answer on the previous speaker.
+                logger.exception("Cannot route speech for microphone %s", microphone)
+                return
         request = StartTurn(
             activation=activation.kind,
             pre_roll_sequence=activation.sequence,
+            room_id=room_id,
         )
         try:
             started = await self._backend.start_turn(request)
@@ -259,6 +322,8 @@ class VoiceRuntime:
                 activation.kind,
             )
             return
+        self._active_microphone = microphone
+        self._allow_interruption = True
         await self._begin_capture(
             started.turn,
             from_sequence=activation.sequence,
@@ -272,7 +337,16 @@ class VoiceRuntime:
             case backend.ConversationEnded(reason=reason):
                 self._publish(VoiceConversationEnded(reason=reason))
             case backend.TurnStarted(turn=turn) if isinstance(self._state, _Ready):
-                await self._begin_capture(turn)
+                if self._room_routing is not None:
+                    try:
+                        await self._room_routing.accept_microphone(
+                            self._active_microphone
+                        )
+                    except Exception:
+                        logger.exception("Cannot route the follow-up turn")
+                        await self._backend.interrupt(turn, None)
+                        return
+                await self._begin_capture(turn, follow_up=True)
             case backend.TranscriptUpdated(turn=turn):
                 self._on_user_speech(turn)
             case backend.TranscriptCompleted() as completed:
@@ -300,11 +374,13 @@ class VoiceRuntime:
         *,
         from_sequence: int | None = None,
         end_after: float | None = None,
+        follow_up: bool = False,
     ) -> None:
-        self._state = _Capturing(turn)
+        self._state = _Capturing(turn, follow_up=follow_up)
         await self._playback.select(turn)
         self._publish(UserTurnStarted(turn_id=turn.id))
-        reader = await self._audio_input.open_reader(
+        microphone = self._microphones[self._active_microphone]
+        reader = await microphone.open_reader(
             from_sequence=from_sequence,
             pre_roll_seconds=_PRE_ROLL_SECONDS,
         )
@@ -377,6 +453,8 @@ class VoiceRuntime:
             await self._fail_turn(turn, error)
             return
         self._publish(AssistantSpeechCompleted(turn_id=turn.id))
+        if self._announcement is not None:
+            self._announcement.finish(played=True)
         await self._backend.playback_completed(turn)
 
     async def _fail_turn(self, turn: TurnRef, error: Exception) -> None:
@@ -412,6 +490,9 @@ class VoiceRuntime:
             return
         await self._stop_upload()
         await self._playback.release(turn)
+        if self._announcement is not None:
+            self._announcement.finish(played=False)
+            self._announcement = None
         self._state = _Ready()
         logger.info("Voice turn %s ended", turn.id)
         self._publish(VoiceTurnEnded(turn_id=turn.id))
@@ -501,7 +582,10 @@ class VoiceRuntime:
             ("release the active turn", lambda: self._release_active_turn(failure)),
             ("stop the lifecycle observers", self._stop_observers),
             ("stop playback", self._playback.stop),
-            ("stop the microphone capture", self._audio_input.stop),
+            *(
+                (f"stop {name}", microphone.stop)
+                for name, microphone in self._microphones.items()
+            ),
         )
 
     async def _cancel_tasks(self) -> None:
@@ -534,7 +618,27 @@ async def _attempt_each(*steps: tuple[str, Callable[[], Awaitable[None]]]) -> No
         try:
             await step()
         except Exception:
+            # Each device has its own teardown errors; release the remaining devices.
             logger.exception("Could not %s", description)
+
+
+def _microphone_buffers(
+    audio_input: BufferedAudioInput | dict[str, BufferedAudioInput],
+    audio_format: AudioFormat,
+) -> dict[str, BufferedAudioInput]:
+    microphones = (
+        {"local": audio_input}
+        if isinstance(audio_input, BufferedAudioInput)
+        else audio_input
+    )
+    if not microphones:
+        raise ValueError("Voice capture needs at least one microphone")
+    for microphone in microphones.values():
+        if microphone.format != audio_format:
+            raise ValueError(
+                "Audio input format does not match the negotiated backend format"
+            )
+    return microphones
 
 
 @dataclass(frozen=True, slots=True)
@@ -548,6 +652,7 @@ class _Capturing:
 
     turn: TurnRef
     speech_detected: bool = False
+    follow_up: bool = False
 
 
 @dataclass(frozen=True, slots=True)

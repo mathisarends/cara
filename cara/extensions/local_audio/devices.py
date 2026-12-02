@@ -10,10 +10,13 @@ from cara.extensions.local_audio.settings import LocalOutputSettings
 
 
 class LocalMicrophone(AudioInputFactory):
+    def __init__(self, device_index: int | None = None) -> None:
+        self._device_index = device_index
+
     async def open(self, resources: AsyncExitStack) -> AudioInput:
         port_audio = PortAudioSession()
         session = resources.enter_context(port_audio)
-        return MicrophoneAudioInput(session=session)
+        return MicrophoneAudioInput(session=session, device_index=self._device_index)
 
 
 class LocalOutputFactory(AudioOutputFactory):
@@ -27,4 +30,6 @@ class LocalOutputFactory(AudioOutputFactory):
     async def open(self, resources: AsyncExitStack) -> AudioOutput:
         port_audio = PortAudioSession()
         session = resources.enter_context(port_audio)
-        return LocalAudioOutput(session=session)
+        return LocalAudioOutput(
+            session=session, device_index=self._settings.device_index
+        )

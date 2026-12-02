@@ -10,6 +10,7 @@ from harnessed.models import UserMessage
 
 from cara.agent import Conversation
 from cara.audio.models import AudioFormat, AudioFrame
+from cara.situation.rooms import VOICE_ORIGIN, VoiceOrigin
 from cara.speech.ports import (
     FinalTranscript,
     SpeakerMatch,
@@ -57,6 +58,8 @@ class SpokenTurns(VoiceBackend):
         self._input_ended = False
         self._turn_task: asyncio.Task[None] | None = None
         self._in_conversation = False
+        self._room_id: str | None = None
+        self._follow_up = True
         self._closed = False
 
     @property
@@ -83,15 +86,31 @@ class SpokenTurns(VoiceBackend):
 
     async def start_turn(self, request: backend.StartTurn) -> backend.StartedTurn:
         self._enter_turn()
+        self._room_id = request.room_id
+        self._follow_up = True
         turn = self._listen()
         return backend.StartedTurn(turn=turn)
 
-    async def start_assistant_turn(self, prompt: str) -> backend.StartedTurn:
+    async def start_assistant_turn(
+        self,
+        prompt: str,
+        *,
+        room_id: str | None = None,
+        follow_up: bool = True,
+        verbatim: bool = False,
+    ) -> backend.StartedTurn:
         self._enter_turn()
+        self._room_id = room_id
+        self._follow_up = follow_up
         turn = TurnRef(uuid4())
         self._turn = turn
         self._input = None
-        self._turn_task = asyncio.create_task(self._respond(turn, prompt))
+        origin = VoiceOrigin(room_id) if room_id is not None else None
+        token = VOICE_ORIGIN.set(origin)
+        try:
+            self._turn_task = asyncio.create_task(self._respond(turn, prompt, verbatim))
+        finally:
+            VOICE_ORIGIN.reset(token)
         return backend.StartedTurn(turn=turn)
 
     async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
@@ -148,7 +167,15 @@ class SpokenTurns(VoiceBackend):
                     )
                     speaker = SpeakerMatch()
             self._events.put_nowait(backend.TranscriptCompleted(turn, speaker))
-            await self._answer(turn, transcript, acknowledgement)
+            origin = None
+            if self._room_id is not None:
+                name = speaker.name if speaker is not None else None
+                origin = VoiceOrigin(self._room_id, name)
+            token = VOICE_ORIGIN.set(origin)
+            try:
+                await self._answer(turn, transcript, acknowledgement)
+            finally:
+                VOICE_ORIGIN.reset(token)
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
             await self._fail(turn, error)
@@ -158,9 +185,16 @@ class SpokenTurns(VoiceBackend):
                 acknowledgement.cancel()
                 await asyncio.gather(acknowledgement, return_exceptions=True)
 
-    async def _respond(self, turn: TurnRef, prompt: str) -> None:
+    async def _respond(self, turn: TurnRef, prompt: str, verbatim: bool) -> None:
         try:
-            await self._answer(turn, prompt)
+            if verbatim:
+                started = asyncio.get_running_loop().time()
+                async with aclosing(_announcement_text(prompt)) as phrases:
+                    await self._synthesize(turn, phrases, started)
+                audio_end = backend.BackendAudioEnd(turn)
+                await self._audio.put(audio_end)
+            else:
+                await self._answer(turn, prompt)
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
             await self._fail(turn, error)
@@ -267,6 +301,9 @@ class SpokenTurns(VoiceBackend):
         if self._turn != turn:
             return
         self._events.put_nowait(backend.TurnCompleted(turn))
+        if not self._follow_up:
+            await self._end_conversation("completed")
+            return
         follow_up = self._listen()
         self._events.put_nowait(backend.TurnStarted(follow_up))
 
@@ -319,6 +356,10 @@ async def _microphone_frames(
             # Keep recent audio so a long wake/follow-up pause cannot fill the sample.
             del sample[: -12 * 16_000 * 2]
         yield frame
+
+
+async def _announcement_text(message: str) -> AsyncGenerator[str]:
+    yield message
 
 
 async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncIterator[str]:

@@ -37,6 +37,7 @@ class Automation:
     created_at: datetime
     cron: str | None = None
     timezone: str | None = None
+    room_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

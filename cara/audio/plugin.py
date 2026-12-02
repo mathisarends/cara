@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from cara.audio.buffered_input import BufferedAudioInput
 from cara.audio.devices import (
     AUDIO_DEVICE_TRANSFORM,
+    MICROPHONE_BUFFERS,
     AudioDeviceFactory,
     AudioDevices,
 )
@@ -14,13 +15,15 @@ from cara.audio.outputs import SwitchableOutput
 from cara.audio.ports import AudioOutput
 from cara.audio.settings import AudioOutputSettings
 from cara.audio.volume import VolumeControl, clamp_volume
+from cara.situation.rooms import VOICE_ORIGIN
 
 _INSTRUCTIONS = (
     "You speak through one of several audio outputs, such as this computer's "
     "speaker or a network speaker. Use list_audio_outputs to see them and "
     "switch_audio_output when the user asks you to speak through another one. "
-    "The switch applies to the next audio you start playing and lasts until "
-    "Cara restarts. Use get_output_volume and set_output_volume when the user "
+    "The switch applies to the next audio you start playing. Configured rooms "
+    "route each new spoken turn to its microphone's speech output. Without rooms "
+    "a switch lasts until restart. Use get_output_volume and set_output_volume when the user "
     "asks you to be louder or quieter or to change an output's volume."
 )
 
@@ -50,6 +53,12 @@ class BufferedAudio(Plugin):
             devices.input, echo_presence=devices.echo_presence
         )
         scope.provide(BufferedAudioInput, buffered)
+        microphones = {devices.microphone_name: buffered}
+        for microphone in devices.additional_microphones:
+            microphones[microphone.name] = BufferedAudioInput(
+                microphone.input, echo_presence=microphone.echo_presence
+            )
+        scope.provide(MICROPHONE_BUFFERS, microphones)
         scope.provide(AudioOutput, devices.output)
 
 
@@ -68,9 +77,12 @@ class OutputVolume(BaseModel):
 class OutputSwitching(Plugin):
     """Let Cara switch the output she speaks through and change its volume."""
 
-    def __init__(self, switchable_output: SwitchableOutput) -> None:
+    def __init__(
+        self, switchable_output: SwitchableOutput, *, room_routing_enabled: bool = False
+    ) -> None:
         super().__init__()
         self._switchable_output = switchable_output
+        self._room_routing_enabled = room_routing_enabled
 
     def instructions(self) -> SystemPrompt:
         return SystemPrompt(_INSTRUCTIONS)
@@ -83,6 +95,8 @@ class OutputSwitching(Plugin):
     @tool
     async def switch_audio_output(self, name: str) -> AudioOutputChoice:
         """Speak through the output called name, as list_audio_outputs shows."""
+        if self._room_routing_enabled and VOICE_ORIGIN.get() is None:
+            raise ToolError("A background turn can send speech with announce_in_room")
         try:
             option = await self._switchable_output.select(name)
         except KeyError as error:

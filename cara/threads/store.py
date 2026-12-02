@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS snapshots (
     sequence INTEGER NOT NULL,
     document TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS thread_scopes (
+    session_id TEXT PRIMARY KEY REFERENCES threads(session_id),
+    scope TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS journal (
     session_id TEXT NOT NULL,
     sequence INTEGER NOT NULL,
@@ -115,24 +119,34 @@ class ThreadStore:
         if connection is not None:
             await connection.close()
 
-    async def start_thread(self) -> str:
+    async def start_thread(self, *, scope: str | None = None) -> str:
         """Start a thread that becomes the latest one, and return its ID."""
         connection = self._require_connection()
         thread_id = str(uuid.uuid4())
         now = time.time()
         async with self._write_lock:
-            await connection.execute(
-                "INSERT INTO threads (session_id, started_at, last_active_at) "
-                "VALUES (?, ?, ?)",
-                (thread_id, now, now),
-            )
-            await connection.commit()
+            try:
+                await connection.execute(
+                    "INSERT INTO threads (session_id, started_at, last_active_at) "
+                    "VALUES (?, ?, ?)",
+                    (thread_id, now, now),
+                )
+                if scope is not None:
+                    await connection.execute(
+                        "INSERT INTO thread_scopes VALUES (?, ?)", (thread_id, scope)
+                    )
+                await connection.commit()
+            except BaseException:
+                await connection.rollback()
+                raise
         return thread_id
 
-    async def latest_thread(self) -> StoredThread | None:
+    async def latest_thread(self, *, scope: str | None = None) -> StoredThread | None:
         """Return the most recently started thread, if there is one."""
         threads = await self._threads(
-            "ORDER BY t.started_at DESC, t.rowid DESC LIMIT 1", ()
+            "LEFT JOIN thread_scopes s ON s.session_id = t.session_id "
+            "WHERE s.scope IS ? ORDER BY t.started_at DESC, t.rowid DESC LIMIT 1",
+            (scope,),
         )
         return threads[0] if threads else None
 

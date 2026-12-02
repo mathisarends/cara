@@ -1,6 +1,7 @@
 from harnessed import Plugin
 
-from cara.audio.devices import AUDIO_DEVICE_TRANSFORM, AudioDevices
+from cara.audio.devices import AUDIO_DEVICE_TRANSFORM, AudioDevices, NamedMicrophone
+from cara.audio.ports import AudioInput
 from cara.extensions.echo_cancellation.alignment import ReferenceAligner
 from cara.extensions.echo_cancellation.cancellers import (
     NlmsEchoCanceller,
@@ -20,18 +21,30 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
         self._settings = settings
 
     def __call__(self, devices: AudioDevices) -> AudioDevices:
-        microphone = devices.input
+        sample_rate = self._settings.sample_rate or devices.input.sample_rate
+        reference = PlaybackReference(
+            sample_rate, history_seconds=self._settings.reference_history_seconds
+        )
+        primary = self._filter(devices.input, reference, sample_rate)
+        others = []
+        for microphone in devices.additional_microphones:
+            filtered = self._filter(microphone.input, reference, sample_rate)
+            device = NamedMicrophone(microphone.name, filtered, filtered)
+            others.append(device)
+        reference_speaker = ReferenceTapOutput(devices.output, reference)
+        return AudioDevices(
+            primary, reference_speaker, primary, devices.microphone_name, tuple(others)
+        )
+
+    def _filter(
+        self, microphone: AudioInput, reference: PlaybackReference, sample_rate: int
+    ) -> EchoCancellingInput:
         if microphone.channels != 1:
             raise ValueError("Echo cancellation requires mono microphone input.")
-        sample_rate = self._settings.sample_rate or microphone.sample_rate
         if microphone.sample_rate != sample_rate:
             raise ValueError(
                 "Echo cancellation sample rate must match the microphone sample rate."
             )
-
-        reference = PlaybackReference(
-            sample_rate, history_seconds=self._settings.reference_history_seconds
-        )
         alignment = self._settings.alignment
         aligner = ReferenceAligner(
             reference,
@@ -52,8 +65,4 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
             )
         else:
             canceller = NlmsEchoCanceller(sample_rate)
-        filtered_microphone = EchoCancellingInput(microphone, aligner, canceller)
-        reference_speaker = ReferenceTapOutput(devices.output, reference)
-        return AudioDevices(
-            filtered_microphone, reference_speaker, echo_presence=filtered_microphone
-        )
+        return EchoCancellingInput(microphone, aligner, canceller)
