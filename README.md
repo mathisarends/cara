@@ -44,6 +44,14 @@ With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker 
 
 The default reference history is eight seconds. Cara allows up to four seconds of queued audio ahead of real time, leaving the other half available for speaker delay. For a speaker with a larger prebuffer or a longer delay, increase `EchoCancellationSettings(reference_history_seconds=...)` accordingly.
 
+## Hue activity lights
+
+Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"` and follow the link-button prompt.
+
+Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara can list the bridge's lights and rooms, read the current YAML and save validated changes. It reads the file on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
+
+For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and substitute the exact Hue names or resource IDs. Each event accepts multiple targets. `pulse` requests the bridge's brief breathing effect. `fade_on` and `fade_off` leave the requested state in place. In the example the whole office switches off when the conversation ends. Set `idle: []` to skip that action, or save `{}` to disable all activity lighting.
+
 ## Compose an agent
 
 `CaraAgent` takes a Harnessed model object or provider string. The composition passes `harnessed.Plugin` instances through two arguments. Use `runtime_plugins` for capabilities that start with the application and `plugins` for capabilities that mount with each conversation. A conversation plugin can expose a model tool with `@tool`.

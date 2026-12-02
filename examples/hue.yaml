@@ -1,0 +1,18 @@
+wake_word:
+  - kind: light
+    target: Schreibtischlampe
+    action: pulse
+listening: []
+thinking: []
+speaking:
+  - kind: room
+    target: Arbeitszimmer
+    action: fade_on
+    color: "#ffc080"
+    brightness: 35
+    seconds: 0.5
+idle:
+  - kind: room
+    target: Arbeitszimmer
+    action: fade_off
+    seconds: 1

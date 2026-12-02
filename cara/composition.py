@@ -7,6 +7,7 @@ from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
 from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
 from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
+from cara.hue import HueActivity, HueRules, HueSettingsTools
 from cara.memory import Memory
 from cara.speakers import SpeakerIdentification
 from cara.speakers.recognizer import DATABASE_FILENAME
@@ -51,11 +52,15 @@ def create_agent() -> CaraAgent:
     clock = Clock()
     memory_directory = Path.home() / ".cara" / "memory"
     memory = Memory(memory_directory)
+    hue_rules = HueRules(Path.home() / ".cara" / "hue.yaml")
+    hue_activity = HueActivity(hue_rules)
+    hue_settings = HueSettingsTools(hue_rules)
 
     runtime_plugins = [
         devices,
         echo_cancellation,
         buffered_audio,
+        hue_activity,
         deepgram,
         speech_to_text,
         text_to_speech,
@@ -65,7 +70,7 @@ def create_agent() -> CaraAgent:
         speaker_identification = SpeakerIdentification(speakers)
         runtime_plugins.append(speaker_identification)
     runtime_plugins.extend([conversation, activation, barge_in, turns])
-    session_plugins = [web_search, weather, clock, memory]
+    session_plugins = [web_search, weather, clock, memory, hue_settings]
     return CaraAgent(
         "openai:gpt-4.1-mini",
         plugins=session_plugins,
