@@ -78,7 +78,11 @@ The voice control loop serializes changes of speaker. At barge-in it stops playb
 
 ## Conversation history and the system prompt
 
-`ConversationStore` keeps Cara's sessions in `~/.cara/conversations.sqlite3`. Each voice conversation reopens the most recent stored conversation, also after a restart, so the history continues across wake words and runs. Compaction summarizes older history once the input reaches 80% of a 64,000-token budget.
+`ConversationStore` keeps Cara's sessions in `~/.cara/conversations.sqlite3` through `aiosqlite`. A wake word reopens the most recent conversation, also after a restart, unless it is over. By default a conversation is over after four hours without activity or once 04:00 local time has passed since its last message. Compaction summarizes older history once the input reaches 80% of a 64,000-token budget.
+
+Set both rules in `~/.cara/cara.yml`, as in [the example](examples/cara.yml). A missing file keeps the defaults, and an invalid one stops Cara at startup. Quote the time: YAML reads an unquoted `4:00` as a number. Set a rule to `null` to disable it. With both disabled, Cara always continues the last conversation.
+
+`ConversationHistory` gives Cara four tools. `new_conversation` starts a fresh conversation with the next turn, for example when the user changes the topic. `search_conversations` finds messages in all stored conversations through a SQLite FTS5 trigram index, so "Lampe" also matches "Schreibtischlampe". `list_conversations` lists recent conversations with their opening message, and `read_conversation` reads one in order. Stored conversations keep every message, including history that compaction has summarized.
 
 The system prompt is rendered once each time the session opens, so every model request in a voice conversation sends the same system text. Fixed instructions come first, followed by the workspace files from the most stable to the most changeable: `SOUL.md`, `TOOLS.md`, `USER.md`, `MEMORY.md`. Harnessed appends the skill catalog last. A file Cara edits during a conversation reaches the prompt when the next voice conversation opens. That keeps the prompt prefix stable for the provider's prompt cache.
 

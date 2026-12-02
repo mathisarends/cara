@@ -1,0 +1,48 @@
+from datetime import datetime, time
+
+import pytest
+from pydantic import ValidationError
+
+from cara.conversations import ConversationSettings
+from cara.settings import load_settings
+
+
+@pytest.mark.parametrize(
+    ("last_active", "now", "starts_new"),
+    [
+        ("2026-12-01T23:30", "2026-12-02T01:30", False),
+        ("2026-12-01T23:30", "2026-12-02T04:10", True),
+        ("2026-12-02T04:30", "2026-12-02T07:00", False),
+        ("2026-12-02T08:00", "2026-12-02T12:00", True),
+        ("2026-12-02T08:00", "2026-12-02T11:59", False),
+    ],
+)
+def test_conversation_ends_after_idle_hours_or_at_the_start_of_the_day(
+    last_active, now, starts_new
+):
+    settings = ConversationSettings(idle_hours=4, day_starts_at=time(4, 0))
+
+    result = settings.starts_new_conversation(_local(last_active), _local(now))
+
+    assert result is starts_new
+
+
+def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
+    path = tmp_path / "cara.yml"
+    assert load_settings(path).conversations == ConversationSettings()
+
+    path.write_text(
+        'conversations:\n  idle_hours: 2\n  day_starts_at: "05:30"\n',
+        encoding="utf-8",
+    )
+    conversations = load_settings(path).conversations
+    assert conversations.idle_hours == 2
+    assert conversations.day_starts_at == time(5, 30)
+
+    path.write_text("conversations:\n  day_starts_at: 5:30\n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="quote the time"):
+        load_settings(path)
+
+
+def _local(value: str) -> datetime:
+    return datetime.fromisoformat(value).astimezone()
