@@ -1,0 +1,190 @@
+import asyncio
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from doubles import ScriptedPrompts
+from harnessed import Agent
+from harnessed.models import AssistantMessage, ModelRequest, UserMessage
+from harnessed.testing import ScriptedModel, call, mount_plugin, reply
+from harnessed.tools import ToolError
+
+from cara.agent import CaraAgent, IsolatedTurns, ProactivePrompts
+from cara.extensions.automations import (
+    AutomationKind,
+    Automations,
+    AutomationSettings,
+    AutomationStatus,
+    AutomationStore,
+    AutomationTools,
+    RunOutcome,
+    Scheduler,
+)
+from cara.threads import ThreadSettings, ThreadStore
+
+ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
+
+
+def test_a_due_reminder_starts_a_turn_in_the_current_thread(tmp_path):
+    model = ScriptedModel(
+        [
+            call(AutomationTools.remind, message="Tee abgiessen", in_minutes=0.01),
+            reply("Mache ich."),
+            reply("Dein Tee ist fertig."),
+        ]
+    )
+
+    _run(model, tmp_path, ScriptedPrompts("Erinner mich gleich.", proactive=1))
+
+    *earlier, reminder = _dialogue(model.requests[-1])
+    assert earlier == ["Erinner mich gleich.", "Mache ich."]
+    assert reminder.startswith("[Automation]")
+    assert "Reminder: Tee abgiessen" in reminder
+    (done,) = asyncio.run(_automations(tmp_path))
+    assert done.status is AutomationStatus.DONE
+
+
+def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
+    async def exercise():
+        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+        settings = AutomationSettings(catch_up_hours=12)
+        async with Scheduler(automation_store, settings) as scheduler:
+            now = datetime.now().astimezone()
+            routine = await automation_store.add(
+                AutomationKind.ROUTINE,
+                "Wetterbericht",
+                now - timedelta(hours=14),
+                cron="0 7 * * *",
+                timezone="Europe/Berlin",
+            )
+            await scheduler.remind("Pflanzen giessen", now - timedelta(hours=13))
+            await scheduler.remind("Muell rausbringen", now - timedelta(hours=2))
+            proactive_prompts = ProactivePrompts()
+            isolated_turns = IsolatedTurns(Agent(model=ScriptedModel([])))
+            runner = asyncio.create_task(
+                scheduler.run(proactive_prompts, isolated_turns)
+            )
+            try:
+                async with asyncio.timeout(5):
+                    prompt = await anext(aiter(proactive_prompts.prompts()))
+            finally:
+                runner.cancel()
+                await asyncio.gather(runner, return_exceptions=True)
+            automations = await scheduler.automations(include_finished=True)
+            runs = await automation_store.runs(routine.automation_id)
+        return now, prompt, automations, runs
+
+    now, prompt, automations, runs = asyncio.run(exercise())
+
+    assert "Reminder: Muell rausbringen" in prompt
+    assert "comes late" in prompt
+    by_instruction = {a.instruction: a for a in automations}
+    assert by_instruction["Pflanzen giessen"].status is AutomationStatus.MISSED
+    assert by_instruction["Muell rausbringen"].status is AutomationStatus.DONE
+    routine = by_instruction["Wetterbericht"]
+    assert routine.status is AutomationStatus.SCHEDULED
+    assert routine.next_run_at is not None and routine.next_run_at > now
+    assert routine.next_run_at.astimezone(ZoneInfo("Europe/Berlin")).hour == 7
+    assert [run.outcome for run in runs] == [RunOutcome.MISSED]
+
+
+def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_path):
+    greeting = ScriptedModel([reply("Gern.")])
+    _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
+    routine = asyncio.run(_add_due_routine(tmp_path, "Wetterbericht"))
+    model = ScriptedModel([reply("Heute 5 Grad."), reply("Es wird kalt.")])
+
+    _run(model, tmp_path, ScriptedPrompts(proactive=1))
+
+    isolated, relayed = model.requests
+    (routine_prompt,) = _dialogue(isolated)
+    assert "Carry out this routine now: Wetterbericht" in routine_prompt
+    *earlier, report = _dialogue(relayed)
+    assert earlier == ["Ich trinke gerne Tee.", "Gern."]
+    assert "Heute 5 Grad." in report
+    (scheduled,) = asyncio.run(_automations(tmp_path))
+    assert scheduled.status is AutomationStatus.SCHEDULED
+    assert scheduled.next_run_at is not None
+    assert scheduled.next_run_at > routine.created_at
+
+
+def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
+    async def exercise():
+        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+        scheduler = Scheduler(automation_store)
+        async with scheduler, mount_plugin(AutomationTools(scheduler)) as tools:
+            before = datetime.now().astimezone()
+            reminder = await tools.remind("Anrufen", in_minutes=30)
+            assert reminder.next_run_at is not None
+            assert reminder.next_run_at - before >= timedelta(minutes=30)
+            routine = await tools.schedule_routine(
+                "Nachrichten", "30 7 * * 1-5", timezone="Europe/Berlin"
+            )
+            assert routine.next_run_at is not None
+            local = routine.next_run_at.astimezone(ZoneInfo("Europe/Berlin"))
+            assert (local.hour, local.minute) == (7, 30)
+            assert local.weekday() < 5
+
+            with pytest.raises(ToolError, match="exactly one"):
+                await tools.remind("Anrufen", in_minutes=5, at="2030-01-01T08:00")
+            with pytest.raises(ToolError, match="exactly one"):
+                await tools.remind("Anrufen")
+            with pytest.raises(ToolError, match="already passed"):
+                await tools.remind("Anrufen", at="2020-01-01T08:00")
+            with pytest.raises(ToolError, match="cron"):
+                await tools.schedule_routine("Nachrichten", "every morning")
+            with pytest.raises(ToolError, match="IANA"):
+                await tools.schedule_routine("Nachrichten", "0 7 * * *", "Mars/Base")
+
+            cancelled = await tools.cancel_automation(reminder.automation_id)
+            assert cancelled.status is AutomationStatus.CANCELLED
+            assert await tools.list_automations() == [routine]
+            with pytest.raises(ToolError, match="No automation"):
+                await tools.cancel_automation("unknown")
+
+    asyncio.run(exercise())
+
+
+def _run(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> None:
+    thread_store = ThreadStore(directory / "threads.sqlite3")
+    scheduler = _scheduler(directory)
+    agent = CaraAgent(
+        model,
+        plugins=[AutomationTools(scheduler)],
+        runtime_plugins=[Automations(scheduler), prompts],
+        thread_store=thread_store,
+        thread_settings=ALWAYS_CONTINUE,
+    )
+    asyncio.run(agent.run())
+
+
+async def _add_due_routine(directory: Path, instruction: str):
+    automation_store = AutomationStore(directory / "automations.sqlite3")
+    async with automation_store:
+        now = datetime.now().astimezone()
+        return await automation_store.add(
+            AutomationKind.ROUTINE,
+            instruction,
+            now,
+            cron="0 7 * * *",
+            timezone="Europe/Berlin",
+        )
+
+
+async def _automations(directory: Path):
+    async with _scheduler(directory) as scheduler:
+        return await scheduler.automations(include_finished=True)
+
+
+def _scheduler(directory: Path) -> Scheduler:
+    automation_store = AutomationStore(directory / "automations.sqlite3")
+    return Scheduler(automation_store)
+
+
+def _dialogue(request: ModelRequest) -> list[str]:
+    return [
+        message.text
+        for message in request.messages
+        if isinstance(message, UserMessage | AssistantMessage) and message.text
+    ]

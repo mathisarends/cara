@@ -3,6 +3,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from cara.extensions.automations import AutomationSettings
 from cara.threads import ThreadSettings
 
 
@@ -12,6 +13,7 @@ class CaraSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
+    automations: AutomationSettings = Field(default_factory=AutomationSettings)
 
 
 def load_settings(path: Path) -> CaraSettings:

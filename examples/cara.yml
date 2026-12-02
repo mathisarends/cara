@@ -6,3 +6,7 @@ threads:
   # Start a new thread once this local time has passed since the last
   # activity, so each morning begins fresh. Quote the time. null disables it.
   day_starts_at: "04:00"
+automations:
+  # Deliver a reminder that fell due while Cara was not running up to this
+  # many hours late; older ones count as missed.
+  catch_up_hours: 12

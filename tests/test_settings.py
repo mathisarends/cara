@@ -32,12 +32,14 @@ def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
     assert load_settings(path).threads == ThreadSettings()
 
     path.write_text(
-        'threads:\n  idle_hours: 2\n  day_starts_at: "05:30"\n',
+        'threads:\n  idle_hours: 2\n  day_starts_at: "05:30"\n'
+        "automations:\n  catch_up_hours: 1.5\n",
         encoding="utf-8",
     )
-    threads = load_settings(path).threads
-    assert threads.idle_hours == 2
-    assert threads.day_starts_at == time(5, 30)
+    settings = load_settings(path)
+    assert settings.threads.idle_hours == 2
+    assert settings.threads.day_starts_at == time(5, 30)
+    assert settings.automations.catch_up_hours == 1.5
 
     path.write_text("threads:\n  day_starts_at: 5:30\n", encoding="utf-8")
     with pytest.raises(ValidationError, match="quote the time"):

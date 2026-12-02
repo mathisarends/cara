@@ -1,9 +1,11 @@
 from harnessed import Plugin, PluginScope, hook, needs, observes
 
-from cara.agent import AgentStarted, Conversation
+from cara.agent import AgentStarted, Conversation, ProactivePrompts
 from cara.audio import AudioOutput, BufferedAudioInput
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 from cara.speech.ports import SPEAKER_RECOGNITION
+from cara.voice.activation import ProactivePromptActivations
+from cara.voice.hooks import CollectVoiceInputs
 from cara.voice.lifecycle import VoiceLifecycleEvent
 from cara.voice.lifecycle.trace import LifecycleTrace
 from cara.voice.runtime import VoiceRuntime
@@ -36,9 +38,12 @@ class SpokenConversation(Plugin):
 
 
 class VoiceTurns(Plugin):
+    """Run the voice session, including the turns the assistant starts itself."""
+
     _audio_input = needs(BufferedAudioInput)
     _audio_output = needs(AudioOutput)
     _backend = needs(VoiceBackend)
+    _proactive_prompts = needs(ProactivePrompts)
 
     def __init__(self, *, max_echo_confidence: float = 0.5) -> None:
         super().__init__()
@@ -47,6 +52,11 @@ class VoiceTurns(Plugin):
     async def setup(self, scope: PluginScope) -> None:
         trace = LifecycleTrace()
         scope.on(VoiceLifecycleEvent, trace.on_lifecycle_event)
+
+    @hook(CollectVoiceInputs)
+    def _register(self, event: CollectVoiceInputs) -> None:
+        activations = ProactivePromptActivations(self._proactive_prompts)
+        event.activations.append(activations)
 
     @hook(AgentStarted)
     async def _listen(self, event: AgentStarted) -> None:

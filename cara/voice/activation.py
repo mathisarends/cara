@@ -4,6 +4,8 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from enum import StrEnum
 
+from cara.agent import ProactivePrompts
+
 
 class ActivationKind(StrEnum):
     WAKE_WORD = "wake_word"
@@ -29,7 +31,17 @@ class ListenActivation:
     detection: WakeWordDetection | None = None
 
 
-type Activation = ListenActivation
+@dataclass(frozen=True, slots=True)
+class PromptActivation:
+    """The assistant speaks first, answering ``prompt`` instead of the user.
+
+    It waits until the voice session is free, so it never cuts off the user.
+    """
+
+    prompt: str
+
+
+type Activation = ListenActivation | PromptActivation
 
 
 class ActivationSource(ABC):
@@ -53,3 +65,14 @@ class ExternalActivationSource(ActivationSource):
     async def activations(self) -> AsyncIterator[Activation]:
         while True:
             yield await self._activations.get()
+
+
+class ProactivePromptActivations(ActivationSource):
+    """Turns the prompts of turns the assistant starts itself into activations."""
+
+    def __init__(self, proactive_prompts: ProactivePrompts) -> None:
+        self._proactive_prompts = proactive_prompts
+
+    async def activations(self) -> AsyncIterator[Activation]:
+        async for prompt in self._proactive_prompts.prompts():
+            yield PromptActivation(prompt)

@@ -79,6 +79,19 @@ class SpokenTurns(VoiceBackend):
                 return
 
     async def start_turn(self, request: backend.StartTurn) -> backend.StartedTurn:
+        self._enter_turn()
+        turn = self._listen()
+        return backend.StartedTurn(turn=turn)
+
+    async def start_assistant_turn(self, prompt: str) -> backend.StartedTurn:
+        self._enter_turn()
+        turn = TurnRef(uuid4())
+        self._turn = turn
+        self._input = None
+        self._turn_task = asyncio.create_task(self._respond(turn, prompt))
+        return backend.StartedTurn(turn=turn)
+
+    def _enter_turn(self) -> None:
         if self._turn is not None:
             raise backend.TurnAlreadyActiveError("A voice turn is already active")
         if self._closed:
@@ -86,8 +99,6 @@ class SpokenTurns(VoiceBackend):
         if not self._in_conversation:
             self._in_conversation = True
             self._events.put_nowait(backend.ConversationStarted())
-        turn = self._listen()
-        return backend.StartedTurn(turn=turn)
 
     def _listen(self) -> TurnRef:
         turn = TurnRef(uuid4())
@@ -131,15 +142,28 @@ class SpokenTurns(VoiceBackend):
                     )
                     speaker = SpeakerMatch()
             self._events.put_nowait(backend.TranscriptCompleted(turn, speaker))
-            await self._speak(turn, transcript)
-            audio_end = backend.BackendAudioEnd(turn)
-            await self._audio.put(audio_end)
+            await self._answer(turn, transcript)
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
-            self._events.put_nowait(backend.TurnFailed(turn, str(error)))
-            await self._end_conversation("error")
+            await self._fail(turn, error)
         finally:
             microphone.shutdown(immediate=True)
+
+    async def _respond(self, turn: TurnRef, prompt: str) -> None:
+        try:
+            await self._answer(turn, prompt)
+        except Exception as error:
+            logger.exception("Voice turn %s failed", turn.id)
+            await self._fail(turn, error)
+
+    async def _answer(self, turn: TurnRef, prompt: str) -> None:
+        await self._speak(turn, prompt)
+        audio_end = backend.BackendAudioEnd(turn)
+        await self._audio.put(audio_end)
+
+    async def _fail(self, turn: TurnRef, error: Exception) -> None:
+        self._events.put_nowait(backend.TurnFailed(turn, str(error)))
+        await self._end_conversation("error")
 
     async def _transcribe(
         self, turn: TurnRef, microphone: asyncio.Queue[bytes], sample: bytearray | None
@@ -167,9 +191,9 @@ class SpokenTurns(VoiceBackend):
             )
         return ""
 
-    async def _speak(self, turn: TurnRef, transcript: str) -> None:
+    async def _speak(self, turn: TurnRef, prompt: str) -> None:
         started = asyncio.get_running_loop().time()
-        async with self._conversation.stream(transcript) as stream:
+        async with self._conversation.stream(prompt) as stream:
             deltas = self._text_deltas(turn, stream)
             async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as phrases:
                 await self._synthesize(turn, phrases, started)

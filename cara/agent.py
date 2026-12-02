@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Iterable
 from contextlib import (
     AbstractAsyncContextManager,
@@ -18,6 +19,24 @@ from cara.threads import ThreadSettings, ThreadStore
 
 class AgentStarted(Emit):
     """The configured channel can now accept input until shutdown."""
+
+
+class ProactivePrompts:
+    """Prompts for turns the assistant starts on its own, such as a due reminder.
+
+    Producers submit prompts at any time; the channel that runs the live
+    conversation takes them in order once it can start a turn.
+    """
+
+    def __init__(self) -> None:
+        self._prompts: asyncio.Queue[str] = asyncio.Queue()
+
+    def submit(self, prompt: str) -> None:
+        self._prompts.put_nowait(prompt)
+
+    async def prompts(self) -> AsyncIterator[str]:
+        while True:
+            yield await self._prompts.get()
 
 
 class Conversation:
@@ -96,6 +115,26 @@ class Conversation:
         await self._resources.aclose()
 
 
+class IsolatedTurns:
+    """Run single turns in fresh sessions that no thread records.
+
+    Background work such as a routine uses them, so its tool calls stay out of
+    the live conversation.
+    """
+
+    def __init__(self, agent: Agent) -> None:
+        self._agent = agent
+
+    async def run(self, prompt: str) -> str:
+        """Run ``prompt`` to completion and return the assistant's final text."""
+        text = ""
+        async with self._agent.session() as session, session.stream(prompt) as run:
+            async for event in _updates(session, aiter(run)):
+                if isinstance(event, TurnResultEvent):
+                    text = event.result.text
+        return text
+
+
 class CaraAgent:
     """Compose process-lifetime channel plugins and conversation-lifetime model tools."""
 
@@ -129,6 +168,10 @@ class CaraAgent:
             )
             scope.provide(Conversation, conversation)
             scope.effect(conversation.close)
+            proactive_prompts = ProactivePrompts()
+            scope.provide(ProactivePrompts, proactive_prompts)
+            isolated_turns = IsolatedTurns(self._agent)
+            scope.provide(IsolatedTurns, isolated_turns)
             await scope.install(self._runtime_plugins, strict=True)
             started = AgentStarted()
             await scope.dispatch(started)

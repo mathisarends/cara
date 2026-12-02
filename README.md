@@ -88,6 +88,16 @@ Set both rules under `threads` in `~/.cara/cara.yml`, as in [the example](exampl
 
 The system prompt is rendered once each time the session opens, so every model request in a voice conversation sends the same system text. Fixed instructions come first, followed by the workspace files from the most stable to the most changeable: `SOUL.md`, `TOOLS.md`, `USER.md`, `MEMORY.md`. Harnessed appends the skill catalog last. A file Cara edits during a conversation reaches the prompt when the next voice conversation opens. That keeps the prompt prefix stable for the provider's prompt cache.
 
+## Reminders and routines
+
+`AutomationTools` lets Cara schedule automations, and the `Automations` runtime plugin carries them out while Cara runs. They are stored in `~/.cara/automations.sqlite3`, so they survive restarts.
+
+- `remind` schedules a one-time reminder, either `in_minutes` or `at` a local ISO time. The tool returns the resolved time, which Cara confirms. When the reminder is due, Cara starts a turn in the current thread and speaks first. If the user is still talking or Cara is answering, the reminder waits until the voice session is free. Afterwards Cara listens for a reply as after any answer.
+- `schedule_routine` repeats an instruction on a five-field cron schedule in an IANA time zone, by default the device's. Each run is an isolated turn in a fresh session that no thread records, so its tool calls stay out of the conversation. Cara then tells the user the result in the current thread.
+- `list_automations` and `cancel_automation` show and cancel them.
+
+Prompts from the scheduler start with `[Automation]`, so the model and the thread history can tell them from the user's words. A run is marked as started before it begins, so a run interrupted by a crash is never repeated. A reminder that fell due while Cara was not running is still delivered up to 12 hours late and mentions the delay; after that it counts as missed. Set the grace period as `catch_up_hours` under `automations` in `cara.yml`. A routine run that is more than five minutes late is skipped, and the routine moves on to its next time.
+
 ## Device skills
 
 `HueSkills`, `SonosSkills` and `SpotifySkills` contribute skills only, without dedicated model tools. Each skill explains a command-line program, and `Commands` runs exactly those programs through `run_command`: [`hueify`](cara/extensions/hue/skills/hue-lights/SKILL.md) for Hue lights, [`sonos`](cara/extensions/sonos/skills/sonos/SKILL.md) for Sonos speakers and [`spogo`](cara/extensions/spotify/skills/spotify/SKILL.md) for Spotify. Every other program is rejected. `hueify` installs with Cara. Install `sonos` and `spogo` separately, put them on `PATH`, and import Spotify's browser cookies once with `spogo auth import`. Cara records which speaker or lamp belongs to which room in `TOOLS.md`.

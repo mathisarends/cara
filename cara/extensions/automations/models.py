@@ -1,0 +1,49 @@
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+
+
+class AutomationKind(StrEnum):
+    # Runs once in the current thread.
+    REMINDER = "reminder"
+    # Runs on a cron schedule, each time in a fresh session apart from the thread.
+    ROUTINE = "routine"
+
+
+class AutomationStatus(StrEnum):
+    SCHEDULED = "scheduled"
+    DONE = "done"
+    MISSED = "missed"
+    CANCELLED = "cancelled"
+
+
+class RunOutcome(StrEnum):
+    COMPLETED = "completed"
+    # The run was due while Cara was not running and too late to catch up.
+    MISSED = "missed"
+    FAILED = "failed"
+    # Cara stopped during the run; it is not repeated.
+    INTERRUPTED = "interrupted"
+
+
+@dataclass(frozen=True, slots=True)
+class Automation:
+    automation_id: str
+    kind: AutomationKind
+    instruction: str
+    status: AutomationStatus
+    # ``None`` once the automation will not run again.
+    next_run_at: datetime | None
+    created_at: datetime
+    cron: str | None = None
+    timezone: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationRun:
+    automation_id: str
+    due_at: datetime
+    started_at: datetime
+    outcome: RunOutcome | None
+    # The routine's result or the failure message.
+    detail: str | None

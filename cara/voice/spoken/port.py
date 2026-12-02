@@ -43,6 +43,14 @@ class VoiceBackend(ABC):
         """Start a turn, raising ``TurnAlreadyActiveError`` if one is active."""
 
     @abstractmethod
+    async def start_assistant_turn(self, prompt: str) -> StartedTurn:
+        """Start a turn without user input in which the assistant answers ``prompt``.
+
+        Raises ``TurnAlreadyActiveError`` if a turn is active, including a
+        follow-up turn that still listens for the user.
+        """
+
+    @abstractmethod
     async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None: ...
 
     @abstractmethod

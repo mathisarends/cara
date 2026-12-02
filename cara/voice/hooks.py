@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from harnessed.kernel import Bail, Emit
 
-from cara.voice.activation import Activation, ActivationSource
+from cara.voice.activation import ActivationSource, ListenActivation
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,4 +25,4 @@ class CollectVoiceInputs(Emit):
 class RespondingActivation(Bail[BargeInSignal]):
     """A new activation while waiting for the agent or playing its response."""
 
-    activation: Activation
+    activation: ListenActivation

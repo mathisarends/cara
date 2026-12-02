@@ -150,3 +150,44 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_marks_playback() 
             await run()
 
     asyncio.run(bounded_run())
+
+
+def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None:
+    async def run() -> None:
+        model = ScriptedModel(["Zeit fuer den Tee."])
+        agent = Agent(model=model)
+        conversation = Conversation(agent)
+        async with AsyncExitStack() as resources:
+            resources.push_async_callback(conversation.close)
+            voice_backend = SpokenTurns(
+                AudioFormat(), _Transcriber(), _Synthesizer(), conversation, 0.25
+            )
+            resources.push_async_callback(voice_backend.close)
+            audio = voice_backend.output_audio()
+            updates = voice_backend.events()
+
+            started = await voice_backend.start_assistant_turn("Reminder: tea")
+
+            assert await anext(audio) == backend.BackendAudioFrame(
+                started.turn, b"Zeit fuer den Tee."
+            )
+            assert await anext(audio) == backend.BackendAudioEnd(started.turn)
+            (request,) = model.requests
+            assert [m.text for m in request.messages if isinstance(m, UserMessage)] == [
+                "Reminder: tea"
+            ]
+
+            await voice_backend.playback_completed(started.turn)
+            *lifecycle, follow_up = [await anext(updates) for _ in range(4)]
+            assert lifecycle == [
+                backend.ConversationStarted(),
+                backend.AssistantTextStarted(started.turn),
+                backend.TurnCompleted(started.turn),
+            ]
+            assert isinstance(follow_up, backend.TurnStarted)
+
+    async def bounded_run() -> None:
+        async with asyncio.timeout(5):
+            await run()
+
+    asyncio.run(bounded_run())

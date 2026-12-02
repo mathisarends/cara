@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, replace
 
@@ -12,6 +13,7 @@ from cara.voice.activation import (
     ActivationKind,
     ActivationSource,
     ListenActivation,
+    PromptActivation,
 )
 from cara.voice.hooks import (
     BargeInSignal,
@@ -98,6 +100,7 @@ class VoiceRuntime:
         self._max_echo_confidence = max_echo_confidence
         self._state: _TurnState = _Ready()
         self._upload: asyncio.Task[None] | None = None
+        self._prompts: deque[PromptActivation] = deque()
         self._tasks: set[asyncio.Task[None]] = set()
         self._started = False
         self._stopped = False
@@ -170,20 +173,26 @@ class VoiceRuntime:
                     return
                 case _StopRequested(error=error) if error is not None:
                     raise error
+            if self._prompts and isinstance(self._state, _Ready):
+                await self._start_prompted_turn()
 
     async def _on_activation(self, activation: Activation) -> None:
-        await self._handle_activation(activation)
-        detection = activation.detection
-        if detection is not None:
-            self._publish(
-                WakeWordDetected(
-                    name=detection.name,
-                    score=detection.score,
-                    sequence=detection.sequence,
-                )
-            )
+        match activation:
+            case PromptActivation():
+                # Held until the session is free; the control loop starts it.
+                self._prompts.append(activation)
+            case ListenActivation(detection=detection):
+                await self._handle_activation(activation)
+                if detection is not None:
+                    self._publish(
+                        WakeWordDetected(
+                            name=detection.name,
+                            score=detection.score,
+                            sequence=detection.sequence,
+                        )
+                    )
 
-    async def _handle_activation(self, activation: Activation) -> None:
+    async def _handle_activation(self, activation: ListenActivation) -> None:
         match self._state:
             case _Ready():
                 await self._start_turn(activation)
@@ -200,7 +209,19 @@ class VoiceRuntime:
             self._state_turn_id(),
         )
 
-    async def _start_turn(self, activation: Activation) -> None:
+    async def _start_prompted_turn(self) -> None:
+        prompt = self._prompts[0].prompt
+        try:
+            started = await self._backend.start_assistant_turn(prompt)
+        except TurnAlreadyActiveError:
+            # The backend still listens for a follow-up or ends its turn; its
+            # next event brings the runtime back here.
+            logger.debug("Holding the assistant's prompt until the backend is free")
+            return
+        self._prompts.popleft()
+        await self._await_assistant(started.turn)
+
+    async def _start_turn(self, activation: ListenActivation) -> None:
         request = StartTurn(
             activation=activation.kind,
             pre_roll_sequence=activation.sequence,
