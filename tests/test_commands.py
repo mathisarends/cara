@@ -3,14 +3,11 @@ import sys
 
 from doubles import ScriptedPrompts
 from harnessed.models import SystemMessage, ToolMessage
-from harnessed.plugins import LocalWorkspace
+from harnessed.plugins import LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
 from cara.extensions.commands import Commands
-from cara.extensions.hue import HueSkills
-from cara.extensions.sonos import SonosSkills
-from cara.extensions.spotify import SpotifySkills
 
 
 def test_commands_run_only_allowed_programs(tmp_path):
@@ -40,9 +37,9 @@ def test_commands_run_only_allowed_programs(tmp_path):
     assert "not an allowed program" in rejected.text
 
 
-def test_capability_plugins_register_their_skills():
+def test_example_skills_load_from_a_workspace_folder(example_skills):
     model = ScriptedModel([reply("Bereit.")])
-    plugins = [HueSkills(), SonosSkills(), SpotifySkills()]
+    plugins = [Skills(example_skills)]
     prompts = ScriptedPrompts("Was kannst du steuern?")
     agent = CaraAgent(model, plugins=plugins, runtime_plugins=[prompts])
 
