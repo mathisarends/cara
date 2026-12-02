@@ -44,6 +44,56 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
         LlmSettings(default="sol", models=(_SOL, _SOL))
 
 
+@pytest.mark.parametrize(
+    ("model", "reasoning", "error"),
+    [
+        (
+            "openai:gpt-6.2-sol",
+            {"reasoning_efforts": ["none", "low"], "reasoning_effort": "low"},
+            "does not accept reasoning effort none",
+        ),
+        (
+            "openai:gpt-6-luna",
+            {"reasoning_efforts": ["minimal"], "reasoning_effort": "minimal"},
+            "does not accept reasoning effort minimal",
+        ),
+        (
+            "openai:gpt-4.1-mini",
+            {"reasoning_efforts": ["low"], "reasoning_effort": "low"},
+            "does not reason",
+        ),
+        (
+            "anthropic:claude-opus-5-5",
+            {"reasoning_efforts": ["low"], "reasoning_effort": "low"},
+            "work only with openai:, openai-codex: models",
+        ),
+        (
+            "openai:gpt-6-luna",
+            {"reasoning_efforts": ["low", "high"], "reasoning_effort": "max"},
+            "set reasoning_effort to one of low, high",
+        ),
+        (
+            "openai:gpt-6-luna",
+            {"reasoning_effort": "low"},
+            "list reasoning_effort under reasoning_efforts",
+        ),
+        (
+            "openai:gpt-6-luna",
+            {"reasoning_efforts": ["low", "low"], "reasoning_effort": "low"},
+            "must be unique: low",
+        ),
+        (
+            "openai:gpt-6-luna",
+            {"reasoning_efforts": ["ultra"], "reasoning_effort": "ultra"},
+            "Input should be 'none', 'minimal'",
+        ),
+    ],
+)
+def test_invalid_reasoning_efforts_stop_cara_at_startup(model, reasoning, error):
+    with pytest.raises(ValidationError, match=error):
+        LlmOption(name="m", model=model, context_window=272_000, **reasoning)
+
+
 def test_a_switch_changes_the_model_and_its_context_window():
     built: list[str] = []
 
@@ -99,6 +149,38 @@ def test_a_request_drops_the_signed_state_of_another_models_answers():
     assert sent.messages[1] == own_answer
     assert sent.messages[2].provider_state is None
     assert sent.messages[2].content == "Gewechselt"
+
+
+def test_each_request_carries_the_selected_reasoning_effort():
+    luna = LlmOption(
+        name="luna",
+        model="openai-codex:gpt-6-luna",
+        context_window=272_000,
+        reasoning_efforts=("low", "medium", "high"),
+        reasoning_effort="low",
+    )
+    scripted_model = ScriptedModel(["a", "b", "c"])
+    switchable_model = SwitchableModel(
+        (luna, _SOL), "luna", model_factory=lambda option: scripted_model
+    )
+    request = ModelRequest((user("Hi"),))
+
+    asyncio.run(switchable_model.request(request))
+    switchable_model.select("luna", "high")
+    asyncio.run(switchable_model.request(request))
+    with pytest.raises(ValueError, match="luna reasons at low, medium, high"):
+        switchable_model.select("luna", "max")
+    asyncio.run(switchable_model.request(request))
+
+    efforts = [
+        sent.settings.provider_options.get("openai_reasoning_effort")
+        for sent in scripted_model.requests
+    ]
+    assert efforts == ["low", "high", "high"]
+    switchable_model.select("sol")
+    assert switchable_model.reasoning_effort is None
+    switchable_model.select("luna")
+    assert switchable_model.reasoning_effort == "low"
 
 
 def _state(model: str) -> ProviderState:

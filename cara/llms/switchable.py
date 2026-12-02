@@ -18,6 +18,7 @@ from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
 
 from cara.llms.codex import CodexCliCredentials, codex_auth_path
+from cara.llms.reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
 from cara.llms.settings import LlmOption
 
 _CODEX_PROVIDER = "openai-codex"
@@ -46,6 +47,9 @@ class SwitchableModel:
     when it is first selected, so a missing login or API key of an unused
     model does not stop Cara.
 
+    Each request carries the selected reasoning effort. A switch to another
+    model starts at that model's configured effort unless it names one.
+
     A model replays only the signed provider state of its own responses, such
     as encrypted reasoning. Requests therefore drop that state from answers of
     another model, which keep their text and tool calls. This also covers a
@@ -64,6 +68,7 @@ class SwitchableModel:
         self._models: dict[str, Model] = {}
         self._selected = self._option(default)
         self._current = self._model(self._selected)
+        self._reasoning_effort = self._selected.reasoning_effort
 
     @property
     def options(self) -> tuple[LlmOption, ...]:
@@ -73,15 +78,28 @@ class SwitchableModel:
     def selected(self) -> LlmOption:
         return self._selected
 
-    def select(self, name: str) -> LlmOption:
+    @property
+    def reasoning_effort(self) -> ReasoningEffort | None:
+        return self._reasoning_effort
+
+    def select(
+        self, name: str, reasoning_effort: ReasoningEffort | None = None
+    ) -> LlmOption:
         """Run on the model called ``name`` from the next model request on.
 
-        Raises ``KeyError`` for an unlisted name and ``ConfigError`` when the
-        model cannot be built; the selection stays unchanged in both cases.
+        Without ``reasoning_effort`` the model reasons at its configured effort.
+        Raises ``KeyError`` for an unlisted name, ``ValueError`` for an effort
+        the model does not list and ``ConfigError`` when the model cannot be
+        built; the selection stays unchanged in each case.
         """
         option = self._option(name)
+        if reasoning_effort is None:
+            reasoning_effort = option.reasoning_effort
+        elif reasoning_effort not in option.reasoning_efforts:
+            raise ValueError(_effort_choices(option))
         self._current = self._model(option)
         self._selected = option
+        self._reasoning_effort = reasoning_effort
         return option
 
     @property
@@ -90,15 +108,30 @@ class SwitchableModel:
 
     @property
     def settings(self) -> GenerationSettings:
-        return self._current.settings
+        defaults = self._current.settings
+        if self._reasoning_effort is None:
+            return defaults
+        effort = {REASONING_EFFORT_SETTING: self._reasoning_effort}
+        reasoning = GenerationSettings(provider_options=effort)
+        return defaults.override(reasoning)
 
     async def request(self, request: ModelRequest) -> ModelResponse:
-        replayable = _replayable(request, self._current.info)
-        return await self._current.request(replayable)
+        prepared = self._prepare(request)
+        return await self._current.request(prepared)
 
     def stream(self, request: ModelRequest) -> AbstractAsyncContextManager[ModelStream]:
-        replayable = _replayable(request, self._current.info)
-        return self._current.stream(replayable)
+        prepared = self._prepare(request)
+        return self._current.stream(prepared)
+
+    def _prepare(self, request: ModelRequest) -> ModelRequest:
+        # Requests that bypass the agent loop, such as compaction summaries,
+        # get the reasoning effort here; the request's own settings win.
+        settings = self.settings.override(request.settings)
+        messages = tuple(
+            _without_foreign_state(message, self._current.info)
+            for message in request.messages
+        )
+        return replace(request, settings=settings, messages=messages)
 
     def _option(self, name: str) -> LlmOption:
         option = self._options.get(name)
@@ -114,11 +147,11 @@ class SwitchableModel:
         return model
 
 
-def _replayable(request: ModelRequest, info: ModelInfo) -> ModelRequest:
-    messages = tuple(
-        _without_foreign_state(message, info) for message in request.messages
-    )
-    return replace(request, messages=messages)
+def _effort_choices(option: LlmOption) -> str:
+    if not option.reasoning_efforts:
+        return f"{option.name} has no reasoning efforts to choose from"
+    choices = ", ".join(option.reasoning_efforts)
+    return f"{option.name} reasons at {choices}"
 
 
 def _without_foreign_state(message: Message, info: ModelInfo) -> Message:
