@@ -8,13 +8,20 @@ class AutomationKind(StrEnum):
     REMINDER = "reminder"
     # Runs on a cron schedule, each time in a fresh session apart from the thread.
     ROUTINE = "routine"
+    # Runs once right away, in a fresh session apart from the thread, while the
+    # conversation that handed it off goes on.
+    TASK = "task"
 
 
 class AutomationStatus(StrEnum):
     SCHEDULED = "scheduled"
+    # A background task is being worked on.
+    RUNNING = "running"
     DONE = "done"
     MISSED = "missed"
     CANCELLED = "cancelled"
+    # A background task ended without a result.
+    FAILED = "failed"
 
 
 class RunOutcome(StrEnum):
@@ -24,6 +31,8 @@ class RunOutcome(StrEnum):
     FAILED = "failed"
     # Cara stopped during the run; it is not repeated.
     INTERRUPTED = "interrupted"
+    # The user stopped a background task while it was running.
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +55,7 @@ class AutomationRun:
     due_at: datetime
     started_at: datetime
     outcome: RunOutcome | None
-    # The routine's result or the failure message.
+    # The result of the routine or task, or the failure message.
     detail: str | None
 
 

@@ -8,15 +8,23 @@ from contextlib import (
 )
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from harnessed import Agent, Plugin, RunResult, Session, events
+from harnessed import (
+    Agent,
+    AgentLoop,
+    FinalStepPolicy,
+    Plugin,
+    RunResult,
+    Session,
+    events,
+)
 from harnessed.context import ContextStrategy
 from harnessed.errors import SessionStateError
 from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
-from harnessed.models import Model, UserMessage
+from harnessed.models import Model, StopReason, UserMessage
 from harnessed.runtime.handles import RunHandle
 
 from .situation import VOICE_ORIGIN
@@ -24,6 +32,17 @@ from .threads import ThreadSettings, ThreadStore
 
 # True while an isolated background turn runs, such as a routine or a check.
 ISOLATED_TURN = ContextVar[bool]("cara.isolated_turn", default=False)
+
+# A background task may take far more steps than a spoken turn. The last one is
+# reserved for an answer, so a task that reaches the limit still reports.
+_TASK_MAX_STEPS = 64
+# How long a task may keep working after it was told to wrap up.
+_WRAP_UP_GRACE = timedelta(seconds=90)
+_WRAP_UP = (
+    "<deadline>Your time for this task is up. Do not start further research. "
+    "Give your final answer now from what you have found so far, and say what "
+    "is still open.</deadline>"
+)
 
 
 class AgentStarted(Emit):
@@ -252,14 +271,63 @@ class IsolatedTurns:
         return result
 
 
+@dataclass(frozen=True, slots=True)
+class TaskResult:
+    text: str
+    # False when the time or step limit cut the work short; the text then
+    # holds what the task had found until then.
+    finished: bool
+
+
+class BackgroundWork:
+    """Work on tasks the conversation handed off, in fresh sessions no thread records.
+
+    The work runs on its own agent, so a task has the tools to research and
+    none that act on the conversation it left. Once ``time_limit`` has passed,
+    the model is told to answer with what it has; if it is still working a
+    grace period later, the work is cancelled.
+    """
+
+    def __init__(self, agent: Agent) -> None:
+        self._agent = agent
+
+    async def run(self, task: str, time_limit: timedelta) -> TaskResult:
+        """Work on ``task`` and return its answer; raises ``TimeoutError`` without one."""
+        deadline = time_limit + _WRAP_UP_GRACE
+        async with (
+            self._agent.session() as session,
+            session.stream(task) as run,
+        ):
+            reminder = _wrap_up_after(session, run, time_limit)
+            wrap_up = asyncio.create_task(reminder)
+            try:
+                async with asyncio.timeout(deadline.total_seconds()):
+                    result = await _task_result(session, run)
+                in_time = not wrap_up.done()
+            finally:
+                wrap_up.cancel()
+                await asyncio.gather(wrap_up, return_exceptions=True)
+        if result.completed:
+            return TaskResult(result.text, finished=in_time)
+        if result.stop_reason is StopReason.MAX_STEPS and result.text.strip():
+            return TaskResult(result.text, finished=False)
+        raise RuntimeError(f"The background task ended with {result.stop_reason}")
+
+
 class CaraAgent:
-    """Compose process-lifetime channel plugins and conversation-lifetime model tools."""
+    """Compose process-lifetime channel plugins and conversation-lifetime model tools.
+
+    ``task_plugins`` are the tools of background tasks. They are separate from
+    ``plugins`` so that a task cannot speak, switch devices or hand off further
+    tasks.
+    """
 
     def __init__(
         self,
         model: Model | str,
         *,
         plugins: Iterable[Plugin] = (),
+        task_plugins: Iterable[Plugin] = (),
         runtime_plugins: Iterable[Plugin] = (),
         proactive_prompts: ProactivePrompts | None = None,
         instructions: str | None = None,
@@ -272,6 +340,15 @@ class CaraAgent:
             plugins=tuple(plugins),
             instructions=instructions,
             context=context,
+        )
+        task_loop = AgentLoop(
+            max_steps=_TASK_MAX_STEPS, final_step=FinalStepPolicy.SUMMARIZE
+        )
+        self._task_agent = Agent(
+            model=model,
+            plugins=tuple(task_plugins),
+            context=context,
+            loop=task_loop,
         )
         self._runtime_plugins = tuple(runtime_plugins)
         self._proactive_prompts = (
@@ -292,9 +369,28 @@ class CaraAgent:
             scope.provide(ProactivePrompts, self._proactive_prompts)
             isolated_turns = IsolatedTurns(self._agent)
             scope.provide(IsolatedTurns, isolated_turns)
+            background_work = BackgroundWork(self._task_agent)
+            scope.provide(BackgroundWork, background_work)
             await scope.install(self._runtime_plugins, strict=True)
             started = AgentStarted()
             await scope.dispatch(started)
+
+
+async def _wrap_up_after(
+    session: Session, run: RunHandle[None], time_limit: timedelta
+) -> None:
+    await asyncio.sleep(time_limit.total_seconds())
+    await _steer_running_turn(session, run, _WRAP_UP)
+
+
+async def _task_result(session: Session, run: RunHandle[None]) -> RunResult[None]:
+    async for event in aiter(run):
+        match event:
+            case events.ApprovalNeededEvent(request_id=request_id):
+                await session.approvals.deny(request_id)
+            case TurnResultEvent(result=result):
+                return result
+    raise RuntimeError("The background task ended without a result")
 
 
 async def _steer_running_turn(

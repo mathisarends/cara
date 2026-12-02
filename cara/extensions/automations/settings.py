@@ -14,6 +14,11 @@ class AutomationSettings(BaseModel):
     # When Cara silently works through HEARTBEAT.md, as a cron expression in the
     # device's time zone. ``None`` disables the heartbeat.
     heartbeat_schedule: str | None = "0 7-22 * * *"
+    # After this many minutes a background task is told to report what it has
+    # found so far.
+    task_time_limit_minutes: Annotated[float, Field(gt=0)] = 15.0
+    # How many background tasks may be waiting or running at once.
+    max_background_tasks: Annotated[int, Field(ge=1)] = 3
 
     @field_validator("heartbeat_schedule")
     @classmethod
@@ -25,3 +30,7 @@ class AutomationSettings(BaseModel):
     @property
     def catch_up(self) -> timedelta:
         return timedelta(hours=self.catch_up_hours)
+
+    @property
+    def task_time_limit(self) -> timedelta:
+        return timedelta(minutes=self.task_time_limit_minutes)

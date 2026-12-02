@@ -144,6 +144,8 @@ def create_agent() -> CaraAgent:
         situation=situation,
         room_routing=room_routing,
     )
+    # Room announcements and heartbeat tools join the conversation only.
+    task_plugins = _task_plugins(session_plugins)
     # The model Cara currently runs on sets when to compact.
     proactive_prompts = ProactivePrompts()
     if room_routing is not None:
@@ -157,6 +159,7 @@ def create_agent() -> CaraAgent:
     return CaraAgent(
         switchable_model,
         plugins=session_plugins,
+        task_plugins=task_plugins,
         instructions=instructions,
         runtime_plugins=runtime_plugins,
         proactive_prompts=proactive_prompts,
@@ -287,4 +290,24 @@ def _session_plugins(
         AutomationTools(scheduler, room_routing),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
         Memory(cara_directory),
+    ]
+
+
+def _task_plugins(session_plugins: list[Plugin]) -> list[Plugin]:
+    # A background task researches and works in the workspace. It gets none of
+    # the tools that act on the conversation it left: switching the model or
+    # the speaker, the camera, starting a new thread, and scheduling or
+    # handing off further work.
+    conversation_only = (
+        ModelSwitching,
+        OutputSwitching,
+        ProgressUpdates,
+        Camera,
+        ThreadHistory,
+        AutomationTools,
+    )
+    return [
+        plugin
+        for plugin in session_plugins
+        if not isinstance(plugin, conversation_only)
     ]
