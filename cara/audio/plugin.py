@@ -2,13 +2,13 @@ from contextlib import AsyncExitStack
 
 from harnessed import Plugin, PluginScope, needs, observes
 
-from cara.core.audio.buffered_input import BufferedAudioInput
-from cara.core.audio.devices import (
+from cara.audio.buffered_input import BufferedAudioInput
+from cara.audio.devices import (
     AUDIO_DEVICE_TRANSFORM,
     AudioDeviceFactory,
     AudioDevices,
 )
-from cara.core.audio.ports import AudioOutput
+from cara.audio.ports import AudioOutput
 
 
 class Devices(Plugin):
@@ -32,6 +32,8 @@ class BufferedAudio(Plugin):
         transform = self._audio_device_transform
         if transform is not None:
             devices = transform(devices)
-        buffered = BufferedAudioInput(devices.input, echo_presence=devices.echo_presence)
+        buffered = BufferedAudioInput(
+            devices.input, echo_presence=devices.echo_presence
+        )
         scope.provide(BufferedAudioInput, buffered)
         scope.provide(AudioOutput, devices.output)

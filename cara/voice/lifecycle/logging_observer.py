@@ -1,11 +1,11 @@
 import logging
 
-from cara.core.voice.lifecycle.events import (
+from cara.voice.lifecycle.events import (
     SessionStarted,
     VoiceConversationEnded,
     VoiceLifecycleEvent,
 )
-from cara.core.voice.lifecycle.observer import VoiceLifecycleObserver
+from cara.voice.lifecycle.observer import VoiceLifecycleObserver
 
 logger = logging.getLogger(__name__)
 

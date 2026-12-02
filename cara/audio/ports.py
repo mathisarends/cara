@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, nullcontext
 
-from cara.core.audio.models import AudioFormat, AudioFrame
+from cara.audio.models import AudioFormat, AudioFrame
 
 
 class AudioPlayback(ABC):

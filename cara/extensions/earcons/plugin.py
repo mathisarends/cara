@@ -3,8 +3,8 @@ from pathlib import Path
 
 from harnessed import Plugin, PluginScope, hook
 
-from cara.core.audio import AudioPlayback
-from cara.core.voice.lifecycle.events import (
+from cara.audio import AudioPlayback
+from cara.voice.lifecycle.events import (
     AssistantTurnStarted,
     SessionStopped,
     VoiceConversationEnded,

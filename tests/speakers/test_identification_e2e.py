@@ -10,20 +10,20 @@ from doubles import CHUNK, FakeAudioDevices, ManualActivationSource
 from harnessed import Plugin, hook
 from harnessed.testing import ScriptedModel
 
-from cara.core.agent import CaraAgent
-from cara.core.audio import AudioFormat
-from cara.core.audio.plugin import BufferedAudio, Devices
-from cara.core.speech.ports import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
-from cara.core.voice import SpokenConversation, VoiceTurns
-from cara.core.voice.activation import ListenActivation
-from cara.core.voice.hooks import CollectVoiceInputs
-from cara.core.voice.lifecycle import (
+from cara.agent import CaraAgent
+from cara.audio import AudioFormat
+from cara.audio.plugin import BufferedAudio, Devices
+from cara.extensions.speakers import SpeakerIdentification
+from cara.speech.ports import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
+from cara.voice import SpokenConversation, VoiceTurns
+from cara.voice.activation import ListenActivation
+from cara.voice.hooks import CollectVoiceInputs
+from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     SessionStarted,
     UserSpeechEnded,
     UserTurnStarted,
 )
-from cara.extensions.speakers import SpeakerIdentification
 
 
 @pytest.mark.skipif(
@@ -37,7 +37,13 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
     subprocess.run(
         ["powershell", "-NoProfile", "-File", str(script), str(tmp_path)], check=True
     )
-    cli = [sys.executable, "-m", "cara.extensions.speakers", "--directory", str(tmp_path)]
+    cli = [
+        sys.executable,
+        "-m",
+        "cara.extensions.speakers",
+        "--directory",
+        str(tmp_path),
+    ]
     for name in ("Hedda", "Stefan"):
         recordings = [str(tmp_path / f"{name}-{i}.wav") for i in (0, 1)]
         subprocess.run([*cli, "enroll", name, *recordings], check=True)

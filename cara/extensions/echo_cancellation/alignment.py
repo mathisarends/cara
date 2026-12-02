@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from cara.core.audio.ports import EchoPresence
+from cara.audio.ports import EchoPresence
 from cara.extensions.echo_cancellation.reference import PlaybackReference
 
 _INT16_PEAK = 32_768.0

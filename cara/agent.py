@@ -13,7 +13,7 @@ from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, UserMessage
 
-from cara.core.threads import ThreadSettings, ThreadStore
+from cara.threads import ThreadSettings, ThreadStore
 
 
 class AgentStarted(Emit):

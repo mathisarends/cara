@@ -1,14 +1,14 @@
 from harnessed import Plugin, PluginScope, hook, needs, observes
 
-from cara.core.agent import AgentStarted, Conversation
-from cara.core.audio import AudioOutput, BufferedAudioInput
-from cara.core.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
-from cara.core.speech.ports import SPEAKER_RECOGNITION
-from cara.core.voice.lifecycle import VoiceLifecycleEvent
-from cara.core.voice.lifecycle.trace import LifecycleTrace
-from cara.core.voice.runtime import VoiceRuntime
-from cara.core.voice.spoken import VoiceBackend
-from cara.core.voice.spoken.turns import SpokenTurns
+from cara.agent import AgentStarted, Conversation
+from cara.audio import AudioOutput, BufferedAudioInput
+from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
+from cara.speech.ports import SPEAKER_RECOGNITION
+from cara.voice.lifecycle import VoiceLifecycleEvent
+from cara.voice.lifecycle.trace import LifecycleTrace
+from cara.voice.runtime import VoiceRuntime
+from cara.voice.spoken import VoiceBackend
+from cara.voice.spoken.turns import SpokenTurns
 
 
 class SpokenConversation(Plugin):

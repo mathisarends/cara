@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from cara.core.voice.lifecycle.events import VoiceLifecycleEvent
+from cara.voice.lifecycle.events import VoiceLifecycleEvent
 
 logger = logging.getLogger(__name__)
 

@@ -15,20 +15,20 @@ from harnessed.testing import ScriptedModel, call, reply
 from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
 from vocalbin.deepgram import events as deepgram_events
 
-from cara.core.agent import CaraAgent
-from cara.core.audio.plugin import BufferedAudio, Devices
-from cara.core.speech import SpeechToText, TextToSpeech
-from cara.core.voice import SpokenConversation, VoiceTurns
-from cara.core.voice.activation import ListenActivation
-from cara.core.voice.hooks import CollectVoiceInputs
-from cara.core.voice.lifecycle import (
+from cara.agent import CaraAgent
+from cara.audio.plugin import BufferedAudio, Devices
+from cara.extensions.deepgram import Deepgram
+from cara.speech import SpeechToText, TextToSpeech
+from cara.voice import SpokenConversation, VoiceTurns
+from cara.voice.activation import ListenActivation
+from cara.voice.hooks import CollectVoiceInputs
+from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantToolCompleted,
     AssistantToolStarted,
     SessionStarted,
     UserTurnStarted,
 )
-from cara.extensions.deepgram import Deepgram
 
 
 def test_agent_uses_the_supplied_model_and_tool():

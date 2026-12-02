@@ -2,10 +2,10 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
-from cara.core.audio.models import AudioFormat
-from cara.core.audio.player import AudioPlayer
-from cara.core.audio.ports import AudioOutput, AudioPlayback
-from cara.core.voice.spoken import (
+from cara.audio.models import AudioFormat
+from cara.audio.player import AudioPlayer
+from cara.audio.ports import AudioOutput, AudioPlayback
+from cara.voice.spoken import (
     BackendAudio,
     BackendAudioEnd,
     BackendAudioFrame,

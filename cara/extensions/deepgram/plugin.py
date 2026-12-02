@@ -2,7 +2,7 @@ from harnessed import Plugin, PluginScope
 from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
 from vocalbin.deepgram import Client, Credentials
 
-from cara.core.speech.ports import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
+from cara.speech.ports import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
 
 
 class Deepgram(Plugin):

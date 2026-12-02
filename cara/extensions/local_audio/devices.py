@@ -1,6 +1,6 @@
 from contextlib import AsyncExitStack
 
-from cara.core.audio.devices import AudioDeviceFactory, AudioDevices
+from cara.audio.devices import AudioDeviceFactory, AudioDevices
 from cara.extensions.local_audio.input import MicrophoneAudioInput
 from cara.extensions.local_audio.output import LocalAudioOutput
 from cara.extensions.local_audio.session import PortAudioSession

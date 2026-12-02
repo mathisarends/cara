@@ -2,7 +2,7 @@ from contextlib import AsyncExitStack
 
 from sonosify import SonosClient
 
-from cara.core.audio.devices import AudioDeviceFactory, AudioDevices
+from cara.audio.devices import AudioDeviceFactory, AudioDevices
 from cara.extensions.local_audio.input import MicrophoneAudioInput
 from cara.extensions.sonos.output import SonosOutput
 from cara.extensions.sonos.settings import SonosSettings

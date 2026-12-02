@@ -8,9 +8,9 @@ from harnessed import events as agent_events
 from harnessed.events.stream import StreamItem
 from harnessed.models import UserMessage
 
-from cara.core.agent import Conversation
-from cara.core.audio.models import AudioFormat, AudioFrame
-from cara.core.speech.ports import (
+from cara.agent import Conversation
+from cara.audio.models import AudioFormat, AudioFrame
+from cara.speech.ports import (
     FinalTranscript,
     SpeakerMatch,
     SpeakerRecognizer,
@@ -18,12 +18,12 @@ from cara.core.speech.ports import (
     SpeechRecognition,
     SpeechSynthesis,
 )
-from cara.core.voice import spoken as backend
-from cara.core.voice.spoken import (
+from cara.voice import spoken as backend
+from cara.voice.spoken import (
     TurnRef,
     VoiceBackend,
 )
-from cara.core.voice.spoken.phrases import speakable_phrases
+from cara.voice.spoken.phrases import speakable_phrases
 
 logger = logging.getLogger(__name__)
 

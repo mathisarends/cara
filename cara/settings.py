@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from cara.core.threads import ThreadSettings
+from cara.threads import ThreadSettings
 
 
 class CaraSettings(BaseModel):

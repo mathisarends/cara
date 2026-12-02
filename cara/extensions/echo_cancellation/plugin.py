@@ -1,6 +1,6 @@
 from harnessed import Plugin
 
-from cara.core.audio.devices import AUDIO_DEVICE_TRANSFORM, AudioDevices
+from cara.audio.devices import AUDIO_DEVICE_TRANSFORM, AudioDevices
 from cara.extensions.echo_cancellation.alignment import ReferenceAligner
 from cara.extensions.echo_cancellation.cancellers import (
     NlmsEchoCanceller,

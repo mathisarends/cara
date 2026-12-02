@@ -6,11 +6,8 @@ from harnessed import Plugin
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace
 
-from cara.core.agent import CaraAgent
-from cara.core.audio.plugin import BufferedAudio, Devices
-from cara.core.speech import SpeechToText, TextToSpeech
-from cara.core.threads import ThreadStore
-from cara.core.voice import SpokenConversation, VoiceTurns
+from cara.agent import CaraAgent
+from cara.audio.plugin import BufferedAudio, Devices
 from cara.extensions.barge_in import InterruptOnSpeech
 from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
@@ -28,6 +25,9 @@ from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSett
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
 from cara.settings import load_settings
+from cara.speech import SpeechToText, TextToSpeech
+from cara.threads import ThreadStore
+from cara.voice import SpokenConversation, VoiceTurns
 
 
 def run_agent() -> None:

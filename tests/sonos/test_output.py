@@ -13,8 +13,8 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.core.audio import AudioOutput
-from cara.core.audio.plugin import BufferedAudio, Devices
+from cara.audio import AudioOutput
+from cara.audio.plugin import BufferedAudio, Devices
 from cara.extensions.echo_cancellation.devices import ReferenceTapOutput
 from cara.extensions.echo_cancellation.reference import PlaybackReference
 from cara.extensions.sonos import SonosDeviceFactory, SonosSettings

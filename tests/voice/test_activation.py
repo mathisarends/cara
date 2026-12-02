@@ -1,6 +1,6 @@
 import asyncio
 
-from cara.core.voice.activation import (
+from cara.voice.activation import (
     ExternalActivationSource,
     ListenActivation,
 )

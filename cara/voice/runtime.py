@@ -5,21 +5,21 @@ from dataclasses import dataclass, replace
 
 from harnessed import PluginScope
 
-from cara.core.audio import AudioOutput, BufferedAudioInput
-from cara.core.voice import spoken as backend
-from cara.core.voice.activation import (
+from cara.audio import AudioOutput, BufferedAudioInput
+from cara.voice import spoken as backend
+from cara.voice.activation import (
     Activation,
     ActivationKind,
     ActivationSource,
     ListenActivation,
 )
-from cara.core.voice.hooks import (
+from cara.voice.hooks import (
     BargeInSignal,
     CollectVoiceInputs,
     RespondingActivation,
 )
-from cara.core.voice.input_uploader import TurnInputUploader
-from cara.core.voice.lifecycle import (
+from cara.voice.input_uploader import TurnInputUploader
+from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantSpeechStarted,
     AssistantTextStarted,
@@ -40,15 +40,15 @@ from cara.core.voice.lifecycle import (
     VoiceTurnTimedOut,
     WakeWordDetected,
 )
-from cara.core.voice.lifecycle.dispatcher import LifecycleDispatcher
-from cara.core.voice.lifecycle.events import VoiceOpening
-from cara.core.voice.playback import (
+from cara.voice.lifecycle.dispatcher import LifecycleDispatcher
+from cara.voice.lifecycle.events import VoiceOpening
+from cara.voice.playback import (
     PlaybackController,
     PlaybackFinished,
     PlaybackSignal,
     PlaybackStarted,
 )
-from cara.core.voice.spoken import (
+from cara.voice.spoken import (
     BackendEvent,
     BackendStreamEndedError,
     StartTurn,

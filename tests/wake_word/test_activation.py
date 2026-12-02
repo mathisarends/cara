@@ -2,13 +2,13 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import cast
 
-from cara.core.voice.activation import (
+from cara.extensions.wake_word.activation import WakeWordActivationSource
+from cara.extensions.wake_word.listener import WakeWordListener
+from cara.voice.activation import (
     ActivationKind,
     ListenActivation,
     WakeWordDetection,
 )
-from cara.extensions.wake_word.activation import WakeWordActivationSource
-from cara.extensions.wake_word.listener import WakeWordListener
 
 _DETECTIONS = (
     WakeWordDetection(sequence=1, score=0.9, name="hey_mycroft"),

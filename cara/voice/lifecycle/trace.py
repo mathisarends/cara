@@ -2,8 +2,8 @@ import logging
 from dataclasses import fields
 from uuid import UUID
 
-from cara.core.voice.lifecycle.events import VoiceLifecycleEvent
-from cara.core.voice.lifecycle.observer import VoiceLifecycleObserver
+from cara.voice.lifecycle.events import VoiceLifecycleEvent
+from cara.voice.lifecycle.observer import VoiceLifecycleObserver
 
 logger = logging.getLogger(__name__)
 

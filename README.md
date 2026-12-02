@@ -30,7 +30,7 @@ To reproduce the synthetic voice test on Windows with the German OneCore voices 
 
 ## Configuration
 
-The agent, voice loop and shared audio and speech contracts live in [core/](cara/core/). Device adapters, speech providers and optional capabilities live in [extensions/](cara/extensions/).
+The agent, voice loop and shared audio and speech contracts live in the root of [cara/](cara/). Device adapters, speech providers and optional capabilities live in [extensions/](cara/extensions/).
 
 Set the model, plugins and their options in [composition.py](cara/composition.py). Move any settings from an existing YAML profile to the corresponding constructor there. The default composition uses local audio devices, echo cancellation, and `InterruptOnSpeech`.
 
@@ -38,9 +38,9 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
 - For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.extensions.sonos`. Cara lowers background playback on the speaker while listening, including during follow-ups and interruptions, and releases it when capture ends.
 - Add `Earcons()` from `cara.extensions.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
-- Use `SpeechToText()` and `TextToSpeech()` from `cara.core.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
+- Use `SpeechToText()` and `TextToSpeech()` from `cara.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
 
-A speech provider plugin owns its client and registers either or both factories from `cara.core.speech.ports`. `STREAMING_STT_FACTORY` receives the microphone sample rate and returns a Vocalbin `StreamingSpeechToText` handle. `INCREMENTAL_TTS_FACTORY` receives the playback sample rate and returns a Vocalbin `IncrementalTextToSpeech` handle configured for raw mono PCM16. A Cartesia provider can use `client.stt(sample_rate=...)` and `client.tts(..., output_format=RawOutputFormat(sample_rate=...))`.
+A speech provider plugin owns its client and registers either or both factories from `cara.speech.ports`. `STREAMING_STT_FACTORY` receives the microphone sample rate and returns a Vocalbin `StreamingSpeechToText` handle. `INCREMENTAL_TTS_FACTORY` receives the playback sample rate and returns a Vocalbin `IncrementalTextToSpeech` handle configured for raw mono PCM16. A Cartesia provider can use `client.stt(sample_rate=...)` and `client.tts(..., output_format=RawOutputFormat(sample_rate=...))`.
 
 With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker as the echo reference. It matches that audio against the microphone to track network delay and room reflections. At the default 16 kHz microphone rate, WebRTC AEC3 suppresses echo and a parallel adaptive filter helps preserve a quieter person speaking over playback. Wake word detection, barge-in and speech recognition use the cleaned microphone signal and its remaining similarity to playback. Audio from other apps on the speaker would need its own playback reference.
 

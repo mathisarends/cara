@@ -3,14 +3,14 @@ from uuid import uuid4
 
 from doubles import CHUNK, RecordingAudioOutput, settle
 
-from cara.core.audio import AudioFormat
-from cara.core.voice.playback import (
+from cara.audio import AudioFormat
+from cara.voice.playback import (
     PlaybackController,
     PlaybackFinished,
     PlaybackSignal,
     PlaybackStarted,
 )
-from cara.core.voice.spoken import BackendAudioEnd, BackendAudioFrame, TurnRef
+from cara.voice.spoken import BackendAudioEnd, BackendAudioFrame, TurnRef
 
 
 class _FailingOutput(RecordingAudioOutput):

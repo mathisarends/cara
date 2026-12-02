@@ -6,9 +6,9 @@ from collections.abc import AsyncIterator
 from wakewordkit import AudioFormat as DetectorAudioFormat
 from wakewordkit import WakeWord, WakeWordDetector
 
-from cara.core.audio.buffered_input import AudioOverrunError, BufferedAudioInput
-from cara.core.voice.activation import WakeWordDetection
+from cara.audio.buffered_input import AudioOverrunError, BufferedAudioInput
 from cara.extensions.wake_word.models import WakeWordSettings
+from cara.voice.activation import WakeWordDetection
 
 logger = logging.getLogger(__name__)
 

@@ -6,9 +6,9 @@ from doubles import ScriptedPrompts
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.core.agent import CaraAgent
-from cara.core.threads import ThreadSettings, ThreadStore
+from cara.agent import CaraAgent
 from cara.extensions.thread_history import ThreadHistory
+from cara.threads import ThreadSettings, ThreadStore
 
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 ALWAYS_NEW = ThreadSettings(idle_hours=1e-9, day_starts_at=None)

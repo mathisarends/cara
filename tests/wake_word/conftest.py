@@ -28,7 +28,9 @@ def detector_factory(monkeypatch):
             created.append(detector)
             return detector
 
-        monkeypatch.setattr("cara.extensions.wake_word.listener.WakeWordDetector", create)
+        monkeypatch.setattr(
+            "cara.extensions.wake_word.listener.WakeWordDetector", create
+        )
         return created
 
     return install

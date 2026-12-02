@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from cara.core.audio import AudioInput, AudioOverrunError, BufferedAudioInput
+from cara.audio import AudioInput, AudioOverrunError, BufferedAudioInput
 
 
 class _ControlledInput(AudioInput):

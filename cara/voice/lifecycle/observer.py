@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from cara.core.voice.lifecycle.events import VoiceLifecycleEvent
+from cara.voice.lifecycle.events import VoiceLifecycleEvent
 
 
 class VoiceLifecycleObserver(ABC):

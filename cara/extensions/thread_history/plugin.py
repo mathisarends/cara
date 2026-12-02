@@ -6,7 +6,7 @@ from harnessed import Plugin, SystemPrompt, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
-from cara.core.threads.store import (
+from cara.threads.store import (
     StoredMessage,
     StoredThread,
     ThreadStore,

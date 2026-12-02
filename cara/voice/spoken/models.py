@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from cara.core.speech.ports import SpeakerMatch
-from cara.core.voice.activation import ActivationKind
+from cara.speech.ports import SpeakerMatch
+from cara.voice.activation import ActivationKind
 
 
 @dataclass(frozen=True, slots=True)

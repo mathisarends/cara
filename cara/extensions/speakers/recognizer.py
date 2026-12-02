@@ -7,8 +7,8 @@ from threading import Lock
 
 import numpy as np
 
-from cara.core.speech.ports import SpeakerMatch
 from cara.extensions.barge_in.silero import SileroVoiceActivityDetector
+from cara.speech.ports import SpeakerMatch
 
 MODEL_FILENAME = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
 _MODEL_SHA256 = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"

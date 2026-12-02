@@ -2,8 +2,8 @@ import asyncio
 import io
 import wave
 
-from cara.core.audio import AudioPlayer
-from cara.core.audio.ports import AudioOutput
+from cara.audio import AudioPlayer
+from cara.audio.ports import AudioOutput
 
 
 class RecordingOutput(AudioOutput):

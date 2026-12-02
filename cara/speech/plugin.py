@@ -3,8 +3,8 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from harnessed import Plugin, PluginScope, needs
 from vocalbin import Connectable, Encoding, events
 
-from cara.core.audio import AudioFormat, BufferedAudioInput
-from cara.core.speech.ports import (
+from cara.audio import AudioFormat, BufferedAudioInput
+from cara.speech.ports import (
     INCREMENTAL_TTS_FACTORY,
     SPEECH_RECOGNITION,
     SPEECH_SYNTHESIS,

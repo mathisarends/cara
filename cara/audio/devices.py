@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from harnessed.kernel import Key
 
-from cara.core.audio.ports import AudioInput, AudioOutput, EchoPresence
+from cara.audio.ports import AudioInput, AudioOutput, EchoPresence
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,7 +16,7 @@ class AudioDevices:
 
 
 AUDIO_DEVICE_TRANSFORM = Key[Callable[[AudioDevices], AudioDevices]](
-    "cara.core.audio.device_transform"
+    "cara.audio.device_transform"
 )
 
 

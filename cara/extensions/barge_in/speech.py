@@ -3,10 +3,10 @@ from collections.abc import AsyncIterator
 
 import numpy as np
 
-from cara.core.audio import AudioFrame, AudioFrameSource
-from cara.core.voice.hooks import BargeInSignal
+from cara.audio import AudioFrame, AudioFrameSource
 from cara.extensions.barge_in.silero import SileroVoiceActivityDetector
 from cara.extensions.barge_in.vad import VoiceActivityDetector
+from cara.voice.hooks import BargeInSignal
 
 _SILENCE_DBFS = -120.0
 _FULL_SCALE = 32_768.0
