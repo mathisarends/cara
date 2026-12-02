@@ -34,7 +34,7 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 
 - Set the wake word in `WakeWordSettings` and the speech-start timeout in `SpokenConversation`. The timeout stops counting once speech begins.
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
-- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`.
+- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`. Cara lowers background playback on the speaker while listening, including during follow-ups and interruptions, and releases it when capture ends.
 - Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
 - Use `SpeechToText()` and `TextToSpeech()` from `cara.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
 

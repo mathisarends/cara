@@ -1,8 +1,8 @@
 """In-memory test doubles for agent plugins and voice ports."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import AsyncExitStack
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -163,6 +163,15 @@ class RecordingAudioOutput(AudioOutput):
         self.chunks: list[bytes] = []
         self.clear_calls = 0
         self.stop_calls = 0
+        self.ducked = False
+
+    @asynccontextmanager
+    async def duck_while_listening(self) -> AsyncGenerator[None]:
+        self.ducked = True
+        try:
+            yield
+        finally:
+            self.ducked = False
 
     @property
     def is_playing(self) -> bool:

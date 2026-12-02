@@ -195,7 +195,9 @@ def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
         barge_in = ManualBargeIn()
         async with _Harness(barge_in=barge_in) as harness:
             turn = await harness.activate(sequence=0)
+            assert harness.output.ducked
             await harness.respond(turn)
+            assert not harness.output.ducked
 
             barge_in.signal(sequence=7)
             await settle()
@@ -208,6 +210,9 @@ def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
             names = harness.observer.names
             assert names.index("VoiceTurnInterrupted") < names.index("VoiceTurnEnded")
             assert names.count("UserTurnStarted") == 2
+            assert harness.output.ducked
+
+        assert not harness.output.ducked
 
     _run(scenario)
 
@@ -237,6 +242,7 @@ def test_an_activation_timeout_ends_the_turn_input() -> None:
             turn = harness.backend.started_turns[0]
 
             assert harness.backend.commands == [EndInput(turn, 0)]
+            assert not harness.output.ducked
 
     _run(scenario)
 
