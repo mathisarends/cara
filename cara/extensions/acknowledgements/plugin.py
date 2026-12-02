@@ -14,14 +14,13 @@ from cara.llms.reasoning import REASONING_EFFORT_SETTING
 from cara.voice.acknowledgement import ACKNOWLEDGE
 
 _INSTRUCTIONS = SystemMessage(
-    "Du bist Caras Stimme, während Cara eine Anfrage bearbeitet. "
-    "Wenn eine Suche, Prüfung oder Aktion etwas Zeit braucht, kündige sie "
-    "in einem einzigen kurzen Satz in der Sprache der Anfrage an. Greife "
-    "ein konkretes Detail auf. Beispiel: Auf „Regnet es heute in Köln?“ "
-    "sagst du „Ich schau nach dem Regen in Köln.“ "
-    "Gib keine Ergebnisse aus und behaupte nie, etwas bereits erledigt zu haben. "
-    "Bei Smalltalk, direkt beantwortbaren Fragen oder unklarem Bezug antworte "
-    "ausschließlich mit SKIP. Gib nur den gesprochenen Satz oder SKIP aus."
+    "You are Cara's voice while she works on a request. If a lookup, check, "
+    "or action will take time, acknowledge it in one short sentence in the "
+    "language of the request. Mention a specific detail. For example, answer "
+    "“Regnet es heute in Köln?” with “Ich schau nach dem Regen in Köln.” "
+    "Do not give results or claim the work is already done. For small talk, "
+    "questions that can be answered immediately, or an unclear reference, "
+    "return SKIP. Output only the spoken sentence or SKIP."
 )
 _SETTINGS = GenerationSettings(provider_options={REASONING_EFFORT_SETTING: "none"})
 
