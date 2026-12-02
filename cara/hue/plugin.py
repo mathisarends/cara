@@ -2,7 +2,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from harnessed import Plugin, hook
+from harnessed import Plugin, SkillSource, hook
 from hueify import Hueify, MissingCredentialsError
 
 from cara.hue.actions import apply_action
@@ -17,8 +17,19 @@ from cara.voice.lifecycle import (
 
 logger = logging.getLogger(__name__)
 
+_SKILLS_DIRECTORY = Path(__file__).parent / "skills"
+
+
+class HueSkills(Plugin):
+    """Teach Cara to control Hue lights through hueify and to edit activity rules."""
+
+    def skills(self) -> list[SkillSource]:
+        return [_SKILLS_DIRECTORY]
+
 
 class HueActivity(Plugin):
+    """Apply the lighting rules in hue.yaml to Cara's voice lifecycle events."""
+
     def __init__(self, rules_path: Path) -> None:
         super().__init__()
         self._rules_path = rules_path
