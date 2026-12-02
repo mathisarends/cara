@@ -13,9 +13,11 @@ from typing import Any
 
 from harnessed import Agent, Plugin, RunResult, Session, events
 from harnessed.context import ContextStrategy
+from harnessed.errors import SessionStateError
 from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, UserMessage
+from harnessed.runtime.handles import RunHandle
 
 from .situation import VOICE_ORIGIN
 from .threads import ThreadSettings, ThreadStore
@@ -88,10 +90,12 @@ class Conversation:
         self._session: Session | None = None
         self._thread_id: str | None = None
         self._thread_scope: str | None = None
+        self._active_run: RunHandle[None] | None = None
+        self._held_run: RunHandle[None] | None = None
 
     @asynccontextmanager
     async def stream(
-        self, prompt: str
+        self, prompt: str, *, steering: bool = False
     ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
         origin = VOICE_ORIGIN.get()
         thread_scope = origin.thread_scope if origin is not None else None
@@ -102,19 +106,61 @@ class Conversation:
             manager = await self._open_session()
             self._session = await self._resources.enter_async_context(manager)
         session = self._session
+        if steering:
+            notice = UserMessage(
+                "The user spoke during the last response. Apply their latest input "
+                "to the ongoing request if it changes it. Reuse completed actions "
+                "and tool results. Briefly reflect the changed detail in your answer "
+                "so the user can hear what you understood. The voice layer handles "
+                "standalone acknowledgements."
+            )
+            session.observe(notice, source="voice_steering")
+        held = self._held_run
+        self._held_run = None
+        if held is not None and not held.done():
+            if not steering:
+                await held.cancel()
+            elif await _steer_running_turn(session, held, prompt):
+                try:
+                    async with aclosing(_steered_answer(held)) as answer:
+                        yield answer
+                finally:
+                    await self._release_run(held)
+                if await self._thread_replaced():
+                    await self.close()
+                return
         if origin is not None:
             notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
             session.observe(notice, source="voice_room")
         async with session.stream(prompt) as run:
+            self._active_run = run
             try:
                 updates = _updates(session, aiter(run))
                 async with aclosing(updates) as stream:
                     yield stream
             finally:
-                if not run.done():
-                    await run.cancel()
+                await self._release_run(run)
         if await self._thread_replaced():
             await self.close()
+
+    def keep_running_tool(self) -> None:
+        """Let an issued tool finish while voice captures a possible correction."""
+        session = self._session
+        turn = session.log.open_turn if session is not None else None
+        if turn is None or not turn.steps:
+            return
+        step = turn.steps[-1]
+        if not step.closed and any(
+            isinstance(event, events.ToolCallRequestedEvent) for event in step.events
+        ):
+            self._held_run = self._active_run
+
+    async def _release_run(self, run: RunHandle[None]) -> None:
+        if self._held_run is run:
+            return
+        self._active_run = None
+        if not run.done():
+            await run.cancel()
 
     async def _open_session(self) -> AbstractAsyncContextManager[Session]:
         store = self._thread_store
@@ -129,9 +175,16 @@ class Conversation:
             await self._session.append_message(message)
 
     async def close(self) -> None:
+        run = self._active_run
+        self._held_run = None
+        self._active_run = None
         self._session = None
         self._thread_id = None
-        await self._resources.aclose()
+        try:
+            if run is not None and not run.done():
+                await run.cancel()
+        finally:
+            await self._resources.aclose()
 
     async def _current_thread_id(self, store: ThreadStore) -> str:
         latest = await store.latest_thread(scope=self._thread_scope)
@@ -232,6 +285,27 @@ class CaraAgent:
             await scope.install(self._runtime_plugins, strict=True)
             started = AgentStarted()
             await scope.dispatch(started)
+
+
+async def _steer_running_turn(
+    session: Session, run: RunHandle[None], prompt: str
+) -> bool:
+    try:
+        await session.inbox.steer(prompt, during_run=run.id)
+    except SessionStateError:
+        if not run.done():
+            raise
+        # The last step committed while this utterance was being admitted.
+        return False
+    return True
+
+
+async def _steered_answer(run: RunHandle[None]) -> AsyncGenerator[StreamItem[None]]:
+    # Playback of the earlier step was interrupted. Only speak the revised result.
+    result = await run.result()
+    if not result.completed:
+        raise RuntimeError(f"Agent turn ended with {result.stop_reason}")
+    yield events.TextDeltaEvent(run.id, result.text)
 
 
 async def _updates[T](

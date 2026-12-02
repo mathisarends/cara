@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing, asynccontextmanager
+from dataclasses import dataclass
 from uuid import uuid4
 
 from harnessed import events as agent_events
@@ -20,6 +21,7 @@ from cara.speech import (
     SpeechSynthesis,
 )
 from cara.voice.acknowledgement import Acknowledge, acknowledged_phrases
+from cara.voice.activation import ActivationKind
 
 from . import models
 from .errors import TurnAlreadyActiveError
@@ -28,6 +30,12 @@ from .phrases import speakable_phrases
 from .port import VoiceBackend
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class _RequestOrigin:
+    room_id: str | None
+    speaker: str | None
 
 
 class SpokenTurns(VoiceBackend):
@@ -59,6 +67,7 @@ class SpokenTurns(VoiceBackend):
         self._turn_task: asyncio.Task[None] | None = None
         self._in_conversation = False
         self._room_id: str | None = None
+        self._last_request_origin: _RequestOrigin | None = None
         self._follow_up = True
         self._closed = False
 
@@ -88,7 +97,7 @@ class SpokenTurns(VoiceBackend):
         self._enter_turn()
         self._room_id = request.room_id
         self._follow_up = True
-        turn = self._listen()
+        turn = self._listen(barge_in=request.activation is ActivationKind.BARGE_IN)
         return models.StartedTurn(turn=turn)
 
     async def start_assistant_turn(
@@ -101,6 +110,7 @@ class SpokenTurns(VoiceBackend):
     ) -> models.StartedTurn:
         self._enter_turn()
         self._room_id = room_id
+        self._last_request_origin = None
         self._follow_up = follow_up
         turn = TurnRef(uuid4())
         self._turn = turn
@@ -135,26 +145,28 @@ class SpokenTurns(VoiceBackend):
             self._in_conversation = True
             self._events.put_nowait(models.ConversationStarted())
 
-    def _listen(self) -> TurnRef:
+    def _listen(self, *, barge_in: bool = False) -> TurnRef:
         turn = TurnRef(uuid4())
         microphone: asyncio.Queue[bytes] = asyncio.Queue(maxsize=16)
         self._turn = turn
         self._input = microphone
         self._input_ended = False
-        self._turn_task = asyncio.create_task(self._run_turn(turn, microphone))
+        self._turn_task = asyncio.create_task(
+            self._run_turn(turn, microphone, barge_in)
+        )
         return turn
 
-    async def _run_turn(self, turn: TurnRef, microphone: asyncio.Queue[bytes]) -> None:
+    async def _run_turn(
+        self, turn: TurnRef, microphone: asyncio.Queue[bytes], barge_in: bool
+    ) -> None:
         acknowledgement = None
         try:
             sample = bytearray() if self._speaker_recognizer is not None else None
             transcript = await self._transcribe(turn, microphone, sample)
-            if not transcript:
+            if not transcript.strip():
                 self._events.put_nowait(models.TurnDiscarded(turn))
                 await self._end_conversation("inactivity")
                 return
-            if self._acknowledge is not None:
-                acknowledgement = asyncio.create_task(self._acknowledge(transcript))
             speaker = None
             if self._speaker_recognizer is not None and sample is not None:
                 try:
@@ -167,13 +179,20 @@ class SpokenTurns(VoiceBackend):
                     )
                     speaker = SpeakerMatch()
             self._events.put_nowait(models.TranscriptCompleted(turn, speaker))
+            name = speaker.name if speaker is not None else None
+            request_origin = _RequestOrigin(self._room_id, name)
+            steering = barge_in and self._last_request_origin == request_origin
+            self._last_request_origin = request_origin
+            if self._acknowledge is not None:
+                acknowledgement = asyncio.create_task(
+                    self._acknowledge(transcript, steering=steering)
+                )
             origin = None
             if self._room_id is not None:
-                name = speaker.name if speaker is not None else None
                 origin = VoiceOrigin(self._room_id, name)
             token = VOICE_ORIGIN.set(origin)
             try:
-                await self._answer(turn, transcript, acknowledgement)
+                await self._answer(turn, transcript, acknowledgement, steering=steering)
             finally:
                 VOICE_ORIGIN.reset(token)
         except Exception as error:
@@ -236,24 +255,24 @@ class SpokenTurns(VoiceBackend):
         turn: TurnRef,
         prompt: str,
         acknowledgement: asyncio.Task[str | None] | None = None,
+        *,
+        steering: bool = False,
     ) -> None:
         started = asyncio.get_running_loop().time()
-        answer = self._answer_phrases(turn, prompt)
-        spoken = (
-            answer
-            if acknowledgement is None
-            else acknowledged_phrases(answer, acknowledgement)
-        )
-        async with spoken as phrases:
-            await self._synthesize(turn, phrases, started)
+        async with self._answer_phrases(turn, prompt, steering=steering) as answer:
+            if acknowledgement is None:
+                await self._synthesize(turn, answer, started)
+            else:
+                async with acknowledged_phrases(answer, acknowledgement) as phrases:
+                    await self._synthesize(turn, phrases, started)
         audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
 
     @asynccontextmanager
     async def _answer_phrases(
-        self, turn: TurnRef, prompt: str
+        self, turn: TurnRef, prompt: str, *, steering: bool
     ) -> AsyncGenerator[AsyncIterator[str]]:
-        async with self._conversation.stream(prompt) as stream:
+        async with self._conversation.stream(prompt, steering=steering) as stream:
             deltas = self._text_deltas(turn, stream)
             async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as phrases:
                 yield phrases
@@ -312,6 +331,8 @@ class SpokenTurns(VoiceBackend):
             return
         task = self._turn_task
         self._turn = None
+        if sequence is not None and self._last_request_origin is not None:
+            self._conversation.keep_running_tool()
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -332,6 +353,8 @@ class SpokenTurns(VoiceBackend):
         try:
             if self._turn is not None:
                 await self.interrupt(self._turn, None)
+            elif self._in_conversation:
+                await self._end_conversation("closed")
         finally:
             self._audio.shutdown(immediate=True)
             self._events.put_nowait(models.SessionClosed("closed"))
@@ -340,6 +363,7 @@ class SpokenTurns(VoiceBackend):
         await self._conversation.close()
         self._turn = None
         self._in_conversation = False
+        self._last_request_origin = None
         self._events.put_nowait(models.ConversationEnded(reason))
 
 
@@ -362,7 +386,7 @@ async def _announcement_text(message: str) -> AsyncGenerator[str]:
     yield message
 
 
-async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncIterator[str]:
+async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncGenerator[str]:
     yield first
     async for phrase in rest:
         yield phrase
