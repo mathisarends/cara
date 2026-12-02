@@ -1,6 +1,6 @@
 import asyncio
 import json
-from uuid import uuid4
+from uuid import UUID
 
 import httpx
 import pytest
@@ -25,7 +25,7 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
     tmp_path, monkeypatch, example_skills
 ):
     rules_path = tmp_path / ".cara" / "hue.yaml"
-    room_id, group_id, lamp_id = (str(uuid4()) for _ in range(3))
+    room_id, group_id, lamp_id = (str(UUID(int=number)) for number in range(1, 4))
     room = {
         "id": room_id,
         "metadata": {"name": "Office", "archetype": "office"},
@@ -51,7 +51,7 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
     async def exercise():
         activity = HueActivity(rules_path)
         wake = WakeWordDetected("hey_mycroft", 0.9, 1)
-        listening = UserTurnStarted(uuid4())
+        listening = UserTurnStarted(UUID(int=10))
         async with Scope() as scope:
             await scope.plugin(activity)
             await scope.dispatch(wake)
@@ -148,14 +148,14 @@ def test_room_actions_respect_the_light_selection(
     lights = [
         {
             "id": light_id,
-            "owner": {"rtype": "device", "rid": str(uuid4())},
+            "owner": {"rtype": "device", "rid": device_id},
             "metadata": {"name": name},
             "on": {"on": True},
         }
-        for name, light_id in (
-            ("Desk", _DESK_ID),
-            ("Shelf", str(uuid4())),
-            ("Hall", str(uuid4())),
+        for name, light_id, device_id in (
+            ("Desk", _DESK_ID, str(UUID(int=11))),
+            ("Shelf", str(UUID(int=12)), str(UUID(int=13))),
+            ("Hall", str(UUID(int=16)), str(UUID(int=17))),
         )
     ]
     room = {
@@ -181,8 +181,8 @@ def test_room_actions_respect_the_light_selection(
     }
     other_scene = {
         **scene,
-        "id": str(uuid4()),
-        "group": {"rtype": "room", "rid": str(uuid4())},
+        "id": str(UUID(int=14)),
+        "group": {"rtype": "room", "rid": str(UUID(int=15))},
     }
     inventory = {
         f"room/{_ROOM_ID}": [room],

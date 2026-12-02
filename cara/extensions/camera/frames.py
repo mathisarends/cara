@@ -49,6 +49,12 @@ def fit(frame: Frame, max_side: int) -> Frame:
     return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
 
 
+def jpeg_data_url(frame: Frame) -> str:
+    jpeg = encode_jpeg(frame)
+    data = base64.b64encode(jpeg).decode("ascii")
+    return f"data:image/jpeg;base64,{data}"
+
+
 def encode_jpeg(frame: Frame) -> bytes:
     encoded, buffer = cv2.imencode(
         ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, _JPEG_QUALITY]
@@ -61,9 +67,3 @@ def encode_jpeg(frame: Frame) -> bytes:
 def decode_jpeg(jpeg: bytes) -> Frame:
     buffer = np.frombuffer(jpeg, dtype=np.uint8)
     return cv2.imdecode(buffer, cv2.IMREAD_COLOR)
-
-
-def jpeg_data_url(frame: Frame) -> str:
-    jpeg = encode_jpeg(frame)
-    data = base64.b64encode(jpeg).decode("ascii")
-    return f"data:image/jpeg;base64,{data}"

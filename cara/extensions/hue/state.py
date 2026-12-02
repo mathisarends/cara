@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from time import monotonic
 from uuid import UUID
 
@@ -30,13 +30,15 @@ from cara.extensions.hue.rules import Ambient
 
 logger = logging.getLogger(__name__)
 
+_REFRESH_RETRY_SECONDS = 2
+
 
 class _EntertainmentService(BaseModel):
     id: UUID
     owner: ResourceReference
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class _Overlay:
     baseline: float
     last: float
@@ -44,19 +46,22 @@ class _Overlay:
     confirmed: bool = False
 
 
-@dataclass
 class _Echoes:
     # Hue may coalesce our dimming writes and report them after restoration.
-    recent: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=32))
+    def __init__(self) -> None:
+        self._recent: deque[tuple[float, float]] = deque(maxlen=32)
+
+    def record(self, now: float, brightness: float) -> None:
+        self._recent.append((now, brightness))
 
     def consume(self, value: float, now: float) -> bool:
-        while self.recent and now - self.recent[0][0] >= 3:
-            self.recent.popleft()
-        for index, (_, brightness) in enumerate(self.recent):
+        while self._recent and now - self._recent[0][0] >= 3:
+            self._recent.popleft()
+        for index, (_, brightness) in enumerate(self._recent):
             if abs(brightness - value) < 0.5:
                 # The stream is ordered, but one report can cover several writes.
                 for _ in range(index + 1):
-                    self.recent.popleft()
+                    self._recent.popleft()
                 return True
         return False
 
@@ -200,15 +205,18 @@ class HueState:
         self._overlays[light_id] = overlay
         if light_id not in self._echoes:
             self._echoes[light_id] = _Echoes()
-        self._echoes[light_id].recent.append((now, brightness))
+        self._echoes[light_id].record(now, brightness)
         # A brightness-only write cannot switch a lamp back on in an off-event race.
         response = await self._hue_bridge.lights.set_state(
             light_id, brightness=brightness, transition=transition
         )
         check_response(response)
-        overlay.confirmed = True
-        if brightness == overlay.baseline and self._overlays.get(light_id) is overlay:
+        if self._overlays.get(light_id) is not overlay:
+            return
+        if brightness == overlay.baseline:
             del self._overlays[light_id]
+        else:
+            self._overlays[light_id] = replace(overlay, confirmed=True)
 
     async def restore(self, light_id: UUID) -> None:
         overlay = self._overlays.get(light_id)
@@ -253,7 +261,7 @@ class HueState:
                 return
             except Exception:
                 logger.exception("Could not refresh Hue light state")
-                await asyncio.sleep(2)
+                await asyncio.sleep(_REFRESH_RETRY_SECONDS)
 
     async def _load_areas(self) -> None:
         self._areas = []

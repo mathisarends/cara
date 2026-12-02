@@ -10,9 +10,9 @@ from harnessed.models import (
     UserMessage,
 )
 
-from cara.extensions.language import reply_language_instruction
 from cara.llms.reasoning import REASONING_EFFORT_SETTING
 from cara.voice.acknowledgement import ACKNOWLEDGE
+from cara.voice.language import reply_language_instruction
 
 _INSTRUCTIONS = (
     "You are Cara's voice while she works on a request. If a lookup, check, "

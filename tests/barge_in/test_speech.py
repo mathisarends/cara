@@ -7,7 +7,7 @@ from harnessed.kernel import Scope
 from cara.audio import AudioFormat, AudioFrame, AudioFrameSource
 from cara.extensions.barge_in import InterruptOnWakeWord
 from cara.extensions.barge_in.speech import SpeechBargeIn
-from cara.extensions.barge_in.vad import VoiceActivityDetector
+from cara.speech.vad import VoiceActivityDetector
 from cara.voice.activation import ActivationKind, ListenActivation
 from cara.voice.hooks import BargeInSignal, RespondingActivation
 

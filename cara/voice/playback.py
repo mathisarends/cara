@@ -16,8 +16,9 @@ from cara.voice.spoken import (
     TurnRef,
 )
 
-_END = object()
 logger = logging.getLogger(__name__)
+
+_END = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,12 +67,6 @@ class PlaybackController(AudioPlayback):
         self._metering = True
         return self._speech_level
 
-    def _speech_level(self, turn_id: UUID) -> float:
-        metered = self._metered_turn
-        if metered is None or metered[0] != turn_id:
-            return 0.0
-        return metered[1].level(monotonic())
-
     async def play(self, audio: bytes) -> None:
         await self._player.play(audio)
 
@@ -110,6 +105,12 @@ class PlaybackController(AudioPlayback):
     async def stop(self) -> None:
         await self.interrupt()
         await self._player.stop()
+
+    def _speech_level(self, turn_id: UUID) -> float:
+        metered = self._metered_turn
+        if metered is None or metered[0] != turn_id:
+            return 0.0
+        return metered[1].level(monotonic())
 
     def _start_response(self, turn: TurnRef) -> "_Response":
         queue: asyncio.Queue[bytes | object] = asyncio.Queue(self._queue_size)

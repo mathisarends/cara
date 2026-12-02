@@ -4,9 +4,9 @@ from enum import StrEnum
 import httpx2
 from pydantic import BaseModel
 
-from cara.extensions.provider_ring import ProviderRing
 from cara.extensions.web_search import providers
 from cara.extensions.web_search.providers import SearchHit
+from cara.provider_ring import ProviderRing
 
 type _Search = Callable[[str, int], Awaitable[list[SearchHit]]]
 

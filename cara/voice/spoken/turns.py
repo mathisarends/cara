@@ -36,7 +36,7 @@ class SpokenTurns(VoiceBackend):
         transcriber: SpeechRecognition,
         synthesizer: SpeechSynthesis,
         conversation: Conversation,
-        speech_start_timeout: float,
+        speech_start_timeout_seconds: float,
         *,
         speaker_recognizer: SpeakerRecognizer | None = None,
         acknowledge: Acknowledge | None = None,
@@ -49,7 +49,7 @@ class SpokenTurns(VoiceBackend):
         self._transcriber = transcriber
         self._synthesizer = synthesizer
         self._conversation = conversation
-        self._speech_start_timeout = speech_start_timeout
+        self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._events: asyncio.Queue[backend.BackendEvent] = asyncio.Queue()
         self._audio: asyncio.Queue[backend.BackendAudio] = asyncio.Queue(maxsize=4)
         self._turn: TurnRef | None = None
@@ -94,6 +94,19 @@ class SpokenTurns(VoiceBackend):
         self._turn_task = asyncio.create_task(self._respond(turn, prompt))
         return backend.StartedTurn(turn=turn)
 
+    async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
+        microphone = self._input
+        if self._turn == turn and microphone is not None:
+            try:
+                await microphone.put(frame.pcm)
+            except asyncio.QueueShutDown:
+                pass  # The recognizer finished while the uploader was waiting.
+
+    async def end_input(self, turn: TurnRef, next_sequence: int) -> None:
+        if self._turn == turn and self._input is not None:
+            self._input_ended = True
+            self._input.shutdown()
+
     def _enter_turn(self) -> None:
         if self._turn is not None:
             raise backend.TurnAlreadyActiveError("A voice turn is already active")
@@ -111,19 +124,6 @@ class SpokenTurns(VoiceBackend):
         self._input_ended = False
         self._turn_task = asyncio.create_task(self._run_turn(turn, microphone))
         return turn
-
-    async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
-        microphone = self._input
-        if self._turn == turn and microphone is not None:
-            try:
-                await microphone.put(frame.pcm)
-            except asyncio.QueueShutDown:
-                pass  # The recognizer finished while the uploader was waiting.
-
-    async def end_input(self, turn: TurnRef, next_sequence: int) -> None:
-        if self._turn == turn and self._input is not None:
-            self._input_ended = True
-            self._input.shutdown()
 
     async def _run_turn(self, turn: TurnRef, microphone: asyncio.Queue[bytes]) -> None:
         acknowledgement = None
@@ -177,7 +177,9 @@ class SpokenTurns(VoiceBackend):
         heard_speech = False
         async with aclosing(audio), aclosing(stream):
             try:
-                async with asyncio.timeout(self._speech_start_timeout) as deadline:
+                async with asyncio.timeout(
+                    self._speech_start_timeout_seconds
+                ) as deadline:
                     async for event in stream:
                         if isinstance(event, FinalTranscript):
                             return event.text
@@ -286,12 +288,6 @@ class SpokenTurns(VoiceBackend):
             )
             await self._conversation.append_context(notice)
 
-    async def _end_conversation(self, reason: str) -> None:
-        await self._conversation.close()
-        self._turn = None
-        self._in_conversation = False
-        self._events.put_nowait(backend.ConversationEnded(reason))
-
     async def close(self) -> None:
         if self._closed:
             return
@@ -302,6 +298,12 @@ class SpokenTurns(VoiceBackend):
         finally:
             self._audio.shutdown(immediate=True)
             self._events.put_nowait(backend.SessionClosed("closed"))
+
+    async def _end_conversation(self, reason: str) -> None:
+        await self._conversation.close()
+        self._turn = None
+        self._in_conversation = False
+        self._events.put_nowait(backend.ConversationEnded(reason))
 
 
 async def _microphone_frames(

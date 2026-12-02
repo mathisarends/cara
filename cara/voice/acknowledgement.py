@@ -5,10 +5,10 @@ from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanage
 
 from harnessed.kernel import Key
 
+logger = logging.getLogger(__name__)
+
 type Acknowledge = Callable[[str], Coroutine[None, None, str | None]]
 ACKNOWLEDGE = Key[Acknowledge]("cara.voice.acknowledge")
-
-logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager

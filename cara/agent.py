@@ -89,6 +89,15 @@ class Conversation:
         self._thread_id = thread_id
         return self._agent.session(id=thread_id, store=store)
 
+    async def append_context(self, message: UserMessage) -> None:
+        if self._session is not None:
+            await self._session.append_message(message)
+
+    async def close(self) -> None:
+        self._session = None
+        self._thread_id = None
+        await self._resources.aclose()
+
     async def _current_thread_id(self, store: ThreadStore) -> str:
         latest = await store.latest_thread()
         now = datetime.now().astimezone()
@@ -104,15 +113,6 @@ class Conversation:
             return False
         latest = await store.latest_thread()
         return latest is not None and latest.thread_id != self._thread_id
-
-    async def append_context(self, message: UserMessage) -> None:
-        if self._session is not None:
-            await self._session.append_message(message)
-
-    async def close(self) -> None:
-        self._session = None
-        self._thread_id = None
-        await self._resources.aclose()
 
 
 class IsolatedTurns:

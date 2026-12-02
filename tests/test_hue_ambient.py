@@ -1,7 +1,7 @@
 import asyncio
 import json
 import struct
-from uuid import uuid4
+from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import httpx
 import pytest
@@ -33,7 +33,7 @@ class _Events(httpx.AsyncByteStream):
 
 class _Bridge:
     def __init__(self, monkeypatch):
-        self.room_id, self.area_id = str(uuid4()), str(uuid4())
+        self.room_id, self.area_id = str(UUID(int=1)), str(UUID(int=2))
         self.lights = []
         self.services = []
         self.channels = []
@@ -43,7 +43,10 @@ class _Bridge:
         self.frames = []
         self.area_status = "inactive"
         for name in ("Desk", "Shelf"):
-            lamp_id, device_id, service_id = (str(uuid4()) for _ in range(3))
+            lamp_id, device_id, service_id = (
+                str(uuid5(NAMESPACE_DNS, f"{name}.{kind}"))
+                for kind in ("lamp", "device", "service")
+            )
             owner = {"rtype": "device", "rid": device_id}
             self.lights.append(
                 {
@@ -160,7 +163,7 @@ def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
 ):
     bridge = _Bridge(monkeypatch)
     plugin = _plugin(tmp_path)
-    turn = uuid4()
+    turn = UUID(int=1)
     output = RecordingAudioOutput()
     audio_format = AudioFormat(sample_rate=16000)
     playback = PlaybackController(
@@ -214,7 +217,7 @@ def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
     bridge = _Bridge(monkeypatch)
     bridge.lights[1]["on"] = {"on": False}
     plugin = _plugin(tmp_path)
-    turn = uuid4()
+    turn = UUID(int=1)
 
     async def run():
         async with Scope() as scope:
@@ -236,7 +239,7 @@ def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
             bridge.change(0, on={"on": False})
             await asyncio.sleep(0.03)
             previous = len(bridge.writes)
-            await scope.dispatch(AssistantTurnStarted(uuid4()))
+            await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
             await asyncio.sleep(0.2)
             assert len(bridge.writes) == previous
 
@@ -253,16 +256,17 @@ def test_switching_off_during_udp_releases_area_and_only_dims_remaining_lamp(
         async with Scope() as scope:
             await scope.plugin(plugin)
             await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(uuid4()))
+            await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
             await _until(lambda: bridge.frames)
             bridge.change(0, on={"on": False})
             await _until(lambda: len(bridge.writes) >= 3)
             assert bridge.frames[-1][0] == (0, 0, 0)
             assert bridge.writes[1][1] == {"action": "stop"}
-        assert all(
-            path == "light/" + bridge.lights[1]["id"] and "on" not in body
-            for path, body in bridge.writes[2:]
-        )
+        dimming_writes = bridge.writes[2:]
+        assert {path for path, _ in dimming_writes} == {
+            "light/" + bridge.lights[1]["id"]
+        }
+        assert all("on" not in body for _, body in dimming_writes)
 
     asyncio.run(run())
 
@@ -282,7 +286,7 @@ def test_failed_dtls_handshake_releases_area_and_speech_uses_dimming(
         async with Scope() as scope:
             await scope.plugin(plugin)
             await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(uuid4()))
+            await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
             await _until(lambda: len(bridge.writes) >= 4)
         assert [body for _, body in bridge.writes[:2]] == [
             {"action": "start"},
@@ -306,7 +310,7 @@ def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeypatch):
         async with Scope() as scope:
             await scope.plugin(plugin)
             await scope.dispatch(SessionStarted())
-            turn = uuid4()
+            turn = UUID(int=1)
             await scope.dispatch(AssistantTurnStarted(turn))
             await _until(lambda: bridge.writes)
             bridge.events.messages.put_nowait(None)

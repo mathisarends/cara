@@ -1,3 +1,4 @@
 from .plugin import SpeakerIdentification
+from .recognizer import DATABASE_FILENAME
 
-__all__ = ["SpeakerIdentification"]
+__all__ = ["DATABASE_FILENAME", "SpeakerIdentification"]

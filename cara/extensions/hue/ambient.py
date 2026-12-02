@@ -14,7 +14,8 @@ from cara.extensions.hue.state import HueState
 
 logger = logging.getLogger(__name__)
 _FRAME_RATE = 25
-_REST_INTERVAL = 0.125
+_REST_INTERVAL_SECONDS = 0.125
+_HANDSHAKE_TIMEOUT_SECONDS = 2
 
 
 class AmbientLighting:
@@ -114,7 +115,7 @@ class AmbientLighting:
                     self._settled.set()
                 if targets:
                     await self._dim_next(targets)
-                    await self._wait(_REST_INTERVAL)
+                    await self._wait(_REST_INTERVAL_SECONDS)
                 elif self._state.ready and self._state.overlay_ids():
                     await self._wait(2)
                 else:
@@ -132,7 +133,7 @@ class AmbientLighting:
                     await self._state.restore(light_id)
                 except Exception:
                     logger.exception("Could not restore Hue light %s", light_id)
-                await asyncio.sleep(_REST_INTERVAL)
+                await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
     async def _dim_next(self, targets: set[UUID]) -> None:
         now = monotonic()
@@ -157,7 +158,7 @@ class AmbientLighting:
             _, light_id, brightness = min(commands)
             await self._state.dim(light_id, brightness, 0.28)
             # Even events arriving from our own writes cannot exceed this budget.
-            await asyncio.sleep(_REST_INTERVAL)
+            await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
     async def _wait(self, seconds: float) -> None:
         try:
@@ -195,7 +196,7 @@ class AmbientLighting:
         stream = self._hue_bridge.entertainment.stream(area, rate=_FRAME_RATE)
         # A dropped UDP handshake must not hold subsequent lifecycle events
         # through all the DTLS retransmissions.
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
             await stream.open()
         palette = {}
 

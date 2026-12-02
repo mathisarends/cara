@@ -127,7 +127,7 @@ def _dream(model: ScriptedModel, directory: Path):
     async def dream():
         async with ThreadStore(directory / "threads.sqlite3") as thread_store:
             dreamer = Dreamer(thread_store, model, directory)
-            until = datetime.now().astimezone()
+            until = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
             return await dreamer.dream(until - timedelta(hours=1), until)
 
     return asyncio.run(dream())

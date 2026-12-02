@@ -109,6 +109,19 @@ class _Take:
     def running(self) -> bool:
         return self._thread.is_alive()
 
+    def finish(self) -> Recording:
+        self._stopping.set()
+        self._thread.join()
+        with self._lock:
+            moments = self._collector.moments(_MAX_MOMENTS)
+        return Recording(
+            seconds=self.seconds(),
+            frame_count=self._frame_count,
+            moments=tuple(moments),
+            reached_limit=self.seconds() >= self._max_seconds,
+            failure=self._failure,
+        )
+
     def seconds(self) -> float:
         ended_at = self._ended_at
         if ended_at is None:
@@ -122,19 +135,6 @@ class _Take:
     def last_frame(self) -> Frame | None:
         with self._lock:
             return self._collector.last_frame
-
-    def finish(self) -> Recording:
-        self._stopping.set()
-        self._thread.join()
-        with self._lock:
-            moments = self._collector.moments(_MAX_MOMENTS)
-        return Recording(
-            seconds=self.seconds(),
-            frame_count=self._frame_count,
-            moments=tuple(moments),
-            reached_limit=self.seconds() >= self._max_seconds,
-            failure=self._failure,
-        )
 
     def _record(self) -> None:
         try:

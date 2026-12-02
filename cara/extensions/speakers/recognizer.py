@@ -7,11 +7,10 @@ from threading import Lock
 
 import numpy as np
 
-from cara.extensions.barge_in.silero import SileroVoiceActivityDetector
 from cara.speech.ports import SpeakerMatch
+from cara.speech.silero import SileroVoiceActivityDetector
 
 MODEL_FILENAME = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
-_MODEL_SHA256 = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"
 DATABASE_FILENAME = "voices.sqlite3"
 
 
@@ -19,6 +18,9 @@ def verify_model(path: Path) -> None:
     with path.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != _MODEL_SHA256:
             raise ValueError(f"Unexpected speaker model checksum: {path}")
+
+
+_MODEL_SHA256 = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"
 
 
 class LocalSpeakerRecognizer:

@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-from cara.extensions.local_audio.input import MicrophoneAudioInput
+from cara.extensions.local_audio import MicrophoneAudioInput
 from cara.extensions.speakers.recognizer import (
     MODEL_FILENAME,
     LocalSpeakerRecognizer,
@@ -15,6 +15,45 @@ from cara.extensions.speakers.recognizer import (
 )
 
 _MODEL_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/{MODEL_FILENAME}"
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Enroll or identify a local Cara speaker."
+    )
+    parser.add_argument(
+        "--directory", type=Path, default=Path.home() / ".cara" / "speakers"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    enroll = commands.add_parser(
+        "enroll", help="Enroll a new name from WAVs or the microphone"
+    )
+    enroll.add_argument("name")
+    enroll.add_argument("wav", type=Path, nargs="*")
+    identify = commands.add_parser(
+        "identify", help="Identify a WAV or a microphone sample"
+    )
+    identify.add_argument("wav", type=Path, nargs="?")
+    args = parser.parse_args()
+    try:
+        if args.command == "enroll":
+            _install_model(args.directory)
+        recognizer = LocalSpeakerRecognizer(args.directory)
+        if args.command == "enroll":
+            if args.wav:
+                recordings = (_read_wave(path) for path in args.wav)
+            else:
+                recordings = (asyncio.run(_record()) for _ in range(3))
+            recognizer.enroll(args.name, recordings)
+            print(f"Enrolled {args.name}")
+        else:
+            pcm = _read_wave(args.wav) if args.wav else asyncio.run(_record())
+            match = recognizer.identify(pcm)
+            print(match.name or "unknown")
+    except sqlite3.IntegrityError:
+        parser.exit(1, f"Speaker already enrolled: {args.name}\n")
+    except (OSError, ValueError, wave.Error, sqlite3.Error) as error:
+        parser.exit(1, f"{error}\n")
 
 
 def _install_model(directory: Path) -> None:
@@ -59,44 +98,5 @@ async def _record() -> bytes:
     return bytes(pcm)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Enroll or identify a local Cara speaker."
-    )
-    parser.add_argument(
-        "--directory", type=Path, default=Path.home() / ".cara" / "speakers"
-    )
-    commands = parser.add_subparsers(dest="command", required=True)
-    enroll = commands.add_parser(
-        "enroll", help="Enroll a new name from WAVs or the microphone"
-    )
-    enroll.add_argument("name")
-    enroll.add_argument("wav", type=Path, nargs="*")
-    identify = commands.add_parser(
-        "identify", help="Identify a WAV or a microphone sample"
-    )
-    identify.add_argument("wav", type=Path, nargs="?")
-    args = parser.parse_args()
-    try:
-        if args.command == "enroll":
-            _install_model(args.directory)
-        recognizer = LocalSpeakerRecognizer(args.directory)
-        if args.command == "enroll":
-            if args.wav:
-                recordings = (_read_wave(path) for path in args.wav)
-            else:
-                recordings = (asyncio.run(_record()) for _ in range(3))
-            recognizer.enroll(args.name, recordings)
-            print(f"Enrolled {args.name}")
-        else:
-            pcm = _read_wave(args.wav) if args.wav else asyncio.run(_record())
-            match = recognizer.identify(pcm)
-            print(match.name or "unknown")
-    except sqlite3.IntegrityError:
-        parser.exit(1, f"Speaker already enrolled: {args.name}\n")
-    except (OSError, ValueError, wave.Error, sqlite3.Error) as error:
-        parser.exit(1, f"{error}\n")
-
-
 if __name__ == "__main__":
-    main()
+    _main()

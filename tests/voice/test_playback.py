@@ -1,5 +1,5 @@
 import asyncio
-from uuid import uuid4
+from uuid import UUID
 
 from doubles import CHUNK, RecordingAudioOutput, settle
 
@@ -30,7 +30,7 @@ def _controller(
 
 def test_plays_the_selected_turn_and_reports_start_and_finish() -> None:
     output = RecordingAudioOutput()
-    turn = TurnRef(uuid4())
+    turn = TurnRef(UUID(int=10))
 
     async def run() -> list[PlaybackSignal]:
         controller, signals = _controller(output)
@@ -46,7 +46,7 @@ def test_plays_the_selected_turn_and_reports_start_and_finish() -> None:
 
 def test_drops_audio_of_turns_that_are_not_selected() -> None:
     output = RecordingAudioOutput()
-    selected, other = TurnRef(uuid4()), TurnRef(uuid4())
+    selected, other = TurnRef(UUID(int=11)), TurnRef(UUID(int=12))
 
     async def run() -> list[PlaybackSignal]:
         controller, signals = _controller(output)
@@ -62,7 +62,7 @@ def test_drops_audio_of_turns_that_are_not_selected() -> None:
 
 def test_selecting_another_turn_cancels_the_current_response() -> None:
     output = RecordingAudioOutput()
-    first, second = TurnRef(uuid4()), TurnRef(uuid4())
+    first, second = TurnRef(UUID(int=13)), TurnRef(UUID(int=14))
 
     async def run() -> list[PlaybackSignal]:
         controller, signals = _controller(output)
@@ -79,7 +79,7 @@ def test_selecting_another_turn_cancels_the_current_response() -> None:
 
 
 def test_an_output_failure_finishes_the_response_with_the_error() -> None:
-    turn = TurnRef(uuid4())
+    turn = TurnRef(UUID(int=15))
 
     async def run() -> list[PlaybackSignal]:
         controller, signals = _controller(_FailingOutput())
@@ -97,7 +97,7 @@ def test_an_output_failure_finishes_the_response_with_the_error() -> None:
 
 def test_interrupt_clears_the_output_and_drops_later_audio() -> None:
     output = RecordingAudioOutput()
-    turn = TurnRef(uuid4())
+    turn = TurnRef(UUID(int=16))
 
     async def run() -> None:
         controller, _ = _controller(output)
@@ -125,7 +125,7 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
         speaker = BufferedSpeaker()
         controller, _ = _controller(speaker)
         read_level = controller.observe_speech()
-        turn = TurnRef(uuid4())
+        turn = TurnRef(UUID(int=17))
         await controller.select(turn)
         # A network speaker accepts this entire packet before fetching the clip.
         loud = (12000).to_bytes(2, "little") * 4800
@@ -135,7 +135,7 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
         speaker.fetched.set()
         await settle()
         assert read_level(turn.id) == 1
-        assert read_level(uuid4()) == 0
+        assert read_level(UUID(int=18)) == 0
         await asyncio.sleep(0.23)
         assert read_level(turn.id) == 0
         await controller.accept(BackendAudioFrame(turn, loud))

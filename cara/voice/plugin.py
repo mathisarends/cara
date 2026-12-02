@@ -22,9 +22,9 @@ class SpokenConversation(Plugin):
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
 
-    def __init__(self, speech_start_timeout: float) -> None:
+    def __init__(self, speech_start_timeout_seconds: float) -> None:
         super().__init__()
-        self._speech_start_timeout = speech_start_timeout
+        self._speech_start_timeout_seconds = speech_start_timeout_seconds
 
     async def setup(self, scope: PluginScope) -> None:
         backend = SpokenTurns(
@@ -32,7 +32,7 @@ class SpokenConversation(Plugin):
             self._recognition,
             self._synthesis,
             self._conversation,
-            self._speech_start_timeout,
+            self._speech_start_timeout_seconds,
             speaker_recognizer=self._speaker_recognizer,
             acknowledge=self._acknowledge,
         )

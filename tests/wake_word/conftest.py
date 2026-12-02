@@ -3,6 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from cara.extensions.wake_word import listener
+
 
 class _Detector:
     def __init__(self, detections: Iterator[object]) -> None:
@@ -28,9 +30,7 @@ def detector_factory(monkeypatch):
             created.append(detector)
             return detector
 
-        monkeypatch.setattr(
-            "cara.extensions.wake_word.listener.WakeWordDetector", create
-        )
+        monkeypatch.setattr(listener, "WakeWordDetector", create)
         return created
 
     return install
