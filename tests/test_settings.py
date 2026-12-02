@@ -3,7 +3,9 @@ from datetime import datetime, time
 import pytest
 from pydantic import ValidationError
 
-from cara.settings import load_settings
+from cara.extensions.local_audio import LocalOutputSettings
+from cara.extensions.sonos import SonosSettings
+from cara.settings import AudioSettings, load_settings
 from cara.threads import ThreadSettings
 
 
@@ -44,6 +46,30 @@ def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
     path.write_text("threads:\n  day_starts_at: 5:30\n", encoding="utf-8")
     with pytest.raises(ValidationError, match="quote the time"):
         load_settings(path)
+
+
+def test_audio_outputs_load_by_type_and_require_a_listed_unique_default(tmp_path):
+    path = tmp_path / "cara.yml"
+    assert load_settings(path).audio.outputs == (LocalOutputSettings(),)
+
+    path.write_text(
+        "audio:\n"
+        "  default: wohnzimmer\n"
+        "  outputs:\n"
+        "    - {type: local, description: Desk speaker}\n"
+        "    - {type: sonos, name: wohnzimmer, ip_address: 192.168.1.42}\n",
+        encoding="utf-8",
+    )
+    audio = load_settings(path).audio
+
+    assert audio.outputs == (
+        LocalOutputSettings(description="Desk speaker"),
+        SonosSettings(name="wohnzimmer", ip_address="192.168.1.42"),
+    )
+    with pytest.raises(ValidationError, match="not a listed output"):
+        AudioSettings(default="kitchen")
+    with pytest.raises(ValidationError, match="must be unique: local"):
+        AudioSettings(outputs=(LocalOutputSettings(), LocalOutputSettings()))
 
 
 def _local(value: str) -> datetime:

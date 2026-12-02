@@ -51,6 +51,26 @@ llms:
       description: Fastest, for everyday requests. Codex subscription.
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
+audio:
+  # The output Cara speaks through at startup. She can switch to any listed
+  # output with her switch_audio_output tool and change its volume; both
+  # last until Cara restarts. Listing outputs replaces the default, which is
+  # a single local output.
+  default: desk
+  # type picks the strategy: local plays through the default sound device of
+  # the host, sonos streams to a Sonos speaker on the local network. name is
+  # how you and Cara refer to the output.
+  outputs:
+    - type: local
+      name: desk
+      description: Speaker at the desk.
+    - type: sonos
+      name: wohnzimmer
+      description: Sonos speaker in the living room.
+      ip_address: 192.168.1.42
+      # The address Sonos fetches clips from. Set it to the host's LAN address
+      # when Cara picks the wrong network interface, such as in a container.
+      # local_host: 192.168.1.10
 threads:
   # Start a new thread after this many hours without activity.
   # null keeps the thread going however long the pause.

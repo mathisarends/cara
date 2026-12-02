@@ -1,6 +1,8 @@
 from contextlib import AsyncExitStack
 
-from harnessed import Plugin, PluginScope, needs, observes
+from harnessed import Plugin, PluginScope, SystemPrompt, needs, observes, tool
+from harnessed.tools import ToolError
+from pydantic import BaseModel
 
 from cara.audio.buffered_input import BufferedAudioInput
 from cara.audio.devices import (
@@ -8,7 +10,19 @@ from cara.audio.devices import (
     AudioDeviceFactory,
     AudioDevices,
 )
+from cara.audio.outputs import SwitchableOutput
 from cara.audio.ports import AudioOutput
+from cara.audio.settings import AudioOutputSettings
+from cara.audio.volume import VolumeControl, clamp_volume
+
+_INSTRUCTIONS = (
+    "You speak through one of several audio outputs, such as this computer's "
+    "speaker or a network speaker. Use list_audio_outputs to see them and "
+    "switch_audio_output when the user asks you to speak through another one. "
+    "The switch applies to the next audio you start playing and lasts until "
+    "Cara restarts. Use get_output_volume and set_output_volume when the user "
+    "asks you to be louder or quieter or to change an output's volume."
+)
 
 
 class Devices(Plugin):
@@ -37,3 +51,97 @@ class BufferedAudio(Plugin):
         )
         scope.provide(BufferedAudioInput, buffered)
         scope.provide(AudioOutput, devices.output)
+
+
+class AudioOutputChoice(BaseModel):
+    name: str
+    description: str
+    selected: bool
+
+
+class OutputVolume(BaseModel):
+    output: str
+    # Percent of the output's full volume.
+    volume: int
+
+
+class OutputSwitching(Plugin):
+    """Let Cara switch the output she speaks through and change its volume."""
+
+    def __init__(self, switchable_output: SwitchableOutput) -> None:
+        super().__init__()
+        self._switchable_output = switchable_output
+
+    def instructions(self) -> SystemPrompt:
+        return SystemPrompt(_INSTRUCTIONS)
+
+    @tool(readonly=True)
+    async def list_audio_outputs(self) -> list[AudioOutputChoice]:
+        """List the audio outputs you can speak through and mark the current one."""
+        return [self._choice(option) for option in self._switchable_output.options]
+
+    @tool
+    async def switch_audio_output(self, name: str) -> AudioOutputChoice:
+        """Speak through the output called name, as list_audio_outputs shows."""
+        try:
+            option = await self._switchable_output.select(name)
+        except KeyError as error:
+            raise ToolError(
+                f"No audio output is called {name}; use list_audio_outputs"
+            ) from error
+        # Each output strategy fails in its own way, such as an unreachable speaker.
+        except Exception as error:
+            raise ToolError(f"Cannot switch to {name}: {error}") from error
+        return self._choice(option)
+
+    @tool(readonly=True)
+    async def get_output_volume(self, name: str | None = None) -> OutputVolume:
+        """Read the volume of the output called name, by default the current one."""
+        name, volume_control = await self._volume_control(name)
+        volume = await volume_control.get_volume()
+        return OutputVolume(output=name, volume=volume)
+
+    @tool
+    async def set_output_volume(
+        self,
+        volume: int | None = None,
+        change: int | None = None,
+        name: str | None = None,
+    ) -> OutputVolume:
+        """Set the volume of the output called name, by default the current one.
+
+        Give volume in percent from 0 to 100, or change to raise or lower the
+        current volume by that many percentage points, such as 10 or -10.
+        """
+        if volume is not None and change is not None:
+            raise ToolError("Give either a volume or a change, not both")
+        name, volume_control = await self._volume_control(name)
+        if volume is None:
+            if change is None:
+                raise ToolError("Give a volume or a change")
+            volume = await volume_control.get_volume() + change
+        target = clamp_volume(volume)
+        await volume_control.set_volume(target)
+        return OutputVolume(output=name, volume=target)
+
+    async def _volume_control(self, name: str | None) -> tuple[str, VolumeControl]:
+        if name is None:
+            name = self._switchable_output.selected.name
+        try:
+            volume_control = await self._switchable_output.volume_control(name)
+        except KeyError as error:
+            raise ToolError(
+                f"No audio output is called {name}; use list_audio_outputs"
+            ) from error
+        # Each output strategy fails in its own way, such as an unreachable speaker.
+        except Exception as error:
+            raise ToolError(f"Cannot open {name}: {error}") from error
+        if volume_control is None:
+            raise ToolError(f"{name} has no volume control")
+        return name, volume_control
+
+    def _choice(self, option: AudioOutputSettings) -> AudioOutputChoice:
+        selected = option.name == self._switchable_output.selected.name
+        return AudioOutputChoice(
+            name=option.name, description=option.description, selected=selected
+        )

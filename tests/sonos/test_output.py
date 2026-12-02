@@ -1,8 +1,8 @@
 import asyncio
+from contextlib import AsyncExitStack
 from typing import cast
 
 import pytest
-from harnessed.kernel import Scope
 from sonosify import (
     AudioClip,
     ClipLEDBehavior,
@@ -13,11 +13,9 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio import AudioOutput
-from cara.audio.plugin import BufferedAudio, Devices
 from cara.extensions.echo_cancellation.devices import ReferenceTapOutput
 from cara.extensions.echo_cancellation.reference import PlaybackReference
-from cara.extensions.sonos import SonosDeviceFactory, SonosSettings
+from cara.extensions.sonos import SonosOutputFactory, SonosSettings
 from cara.extensions.sonos.output import SonosOutput
 
 _SAMPLE_RATE = 16_000
@@ -97,7 +95,9 @@ def _output(client: FakeSonosClient) -> SonosOutput:
     )
 
 
-def test_sonos_devices_supplies_playback_and_closes_its_connection(monkeypatch) -> None:
+def test_sonos_output_factory_opens_playback_and_closes_its_connection(
+    monkeypatch,
+) -> None:
     async def run() -> None:
         client = FakeSonosClient()
 
@@ -107,13 +107,9 @@ def test_sonos_devices_supplies_playback_and_closes_its_connection(monkeypatch) 
 
         monkeypatch.setattr("cara.extensions.sonos.devices.SonosClient", connect)
         settings = SonosSettings(ip_address=client.ip)
-        device_factory = SonosDeviceFactory(settings)
-        devices = Devices(device_factory)
-        buffered = BufferedAudio()
-        async with Scope() as scope:
-            await scope.install([devices, buffered], strict=True)
-            output = scope.get(AudioOutput)
-            assert isinstance(output, AudioOutput)
+        output_factory = SonosOutputFactory(settings)
+        async with AsyncExitStack() as resources:
+            output = await output_factory.open(resources)
             await output.start(sample_rate=_SAMPLE_RATE, channels=1)
             await output.stop()
             assert client.opened
