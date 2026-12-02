@@ -17,7 +17,7 @@ from cara.extensions.automations import (
     Scheduler,
 )
 from cara.extensions.barge_in import InterruptOnSpeech
-from cara.extensions.camera import Camera, CameraSettings
+from cara.extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
@@ -70,12 +70,17 @@ def create_agent() -> CaraAgent:
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
     # Runtime plugins report into the situation; every conversation is shown it.
     situation = Situation()
+    webcam = Webcam(settings.camera)
+    # A recording outlives the session that started it, so Cara can watch
+    # beyond the end of a voice conversation.
+    recorder = Recorder(webcam, settings.camera.max_recording_seconds)
     runtime_plugins = _runtime_plugins(
         cara_directory,
         scheduler,
         dreaming,
         switchable_output,
         switchable_model,
+        recorder,
         settings.language,
     )
     session_plugins = _session_plugins(
@@ -84,7 +89,8 @@ def create_agent() -> CaraAgent:
         scheduler,
         switchable_model,
         switchable_output,
-        settings.camera,
+        webcam,
+        recorder,
         settings.language,
         situation,
     )
@@ -117,6 +123,7 @@ def _runtime_plugins(
     dreaming: Dreaming,
     switchable_output: SwitchableOutput,
     switchable_model: SwitchableModel,
+    recorder: Recorder,
     language: str | None,
 ) -> list[Plugin]:
     microphone_factory = LocalMicrophone()
@@ -159,6 +166,7 @@ def _runtime_plugins(
         ),
         Automations(scheduler),
         dreaming,
+        CameraRecording(recorder),
         VoiceTurns(max_echo_confidence=0.5),
     ]
 
@@ -169,7 +177,8 @@ def _session_plugins(
     scheduler: Scheduler,
     switchable_model: SwitchableModel,
     switchable_output: SwitchableOutput,
-    camera_settings: CameraSettings,
+    webcam: Webcam,
+    recorder: Recorder,
     language: str | None,
     situation: Situation,
 ) -> list[Plugin]:
@@ -185,7 +194,7 @@ def _session_plugins(
         Weather(),
         Clock(),
         SituationalAwareness(situation),
-        Camera(camera_settings),
+        Camera(webcam, recorder),
         LocalWorkspace(root=cara_directory),
         Filesystem(),
         Commands(programs=("hueify", "sonos", "spogo")),
