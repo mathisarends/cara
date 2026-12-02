@@ -39,6 +39,7 @@ from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
 from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import AnyAudioOutputSettings, load_settings
+from cara.situation import Situation, SituationalAwareness
 from cara.speech import SpeechToText, TextToSpeech
 from cara.threads import ThreadStore
 from cara.voice import SpokenConversation, VoiceTurns
@@ -67,6 +68,8 @@ def create_agent() -> CaraAgent:
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
     dreamer = Dreamer(thread_store, switchable_model, cara_directory)
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
+    # Runtime plugins report into the situation; every conversation is shown it.
+    situation = Situation()
     runtime_plugins = _runtime_plugins(
         cara_directory,
         scheduler,
@@ -83,6 +86,7 @@ def create_agent() -> CaraAgent:
         switchable_output,
         settings.camera,
         settings.language,
+        situation,
     )
     # The model Cara currently runs on sets when to compact.
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
@@ -167,6 +171,7 @@ def _session_plugins(
     switchable_output: SwitchableOutput,
     camera_settings: CameraSettings,
     language: str | None,
+    situation: Situation,
 ) -> list[Plugin]:
     # Skills are workspace files that Cara can read and edit. Harnessed rejects
     # a missing skill folder, so an empty workspace starts with an empty one.
@@ -179,6 +184,7 @@ def _session_plugins(
         WebSearch(),
         Weather(),
         Clock(),
+        SituationalAwareness(situation),
         Camera(camera_settings),
         LocalWorkspace(root=cara_directory),
         Filesystem(),
