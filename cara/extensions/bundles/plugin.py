@@ -37,7 +37,7 @@ from cara.extensions.bundles.library import (
 )
 from cara.extensions.bundles.loader import load_plugin, unload_module
 from cara.extensions.bundles.manifest import HttpServer, StdioServer
-from cara.extensions.commands import ProgramAllowlist
+from cara.extensions.guardrails import ProgramAllowlist
 
 logger = logging.getLogger(__name__)
 

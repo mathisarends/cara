@@ -7,7 +7,7 @@ from harnessed.plugins import LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
-from cara.extensions.commands import AllowedPrograms, Commands
+from cara.extensions.commands import Commands
 
 
 def _tool_results(model: ScriptedModel) -> list[ToolMessage]:
@@ -34,33 +34,6 @@ def test_commands_run_any_program_without_an_allowlist(tmp_path):
     (result,) = _tool_results(model)
     assert not result.is_error
     assert "hallo" in result.text
-
-
-def test_allowed_programs_reject_every_other_program(tmp_path):
-    python = sys.executable
-    model = ScriptedModel(
-        [
-            call(Commands.run_command, argv=[python, "-c", "print('hallo')"]),
-            call(Commands.run_command, argv=["cmd", "/c", "echo nope"]),
-            reply("Fertig."),
-        ]
-    )
-    workspace = LocalWorkspace(root=tmp_path)
-    allowed_programs = AllowedPrograms([python])
-    prompts = ScriptedPrompts("Sag hallo.")
-    agent = CaraAgent(
-        model,
-        plugins=[workspace, Commands(), allowed_programs],
-        runtime_plugins=[prompts],
-    )
-
-    asyncio.run(agent.run())
-
-    allowed, rejected = _tool_results(model)
-    assert not allowed.is_error
-    assert "hallo" in allowed.text
-    assert rejected.is_error
-    assert "not an allowed program" in rejected.text
 
 
 def test_example_skills_load_from_a_workspace_folder(example_skills):

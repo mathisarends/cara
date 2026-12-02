@@ -20,9 +20,10 @@ from cara.extensions.barge_in import InterruptOnSpeech
 from cara.extensions.bundles import BundleLibrary, Bundles
 from cara.extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from cara.extensions.clock import Clock
-from cara.extensions.commands import AllowedPrograms, Commands
+from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
+from cara.extensions.guardrails import AllowedPrograms
 from cara.extensions.hue import HueActivity
 from cara.extensions.language import Language
 from cara.extensions.local_audio import (

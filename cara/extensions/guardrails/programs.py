@@ -6,7 +6,7 @@ from harnessed.hooks import ExecuteTool
 from harnessed.kernel import Next
 from harnessed.models import ToolResult
 
-from cara.extensions.commands.plugin import CommandAction
+from cara.extensions.commands import CommandAction
 
 
 class ProgramAllowlist:

@@ -10,7 +10,8 @@ from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
 from cara.extensions.bundles import BundleLibrary, Bundles
-from cara.extensions.commands import AllowedPrograms, Commands
+from cara.extensions.commands import Commands
+from cara.extensions.guardrails import AllowedPrograms
 
 _ECHO_PLUGIN = '''
 from harnessed import Plugin, tool
