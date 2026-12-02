@@ -9,6 +9,7 @@ from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from cara.agent import CaraAgent
 from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
 from cara.audio.plugin import BufferedAudio, Devices, OutputSwitching
+from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.automations import (
     Automations,
     AutomationStore,
@@ -37,6 +38,7 @@ from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
 from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import AnyAudioOutputSettings, load_settings
+from cara.situation import Situation, SituationalAwareness
 from cara.speech import SpeechToText, TextToSpeech
 from cara.threads import ThreadStore
 from cara.voice import SpokenConversation, VoiceTurns
@@ -65,12 +67,19 @@ def create_agent() -> CaraAgent:
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
     dreamer = Dreamer(thread_store, switchable_model, cara_directory)
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
+    # Runtime plugins report into the situation; every conversation is shown it.
+    situation = Situation()
     webcam = Webcam(settings.camera)
     # A recording outlives the session that started it, so Cara can watch
     # beyond the end of a voice conversation.
     recorder = Recorder(webcam, settings.camera.max_recording_seconds)
     runtime_plugins = _runtime_plugins(
-        cara_directory, scheduler, dreaming, switchable_output, recorder
+        cara_directory,
+        scheduler,
+        dreaming,
+        switchable_output,
+        switchable_model,
+        recorder,
     )
     session_plugins = _session_plugins(
         cara_directory,
@@ -80,6 +89,7 @@ def create_agent() -> CaraAgent:
         switchable_output,
         webcam,
         recorder,
+        situation,
     )
     # The model Cara currently runs on sets when to compact.
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
@@ -109,6 +119,7 @@ def _runtime_plugins(
     scheduler: Scheduler,
     dreaming: Dreaming,
     switchable_output: SwitchableOutput,
+    switchable_model: SwitchableModel,
     recorder: Recorder,
 ) -> list[Plugin]:
     microphone_factory = LocalMicrophone()
@@ -123,6 +134,16 @@ def _runtime_plugins(
         SpeechToText(),
         TextToSpeech(),
     ]
+    # Keep feedback on the same credentials as the configured startup model.
+    provider = switchable_model.selected.model.partition(":")[0]
+    for option in switchable_model.options:
+        if option.model == f"{provider}:gpt-6-luna" and (
+            not option.reasoning_efforts or "none" in option.reasoning_efforts
+        ):
+            luna = switchable_model.model_for(option.name)
+            acknowledgements = SpokenAcknowledgements(luna)
+            plugins.append(acknowledgements)
+            break
     speakers = cara_directory / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():
         speaker_identification = SpeakerIdentification(speakers)
@@ -154,6 +175,7 @@ def _session_plugins(
     switchable_output: SwitchableOutput,
     webcam: Webcam,
     recorder: Recorder,
+    situation: Situation,
 ) -> list[Plugin]:
     # Skills are workspace files that Cara can read and edit. Harnessed rejects
     # a missing skill folder, so an empty workspace starts with an empty one.
@@ -165,6 +187,7 @@ def _session_plugins(
         WebSearch(),
         Weather(),
         Clock(),
+        SituationalAwareness(situation),
         Camera(webcam, recorder),
         LocalWorkspace(root=cara_directory),
         Filesystem(),

@@ -68,7 +68,7 @@ class SwitchableModel:
         self._model_factory = model_factory
         self._models: dict[str, Model] = {}
         self._selected = self._option(default)
-        self._current = self._model(self._selected)
+        self._current = self.model_for(default)
         self._reasoning_effort = self._selected.reasoning_effort
 
     @property
@@ -98,7 +98,7 @@ class SwitchableModel:
             reasoning_effort = option.reasoning_effort
         elif reasoning_effort not in option.reasoning_efforts:
             raise ValueError(_effort_choices(option))
-        self._current = self._model(option)
+        self._current = self.model_for(name)
         self._selected = option
         self._reasoning_effort = reasoning_effort
         return option
@@ -147,11 +147,13 @@ class SwitchableModel:
             raise KeyError(name)
         return option
 
-    def _model(self, option: LlmOption) -> Model:
-        model = self._models.get(option.name)
+    def model_for(self, name: str) -> Model:
+        """Resolve a listed model without changing the conversation's selection."""
+        model = self._models.get(name)
         if model is None:
+            option = self._option(name)
             model = self._model_factory(option)
-            self._models[option.name] = model
+            self._models[name] = model
         return model
 
 
