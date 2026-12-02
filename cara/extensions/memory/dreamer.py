@@ -10,9 +10,9 @@ from harnessed.models import Model
 from harnessed.tools.workspace import LocalFileSystem
 from pydantic import BaseModel, Field
 
-from cara.extensions.memory.workspace import WorkspaceFile
-from cara.threads import ThreadStore
-from cara.threads.store import StoredMessage
+from cara.threads import StoredMessage, ThreadStore
+
+from .workspace import WorkspaceFile
 
 logger = logging.getLogger(__name__)
 

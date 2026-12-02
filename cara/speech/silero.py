@@ -1,6 +1,6 @@
 from pysilero_vad import SileroVoiceActivityDetector as _SileroDetector
 
-from cara.speech.vad import VoiceActivityDetector
+from .vad import VoiceActivityDetector
 
 _SAMPLE_RATE = 16_000
 

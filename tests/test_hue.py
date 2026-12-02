@@ -12,13 +12,17 @@ from harnessed.models import ToolMessage
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
 _ROOM_ID = "00000000-0000-4000-8000-000000000010"
 _SCENE_ID = "00000000-0000-4000-8000-000000000011"
 _DESK_ID = "00000000-0000-4000-8000-000000000012"
+_DESK_SCENE_WRITE = (
+    f"light/{_DESK_ID}",
+    {"on": {"on": True}, "dimming": {"brightness": 27}},
+)
 
 
 def test_agent_edits_and_manual_edits_reach_the_next_event(
@@ -110,41 +114,7 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
     ]
 
 
-@pytest.mark.parametrize(
-    ("rule", "expected"),
-    [
-        ({"action": "scene", "scene": "Focus"}, "room scene"),
-        ({"action": "scene", "scene": "Focus", "lights": ["Desk"]}, "desk scene"),
-        (
-            {
-                "target": {"label": "Former office", "id": _ROOM_ID},
-                "action": "scene",
-                "scene": {"label": "Former scene", "id": _SCENE_ID},
-                "lights": [{"label": "Shelf", "id": _DESK_ID}],
-            },
-            "desk scene",
-        ),
-        (
-            {
-                "action": "scene",
-                "scene": "Focus",
-                "lights": [
-                    {"label": "Desk", "id": "00000000-0000-4000-8000-000000000099"}
-                ],
-            },
-            "no writes",
-        ),
-        ({"action": "fade_on", "color": "#ffc080", "lights": ["Desk"]}, "desk color"),
-        ({"action": "scene", "scene": "Focus", "lights": []}, "no writes"),
-        (
-            {"action": "scene", "scene": "Focus", "lights": ["Desk", "Hall"]},
-            "no writes",
-        ),
-    ],
-)
-def test_room_actions_respect_the_light_selection(
-    tmp_path, monkeypatch, rule, expected
-):
+def _room_action_writes(tmp_path, monkeypatch, rule):
     lights = [
         {
             "id": light_id,
@@ -217,14 +187,54 @@ def test_room_actions_respect_the_light_selection(
             await scope.dispatch(wake)
 
     asyncio.run(exercise())
-    desk_path = f"light/{lights[0]['id']}"
-    if expected == "room scene":
-        assert writes == [(f"scene/{_SCENE_ID}", {"recall": {"action": "active"}})]
-    elif expected == "desk scene":
-        assert writes == [(desk_path, desk_state)]
-    elif expected == "desk color":
-        (command,) = writes
-        path, payload = command
-        assert path == desk_path and "xy" in payload["color"]
-    else:
-        assert writes == []
+    return writes
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected_writes"),
+    [
+        (
+            {"action": "scene", "scene": "Focus"},
+            [(f"scene/{_SCENE_ID}", {"recall": {"action": "active"}})],
+        ),
+        (
+            {"action": "scene", "scene": "Focus", "lights": ["Desk"]},
+            [_DESK_SCENE_WRITE],
+        ),
+        (
+            {
+                "target": {"label": "Former office", "id": _ROOM_ID},
+                "action": "scene",
+                "scene": {"label": "Former scene", "id": _SCENE_ID},
+                "lights": [{"label": "Shelf", "id": _DESK_ID}],
+            },
+            [_DESK_SCENE_WRITE],
+        ),
+        (
+            {
+                "action": "scene",
+                "scene": "Focus",
+                "lights": [
+                    {"label": "Desk", "id": "00000000-0000-4000-8000-000000000099"}
+                ],
+            },
+            [],
+        ),
+        ({"action": "scene", "scene": "Focus", "lights": []}, []),
+        (
+            {"action": "scene", "scene": "Focus", "lights": ["Desk", "Hall"]},
+            [],
+        ),
+    ],
+)
+def test_room_actions_respect_the_light_selection(
+    tmp_path, monkeypatch, rule, expected_writes
+):
+    assert _room_action_writes(tmp_path, monkeypatch, rule) == expected_writes
+
+
+def test_fade_on_sends_color_to_the_selected_light(tmp_path, monkeypatch):
+    rule = {"action": "fade_on", "color": "#ffc080", "lights": ["Desk"]}
+    [(path, payload)] = _room_action_writes(tmp_path, monkeypatch, rule)
+    assert path == f"light/{_DESK_ID}"
+    assert "xy" in payload["color"]

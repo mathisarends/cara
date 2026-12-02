@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from cara.speech.ports import SpeakerMatch
+from cara.speech import SpeakerMatch
 from cara.voice.activation import ActivationKind
 
 

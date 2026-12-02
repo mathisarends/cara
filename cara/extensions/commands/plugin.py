@@ -1,4 +1,3 @@
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -8,13 +7,9 @@ from harnessed.plugins.shell import proc_result
 from harnessed.tools.workspace import ShellBackend
 from pydantic import Field
 
+from cara.programs import CommandAction
+
 _TIMEOUT_SECONDS = 30.0
-
-
-class CommandAction(StrEnum):
-    """Stable keys that approvals and hooks use to select the command tools."""
-
-    RUN = "run_command"
 
 
 class Commands(Plugin, slot="commands"):

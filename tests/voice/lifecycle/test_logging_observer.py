@@ -2,10 +2,10 @@ import asyncio
 import logging
 
 from cara.voice.lifecycle import (
+    LoggingObserver,
     SessionStarted,
     VoiceConversationEnded,
 )
-from cara.voice.lifecycle.logging_observer import LoggingObserver
 
 _LOGGER = "cara.voice.lifecycle.logging_observer"
 

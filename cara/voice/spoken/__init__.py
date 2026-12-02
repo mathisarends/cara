@@ -21,6 +21,7 @@ from .models import (
     TurnStarted,
 )
 from .port import VoiceBackend
+from .turns import SpokenTurns
 
 __all__ = [
     "AssistantTextStarted",
@@ -34,6 +35,7 @@ __all__ = [
     "ConversationEnded",
     "ConversationStarted",
     "SessionClosed",
+    "SpokenTurns",
     "StartTurn",
     "StartedTurn",
     "TranscriptCompleted",

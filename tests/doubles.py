@@ -181,6 +181,8 @@ class StreamingAudioInput(AudioInput):
 class RecordingAudioOutput(AudioOutput):
     def __init__(self) -> None:
         self.chunks: list[bytes] = []
+        self.start_formats: list[tuple[int, int]] = []
+        self.finish_calls = 0
         self.clear_calls = 0
         self.stop_calls = 0
         self.ducked = False
@@ -198,13 +200,16 @@ class RecordingAudioOutput(AudioOutput):
         return False
 
     async def start(self, *, sample_rate: int, channels: int) -> None:
-        pass
+        self.start_formats.append((sample_rate, channels))
 
     async def stop(self) -> None:
         self.stop_calls += 1
 
     async def play_chunk(self, chunk: bytes) -> None:
         self.chunks.append(chunk)
+
+    async def finish_response(self) -> None:
+        self.finish_calls += 1
 
     async def clear_buffer(self) -> None:
         self.clear_calls += 1

@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from cara.audio.settings import AudioOutputSettings
+from cara.audio import AudioOutputSettings
 
 
 class LocalOutputSettings(AudioOutputSettings):

@@ -7,9 +7,7 @@ import numpy as np
 from doubles import FakeAudioDevices, RecordingAudioOutput
 from harnessed.kernel import Scope
 
-from cara.audio import AudioFormat
-from cara.audio.plugin import BufferedAudio, Devices
-from cara.audio.ports import AudioOutput
+from cara.audio import AudioFormat, AudioOutput, BufferedAudio, Devices
 from cara.extensions.earcons import Earcon, Earcons
 from cara.extensions.echo_cancellation import (
     EchoCancellation,
@@ -18,8 +16,7 @@ from cara.extensions.echo_cancellation import (
     ReferenceTapOutput,
 )
 from cara.extensions.echo_cancellation import devices as echo_devices
-from cara.voice.lifecycle import WakeWordDetected
-from cara.voice.lifecycle.events import VoiceOpening
+from cara.voice.lifecycle import VoiceOpening, WakeWordDetected
 from cara.voice.playback import PlaybackController
 
 _SAMPLE_RATE = 16_000
@@ -45,28 +42,6 @@ def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> No
     asyncio.run(run())
 
 
-class RecordingOutput(AudioOutput):
-    def __init__(self) -> None:
-        self.chunks: list[bytes] = []
-
-    @property
-    def is_playing(self) -> bool:
-        return False
-
-    async def start(self, *, sample_rate: int, channels: int) -> None:
-        assert sample_rate == 44_100
-        assert channels == 2
-
-    async def stop(self) -> None:
-        pass
-
-    async def play_chunk(self, chunk: bytes) -> None:
-        self.chunks.append(chunk)
-
-    async def clear_buffer(self) -> None:
-        pass
-
-
 def _wav() -> bytes:
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as audio:
@@ -84,8 +59,10 @@ def test_earcon_playback_is_available_as_mono_microphone_reference(
         (tmp_path / f"{earcon}.wav").write_bytes(_wav())
 
     reference = PlaybackReference(_SAMPLE_RATE)
+    output = RecordingAudioOutput()
+    tap = ReferenceTapOutput(output, reference)
     playback = PlaybackController(
-        ReferenceTapOutput(RecordingOutput(), reference),
+        tap,
         audio_format=AudioFormat(sample_rate=24_000),
         notify=lambda _: None,
     )
@@ -102,6 +79,7 @@ def test_earcon_playback_is_available_as_mono_microphone_reference(
 
     asyncio.run(run())
 
+    assert set(output.start_formats) == {(44_100, 2)}
     assert reference.read(0, _FRAMES) == (
         (1000).to_bytes(2, "little", signed=True) * _FRAMES
     )

@@ -1,12 +1,12 @@
 from harnessed import Plugin, PluginScope, hook, needs
 
-from cara.audio.devices import MICROPHONE_BUFFERS
-from cara.extensions.wake_word.activation import WakeWordActivationSource
-from cara.extensions.wake_word.listener import WakeWordListener
-from cara.extensions.wake_word.models import WakeWordSettings
-from cara.voice.hooks import CollectVoiceInputs
-from cara.voice.lifecycle import VoiceLifecycleEvent
-from cara.voice.lifecycle.logging_observer import LoggingObserver
+from cara.audio import MICROPHONE_BUFFERS
+from cara.voice import CollectVoiceInputs
+from cara.voice.lifecycle import LoggingObserver, VoiceLifecycleEvent
+
+from .activation import WakeWordActivationSource
+from .listener import WakeWordListener
+from .models import WakeWordSettings
 
 
 class WakeWordActivation(Plugin):

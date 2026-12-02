@@ -1,8 +1,9 @@
 import numpy as np
 from pywebrtc_audio import AudioProcessor
 
-from cara.extensions.echo_cancellation.cancellers.nlms import NlmsEchoCanceller
 from cara.extensions.echo_cancellation.ports import EchoCanceller
+
+from .nlms import NlmsEchoCanceller
 
 
 class WebRtcEchoCanceller(EchoCanceller):

@@ -2,7 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from cara.llms.reasoning import ReasoningEffort, reasoning_effort_error
+from .reasoning import ReasoningEffort, reasoning_effort_error
 
 
 def _duplicates(values: tuple[str, ...]) -> str:

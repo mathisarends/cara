@@ -11,11 +11,12 @@ from cara.extensions.earcons.plugin import (
 )
 from cara.voice.lifecycle import (
     AssistantTurnStarted,
+    SessionStopped,
     VoiceConversationEnded,
     VoiceLifecycleEvent,
+    VoiceOpening,
     WakeWordDetected,
 )
-from cara.voice.lifecycle.events import SessionStopped, VoiceOpening
 
 
 class _RecordingPlayback(AudioPlayback):

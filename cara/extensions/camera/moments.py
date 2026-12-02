@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from cara.extensions.camera.frames import Frame, decode_jpeg, encode_jpeg
+from .frames import Frame, decode_jpeg, encode_jpeg
 
 # Frames are compared small and blurred, where a webcam's sensor noise fades.
 _THUMBNAIL_SIZE = (160, 90)
@@ -32,6 +32,13 @@ class _Candidate:
     thumbnail: np.ndarray
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class _SampledFrame:
+    seconds: float
+    frame: Frame
+    thumbnail: np.ndarray
+
+
 class MomentCollector:
     """Keep the frames of a recording that show something new, in bounded memory.
 
@@ -43,18 +50,18 @@ class MomentCollector:
     def __init__(self, max_candidates: int = _MAX_CANDIDATES) -> None:
         self._max_candidates = max_candidates
         self._candidates: list[_Candidate] = []
-        self._last: tuple[float, Frame, np.ndarray] | None = None
+        self._last: _SampledFrame | None = None
 
     @property
     def last_frame(self) -> Frame | None:
         """The frame offered most recently, kept or not."""
         if self._last is None:
             return None
-        return self._last[1]
+        return self._last.frame
 
     def offer(self, seconds: float, frame: Frame) -> None:
         thumbnail = _thumbnail(frame)
-        self._last = (seconds, frame, thumbnail)
+        self._last = _SampledFrame(seconds, frame, thumbnail)
         if self._candidates and not _differs(thumbnail, self._candidates[-1].thumbnail):
             return
         self._candidates.append(_candidate(seconds, frame, thumbnail))
@@ -70,9 +77,9 @@ class MomentCollector:
         """
         candidates = list(self._candidates)
         if self._last is not None and candidates:
-            seconds, frame, thumbnail = self._last
-            if _differs(thumbnail, candidates[-1].thumbnail):
-                candidates.append(_candidate(seconds, frame, thumbnail))
+            last = self._last
+            if _differs(last.thumbnail, candidates[-1].thumbnail):
+                candidates.append(_candidate(last.seconds, last.frame, last.thumbnail))
         if len(candidates) <= 1:
             return [candidate.moment for candidate in candidates]
         chosen = [0, len(candidates) - 1]

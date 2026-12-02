@@ -1,7 +1,7 @@
 import httpx2
 from pydantic import BaseModel, Field
 
-from cara.extensions.weather.coordinates import Coordinates
+from .coordinates import Coordinates
 
 
 class Place(Coordinates):

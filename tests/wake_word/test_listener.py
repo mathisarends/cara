@@ -2,11 +2,10 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from typing import Protocol, cast
 
-from cara.audio.buffered_input import AudioOverrunError, BufferedAudioInput
-from cara.audio.models import AudioFrame
+from cara.audio import AudioFrame, AudioOverrunError, BufferedAudioInput
 from cara.extensions.wake_word import WakeWord, WakeWordSettings
 from cara.extensions.wake_word.listener import WakeWordListener
-from cara.voice.activation import WakeWordDetection
+from cara.voice import WakeWordDetection
 
 
 class _Detector(Protocol):

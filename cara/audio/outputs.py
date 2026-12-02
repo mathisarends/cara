@@ -6,9 +6,9 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from types import TracebackType
 from typing import Self
 
-from cara.audio.ports import AudioOutput
-from cara.audio.settings import AudioOutputSettings
-from cara.audio.volume import VolumeControl
+from .ports import AudioOutput
+from .settings import AudioOutputSettings
+from .volume import VolumeControl
 
 logger = logging.getLogger(__name__)
 

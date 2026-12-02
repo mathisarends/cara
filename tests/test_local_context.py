@@ -10,7 +10,7 @@ from harnessed.models import ModelRequest, SystemMessage
 from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.clock import Clock
 from cara.extensions.clock import plugin as clock_plugin
 from cara.extensions.memory import Memory

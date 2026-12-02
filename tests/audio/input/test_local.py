@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 import cara.extensions.local_audio.input as local_module
-from cara.extensions.local_audio.input import MicrophoneAudioInput
+from cara.extensions.local_audio import MicrophoneAudioInput
 from cara.extensions.local_audio.session import PortAudioSession, pyaudio
 
 

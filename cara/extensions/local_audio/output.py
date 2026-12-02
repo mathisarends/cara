@@ -3,9 +3,9 @@ import asyncio
 import logging
 import sys
 
-from cara.audio.ports import AudioOutput
-from cara.audio.volume import VolumeControl, clamp_volume
-from cara.extensions.local_audio.session import PortAudioSession, pyaudio
+from cara.audio import AudioOutput, VolumeControl, clamp_volume
+
+from .session import PortAudioSession, pyaudio
 
 logger = logging.getLogger(__name__)
 

@@ -5,16 +5,16 @@ from harnessed import Plugin, PluginScope, ToolError, tool
 from harnessed.models import ImageDetail, ImagePart, TextPart, ToolResult
 from pydantic import Field
 
-from cara.extensions.camera.frames import Frame, Region, crop, fit, jpeg_data_url
-from cara.extensions.camera.moments import Moment
-from cara.extensions.camera.recorder import (
+from .frames import Frame, Region, crop, fit, jpeg_data_url
+from .moments import Moment
+from .recorder import (
     NoRecordingError,
     Recorder,
     Recording,
     RecordingActiveError,
 )
-from cara.extensions.camera.sheets import contact_sheet
-from cara.extensions.camera.webcam import CameraUnavailableError, Webcam
+from .sheets import contact_sheet
+from .webcam import CameraUnavailableError, Webcam
 
 # Enough for an overview while keeping each photo near a thousand tokens.
 _PHOTO_MAX_SIDE = 1280

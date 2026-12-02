@@ -10,10 +10,10 @@ from cara.audio import (
     AudioOutput,
     AudioOutputFactory,
     AudioOutputSettings,
+    OutputSwitching,
     SwitchableOutput,
     VolumeControl,
 )
-from cara.audio.plugin import OutputSwitching
 
 
 class _VolumeOutput(RecordingAudioOutput, VolumeControl):

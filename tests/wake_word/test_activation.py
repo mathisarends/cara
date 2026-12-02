@@ -4,7 +4,7 @@ from typing import cast
 
 from cara.extensions.wake_word.activation import WakeWordActivationSource
 from cara.extensions.wake_word.listener import WakeWordListener
-from cara.voice.activation import (
+from cara.voice import (
     ActivationKind,
     ListenActivation,
     WakeWordDetection,

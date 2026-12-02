@@ -3,7 +3,7 @@ import io
 import wave
 from collections.abc import AsyncIterable, AsyncIterator, Callable
 
-from cara.audio.ports import AudioOutput
+from .ports import AudioOutput
 
 _PLAYBACK_CHUNK_SECONDS = 0.01
 _PCM_SAMPLE_WIDTH = 2

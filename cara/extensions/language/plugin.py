@@ -1,6 +1,6 @@
 from harnessed import Plugin, SystemPrompt
 
-from cara.voice.language import reply_language_instruction
+from cara.voice import reply_language_instruction
 
 
 class Language(Plugin):

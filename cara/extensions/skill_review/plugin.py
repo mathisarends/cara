@@ -8,8 +8,9 @@ from typing import Annotated
 from harnessed import Plugin, PluginScope
 from pydantic import BaseModel, ConfigDict, Field
 
-from cara.extensions.skill_review.reviewer import SkillReviewer
-from cara.threads.store import ThreadStore
+from cara.threads import ThreadStore
+
+from .reviewer import SkillReviewer
 
 logger = logging.getLogger(__name__)
 

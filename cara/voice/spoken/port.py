@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 
-from cara.audio.models import AudioFormat, AudioFrame
-from cara.voice.spoken.models import (
+from cara.audio import AudioFormat, AudioFrame
+
+from .models import (
     BackendAudio,
     BackendEvent,
     StartedTurn,

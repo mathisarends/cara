@@ -9,8 +9,8 @@ from hueify import ColorXY, EntertainmentConfiguration, Frame, Hueify, Light, Ti
 from hueify.color import RGB, xy_to_rgb
 from hueify.credentials import load_credentials
 
-from cara.extensions.hue.rules import Activity, Ambient
-from cara.extensions.hue.state import HueState
+from .rules import Activity, Ambient
+from .state import HueState
 
 logger = logging.getLogger(__name__)
 _FRAME_RATE = 25
@@ -150,10 +150,13 @@ class AmbientLighting:
                 or lamp.mode == "streaming"
             ):
                 continue
-            last, when = self._state.last_write(light_id) or (lamp.brightness, 0)
+            last = self._state.last_write(light_id, lamp.brightness)
             brightness = _brightness(lamp.brightness, level)
-            if abs(brightness - last) >= 0.8 and now - when >= 0.4:
-                commands.append((when, light_id, brightness))
+            if (
+                abs(brightness - last.brightness) >= 0.8
+                and now - last.changed_at >= 0.4
+            ):
+                commands.append((last.changed_at, light_id, brightness))
         if commands:
             _, light_id, brightness = min(commands)
             await self._state.dim(light_id, brightness, 0.28)

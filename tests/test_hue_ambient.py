@@ -15,9 +15,9 @@ from cara.voice.lifecycle import (
     AssistantSpeechStarted,
     AssistantTurnStarted,
     SessionStarted,
+    VoiceOpening,
     VoiceTurnInterrupted,
 )
-from cara.voice.lifecycle.events import VoiceOpening
 from cara.voice.playback import PlaybackController
 from cara.voice.spoken import BackendAudioFrame, TurnRef
 

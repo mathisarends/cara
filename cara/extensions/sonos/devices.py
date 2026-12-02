@@ -2,10 +2,10 @@ from contextlib import AsyncExitStack
 
 from sonosify import SonosClient
 
-from cara.audio.outputs import AudioOutputFactory
-from cara.audio.ports import AudioOutput
-from cara.extensions.sonos.output import SonosOutput
-from cara.extensions.sonos.settings import SonosSettings
+from cara.audio import AudioOutput, AudioOutputFactory
+
+from .output import SonosOutput
+from .settings import SonosSettings
 
 
 class SonosOutputFactory(AudioOutputFactory):

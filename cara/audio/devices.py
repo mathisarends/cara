@@ -5,9 +5,9 @@ from dataclasses import dataclass
 
 from harnessed.kernel import Key
 
-from cara.audio.buffered_input import BufferedAudioInput
-from cara.audio.outputs import SwitchableOutput
-from cara.audio.ports import AudioInput, AudioOutput, EchoPresence
+from .buffered_input import BufferedAudioInput
+from .outputs import SwitchableOutput
+from .ports import AudioInput, AudioOutput, EchoPresence
 
 
 @dataclass(frozen=True, slots=True)

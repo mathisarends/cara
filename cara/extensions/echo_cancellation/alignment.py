@@ -3,8 +3,9 @@ import math
 
 import numpy as np
 
-from cara.audio.ports import EchoPresence
-from cara.extensions.echo_cancellation.reference import PlaybackReference
+from cara.audio import EchoPresence
+
+from .reference import PlaybackReference
 
 logger = logging.getLogger(__name__)
 
@@ -215,20 +216,17 @@ class ReferenceAligner(EchoPresence):
         """
         tracked = self._tracked_bounds(reference.size, first_sample)
         if tracked is not None:
-            lower, upper = tracked
             match = _locate(
-                reference[lower - first_sample : upper - first_sample],
+                reference[tracked.start - first_sample : tracked.stop - first_sample],
                 self._near_history,
                 self._decimation,
-                lower,
+                tracked.start,
             )
             if match is not None and match[1] >= self._min_correlation:
                 return match
         return _locate(reference, self._near_history, self._decimation, first_sample)
 
-    def _tracked_bounds(
-        self, reference_size: int, first_sample: int
-    ) -> tuple[int, int] | None:
+    def _tracked_bounds(self, reference_size: int, first_sample: int) -> range | None:
         if self._next_reference_sample is None:
             return None
         expected = self._next_reference_sample - self._near_history.size
@@ -237,7 +235,7 @@ class ReferenceAligner(EchoPresence):
             expected + self._tracking_samples + self._near_history.size,
             first_sample + reference_size,
         )
-        return (lower, upper) if upper > lower else None
+        return range(lower, upper) if upper > lower else None
 
 
 def _locate(

@@ -1,9 +1,17 @@
 from collections import deque
+from dataclasses import dataclass
 from math import log10
 
 import numpy as np
 
-from cara.audio.models import AudioFormat
+from cara.audio import AudioFormat
+
+
+@dataclass(frozen=True, slots=True)
+class _LevelWindow:
+    start: float
+    end: float
+    level: float
 
 
 class SpeechEnvelope:
@@ -12,7 +20,7 @@ class SpeechEnvelope:
     def __init__(self, audio_format: AudioFormat) -> None:
         self._samples_per_second = audio_format.sample_rate * audio_format.channels
         self._window = max(1, audio_format.sample_rate // 20) * audio_format.channels
-        self._windows: deque[tuple[float, float, float]] = deque()
+        self._windows: deque[_LevelWindow] = deque()
         self._origin: float | None = None
         self._end = 0.0
 
@@ -30,18 +38,19 @@ class SpeechEnvelope:
             level = min(1.0, max(0.0, (10 * log10(max(power, 1e-10)) + 48) / 36))
             start = self._end
             self._end += len(window) / self._samples_per_second
-            self._windows.append((start, self._end, level))
+            level_window = _LevelWindow(start, self._end, level)
+            self._windows.append(level_window)
 
     def level(self, now: float) -> float:
         if self._origin is None:
             return 0.0
         position = self._position(now)
-        if self._windows and self._windows[0][0] <= position:
-            return self._windows[0][2]
+        if self._windows and self._windows[0].start <= position:
+            return self._windows[0].level
         return 0.0
 
     def _position(self, now: float) -> float:
         position = 0.0 if self._origin is None else now - self._origin
-        while self._windows and self._windows[0][1] <= position:
+        while self._windows and self._windows[0].end <= position:
             self._windows.popleft()
         return position

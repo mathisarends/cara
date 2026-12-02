@@ -1,3 +1,3 @@
-from .plugin import CommandAction, Commands
+from .plugin import Commands
 
-__all__ = ["CommandAction", "Commands"]
+__all__ = ["Commands"]

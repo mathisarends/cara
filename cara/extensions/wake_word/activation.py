@@ -1,13 +1,14 @@
 import logging
 from collections.abc import AsyncIterator
 
-from cara.extensions.wake_word.listener import WakeWordListener
-from cara.voice.activation import (
+from cara.voice import (
     Activation,
     ActivationKind,
     ActivationSource,
     ListenActivation,
 )
+
+from .listener import WakeWordListener
 
 logger = logging.getLogger(__name__)
 

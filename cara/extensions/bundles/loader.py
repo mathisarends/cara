@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from harnessed import Plugin
 
-from cara.extensions.bundles.library import BundleError
+from .library import BundleError
 
 _MODULE_PREFIX = "cara_bundles"
 # Every load gets a module name of its own, so a reload never reuses old code.

@@ -1,14 +1,13 @@
 # yaml-language-server: $schema=.smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
-# - imports/forbidden-import-style: AGENTS.md wants relative re-exports in
-#   package initializers and absolute imports elsewhere; one style cannot say that.
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
 #   which the rule does not follow.
-# - imports/prefer-package-import, idioms/missing-interface-docstring and
+# - idioms/missing-interface-docstring and
 #   idioms/prefer-callable-instance: advice that does not match how Cara is written.
 # - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
 #   Cara has no project exception or model base class.
+# - frameworks/forbidden-settings-default: Cara has no BaseSettings subclasses.
 # - Layer, third-party and test-mirror rules: extensions have no inner layers,
 #   and tests are grouped by topic rather than mirroring the source tree.
 version: 2
@@ -17,6 +16,8 @@ project:
   source_roots: [.]
   test_roots: [tests]
   exclude:
+    - path: "temp/**"
+      reason: Git-ignored scratch directory for local builds, environments and test runs.
     - path: "examples/**"
       reason: Example scripts and configs for users; not part of the cara package.
 
@@ -28,6 +29,7 @@ architecture:
     - cara.agent
     - cara.audio
     - cara.llms
+    - cara.programs
     - cara.provider_ring
     - cara.situation
     - cara.speech
@@ -44,8 +46,18 @@ architecture:
     extension-api:
       match: cara.extensions.*
       public: ['.']
+      min_imports_to_bundle: 2
+    audio-api: {match: cara.audio, min_imports_to_bundle: 2}
+    llm-api: {match: cara.llms, min_imports_to_bundle: 2}
+    situation-api: {match: cara.situation, min_imports_to_bundle: 2}
+    speech-api: {match: cara.speech, min_imports_to_bundle: 2}
+    thread-api: {match: cara.threads, min_imports_to_bundle: 2}
+    voice-api: {match: cara.voice, min_imports_to_bundle: 2}
+    voice-subpackages: {match: cara.voice.*, min_imports_to_bundle: 2}
+    extension-subpackages: {match: cara.extensions.*.*, min_imports_to_bundle: 2}
 
 style:
+  imports: {style: relative, max_relative_level: 1}
   reexports: all
   future_annotations: when-needed
   private_modules: forbid
@@ -81,11 +93,14 @@ rules:
   architecture/unclassified-module: warning
   architecture/uncovered-source: error
   # imports
+  imports/excess-package-imports: hint
+  imports/forbidden-import-style: error
+  imports/prefer-package-import: warning
   imports/excess-module-imports: hint
   # layout
   layout/forbidden-module-name: error
   layout/forbidden-private-module: error
-  layout/definition-order: error
+  layout/definition-order: warning
   layout/misplaced-static-helper: hint
   layout/callee-before-caller: hint
   layout/misplaced-private-constant: warning
@@ -101,7 +116,7 @@ rules:
   visibility/foreign-private-access: warning
   visibility/redundant-private-delegate: hint
   visibility/excess-private-definitions: hint
-  visibility/reexport-convention: warning
+  visibility/reexport-convention: error
   visibility/test-only-public-function: warning
   visibility/test-only-public-attribute: warning
   visibility/deep-package-reexport: warning
@@ -124,9 +139,10 @@ rules:
   typing/implicit-optional-default: warning
   typing/deprecated-async-contextmanager-return: error
   typing/duplicate-literal-type: hint
-  typing/anonymous-tuple-type: hint
+  typing/anonymous-tuple-type: error
   typing/prefer-inline-type-parameters: warning
   typing/anonymous-dict-type: hint
+  typing/duplicate-enum-literal: hint
   # complexity
   complexity/excess-attribute-depth: hint
   complexity/inline-call-argument: warning
@@ -161,5 +177,7 @@ rules:
   tests/duplicate-test-double: hint
   tests/missing-mock-spec: hint
   tests/duplicate-fixture-name: hint
+  tests/parameter-dependent-branch: hint
+  tests/inline-cleanup: hint
   # meta
   meta/missing-tool-suppression-reason: warning

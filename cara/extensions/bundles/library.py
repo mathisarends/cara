@@ -8,13 +8,14 @@ import yaml
 from harnessed.kernel import run_sync
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from cara.extensions.bundles.manifest import BundleManifest
+from .manifest import BundleManifest
 
-_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,31}$"
 MANIFEST_FILE = "bundle.yaml"
 INSTRUCTIONS_FILE = "INSTRUCTIONS.md"
 SKILLS_DIRECTORY = "skills"
 PLUGIN_FILE = "plugin.py"
+
+_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,31}$"
 
 type BundleName = Annotated[
     str,
@@ -80,7 +81,8 @@ class BundleLibrary:
         async with self._changing:
             names = await self.enabled()
             if name in names:
-                await self._write([other for other in names if other != name])
+                remaining = [other for other in names if other != name]
+                await self._write(remaining)
 
     async def _write(self, names: list[str]) -> None:
         enabled = _EnabledBundles(enabled=names)

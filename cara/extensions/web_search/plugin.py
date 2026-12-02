@@ -1,7 +1,7 @@
 import httpx2
 from harnessed import Plugin, PluginScope, tool
 
-from cara.extensions.web_search.ring import SearchResult, SearchRing
+from .ring import SearchResult, SearchRing
 
 
 class WebSearch(Plugin):

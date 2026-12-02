@@ -4,7 +4,8 @@ import httpx2
 from pydantic import AliasPath, BaseModel, Field
 
 from cara.extensions.weather.coordinates import Coordinates
-from cara.extensions.weather.providers.models import Forecast, ForecastDay
+
+from .models import Forecast, ForecastDay
 
 
 class _WttrCondition(BaseModel):

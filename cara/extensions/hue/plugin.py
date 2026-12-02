@@ -8,9 +8,6 @@ from uuid import UUID
 from harnessed import Plugin, PluginScope, hook
 from hueify import Hueify, MissingCredentialsError
 
-from cara.extensions.hue.actions import apply_action
-from cara.extensions.hue.ambient import AmbientLighting
-from cara.extensions.hue.rules import Activity, Ambient, load_rules
 from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantSpeechStarted,
@@ -19,11 +16,15 @@ from cara.voice.lifecycle import (
     SessionStopped,
     UserTurnStarted,
     VoiceConversationEnded,
+    VoiceOpening,
     VoiceTurnEnded,
     VoiceTurnInterrupted,
     WakeWordDetected,
 )
-from cara.voice.lifecycle.events import VoiceOpening
+
+from .actions import apply_action
+from .ambient import AmbientLighting
+from .rules import Activity, Ambient, load_rules
 
 logger = logging.getLogger(__name__)
 

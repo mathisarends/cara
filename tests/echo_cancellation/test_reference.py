@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pytest
 
-from cara.extensions.echo_cancellation.reference import PlaybackReference
+from cara.extensions.echo_cancellation import PlaybackReference
 
 
 def test_empty_reference_reads_silence() -> None:

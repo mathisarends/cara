@@ -4,8 +4,9 @@ import httpx2
 from pydantic import BaseModel
 
 from cara.extensions.weather.coordinates import Coordinates
-from cara.extensions.weather.providers.models import Forecast, ForecastDay
 from cara.provider_ring import ProviderError
+
+from .models import Forecast, ForecastDay
 
 
 class _Current(BaseModel):

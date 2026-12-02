@@ -7,7 +7,7 @@ from doubles import ScriptedPrompts
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.memory import Dreamer, MemoryEditedError
 from cara.extensions.memory.dreaming import next_dream_at
 from cara.threads import ThreadSettings, ThreadStore

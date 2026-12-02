@@ -2,39 +2,12 @@ import asyncio
 import io
 import wave
 
+from doubles import RecordingAudioOutput
+
 from cara.audio import AudioPlayer
-from cara.audio.ports import AudioOutput
 
 
-class RecordingOutput(AudioOutput):
-    def __init__(self) -> None:
-        self.started_with: tuple[int, int] | None = None
-        self.chunks: list[bytes] = []
-        self.stopped = False
-        self.cleared = False
-        self.finished = False
-
-    @property
-    def is_playing(self) -> bool:
-        return bool(self.chunks) and not self.finished
-
-    async def start(self, *, sample_rate: int, channels: int) -> None:
-        self.started_with = (sample_rate, channels)
-
-    async def stop(self) -> None:
-        self.stopped = True
-
-    async def play_chunk(self, chunk: bytes) -> None:
-        self.chunks.append(chunk)
-
-    async def finish_response(self) -> None:
-        self.finished = True
-
-    async def clear_buffer(self) -> None:
-        self.cleared = True
-
-
-class BlockingOutput(RecordingOutput):
+class BlockingOutput(RecordingAudioOutput):
     def __init__(self) -> None:
         super().__init__()
         self.finish_started = asyncio.Event()
@@ -55,8 +28,8 @@ def _wav(pcm: bytes, *, sample_rate: int = 16_000, channels: int = 1) -> bytes:
 
 
 def test_audio_player_decodes_wav_and_delegates_to_output() -> None:
-    async def run() -> RecordingOutput:
-        output = RecordingOutput()
+    async def run() -> RecordingAudioOutput:
+        output = RecordingAudioOutput()
         player = AudioPlayer(output)
 
         await player.play(_wav(b"\x01\x00\x02\x00"))
@@ -65,21 +38,21 @@ def test_audio_player_decodes_wav_and_delegates_to_output() -> None:
 
     output = asyncio.run(run())
 
-    assert output.started_with == (16_000, 1)
+    assert output.start_formats == [(16_000, 1)]
     assert b"".join(output.chunks) == b"\x01\x00\x02\x00"
-    assert output.finished is True
+    assert output.finish_calls == 1
 
 
 def test_audio_player_stops_output() -> None:
-    async def run() -> bool:
-        output = RecordingOutput()
+    async def run() -> int:
+        output = RecordingAudioOutput()
         player = AudioPlayer(output)
 
         await player.stop()
 
-        return output.stopped
+        return output.stop_calls
 
-    assert asyncio.run(run()) is True
+    assert asyncio.run(run()) == 1
 
 
 def test_cancel_interrupts_wav_output_while_finishing() -> None:
@@ -97,4 +70,4 @@ def test_cancel_interrupts_wav_output_while_finishing() -> None:
 
     output = asyncio.run(run())
 
-    assert output.cleared
+    assert output.clear_calls == 1

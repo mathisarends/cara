@@ -8,7 +8,7 @@ from typing import Self
 
 import aiosqlite
 
-from cara.extensions.automations.models import (
+from .models import (
     Automation,
     AutomationKind,
     AutomationRun,
@@ -51,10 +51,6 @@ _UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 _COLUMNS = (
     "id, kind, instruction, status, next_run_at, created_at, cron, timezone, room_id"
 )
-
-type _AutomationRow = tuple[
-    str, str, str, str, float | None, float, str | None, str | None, str | None
-]
 
 
 class AutomationStore:
@@ -314,6 +310,7 @@ class AutomationStore:
         async with connection.execute(
             f"SELECT {_COLUMNS} FROM automations {clause}", parameters
         ) as cursor:
+            cursor.row_factory = aiosqlite.Row
             rows = await cursor.fetchall()
         return [_automation(row) for row in rows]
 
@@ -323,28 +320,18 @@ class AutomationStore:
         return self._connection
 
 
-def _automation(row: _AutomationRow) -> Automation:
-    (
-        automation_id,
-        kind,
-        instruction,
-        status,
-        next_run_at,
-        created_at,
-        cron,
-        zone,
-        room_id,
-    ) = row
+def _automation(row: aiosqlite.Row) -> Automation:
+    next_run_at = row["next_run_at"]
     return Automation(
-        automation_id=automation_id,
-        kind=AutomationKind(kind),
-        instruction=instruction,
-        status=AutomationStatus(status),
+        automation_id=row["id"],
+        kind=AutomationKind(row["kind"]),
+        instruction=row["instruction"],
+        status=AutomationStatus(row["status"]),
         next_run_at=None if next_run_at is None else _local_time(next_run_at),
-        created_at=_local_time(created_at),
-        cron=cron,
-        timezone=zone,
-        room_id=room_id,
+        created_at=_local_time(row["created_at"]),
+        cron=row["cron"],
+        timezone=row["timezone"],
+        room_id=row["room_id"],
     )
 
 

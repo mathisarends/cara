@@ -18,9 +18,9 @@ from harnessed.models.pydantic_ai import PydanticAIModel
 from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
 
-from cara.llms.codex import CodexCliCredentials, codex_auth_path
-from cara.llms.reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
-from cara.llms.settings import LlmOption
+from .codex import CodexCliCredentials, codex_auth_path
+from .reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
+from .settings import LlmOption
 
 
 def _create_model(option: LlmOption) -> Model:

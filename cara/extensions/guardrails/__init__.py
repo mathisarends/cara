@@ -1,3 +1,3 @@
-from .programs import AllowedPrograms, ProgramAllowlist
+from .programs import AllowedPrograms
 
-__all__ = ["AllowedPrograms", "ProgramAllowlist"]
+__all__ = ["AllowedPrograms"]

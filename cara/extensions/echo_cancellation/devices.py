@@ -5,10 +5,11 @@ from time import monotonic
 
 import numpy as np
 
-from cara.audio.ports import AudioInput, AudioOutput, EchoPresence
-from cara.extensions.echo_cancellation.alignment import ReferenceAligner
-from cara.extensions.echo_cancellation.ports import EchoCanceller
-from cara.extensions.echo_cancellation.reference import PlaybackReference
+from cara.audio import AudioInput, AudioOutput, EchoPresence
+
+from .alignment import ReferenceAligner
+from .ports import EchoCanceller
+from .reference import PlaybackReference
 
 _BYTES_PER_SAMPLE = 2
 

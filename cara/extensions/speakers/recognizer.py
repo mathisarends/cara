@@ -7,7 +7,7 @@ from threading import Lock
 
 import numpy as np
 
-from cara.speech.ports import SpeakerMatch
+from cara.speech import SpeakerMatch
 from cara.speech.silero import SileroVoiceActivityDetector
 
 MODEL_FILENAME = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"

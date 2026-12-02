@@ -6,11 +6,17 @@ from harnessed import Plugin
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace
 
-from cara.agent import CaraAgent, ProactivePrompts
-from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
-from cara.audio.plugin import BufferedAudio, Devices, OutputSwitching
-from cara.extensions.acknowledgements import SpokenAcknowledgements
-from cara.extensions.automations import (
+from .agent import CaraAgent, ProactivePrompts
+from .audio import (
+    AudioOutputFactory,
+    BufferedAudio,
+    Devices,
+    OutputSwitching,
+    SwitchableOutput,
+    SwitchableOutputDevices,
+)
+from .extensions.acknowledgements import SpokenAcknowledgements
+from .extensions.automations import (
     Automations,
     AutomationStore,
     AutomationTools,
@@ -18,39 +24,37 @@ from cara.extensions.automations import (
     HeartbeatTools,
     Scheduler,
 )
-from cara.extensions.barge_in import InterruptOnSpeech
-from cara.extensions.bundles import BundleLibrary, Bundles
-from cara.extensions.camera import Camera, CameraRecording, Recorder, Webcam
-from cara.extensions.clock import Clock
-from cara.extensions.commands import Commands
-from cara.extensions.deepgram import Deepgram
-from cara.extensions.earcons import Earcons
-from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.extensions.guardrails import AllowedPrograms
-from cara.extensions.hue import HueActivity
-from cara.extensions.language import Language
-from cara.extensions.local_audio import (
+from .extensions.barge_in import InterruptOnSpeech
+from .extensions.bundles import BundleLibrary, Bundles
+from .extensions.camera import Camera, CameraRecording, Recorder, Webcam
+from .extensions.clock import Clock
+from .extensions.commands import Commands
+from .extensions.deepgram import Deepgram
+from .extensions.earcons import Earcons
+from .extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
+from .extensions.guardrails import AllowedPrograms
+from .extensions.hue import HueActivity
+from .extensions.language import Language
+from .extensions.local_audio import (
     LocalMicrophone,
     LocalOutputFactory,
     LocalOutputSettings,
 )
-from cara.extensions.memory import Dreamer, Dreaming, Memory
-from cara.extensions.progress_updates import ProgressUpdates
-from cara.extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
-from cara.extensions.sonos import SonosOutputFactory, SonosSettings
-from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
-from cara.extensions.thread_history import ThreadHistory
-from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
-from cara.extensions.weather import Weather
-from cara.extensions.web_search import WebSearch
-from cara.llms import ModelSwitching, SwitchableModel
-from cara.settings import AnyAudioOutputSettings, load_settings
-from cara.situation import Situation, SituationalAwareness
-from cara.situation.rooms import RoomRouting
-from cara.speech import SpeechToText, TextToSpeech
-from cara.threads import ThreadStore
-from cara.voice import SpokenConversation, VoiceTurns
-from cara.voice.plugin import RoomAnnouncements
+from .extensions.memory import Dreamer, Dreaming, Memory
+from .extensions.progress_updates import ProgressUpdates
+from .extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
+from .extensions.sonos import SonosOutputFactory, SonosSettings
+from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
+from .extensions.thread_history import ThreadHistory
+from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
+from .extensions.weather import Weather
+from .extensions.web_search import WebSearch
+from .llms import ModelSwitching, SwitchableModel
+from .settings import AnyAudioOutputSettings, load_settings
+from .situation import RoomRouting, Situation, SituationalAwareness
+from .speech import SpeechToText, TextToSpeech
+from .threads import ThreadStore
+from .voice import RoomAnnouncements, SpokenConversation, VoiceTurns
 
 
 def run_agent() -> None:

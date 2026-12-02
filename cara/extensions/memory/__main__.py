@@ -10,10 +10,11 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cara.extensions.memory.dreamer import Dreamer
 from cara.llms import SwitchableModel
 from cara.settings import load_settings
 from cara.threads import ThreadStore
+
+from .dreamer import Dreamer
 
 
 def _main() -> None:

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from doubles import RecordingAudioOutput, StreamingAudioInput
 
-from cara.audio.devices import AudioDevices
+from cara.audio import AudioDevices
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.extensions.echo_cancellation import devices as echo_devices
 

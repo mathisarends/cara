@@ -6,7 +6,7 @@ from doubles import ScriptedPrompts
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.thread_history import ThreadHistory
 from cara.threads import ThreadSettings, ThreadStore
 

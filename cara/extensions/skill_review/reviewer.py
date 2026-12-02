@@ -14,8 +14,9 @@ from harnessed.models.values import to_dict
 from harnessed.sessions import JournalEntry
 from pydantic import Field
 
-from cara.extensions.skill_review.edits import SkillEdits
-from cara.threads.store import CompletedThread, ThreadStore
+from cara.threads import CompletedThread, ThreadStore
+
+from .edits import SkillEdits
 
 
 class SkillReviewer:

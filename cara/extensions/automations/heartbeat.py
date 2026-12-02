@@ -12,8 +12,9 @@ from pydantic import BaseModel, Field
 from tzlocal import get_localzone_name
 
 from cara.agent import IsolatedTurns
-from cara.extensions.automations.models import HeartbeatStatus, Notice
-from cara.extensions.automations.store import AutomationStore
+
+from .models import HeartbeatStatus, Notice
+from .store import AutomationStore
 
 logger = logging.getLogger(__name__)
 

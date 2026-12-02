@@ -5,11 +5,10 @@ from dataclasses import dataclass
 from time import monotonic
 from uuid import UUID
 
-from cara.audio.models import AudioFormat
-from cara.audio.player import AudioPlayer
-from cara.audio.ports import AudioOutput, AudioPlayback
-from cara.voice.envelope import SpeechEnvelope
-from cara.voice.spoken import (
+from cara.audio import AudioFormat, AudioOutput, AudioPlayback, AudioPlayer
+
+from .envelope import SpeechEnvelope
+from .spoken import (
     BackendAudio,
     BackendAudioEnd,
     BackendAudioFrame,
