@@ -9,6 +9,7 @@ from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from cara.agent import CaraAgent
 from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
 from cara.audio.plugin import BufferedAudio, Devices, OutputSwitching
+from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.automations import (
     Automations,
     AutomationStore,
@@ -69,7 +70,7 @@ def create_agent() -> CaraAgent:
     # Runtime plugins report into the situation; every conversation is shown it.
     situation = Situation()
     runtime_plugins = _runtime_plugins(
-        cara_directory, scheduler, dreaming, switchable_output
+        cara_directory, scheduler, dreaming, switchable_output, switchable_model
     )
     session_plugins = _session_plugins(
         cara_directory,
@@ -108,6 +109,7 @@ def _runtime_plugins(
     scheduler: Scheduler,
     dreaming: Dreaming,
     switchable_output: SwitchableOutput,
+    switchable_model: SwitchableModel,
 ) -> list[Plugin]:
     microphone_factory = LocalMicrophone()
     device_factory = SwitchableOutputDevices(microphone_factory, switchable_output)
@@ -121,6 +123,16 @@ def _runtime_plugins(
         SpeechToText(),
         TextToSpeech(),
     ]
+    # Keep feedback on the same credentials as the configured startup model.
+    provider = switchable_model.selected.model.partition(":")[0]
+    for option in switchable_model.options:
+        if option.model == f"{provider}:gpt-6-luna" and (
+            not option.reasoning_efforts or "none" in option.reasoning_efforts
+        ):
+            luna = switchable_model.model_for(option.name)
+            acknowledgements = SpokenAcknowledgements(luna)
+            plugins.append(acknowledgements)
+            break
     speakers = cara_directory / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():
         speaker_identification = SpeakerIdentification(speakers)

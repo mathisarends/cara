@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from uuid import uuid4
 
 from harnessed import events as agent_events
@@ -19,6 +19,7 @@ from cara.speech.ports import (
     SpeechSynthesis,
 )
 from cara.voice import spoken as backend
+from cara.voice.acknowledgement import Acknowledge, acknowledged_phrases
 from cara.voice.spoken import (
     TurnRef,
     VoiceBackend,
@@ -38,10 +39,12 @@ class SpokenTurns(VoiceBackend):
         speech_start_timeout: float,
         *,
         speaker_recognizer: SpeakerRecognizer | None = None,
+        acknowledge: Acknowledge | None = None,
     ) -> None:
         if speaker_recognizer is not None and input_format != AudioFormat():
             raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
         self._speaker_recognizer = speaker_recognizer
+        self._acknowledge = acknowledge
         self._input_format = input_format
         self._transcriber = transcriber
         self._synthesizer = synthesizer
@@ -123,6 +126,7 @@ class SpokenTurns(VoiceBackend):
             self._input.shutdown()
 
     async def _run_turn(self, turn: TurnRef, microphone: asyncio.Queue[bytes]) -> None:
+        acknowledgement = None
         try:
             sample = bytearray() if self._speaker_recognizer is not None else None
             transcript = await self._transcribe(turn, microphone, sample)
@@ -130,6 +134,8 @@ class SpokenTurns(VoiceBackend):
                 self._events.put_nowait(backend.TurnDiscarded(turn))
                 await self._end_conversation("inactivity")
                 return
+            if self._acknowledge is not None:
+                acknowledgement = asyncio.create_task(self._acknowledge(transcript))
             speaker = None
             if self._speaker_recognizer is not None and sample is not None:
                 try:
@@ -142,12 +148,15 @@ class SpokenTurns(VoiceBackend):
                     )
                     speaker = SpeakerMatch()
             self._events.put_nowait(backend.TranscriptCompleted(turn, speaker))
-            await self._answer(turn, transcript)
+            await self._answer(turn, transcript, acknowledgement)
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
             await self._fail(turn, error)
         finally:
             microphone.shutdown(immediate=True)
+            if acknowledgement is not None:
+                acknowledgement.cancel()
+                await asyncio.gather(acknowledgement, return_exceptions=True)
 
     async def _respond(self, turn: TurnRef, prompt: str) -> None:
         try:
@@ -155,11 +164,6 @@ class SpokenTurns(VoiceBackend):
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
             await self._fail(turn, error)
-
-    async def _answer(self, turn: TurnRef, prompt: str) -> None:
-        await self._speak(turn, prompt)
-        audio_end = backend.BackendAudioEnd(turn)
-        await self._audio.put(audio_end)
 
     async def _fail(self, turn: TurnRef, error: Exception) -> None:
         self._events.put_nowait(backend.TurnFailed(turn, str(error)))
@@ -191,12 +195,32 @@ class SpokenTurns(VoiceBackend):
             )
         return ""
 
-    async def _speak(self, turn: TurnRef, prompt: str) -> None:
+    async def _answer(
+        self,
+        turn: TurnRef,
+        prompt: str,
+        acknowledgement: asyncio.Task[str | None] | None = None,
+    ) -> None:
         started = asyncio.get_running_loop().time()
+        answer = self._answer_phrases(turn, prompt)
+        spoken = (
+            answer
+            if acknowledgement is None
+            else acknowledged_phrases(answer, acknowledgement)
+        )
+        async with spoken as phrases:
+            await self._synthesize(turn, phrases, started)
+        audio_end = backend.BackendAudioEnd(turn)
+        await self._audio.put(audio_end)
+
+    @asynccontextmanager
+    async def _answer_phrases(
+        self, turn: TurnRef, prompt: str
+    ) -> AsyncGenerator[AsyncIterator[str]]:
         async with self._conversation.stream(prompt) as stream:
             deltas = self._text_deltas(turn, stream)
             async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as phrases:
-                await self._synthesize(turn, phrases, started)
+                yield phrases
 
     async def _text_deltas(
         self, turn: TurnRef, stream: AsyncIterator[StreamItem[None]]

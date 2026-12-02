@@ -2,15 +2,19 @@ import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import AsyncExitStack
 
+import pytest
 from doubles import Calculator
 from harnessed import Agent
+from harnessed.kernel import Scope
 from harnessed.models import ModelChunk, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import CallbackModel, ScriptedModel, call
 
 from cara.agent import Conversation
 from cara.audio import AudioFormat, AudioFrame
+from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.speech.ports import FinalTranscript, SpeechDetected
 from cara.voice import spoken as backend
+from cara.voice.acknowledgement import ACKNOWLEDGE
 from cara.voice.activation import ActivationKind
 from cara.voice.spoken.turns import SpokenTurns
 
@@ -30,6 +34,88 @@ class _Synthesizer:
     async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
         async for phrase in phrases:
             yield phrase.encode()
+
+
+@pytest.mark.parametrize(
+    "outcome", ["feedback", "answer", "interrupt", "error", "skip"]
+)
+def test_acknowledgement_races_the_answer_in_one_voice_turn(outcome: str) -> None:
+    async def run() -> None:
+        main_started, feedback_started = asyncio.Event(), asyncio.Event()
+        release_answer, release_feedback = asyncio.Event(), asyncio.Event()
+        main_closed, feedback_closed = asyncio.Event(), asyncio.Event()
+        question = "Regnet es heute in Köln?"
+        preamble = "Ich schau nach dem Regen in Köln."
+
+        async def answer(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+            main_started.set()
+            try:
+                await release_answer.wait()
+                yield ModelChunk(text="Heute bleibt es trocken.")
+            finally:
+                main_closed.set()
+
+        async def acknowledge(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+            assert request.settings.provider_options == {
+                "openai_reasoning_effort": "none"
+            }
+            assert not request.tools
+            assert request.messages[-1].text == question
+            feedback_started.set()
+            try:
+                await release_feedback.wait()
+                if outcome == "error":
+                    raise ConnectionError("feedback unavailable")
+                yield ModelChunk(
+                    text="SKIP" if outcome == "skip" else preamble + "SKIP"
+                )
+            finally:
+                feedback_closed.set()
+
+        main_model = CallbackModel(answer)
+        agent = Agent(model=main_model)
+        conversation = Conversation(agent)
+        feedback_model = CallbackModel(acknowledge)
+        plugin = SpokenAcknowledgements(feedback_model)
+        async with asyncio.timeout(5), Scope() as scope, AsyncExitStack() as resources:
+            await scope.install([plugin], strict=True)
+            resources.push_async_callback(conversation.close)
+            audio_format = AudioFormat()
+            transcriber = _Transcriber()
+            synthesizer = _Synthesizer()
+            turns = SpokenTurns(
+                audio_format,
+                transcriber,
+                synthesizer,
+                conversation,
+                1,
+                acknowledge=scope.get(ACKNOWLEDGE),
+            )
+            resources.push_async_callback(turns.close)
+            request = backend.StartTurn(ActivationKind.MANUAL)
+            turn = (await turns.start_turn(request)).turn
+            frame = AudioFrame(0, question.encode())
+            await turns.send_input(turn, frame)
+            audio = turns.output_audio()
+            await asyncio.gather(main_started.wait(), feedback_started.wait())
+            if outcome == "interrupt":
+                await turns.interrupt(turn, 1)
+            else:
+                if outcome != "answer":
+                    release_feedback.set()
+                    await feedback_closed.wait()
+                if outcome == "feedback":
+                    assert await anext(audio) == backend.BackendAudioFrame(
+                        turn, (preamble + " ").encode()
+                    )
+                release_answer.set()
+                assert await anext(audio) == backend.BackendAudioFrame(
+                    turn, b"Heute bleibt es trocken."
+                )
+                assert await anext(audio) == backend.BackendAudioEnd(turn)
+            await asyncio.gather(main_closed.wait(), feedback_closed.wait())
+
+    asyncio.run(run())
 
 
 def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:

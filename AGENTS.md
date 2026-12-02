@@ -1,5 +1,6 @@
 # Agent Instructions
 
+- Write model and skill instructions in English throughout the repository. Dialogue examples may use the user's language.
 - Package `__init__.py` files that re-export symbols from sibling modules must use explicit relative imports, for example `from .module import PublicName`.
 - Otherwise, prefer absolute imports from the `agent` package, for example `from agent.events import EventBus`.
 - Re-export only the intended public API from package `__init__.py` files. Define `__all__` only in package `__init__.py` files; never add it to regular modules. Mark module-private implementation details with a leading underscore.
