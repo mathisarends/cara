@@ -1,0 +1,21 @@
+---
+name: hue-activity
+description: Configure which Philips Hue lights or rooms react to Cara's wake word, listening, thinking, speaking, or conversation end.
+---
+
+Read `hue.yaml` with `read_file`. If it is missing, create it with `write_file`. For an existing file, use `edit` to change the requested rule and preserve other entries.
+
+```yaml
+wake_word:
+  - {kind: light, target: Desk, action: pulse}
+thinking:
+  - {kind: room, target: Office, action: scene, scene: Concentrate, lights: [Desk, Shelf]}
+speaking:
+  - {kind: room, target: Office, action: fade_on, color: "#ffc080", brightness: 35, seconds: 0.5}
+```
+
+Each event (`wake_word`, `listening`, `thinking`, `speaking`, `idle`) takes a list. For `target`, `scene`, and each entry in `lights`, prefer a pair such as `{label: Desk, id: "<Hue resource UUID>"}` when you know the bridge ID. Keep the ID when a label changes. Cara addresses the ID even after a rename. A bare UUID or exact Hue name also works. If only a name is known, use it. If the target is unclear, ask which resource to use.
+
+Use `action: scene` with the exact scene name or ID in the target room. Any room action accepts a `lights` list of room member names or IDs. Omit it for the whole room. An empty list skips the action. With selected lights, Cara applies each lamp's saved scene settings individually. Use `fade_on` for a single color.
+
+`pulse` briefly blinks. `fade_on` accepts optional brightness (1–100), quoted hex color (`"#RRGGBB"`) and seconds. `fade_off` accepts optional seconds. Both fades leave the new state in place. Omit an event or give it `[]` to skip it. Use `{}` to disable all rules. Cara reads the file again at the next event.

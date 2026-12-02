@@ -11,12 +11,14 @@ dependencies = [
     "pyaudio>=0.2.14; sys_platform != 'win32' or python_version < '3.14'",
     "pyaudiowpatch>=0.2.12.9; sys_platform == 'win32' and python_version >= '3.14'",
     "pydantic>=2.7.0",
-    "sonosify>=0.5.0",
+    "sonosify>=0.6.0",
     "wakewordkit>=0.4.0",
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
     "tzlocal>=5.4.5",
     "pywebrtc-audio>=0.2,<0.3",
+    "hueify>=0.9.0",
+    "pyyaml>=6.0.4",
 ]
 
 [project.optional-dependencies]

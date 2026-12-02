@@ -34,7 +34,7 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 
 - Set the wake word in `WakeWordSettings` and the speech-start timeout in `SpokenConversation`. The timeout stops counting once speech begins.
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
-- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`.
+- For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.sonos`. Cara lowers background playback on the speaker while listening, including during follow-ups and interruptions, and releases it when capture ends.
 - Add `Earcons()` from `cara.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
 - Use `SpeechToText()` and `TextToSpeech()` from `cara.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
 
@@ -43,6 +43,16 @@ A speech provider plugin owns its client and registers either or both factories 
 With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker as the echo reference. It matches that audio against the microphone to track network delay and room reflections. At the default 16 kHz microphone rate, WebRTC AEC3 suppresses echo and a parallel adaptive filter helps preserve a quieter person speaking over playback. Wake word detection, barge-in and speech recognition use the cleaned microphone signal and its remaining similarity to playback. Audio from other apps on the speaker would need its own playback reference.
 
 The default reference history is eight seconds. Cara allows up to four seconds of queued audio ahead of real time, leaving the other half available for speaker delay. For a speaker with a larger prebuffer or a longer delay, increase `EchoCancellationSettings(reference_history_seconds=...)` accordingly.
+
+## Hue activity lights
+
+Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"` and follow the link-button prompt.
+
+Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
+
+For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and replace the example UUIDs with resource IDs from your bridge. Each `target`, `scene`, or entry in `lights` can pair a readable `label` with an `id`. Cara uses the ID, so renaming a lamp, room, or scene in the Hue app keeps the rule working. A bare UUID or exact Hue name also works. To look up IDs, run `uv run --with "hueify[cli]" hueify --plain light list`, using `room list` or `scene list` for the other resources.
+
+Use `action: scene` with the room in `target` and the saved scene in `scene`. Add a `lights` list to any room action to limit it to those lamps. For a filtered scene, each selected lamp receives its own stored settings. Omitting `lights` uses the full room action. An empty list skips it. Save `{}` to disable all activity lighting.
 
 ## Compose an agent
 
