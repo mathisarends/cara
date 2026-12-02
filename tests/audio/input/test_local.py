@@ -5,9 +5,9 @@ from unittest.mock import Mock
 
 import pytest
 
-import cara.audio.input.local as local_module
-from cara.audio.input import MicrophoneAudioInput
-from cara.audio.session import PortAudioSession, pyaudio
+import cara.extensions.local_audio.input as local_module
+from cara.extensions.local_audio.input import MicrophoneAudioInput
+from cara.extensions.local_audio.session import PortAudioSession, pyaudio
 
 
 class _Stream(Protocol):

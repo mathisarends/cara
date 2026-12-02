@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from cara.echo_cancellation.cancellers.nlms import NlmsEchoCanceller
+from cara.extensions.echo_cancellation.cancellers.nlms import NlmsEchoCanceller
 
 
 def test_buffers_incomplete_blocks(pcm: Callable[..., bytes]) -> None:

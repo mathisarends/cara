@@ -15,20 +15,20 @@ from harnessed.testing import ScriptedModel, call, reply
 from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
 from vocalbin.deepgram import events as deepgram_events
 
-from cara.agent import CaraAgent
-from cara.audio.plugin import BufferedAudio, Devices
-from cara.speech import SpeechToText, TextToSpeech
-from cara.speech.deepgram import Deepgram
-from cara.voice import SpokenConversation, VoiceTurns
-from cara.voice.activation import ListenActivation
-from cara.voice.hooks import CollectVoiceInputs
-from cara.voice.lifecycle import (
+from cara.core.agent import CaraAgent
+from cara.core.audio.plugin import BufferedAudio, Devices
+from cara.core.speech import SpeechToText, TextToSpeech
+from cara.core.voice import SpokenConversation, VoiceTurns
+from cara.core.voice.activation import ListenActivation
+from cara.core.voice.hooks import CollectVoiceInputs
+from cara.core.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantToolCompleted,
     AssistantToolStarted,
     SessionStarted,
     UserTurnStarted,
 )
+from cara.extensions.deepgram import Deepgram
 
 
 def test_agent_uses_the_supplied_model_and_tool():
@@ -188,7 +188,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         def _finish(self, event):
             activation.end()
 
-    monkeypatch.setattr("cara.speech.deepgram.plugin.Client", DeepgramClient)
+    monkeypatch.setattr("cara.extensions.deepgram.plugin.Client", DeepgramClient)
     model = ScriptedModel(
         [call(Calculator.add, left=2, right=3), reply("Five.", reasoning="private")]
     )

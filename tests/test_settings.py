@@ -3,8 +3,8 @@ from datetime import datetime, time
 import pytest
 from pydantic import ValidationError
 
+from cara.core.threads import ThreadSettings
 from cara.settings import load_settings
-from cara.threads import ThreadSettings
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from cara.barge_in.silero import SileroVoiceActivityDetector
+from cara.extensions.barge_in.silero import SileroVoiceActivityDetector
 
 
 def test_delegates_detection_and_reset_to_silero(silero_backend: Mock) -> None:

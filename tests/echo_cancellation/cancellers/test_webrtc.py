@@ -1,6 +1,6 @@
 import numpy as np
 
-from cara.echo_cancellation.cancellers import WebRtcEchoCanceller
+from cara.extensions.echo_cancellation.cancellers import WebRtcEchoCanceller
 
 
 def test_fragmented_capture_matches_continuous_pcm_after_reset() -> None:

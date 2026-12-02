@@ -6,11 +6,11 @@ from harnessed.models import SystemMessage, ToolMessage
 from harnessed.plugins import LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.agent import CaraAgent
-from cara.commands import Commands
-from cara.hue import HueSkills
-from cara.sonos import SonosSkills
-from cara.spotify import SpotifySkills
+from cara.core.agent import CaraAgent
+from cara.extensions.commands import Commands
+from cara.extensions.hue import HueSkills
+from cara.extensions.sonos import SonosSkills
+from cara.extensions.spotify import SpotifySkills
 
 
 def test_commands_run_only_allowed_programs(tmp_path):

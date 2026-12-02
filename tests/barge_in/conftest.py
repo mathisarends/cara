@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from cara.barge_in import silero as silero_module
+from cara.extensions.barge_in import silero as silero_module
 
 
 @pytest.fixture

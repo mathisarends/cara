@@ -1,13 +1,13 @@
 import asyncio
 import logging
 
-from cara.voice.lifecycle import (
+from cara.core.voice.lifecycle import (
     SessionStarted,
     VoiceConversationEnded,
 )
-from cara.voice.lifecycle.logging_observer import LoggingObserver
+from cara.core.voice.lifecycle.logging_observer import LoggingObserver
 
-_LOGGER = "cara.voice.lifecycle.logging_observer"
+_LOGGER = "cara.core.voice.lifecycle.logging_observer"
 
 
 def test_session_start_logs_configured_wake_word(caplog) -> None:
