@@ -10,13 +10,14 @@ from harnessed.models import (
     UserMessage,
 )
 
+from cara.extensions.language import reply_language_instruction
 from cara.llms.reasoning import REASONING_EFFORT_SETTING
 from cara.voice.acknowledgement import ACKNOWLEDGE
 
-_INSTRUCTIONS = SystemMessage(
+_INSTRUCTIONS = (
     "You are Cara's voice while she works on a request. If a lookup, check, "
-    "or action will take time, acknowledge it in one short sentence in the "
-    "language of the request. Mention a specific detail. For example, answer "
+    "or action will take time, acknowledge it in one short sentence. "
+    "Mention a specific detail. For example, when replying in German, answer "
     "“Regnet es heute in Köln?” with “Ich schau nach dem Regen in Köln.” "
     "Do not give results or claim the work is already done. For small talk, "
     "questions that can be answered immediately, or an unclear reference, "
@@ -28,9 +29,14 @@ _SETTINGS = GenerationSettings(provider_options={REASONING_EFFORT_SETTING: "none
 class SpokenAcknowledgements(Plugin):
     """Generate a short preamble from just this utterance, outside the agent thread."""
 
-    def __init__(self, acknowledgement_model: Model) -> None:
+    def __init__(
+        self, acknowledgement_model: Model, *, language: str | None = None
+    ) -> None:
         super().__init__()
         self._acknowledgement_model = acknowledgement_model
+        self._instructions = SystemMessage(
+            f"{_INSTRUCTIONS} {reply_language_instruction(language)}"
+        )
 
     async def setup(self, scope: PluginScope) -> None:
         # Keep the provider's HTTP connection pool warm between utterances.
@@ -40,7 +46,9 @@ class SpokenAcknowledgements(Plugin):
 
     async def _acknowledge(self, transcript: str) -> str | None:
         utterance = UserMessage(transcript)
-        request = ModelRequest(messages=(_INSTRUCTIONS, utterance), settings=_SETTINGS)
+        request = ModelRequest(
+            messages=(self._instructions, utterance), settings=_SETTINGS
+        )
         async with self._acknowledgement_model.stream(request) as stream:
             length = 0
             async for chunk in stream:

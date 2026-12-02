@@ -23,6 +23,7 @@ from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.extensions.hue import HueActivity
+from cara.extensions.language import Language
 from cara.extensions.local_audio import (
     LocalMicrophone,
     LocalOutputFactory,
@@ -80,6 +81,7 @@ def create_agent() -> CaraAgent:
         switchable_output,
         switchable_model,
         recorder,
+        settings.language,
     )
     session_plugins = _session_plugins(
         cara_directory,
@@ -89,6 +91,7 @@ def create_agent() -> CaraAgent:
         switchable_output,
         webcam,
         recorder,
+        settings.language,
         situation,
     )
     # The model Cara currently runs on sets when to compact.
@@ -121,6 +124,7 @@ def _runtime_plugins(
     switchable_output: SwitchableOutput,
     switchable_model: SwitchableModel,
     recorder: Recorder,
+    language: str | None,
 ) -> list[Plugin]:
     microphone_factory = LocalMicrophone()
     device_factory = SwitchableOutputDevices(microphone_factory, switchable_output)
@@ -141,7 +145,7 @@ def _runtime_plugins(
             not option.reasoning_efforts or "none" in option.reasoning_efforts
         ):
             luna = switchable_model.model_for(option.name)
-            acknowledgements = SpokenAcknowledgements(luna)
+            acknowledgements = SpokenAcknowledgements(luna, language=language)
             plugins.append(acknowledgements)
             break
     speakers = cara_directory / "speakers"
@@ -175,6 +179,7 @@ def _session_plugins(
     switchable_output: SwitchableOutput,
     webcam: Webcam,
     recorder: Recorder,
+    language: str | None,
     situation: Situation,
 ) -> list[Plugin]:
     # Skills are workspace files that Cara can read and edit. Harnessed rejects
@@ -182,6 +187,7 @@ def _session_plugins(
     skills_directory = cara_directory / "skills"
     skills_directory.mkdir(parents=True, exist_ok=True)
     return [
+        Language(language),
         ModelSwitching(switchable_model),
         OutputSwitching(switchable_output),
         WebSearch(),
