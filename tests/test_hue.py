@@ -12,7 +12,7 @@ from harnessed.models import ToolMessage
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 

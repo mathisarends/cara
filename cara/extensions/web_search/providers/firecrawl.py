@@ -3,7 +3,7 @@ from typing import Literal
 import httpx2
 from pydantic import AliasPath, BaseModel, Field
 
-from cara.extensions.web_search.providers.models import (
+from .models import (
     SearchHit,
     VendorHit,
     normalize_hits,

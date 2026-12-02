@@ -7,9 +7,7 @@ import numpy as np
 from doubles import FakeAudioDevices, RecordingAudioOutput
 from harnessed.kernel import Scope
 
-from cara.audio import AudioFormat
-from cara.audio.plugin import BufferedAudio, Devices
-from cara.audio.ports import AudioOutput
+from cara.audio import AudioFormat, AudioOutput, BufferedAudio, Devices
 from cara.extensions.earcons import Earcon, Earcons
 from cara.extensions.echo_cancellation import (
     EchoCancellation,
@@ -18,8 +16,7 @@ from cara.extensions.echo_cancellation import (
     ReferenceTapOutput,
 )
 from cara.extensions.echo_cancellation import devices as echo_devices
-from cara.voice.lifecycle import WakeWordDetected
-from cara.voice.lifecycle.events import VoiceOpening
+from cara.voice.lifecycle import VoiceOpening, WakeWordDetected
 from cara.voice.playback import PlaybackController
 
 _SAMPLE_RATE = 16_000

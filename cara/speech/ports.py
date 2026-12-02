@@ -5,7 +5,7 @@ from typing import Protocol
 from harnessed.kernel import Key
 from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
 
-from cara.audio.models import AudioFormat
+from cara.audio import AudioFormat
 
 
 @dataclass(frozen=True, slots=True)

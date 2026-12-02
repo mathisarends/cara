@@ -3,8 +3,9 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 
-from cara.audio.ports import AudioInput
-from cara.extensions.local_audio.session import PortAudioSession, pyaudio
+from cara.audio import AudioInput
+
+from .session import PortAudioSession, pyaudio
 
 logger = logging.getLogger(__name__)
 

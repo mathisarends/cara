@@ -298,8 +298,8 @@ class ThreadStore:
             (session_id, entry.sequence, entry.to_json()) for entry in commit.journal
         ]
         messages = [
-            (session_id, sequence, role, text, now)
-            for sequence, role, text in _spoken_messages(commit)
+            (session_id, message.sequence, message.role, message.text, now)
+            for message in _spoken_messages(commit)
         ]
         async with self._write_lock:
             try:
@@ -397,7 +397,14 @@ class ThreadStore:
         return self._connection
 
 
-def _spoken_messages(commit: SessionCommit) -> Iterator[tuple[int, MessageRole, str]]:
+@dataclass(frozen=True, slots=True)
+class _SpokenMessage:
+    sequence: int
+    role: MessageRole
+    text: str
+
+
+def _spoken_messages(commit: SessionCommit) -> Iterator[_SpokenMessage]:
     for entry in commit.journal:
         match entry.record:
             case UserMessageEvent(message=message):
@@ -408,7 +415,7 @@ def _spoken_messages(commit: SessionCommit) -> Iterator[tuple[int, MessageRole, 
                 continue
         text = message.text.strip()
         if text:
-            yield entry.sequence, role, text
+            yield _SpokenMessage(entry.sequence, role, text)
 
 
 def _match_expression(query: str) -> str | None:

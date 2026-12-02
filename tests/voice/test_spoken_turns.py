@@ -9,14 +9,13 @@ from harnessed.kernel import Scope
 from harnessed.models import ModelChunk, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import CallbackModel, ScriptedModel, call
 
-from cara.agent import Conversation
+from cara import Conversation
 from cara.audio import AudioFormat, AudioFrame
 from cara.extensions.acknowledgements import SpokenAcknowledgements
-from cara.speech.ports import FinalTranscript, SpeechDetected
+from cara.speech import FinalTranscript, SpeechDetected
+from cara.voice import ACKNOWLEDGE, ActivationKind
 from cara.voice import spoken as backend
-from cara.voice.acknowledgement import ACKNOWLEDGE
-from cara.voice.activation import ActivationKind
-from cara.voice.spoken.turns import SpokenTurns
+from cara.voice.spoken import SpokenTurns
 
 
 class _Transcriber:

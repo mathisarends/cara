@@ -4,7 +4,7 @@ from uuid import UUID
 from hueify import HueApiResponse, Hueify, LightNamespace, RoomNamespace, Scene
 from hueify.models import NamedResource, ResourceType
 
-from cara.extensions.hue.rules import (
+from .rules import (
     FadeOff,
     LabeledResource,
     LightAction,

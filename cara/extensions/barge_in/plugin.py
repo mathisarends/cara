@@ -1,13 +1,14 @@
 from harnessed import Plugin, PluginScope, hook, needs
 
-from cara.audio.devices import MICROPHONE_BUFFERS
-from cara.extensions.barge_in.speech import SpeechBargeIn
-from cara.voice.activation import ActivationKind
-from cara.voice.hooks import (
+from cara.audio import MICROPHONE_BUFFERS
+from cara.voice import (
+    ActivationKind,
     BargeInSignal,
     CollectVoiceInputs,
     RespondingActivation,
 )
+
+from .speech import SpeechBargeIn
 
 
 class InterruptOnSpeech(Plugin):

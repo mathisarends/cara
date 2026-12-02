@@ -15,7 +15,7 @@ from harnessed.models import (
 )
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.progress_updates import ProgressUpdates
 from cara.threads import ThreadStore
 

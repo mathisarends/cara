@@ -4,7 +4,8 @@ from harnessed import Plugin, PluginScope, needs
 from vocalbin import Connectable, Encoding, events
 
 from cara.audio import AudioFormat, BufferedAudioInput
-from cara.speech.ports import (
+
+from .ports import (
     INCREMENTAL_TTS_FACTORY,
     SPEECH_RECOGNITION,
     SPEECH_SYNTHESIS,

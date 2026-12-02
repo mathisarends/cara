@@ -17,8 +17,8 @@ from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, UserMessage
 
-from cara.situation.rooms import VOICE_ORIGIN
-from cara.threads import ThreadSettings, ThreadStore
+from .situation import VOICE_ORIGIN
+from .threads import ThreadSettings, ThreadStore
 
 # True while an isolated background turn runs, such as a routine or a check.
 ISOLATED_TURN = ContextVar[bool]("cara.isolated_turn", default=False)

@@ -5,7 +5,7 @@ from harnessed.hooks import Next, PreStep, StepDecision
 from harnessed.models import UserMessage
 from harnessed.sessions import HistoryEntry
 
-from cara.situation.situation import Situation, SituationReport
+from .situation import Situation, SituationReport
 
 _INSTRUCTIONS = (
     "Messages wrapped in <situation> tags do not come from the user. Devices and "

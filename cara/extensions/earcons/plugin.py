@@ -4,7 +4,7 @@ from pathlib import Path
 from harnessed import Plugin, PluginScope, hook
 
 from cara.audio import AudioPlayback
-from cara.voice.lifecycle.events import VoiceOpening, WakeWordDetected
+from cara.voice.lifecycle import VoiceOpening, WakeWordDetected
 
 DEFAULT_SOUNDS_DIR = Path(__file__).parent / "sounds"
 

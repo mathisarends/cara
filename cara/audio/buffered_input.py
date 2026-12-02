@@ -6,8 +6,8 @@ import math
 from collections import deque
 from collections.abc import AsyncIterator
 
-from cara.audio.models import AudioFormat, AudioFrame
-from cara.audio.ports import AudioFrameSource, AudioInput, EchoPresence
+from .models import AudioFormat, AudioFrame
+from .ports import AudioFrameSource, AudioInput, EchoPresence
 
 logger = logging.getLogger(__name__)
 

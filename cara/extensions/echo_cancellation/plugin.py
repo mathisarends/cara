@@ -1,18 +1,18 @@
 from harnessed import Plugin
 
-from cara.audio.devices import AUDIO_DEVICE_TRANSFORM, AudioDevices, NamedMicrophone
-from cara.audio.ports import AudioInput
-from cara.extensions.echo_cancellation.alignment import ReferenceAligner
-from cara.extensions.echo_cancellation.cancellers import (
+from cara.audio import AUDIO_DEVICE_TRANSFORM, AudioDevices, AudioInput, NamedMicrophone
+
+from .alignment import ReferenceAligner
+from .cancellers import (
     NlmsEchoCanceller,
     WebRtcEchoCanceller,
 )
-from cara.extensions.echo_cancellation.devices import (
+from .devices import (
     EchoCancellingInput,
     ReferenceTapOutput,
 )
-from cara.extensions.echo_cancellation.models import EchoCancellationSettings
-from cara.extensions.echo_cancellation.reference import PlaybackReference
+from .models import EchoCancellationSettings
+from .reference import PlaybackReference
 
 
 class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):

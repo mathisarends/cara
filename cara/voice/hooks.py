@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from harnessed.kernel import Bail, Emit
 
-from cara.voice.activation import ActivationSource, ListenActivation
+from .activation import ActivationSource, ListenActivation
 
 
 @dataclass(frozen=True, slots=True)

@@ -9,9 +9,9 @@ from harnessed.events.stream import StreamItem
 from harnessed.models import UserMessage
 
 from cara.agent import Conversation
-from cara.audio.models import AudioFormat, AudioFrame
-from cara.situation.rooms import VOICE_ORIGIN, VoiceOrigin
-from cara.speech.ports import (
+from cara.audio import AudioFormat, AudioFrame
+from cara.situation import VOICE_ORIGIN, VoiceOrigin
+from cara.speech import (
     FinalTranscript,
     SpeakerMatch,
     SpeakerRecognizer,
@@ -19,13 +19,13 @@ from cara.speech.ports import (
     SpeechRecognition,
     SpeechSynthesis,
 )
-from cara.voice import spoken as backend
 from cara.voice.acknowledgement import Acknowledge, acknowledged_phrases
-from cara.voice.spoken import (
-    TurnRef,
-    VoiceBackend,
-)
-from cara.voice.spoken.phrases import speakable_phrases
+
+from . import models
+from .errors import TurnAlreadyActiveError
+from .models import TurnRef
+from .phrases import speakable_phrases
+from .port import VoiceBackend
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +51,8 @@ class SpokenTurns(VoiceBackend):
         self._synthesizer = synthesizer
         self._conversation = conversation
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
-        self._events: asyncio.Queue[backend.BackendEvent] = asyncio.Queue()
-        self._audio: asyncio.Queue[backend.BackendAudio] = asyncio.Queue(maxsize=4)
+        self._events: asyncio.Queue[models.BackendEvent] = asyncio.Queue()
+        self._audio: asyncio.Queue[models.BackendAudio] = asyncio.Queue(maxsize=4)
         self._turn: TurnRef | None = None
         self._input: asyncio.Queue[bytes] | None = None
         self._input_ended = False
@@ -70,26 +70,26 @@ class SpokenTurns(VoiceBackend):
     def output_format(self) -> AudioFormat:
         return self._synthesizer.output_format
 
-    async def events(self) -> AsyncIterator[backend.BackendEvent]:
+    async def events(self) -> AsyncIterator[models.BackendEvent]:
         while True:
             event = await self._events.get()
             yield event
-            if isinstance(event, backend.SessionClosed):
+            if isinstance(event, models.SessionClosed):
                 return
 
-    async def output_audio(self) -> AsyncIterator[backend.BackendAudio]:
+    async def output_audio(self) -> AsyncIterator[models.BackendAudio]:
         while True:
             try:
                 yield await self._audio.get()
             except asyncio.QueueShutDown:
                 return
 
-    async def start_turn(self, request: backend.StartTurn) -> backend.StartedTurn:
+    async def start_turn(self, request: models.StartTurn) -> models.StartedTurn:
         self._enter_turn()
         self._room_id = request.room_id
         self._follow_up = True
         turn = self._listen()
-        return backend.StartedTurn(turn=turn)
+        return models.StartedTurn(turn=turn)
 
     async def start_assistant_turn(
         self,
@@ -98,7 +98,7 @@ class SpokenTurns(VoiceBackend):
         room_id: str | None = None,
         follow_up: bool = True,
         verbatim: bool = False,
-    ) -> backend.StartedTurn:
+    ) -> models.StartedTurn:
         self._enter_turn()
         self._room_id = room_id
         self._follow_up = follow_up
@@ -111,7 +111,7 @@ class SpokenTurns(VoiceBackend):
             self._turn_task = asyncio.create_task(self._respond(turn, prompt, verbatim))
         finally:
             VOICE_ORIGIN.reset(token)
-        return backend.StartedTurn(turn=turn)
+        return models.StartedTurn(turn=turn)
 
     async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
         microphone = self._input
@@ -128,12 +128,12 @@ class SpokenTurns(VoiceBackend):
 
     def _enter_turn(self) -> None:
         if self._turn is not None:
-            raise backend.TurnAlreadyActiveError("A voice turn is already active")
+            raise TurnAlreadyActiveError("A voice turn is already active")
         if self._closed:
             raise RuntimeError("The voice session is closed")
         if not self._in_conversation:
             self._in_conversation = True
-            self._events.put_nowait(backend.ConversationStarted())
+            self._events.put_nowait(models.ConversationStarted())
 
     def _listen(self) -> TurnRef:
         turn = TurnRef(uuid4())
@@ -150,7 +150,7 @@ class SpokenTurns(VoiceBackend):
             sample = bytearray() if self._speaker_recognizer is not None else None
             transcript = await self._transcribe(turn, microphone, sample)
             if not transcript:
-                self._events.put_nowait(backend.TurnDiscarded(turn))
+                self._events.put_nowait(models.TurnDiscarded(turn))
                 await self._end_conversation("inactivity")
                 return
             if self._acknowledge is not None:
@@ -166,7 +166,7 @@ class SpokenTurns(VoiceBackend):
                         "Could not identify the speaker for turn %s", turn.id
                     )
                     speaker = SpeakerMatch()
-            self._events.put_nowait(backend.TranscriptCompleted(turn, speaker))
+            self._events.put_nowait(models.TranscriptCompleted(turn, speaker))
             origin = None
             if self._room_id is not None:
                 name = speaker.name if speaker is not None else None
@@ -191,7 +191,7 @@ class SpokenTurns(VoiceBackend):
                 started = asyncio.get_running_loop().time()
                 async with aclosing(_announcement_text(prompt)) as phrases:
                     await self._synthesize(turn, phrases, started)
-                audio_end = backend.BackendAudioEnd(turn)
+                audio_end = models.BackendAudioEnd(turn)
                 await self._audio.put(audio_end)
             else:
                 await self._answer(turn, prompt)
@@ -200,7 +200,7 @@ class SpokenTurns(VoiceBackend):
             await self._fail(turn, error)
 
     async def _fail(self, turn: TurnRef, error: Exception) -> None:
-        self._events.put_nowait(backend.TurnFailed(turn, str(error)))
+        self._events.put_nowait(models.TurnFailed(turn, str(error)))
         await self._end_conversation("error")
 
     async def _transcribe(
@@ -220,7 +220,7 @@ class SpokenTurns(VoiceBackend):
                         if isinstance(event, SpeechDetected) and not heard_speech:
                             heard_speech = True
                             deadline.reschedule(None)
-                            self._events.put_nowait(backend.TranscriptUpdated(turn))
+                            self._events.put_nowait(models.TranscriptUpdated(turn))
             except TimeoutError:
                 if not deadline.expired():
                     raise
@@ -246,7 +246,7 @@ class SpokenTurns(VoiceBackend):
         )
         async with spoken as phrases:
             await self._synthesize(turn, phrases, started)
-        audio_end = backend.BackendAudioEnd(turn)
+        audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
 
     @asynccontextmanager
@@ -267,11 +267,11 @@ class SpokenTurns(VoiceBackend):
                     yield text
                 case agent_events.ToolCallRequestedEvent(call=call):
                     self._events.put_nowait(
-                        backend.AssistantToolStarted(turn, call.name)
+                        models.AssistantToolStarted(turn, call.name)
                     )
                 case agent_events.ToolCallFinishedEvent(call=call):
                     self._events.put_nowait(
-                        backend.AssistantToolCompleted(turn, call.name)
+                        models.AssistantToolCompleted(turn, call.name)
                     )
 
     async def _synthesize(
@@ -280,7 +280,7 @@ class SpokenTurns(VoiceBackend):
         first = await anext(phrases, None)
         if first is None:
             return
-        self._events.put_nowait(backend.AssistantTextStarted(turn))
+        self._events.put_nowait(models.AssistantTextStarted(turn))
         logger.info("First speakable phrase after %.0f ms", _elapsed_ms(started))
         text = _with_first(first, phrases)
         audio = self._synthesizer.synthesize(text)
@@ -294,18 +294,18 @@ class SpokenTurns(VoiceBackend):
                             _elapsed_ms(started),
                         )
                         first_audio = False
-                    frame = backend.BackendAudioFrame(turn, pcm)
+                    frame = models.BackendAudioFrame(turn, pcm)
                     await self._audio.put(frame)
 
     async def playback_completed(self, turn: TurnRef) -> None:
         if self._turn != turn:
             return
-        self._events.put_nowait(backend.TurnCompleted(turn))
+        self._events.put_nowait(models.TurnCompleted(turn))
         if not self._follow_up:
             await self._end_conversation("completed")
             return
         follow_up = self._listen()
-        self._events.put_nowait(backend.TurnStarted(follow_up))
+        self._events.put_nowait(models.TurnStarted(follow_up))
 
     async def interrupt(self, turn: TurnRef, sequence: int | None) -> None:
         if self._turn != turn:
@@ -334,13 +334,13 @@ class SpokenTurns(VoiceBackend):
                 await self.interrupt(self._turn, None)
         finally:
             self._audio.shutdown(immediate=True)
-            self._events.put_nowait(backend.SessionClosed("closed"))
+            self._events.put_nowait(models.SessionClosed("closed"))
 
     async def _end_conversation(self, reason: str) -> None:
         await self._conversation.close()
         self._turn = None
         self._in_conversation = False
-        self._events.put_nowait(backend.ConversationEnded(reason))
+        self._events.put_nowait(models.ConversationEnded(reason))
 
 
 async def _microphone_frames(

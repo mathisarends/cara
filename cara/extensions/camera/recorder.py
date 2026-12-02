@@ -3,9 +3,9 @@ import threading
 import time
 from dataclasses import dataclass
 
-from cara.extensions.camera.frames import Frame
-from cara.extensions.camera.moments import Moment, MomentCollector
-from cara.extensions.camera.webcam import (
+from .frames import Frame
+from .moments import Moment, MomentCollector
+from .webcam import (
     CameraStream,
     CameraUnavailableError,
     Webcam,

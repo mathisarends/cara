@@ -6,8 +6,8 @@ from pathlib import Path
 
 from harnessed import Plugin, PluginScope
 
-from cara.extensions.memory.dreamer import Dreamer, MemoryEditedError
-from cara.extensions.memory.settings import DreamingSettings
+from .dreamer import Dreamer, MemoryEditedError
+from .settings import DreamingSettings
 
 logger = logging.getLogger(__name__)
 

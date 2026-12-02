@@ -3,9 +3,9 @@ from harnessed.errors import ConfigError
 from harnessed.tools import ToolError
 from pydantic import BaseModel
 
-from cara.llms.reasoning import ReasoningEffort
-from cara.llms.settings import LlmOption
-from cara.llms.switchable import SwitchableModel
+from .reasoning import ReasoningEffort
+from .settings import LlmOption
+from .switchable import SwitchableModel
 
 _INSTRUCTIONS = (
     "You can switch the language model you run on and how much it reasons. "

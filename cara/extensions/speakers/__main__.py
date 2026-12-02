@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
 from cara.extensions.local_audio import MicrophoneAudioInput
-from cara.extensions.speakers.recognizer import (
+
+from .recognizer import (
     MODEL_FILENAME,
     LocalSpeakerRecognizer,
     verify_model,

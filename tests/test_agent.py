@@ -15,14 +15,17 @@ from harnessed.testing import ScriptedModel, call, reply
 from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
 from vocalbin.deepgram import events as deepgram_events
 
-from cara.agent import CaraAgent
-from cara.audio.plugin import BufferedAudio, Devices
+from cara import CaraAgent
+from cara.audio import BufferedAudio, Devices
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.deepgram import plugin as deepgram_plugin
 from cara.speech import SpeechToText, TextToSpeech
-from cara.voice import SpokenConversation, VoiceTurns
-from cara.voice.activation import ListenActivation
-from cara.voice.hooks import CollectVoiceInputs
+from cara.voice import (
+    CollectVoiceInputs,
+    ListenActivation,
+    SpokenConversation,
+    VoiceTurns,
+)
 from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantToolCompleted,

@@ -3,7 +3,7 @@ from pathlib import Path
 from harnessed import Instructions, Plugin, PluginScope, SystemPrompt
 from harnessed.tools.workspace import LocalFileSystem
 
-from cara.extensions.memory.workspace import WorkspaceFile
+from .workspace import WorkspaceFile
 
 _INSTRUCTIONS = (
     "Four Markdown files in your workspace persist across conversations:\n"

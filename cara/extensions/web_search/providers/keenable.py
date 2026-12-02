@@ -1,7 +1,7 @@
 import httpx2
 from pydantic import BaseModel
 
-from cara.extensions.web_search.providers.models import (
+from .models import (
     SearchHit,
     SearchResponse,
     normalize_hits,

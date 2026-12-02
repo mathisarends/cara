@@ -8,27 +8,29 @@ from harnessed import PluginScope
 
 from cara.agent import PromptActivation
 from cara.audio import AudioFormat, AudioOutput, BufferedAudioInput
-from cara.situation.rooms import RoomRouting
-from cara.voice import spoken as backend
-from cara.voice.activation import (
+from cara.situation import RoomRouting
+
+from . import spoken as backend
+from .activation import (
     Activation,
     ActivationKind,
     ActivationSource,
     ListenActivation,
 )
-from cara.voice.hooks import (
+from .hooks import (
     BargeInSignal,
     CollectVoiceInputs,
     RespondingActivation,
 )
-from cara.voice.input_uploader import TurnInputUploader
-from cara.voice.lifecycle import (
+from .input_uploader import TurnInputUploader
+from .lifecycle import (
     AssistantSpeechCompleted,
     AssistantSpeechStarted,
     AssistantTextStarted,
     AssistantToolCompleted,
     AssistantToolStarted,
     AssistantTurnStarted,
+    LifecycleDispatcher,
     SessionStarted,
     SessionStopped,
     UserSpeechEnded,
@@ -37,21 +39,20 @@ from cara.voice.lifecycle import (
     VoiceConversationEnded,
     VoiceConversationStarted,
     VoiceLifecycleEvent,
+    VoiceOpening,
     VoiceTurnEnded,
     VoiceTurnFailed,
     VoiceTurnInterrupted,
     VoiceTurnTimedOut,
     WakeWordDetected,
 )
-from cara.voice.lifecycle.dispatcher import LifecycleDispatcher
-from cara.voice.lifecycle.events import VoiceOpening
-from cara.voice.playback import (
+from .playback import (
     PlaybackController,
     PlaybackFinished,
     PlaybackSignal,
     PlaybackStarted,
 )
-from cara.voice.spoken import (
+from .spoken import (
     BackendEvent,
     BackendStreamEndedError,
     StartTurn,

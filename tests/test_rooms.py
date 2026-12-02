@@ -24,10 +24,9 @@ from cara.audio import (
 )
 from cara.extensions.automations import AutomationStore, AutomationTools, Scheduler
 from cara.settings import CaraSettings, load_settings
-from cara.situation.rooms import VOICE_ORIGIN, RoomRouting, VoiceOrigin
+from cara.situation import VOICE_ORIGIN, RoomRouting, VoiceOrigin
 from cara.threads import ThreadStore
-from cara.voice.activation import ListenActivation
-from cara.voice.hooks import CollectVoiceInputs
+from cara.voice import CollectVoiceInputs, ListenActivation
 from cara.voice.runtime import VoiceRuntime
 from cara.voice.spoken import (
     BackendAudioEnd,

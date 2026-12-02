@@ -4,18 +4,19 @@ from harnessed import Plugin, PluginScope, SystemPrompt, needs, observes, tool
 from harnessed.tools import ToolError
 from pydantic import BaseModel
 
-from cara.audio.buffered_input import BufferedAudioInput
-from cara.audio.devices import (
+from cara.situation import VOICE_ORIGIN
+
+from .buffered_input import BufferedAudioInput
+from .devices import (
     AUDIO_DEVICE_TRANSFORM,
     MICROPHONE_BUFFERS,
     AudioDeviceFactory,
     AudioDevices,
 )
-from cara.audio.outputs import SwitchableOutput
-from cara.audio.ports import AudioOutput
-from cara.audio.settings import AudioOutputSettings
-from cara.audio.volume import VolumeControl, clamp_volume
-from cara.situation.rooms import VOICE_ORIGIN
+from .outputs import SwitchableOutput
+from .ports import AudioOutput
+from .settings import AudioOutputSettings
+from .volume import VolumeControl, clamp_volume
 
 _INSTRUCTIONS = (
     "You speak through one of several audio outputs, such as this computer's "

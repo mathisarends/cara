@@ -7,8 +7,7 @@ from doubles import ScriptedPrompts
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import provider_ring
-from cara.agent import CaraAgent
+from cara import CaraAgent, provider_ring
 from cara.extensions.web_search import WebSearch
 from cara.extensions.web_search.ring import SearchProvider, SearchRing
 from cara.provider_ring import ProviderError

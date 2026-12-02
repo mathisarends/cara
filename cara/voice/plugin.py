@@ -2,19 +2,16 @@ from harnessed import Plugin, PluginScope, hook, needs, observes, tool
 from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, Conversation, ProactivePrompts
-from cara.audio import AudioOutput, BufferedAudioInput
-from cara.audio.devices import MICROPHONE_BUFFERS
-from cara.situation.rooms import RoomRouting
-from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
-from cara.speech.ports import SPEAKER_RECOGNITION
-from cara.voice.acknowledgement import ACKNOWLEDGE
-from cara.voice.activation import ProactivePromptActivations
-from cara.voice.hooks import CollectVoiceInputs
-from cara.voice.lifecycle import VoiceLifecycleEvent
-from cara.voice.lifecycle.trace import LifecycleTrace
-from cara.voice.runtime import VoiceRuntime
-from cara.voice.spoken import VoiceBackend
-from cara.voice.spoken.turns import SpokenTurns
+from cara.audio import MICROPHONE_BUFFERS, AudioOutput, BufferedAudioInput
+from cara.situation import RoomRouting
+from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESIS
+
+from .acknowledgement import ACKNOWLEDGE
+from .activation import ProactivePromptActivations
+from .hooks import CollectVoiceInputs
+from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
+from .runtime import VoiceRuntime
+from .spoken import SpokenTurns, VoiceBackend
 
 
 class RoomAnnouncements(Plugin):

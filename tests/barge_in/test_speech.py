@@ -7,9 +7,13 @@ from harnessed.kernel import Scope
 from cara.audio import AudioFormat, AudioFrame, AudioFrameSource
 from cara.extensions.barge_in import InterruptOnWakeWord
 from cara.extensions.barge_in.speech import SpeechBargeIn
-from cara.speech.vad import VoiceActivityDetector
-from cara.voice.activation import ActivationKind, ListenActivation
-from cara.voice.hooks import BargeInSignal, RespondingActivation
+from cara.speech import VoiceActivityDetector
+from cara.voice import (
+    ActivationKind,
+    BargeInSignal,
+    ListenActivation,
+    RespondingActivation,
+)
 
 _FORMAT = AudioFormat(sample_rate=16_000)
 _LOUD = -20.0

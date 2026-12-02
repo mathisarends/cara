@@ -25,7 +25,9 @@ from harnessed.sessions import SessionContext
 from harnessed.skills import SkillSource
 from harnessed.tools import ToolError
 
-from cara.extensions.bundles.library import (
+from cara.programs import ProgramAllowlist
+
+from .library import (
     INSTRUCTIONS_FILE,
     MANIFEST_FILE,
     PLUGIN_FILE,
@@ -35,9 +37,8 @@ from cara.extensions.bundles.library import (
     BundleLibrary,
     BundleName,
 )
-from cara.extensions.bundles.loader import load_plugin, unload_module
-from cara.extensions.bundles.manifest import HttpServer, StdioServer
-from cara.extensions.guardrails import ProgramAllowlist
+from .loader import load_plugin, unload_module
+from .manifest import HttpServer, StdioServer
 
 logger = logging.getLogger(__name__)
 
@@ -168,7 +169,8 @@ class Bundles(Plugin, slot="bundles"):
     @tool(action=BundleAction.LIST, readonly=True)
     async def list_bundles(self) -> list[BundleStatus]:
         """List the bundles with their description and whether they are enabled."""
-        enabled = set(await self._bundle_library.enabled())
+        enabled_names = await self._bundle_library.enabled()
+        enabled = set(enabled_names)
         statuses: list[BundleStatus] = []
         for name in await self._bundle_library.names():
             is_enabled = name in enabled

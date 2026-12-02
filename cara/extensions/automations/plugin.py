@@ -10,15 +10,16 @@ from harnessed.tools import ToolError
 from pydantic import Field
 
 from cara.agent import ISOLATED_TURN, IsolatedTurns, ProactivePrompts
-from cara.extensions.automations.heartbeat import Heartbeat
-from cara.extensions.automations.models import (
+from cara.situation import VOICE_ORIGIN, RoomRouting
+
+from .heartbeat import Heartbeat
+from .models import (
     Automation,
     AutomationStatus,
     HeartbeatStatus,
     Notice,
 )
-from cara.extensions.automations.scheduler import Scheduler
-from cara.situation.rooms import VOICE_ORIGIN, RoomRouting
+from .scheduler import Scheduler
 
 logger = logging.getLogger(__name__)
 

@@ -25,8 +25,8 @@ from hueify.models import (
 )
 from pydantic import BaseModel, TypeAdapter
 
-from cara.extensions.hue.actions import check_response, lookup_key, select_resource
-from cara.extensions.hue.rules import Ambient
+from .actions import check_response, lookup_key, select_resource
+from .rules import Ambient
 
 logger = logging.getLogger(__name__)
 
@@ -46,19 +46,26 @@ class _Overlay:
     confirmed: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class BrightnessWrite:
+    brightness: float
+    changed_at: float
+
+
 class _Echoes:
     # Hue may coalesce our dimming writes and report them after restoration.
     def __init__(self) -> None:
-        self._recent: deque[tuple[float, float]] = deque(maxlen=32)
+        self._recent: deque[BrightnessWrite] = deque(maxlen=32)
 
     def record(self, now: float, brightness: float) -> None:
-        self._recent.append((now, brightness))
+        write = BrightnessWrite(brightness, now)
+        self._recent.append(write)
 
     def consume(self, value: float, now: float) -> bool:
-        while self._recent and now - self._recent[0][0] >= 3:
+        while self._recent and now - self._recent[0].changed_at >= 3:
             self._recent.popleft()
-        for index, (_, brightness) in enumerate(self._recent):
-            if abs(brightness - value) < 0.5:
+        for index, write in enumerate(self._recent):
+            if abs(write.brightness - value) < 0.5:
                 # The stream is ordered, but one report can cover several writes.
                 for _ in range(index + 1):
                     self._recent.popleft()
@@ -181,14 +188,14 @@ class HueState:
     def area_releases(self, area_id: UUID) -> int:
         return self._area_releases.get(area_id, 0)
 
-    def last_write(self, light_id: UUID) -> tuple[float, float] | None:
+    def last_write(self, light_id: UUID, baseline: float) -> BrightnessWrite:
         overlay = self._overlays.get(light_id)
         if overlay:
-            return (
+            return BrightnessWrite(
                 overlay.last if overlay.confirmed else overlay.baseline,
                 overlay.changed_at,
             )
-        return None
+        return BrightnessWrite(baseline, 0)
 
     async def dim(self, light_id: UUID, brightness: float, transition: float) -> None:
         lamp = self._lights.get(light_id)

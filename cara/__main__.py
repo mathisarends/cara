@@ -1,4 +1,4 @@
-from cara.composition import run_agent
+from .composition import run_agent
 
 if __name__ == "__main__":
     run_agent()

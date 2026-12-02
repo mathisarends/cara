@@ -4,15 +4,15 @@ from typing import Annotated, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from cara.extensions.automations import AutomationSettings
-from cara.extensions.camera import CameraSettings
-from cara.extensions.local_audio import LocalOutputSettings
-from cara.extensions.memory import DreamingSettings
-from cara.extensions.skill_review import SkillReviewSettings
-from cara.extensions.sonos import SonosSettings
-from cara.llms import LlmSettings
-from cara.situation.rooms import RoomLabel, RoomSettings
-from cara.threads import ThreadSettings
+from .extensions.automations import AutomationSettings
+from .extensions.camera import CameraSettings
+from .extensions.local_audio import LocalOutputSettings
+from .extensions.memory import DreamingSettings
+from .extensions.skill_review import SkillReviewSettings
+from .extensions.sonos import SonosSettings
+from .llms import LlmSettings
+from .situation import RoomLabel, RoomSettings
+from .threads import ThreadSettings
 
 AnyAudioOutputSettings = Annotated[
     LocalOutputSettings | SonosSettings, Field(discriminator="type")

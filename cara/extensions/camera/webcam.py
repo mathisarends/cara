@@ -2,8 +2,8 @@ import sys
 
 import cv2
 
-from cara.extensions.camera.frames import Frame
-from cara.extensions.camera.settings import CameraSettings
+from .frames import Frame
+from .settings import CameraSettings
 
 # Webcams adjust exposure and white balance over their first frames.
 _WARMUP_FRAMES = 15

@@ -20,13 +20,13 @@ from harnessed.kernel import Scope
 
 from cara.audio import BufferedAudioInput
 from cara.extensions.barge_in import InterruptOnWakeWord
+from cara.voice import CollectVoiceInputs
 from cara.voice.activation import (
     ActivationKind,
     ListenActivation,
     PromptActivation,
     WakeWordDetection,
 )
-from cara.voice.hooks import CollectVoiceInputs
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
 from cara.voice.runtime import VoiceRuntime
 from cara.voice.spoken import (

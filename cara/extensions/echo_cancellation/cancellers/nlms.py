@@ -45,8 +45,10 @@ class NlmsEchoCanceller(EchoCanceller):
 
         blocks = []
         while len(self._near_pending) >= self._block:
-            near, self._near_pending = self._split(self._near_pending)
-            far, self._far_pending = self._split(self._far_pending)
+            near = self._near_pending[: self._block]
+            far = self._far_pending[: self._block]
+            self._near_pending = self._near_pending[self._block :]
+            self._far_pending = self._far_pending[self._block :]
             blocks.append(self._process_block(near, far))
 
         if not blocks:
@@ -62,9 +64,6 @@ class NlmsEchoCanceller(EchoCanceller):
         self._cursor = 0
         self._near_pending = np.zeros(0)
         self._far_pending = np.zeros(0)
-
-    def _split(self, pending: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        return pending[: self._block], pending[self._block :]
 
     def _process_block(self, near: np.ndarray, far: np.ndarray) -> np.ndarray:
         spectrum = np.fft.rfft(np.concatenate([self._far_tail, far]))

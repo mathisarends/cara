@@ -10,14 +10,16 @@ from doubles import CHUNK, FakeAudioDevices, ManualActivationSource
 from harnessed import Plugin, hook
 from harnessed.testing import ScriptedModel
 
-from cara.agent import CaraAgent
-from cara.audio import AudioFormat
-from cara.audio.plugin import BufferedAudio, Devices
+from cara import CaraAgent
+from cara.audio import AudioFormat, BufferedAudio, Devices
 from cara.extensions.speakers import SpeakerIdentification
-from cara.speech.ports import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
-from cara.voice import SpokenConversation, VoiceTurns
-from cara.voice.activation import ListenActivation
-from cara.voice.hooks import CollectVoiceInputs
+from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
+from cara.voice import (
+    CollectVoiceInputs,
+    ListenActivation,
+    SpokenConversation,
+    VoiceTurns,
+)
 from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     SessionStarted,

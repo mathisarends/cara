@@ -6,8 +6,8 @@ from harnessed import Plugin, SystemPrompt, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
-from cara.situation.rooms import VOICE_ORIGIN
-from cara.threads.store import (
+from cara.situation import VOICE_ORIGIN
+from cara.threads import (
     StoredMessage,
     StoredThread,
     ThreadStore,

@@ -1,4 +1,10 @@
 from .settings import ThreadSettings
-from .store import ThreadStore
+from .store import CompletedThread, StoredMessage, StoredThread, ThreadStore
 
-__all__ = ["ThreadSettings", "ThreadStore"]
+__all__ = [
+    "CompletedThread",
+    "StoredMessage",
+    "StoredThread",
+    "ThreadSettings",
+    "ThreadStore",
+]

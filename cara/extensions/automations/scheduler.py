@@ -10,14 +10,15 @@ from croniter import croniter
 from tzlocal import get_localzone_name
 
 from cara.agent import IsolatedTurns, ProactivePrompts, PromptActivation
-from cara.extensions.automations.models import (
+
+from .models import (
     Automation,
     AutomationKind,
     AutomationStatus,
     RunOutcome,
 )
-from cara.extensions.automations.settings import AutomationSettings
-from cara.extensions.automations.store import AutomationStore
+from .settings import AutomationSettings
+from .store import AutomationStore
 
 logger = logging.getLogger(__name__)
 

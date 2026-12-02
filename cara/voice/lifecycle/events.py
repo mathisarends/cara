@@ -4,8 +4,8 @@ from uuid import UUID
 
 from harnessed.kernel import Emit
 
-from cara.audio.ports import AudioPlayback
-from cara.speech.ports import SpeakerMatch
+from cara.audio import AudioPlayback
+from cara.speech import SpeakerMatch
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,11 +7,11 @@ from harnessed.models import SystemMessage
 from harnessed.testing import ScriptedModel
 from pydantic import ValidationError
 
-from cara.agent import CaraAgent
+from cara import CaraAgent
 from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.language import Language
 from cara.settings import load_settings
-from cara.voice.acknowledgement import ACKNOWLEDGE
+from cara.voice import ACKNOWLEDGE
 
 
 @pytest.mark.parametrize(

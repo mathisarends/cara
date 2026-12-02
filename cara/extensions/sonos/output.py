@@ -15,9 +15,9 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio.ports import AudioOutput
-from cara.audio.volume import VolumeControl
-from cara.extensions.sonos.settings import SonosSettings
+from cara.audio import AudioOutput, VolumeControl
+
+from .settings import SonosSettings
 
 logger = logging.getLogger(__name__)
 

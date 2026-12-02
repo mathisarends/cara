@@ -2,8 +2,7 @@ import asyncio
 import logging
 from uuid import UUID
 
-from cara.voice.lifecycle import AssistantToolStarted
-from cara.voice.lifecycle.trace import LifecycleTrace
+from cara.voice.lifecycle import AssistantToolStarted, LifecycleTrace
 
 _TURN = UUID("12345678-1234-5678-1234-567812345678")
 

@@ -1,3 +1,4 @@
+from .dispatcher import LifecycleDispatcher
 from .events import (
     AssistantSpeechCompleted,
     AssistantSpeechStarted,
@@ -13,13 +14,16 @@ from .events import (
     VoiceConversationEnded,
     VoiceConversationStarted,
     VoiceLifecycleEvent,
+    VoiceOpening,
     VoiceTurnEnded,
     VoiceTurnFailed,
     VoiceTurnInterrupted,
     VoiceTurnTimedOut,
     WakeWordDetected,
 )
+from .logging_observer import LoggingObserver
 from .observer import VoiceLifecycleObserver
+from .trace import LifecycleTrace
 
 __all__ = [
     "AssistantSpeechCompleted",
@@ -28,6 +32,9 @@ __all__ = [
     "AssistantToolCompleted",
     "AssistantToolStarted",
     "AssistantTurnStarted",
+    "LifecycleDispatcher",
+    "LifecycleTrace",
+    "LoggingObserver",
     "SessionStarted",
     "SessionStopped",
     "UserSpeechEnded",
@@ -37,6 +44,7 @@ __all__ = [
     "VoiceConversationStarted",
     "VoiceLifecycleEvent",
     "VoiceLifecycleObserver",
+    "VoiceOpening",
     "VoiceTurnEnded",
     "VoiceTurnFailed",
     "VoiceTurnInterrupted",

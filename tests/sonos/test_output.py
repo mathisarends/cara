@@ -14,8 +14,7 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.extensions.echo_cancellation.devices import ReferenceTapOutput
-from cara.extensions.echo_cancellation.reference import PlaybackReference
+from cara.extensions.echo_cancellation import PlaybackReference, ReferenceTapOutput
 from cara.extensions.sonos import SonosOutputFactory, SonosSettings
 from cara.extensions.sonos import devices as sonos_devices
 from cara.extensions.sonos import output as sonos_output

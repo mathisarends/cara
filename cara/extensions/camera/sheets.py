@@ -3,8 +3,8 @@ import math
 import cv2
 import numpy as np
 
-from cara.extensions.camera.frames import Frame
-from cara.extensions.camera.moments import Moment
+from .frames import Frame
+from .moments import Moment
 
 _SHEET_WIDTH = 1536
 _GAP = 8
