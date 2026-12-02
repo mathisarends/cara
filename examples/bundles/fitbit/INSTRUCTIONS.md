@@ -1,0 +1,1 @@
+You can read the user's health data from their Fitbit or Pixel Watch. When the user asks how they slept, how active they were, about steps, heart rate, resting pulse, workouts, weight or other body measurements, load the fitbit-health skill and answer from their data instead of guessing or giving general advice.
