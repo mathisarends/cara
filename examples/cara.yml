@@ -88,3 +88,8 @@ automations:
   # Deliver a reminder that fell due while Cara was not running up to this
   # many hours late; older ones count as missed.
   catch_up_hours: 12
+dreaming:
+  # Each night after this local time, Cara reads what you said in the day's
+  # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
+  # every change with the messages behind it. Quote the time. null disables it.
+  dreams_at: "03:00"

@@ -26,7 +26,7 @@ from cara.extensions.local_audio import (
     LocalOutputFactory,
     LocalOutputSettings,
 )
-from cara.extensions.memory import Memory
+from cara.extensions.memory import Dreamer, Dreaming, Memory
 from cara.extensions.sonos import SonosOutputFactory, SonosSettings
 from cara.extensions.speakers import SpeakerIdentification
 from cara.extensions.speakers.recognizer import DATABASE_FILENAME
@@ -62,7 +62,11 @@ def create_agent() -> CaraAgent:
         for output_settings in settings.audio.outputs
     ]
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
-    runtime_plugins = _runtime_plugins(cara_directory, scheduler, switchable_output)
+    dreamer = Dreamer(thread_store, switchable_model, cara_directory)
+    dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
+    runtime_plugins = _runtime_plugins(
+        cara_directory, scheduler, dreaming, switchable_output
+    )
     session_plugins = _session_plugins(
         cara_directory, thread_store, scheduler, switchable_model, switchable_output
     )
@@ -90,7 +94,10 @@ def _audio_output_factory(
 
 
 def _runtime_plugins(
-    cara_directory: Path, scheduler: Scheduler, switchable_output: SwitchableOutput
+    cara_directory: Path,
+    scheduler: Scheduler,
+    dreaming: Dreaming,
+    switchable_output: SwitchableOutput,
 ) -> list[Plugin]:
     microphone_factory = LocalMicrophone()
     device_factory = SwitchableOutputDevices(microphone_factory, switchable_output)
@@ -121,6 +128,7 @@ def _runtime_plugins(
             max_echo_confidence=0.5,
         ),
         Automations(scheduler),
+        dreaming,
         VoiceTurns(max_echo_confidence=0.5),
     ]
 
