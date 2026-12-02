@@ -50,17 +50,15 @@ def test_wake_word_detected_plays_the_wake_earcon() -> None:
     assert _played(event) == [_earcon(Earcon.WAKE)]
 
 
-def test_conversation_ended_plays_the_sleep_earcon() -> None:
-    event = VoiceConversationEnded(reason="inactivity_timeout")
+def test_conversation_timeout_is_silent() -> None:
+    event = VoiceConversationEnded(reason="inactivity")
 
-    assert _played(event) == [_earcon(Earcon.SLEEP)]
-
-
-def test_assistant_turn_started_plays_the_success_earcon() -> None:
-    assert _played(AssistantTurnStarted(turn_id=UUID(int=10))) == [
-        _earcon(Earcon.SUCCESS)
-    ]
+    assert _played(event) == []
 
 
-def test_session_stop_plays_the_sleep_earcon() -> None:
-    assert _played(SessionStopped()) == [_earcon(Earcon.SLEEP)]
+def test_assistant_turn_starts_silently() -> None:
+    assert _played(AssistantTurnStarted(turn_id=UUID(int=10))) == []
+
+
+def test_session_stops_silently() -> None:
+    assert _played(SessionStopped()) == []

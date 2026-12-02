@@ -47,6 +47,7 @@ You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker,
 ### Optional
 
 - **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.
+- For a silent conversation-end signal, use the [status light example](examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 
