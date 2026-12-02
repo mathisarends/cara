@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Annotated, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from cara.extensions.automations import AutomationSettings
 from cara.extensions.camera import CameraSettings
@@ -45,6 +45,9 @@ class CaraSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    language: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
     audio: AudioSettings = Field(default_factory=AudioSettings)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)

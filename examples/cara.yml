@@ -1,4 +1,7 @@
 # Copy to ~/.cara/cara.yml. Every setting is optional.
+# Preferred language for replies and spoken acknowledgements. Omit to follow the user.
+language: German
+
 llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.
