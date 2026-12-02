@@ -66,6 +66,19 @@ Runtime plugins own devices, recognition and synthesis connections, wake word de
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 
+## Docker tool workspace
+
+The default composition gives Cara a persistent Linux workspace for command-line tools. Start a local Docker Engine or Docker Desktop in Linux container mode to use it. Cara starts the container on the first workspace request. Voice, memory and other tools can run with Docker offline.
+
+For example, place an audio file in `~/.cara/tools/workspace/` and ask Cara to convert it to MP3 and save the procedure. Cara can install the Debian `ffmpeg` package, run it against the file, write a script under `scripts/` and describe it in `skills/<name>/SKILL.md`. The skill file uses YAML frontmatter with a matching `name` and a `description`. The `workspace_skills` tool can discover and load it immediately, including in a later conversation.
+
+- `install_packages` adds Debian packages to the environment. The host builds and starts a candidate image, waits for current commands to finish and saves the accepted package list in `~/.cara/tools/packages.json`. A failed build leaves the current environment available. Docker reuses the local image on restart.
+- `run_command` runs an argument list and returns output and exit status. `start_command` returns an ID for a background or interactive process. Use `list_commands`, `read_command`, `write_command` and `terminate_command` across conversation changes. Each command has a deadline of up to ten minutes and 16 KiB of captured output. Shutting down Cara ends active jobs.
+- For a standalone CLI, place its executable in `/workspace/bin`. Python CLIs can use `python -m pip install --user`. Both install locations are on the container's `PATH` and persist with the workspace.
+- The worker runs as an unprivileged user with a read-only root filesystem and network access. Its writable workspace is the dedicated host directory above. Docker control stays on the host. Files in the workspace survive container replacement and Cara restarts.
+
+To exercise package installation, interactive stdin, rebuild failure recovery and saved-skill reuse with real Docker, set `CARA_TEST_DOCKER=1` and run `uv run --locked pytest tests/test_tool_workspace.py`.
+
 ## Development
 
 Run the offline suite with `uv run --python 3.14 pytest tests`. It exercises the voice runtime with simulated devices and providers, including the embedded agent loop with a real tool plugin.

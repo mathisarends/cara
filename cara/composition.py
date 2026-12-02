@@ -12,6 +12,7 @@ from cara.speakers import SpeakerIdentification
 from cara.speakers.recognizer import DATABASE_FILENAME
 from cara.speech import SpeechToText, TextToSpeech
 from cara.speech.deepgram import Deepgram
+from cara.tool_workspace import ToolWorkspace, WorkspaceRuntime, WorkspaceTools
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.weather import Weather
@@ -51,8 +52,13 @@ def create_agent() -> CaraAgent:
     clock = Clock()
     memory_directory = Path.home() / ".cara" / "memory"
     memory = Memory(memory_directory)
+    workspace_directory = Path.home() / ".cara" / "tools"
+    tool_workspace = ToolWorkspace(workspace_directory)
+    workspace_runtime = WorkspaceRuntime(tool_workspace)
+    workspace_tools = WorkspaceTools(tool_workspace)
 
     runtime_plugins = [
+        workspace_runtime,
         devices,
         echo_cancellation,
         buffered_audio,
@@ -65,7 +71,7 @@ def create_agent() -> CaraAgent:
         speaker_identification = SpeakerIdentification(speakers)
         runtime_plugins.append(speaker_identification)
     runtime_plugins.extend([conversation, activation, barge_in, turns])
-    session_plugins = [web_search, weather, clock, memory]
+    session_plugins = [web_search, weather, clock, memory, workspace_tools]
     return CaraAgent(
         "openai:gpt-4.1-mini",
         plugins=session_plugins,
