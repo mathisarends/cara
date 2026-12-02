@@ -6,11 +6,11 @@ import numpy as np
 from cara.audio.ports import EchoPresence
 from cara.extensions.echo_cancellation.reference import PlaybackReference
 
+logger = logging.getLogger(__name__)
+
 _INT16_PEAK = 32_768.0
 _SILENCE_DBFS = -120.0
 _EPSILON = 1e-12
-
-logger = logging.getLogger(__name__)
 
 
 class ReferenceAligner(EchoPresence):

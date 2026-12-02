@@ -117,13 +117,13 @@ def _thumbnail(frame: Frame) -> np.ndarray:
     return cv2.convertScaleAbs(blurred, alpha=gain)
 
 
+def _differs(thumbnail: np.ndarray, other: np.ndarray) -> bool:
+    return _changed(thumbnail, other) >= _CHANGED_FRACTION
+
+
 def _changed(thumbnail: np.ndarray, other: np.ndarray) -> float:
     """The share of pixels that differ visibly between two thumbnails."""
     return float((cv2.absdiff(thumbnail, other) > _PIXEL_CHANGE).mean())
-
-
-def _differs(thumbnail: np.ndarray, other: np.ndarray) -> bool:
-    return _changed(thumbnail, other) >= _CHANGED_FRACTION
 
 
 def _novelty(candidates: list[_Candidate], index: int, chosen: list[int]) -> float:

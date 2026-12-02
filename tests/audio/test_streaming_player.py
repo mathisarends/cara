@@ -46,7 +46,8 @@ def test_first_pcm_chunk_is_played_before_synthesis_finishes() -> None:
             await asyncio.sleep(0)
         was_running = not task.done()
         release.set()
-        await task
+        async with asyncio.timeout(2):
+            await task
         return output, was_running
 
     output, was_running = asyncio.run(run())

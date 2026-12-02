@@ -113,6 +113,18 @@ class AutomationStore:
         assert automation is not None
         return automation
 
+    async def cancel(self, automation_id: str) -> Automation | None:
+        """Cancel a scheduled automation; ``None`` if none has this ID."""
+        connection = self._require_connection()
+        async with self._write_lock:
+            await connection.execute(
+                "UPDATE automations SET status = ?, next_run_at = NULL "
+                "WHERE id = ? AND status = 'scheduled'",
+                (AutomationStatus.CANCELLED, automation_id),
+            )
+            await connection.commit()
+        return await self.automation(automation_id)
+
     async def automation(self, automation_id: str) -> Automation | None:
         automations = await self._automations("WHERE id = ?", (automation_id,))
         return automations[0] if automations else None
@@ -139,18 +151,6 @@ class AutomationStore:
         if row is None or row[0] is None:
             return None
         return _local_time(row[0])
-
-    async def cancel(self, automation_id: str) -> Automation | None:
-        """Cancel a scheduled automation; ``None`` if none has this ID."""
-        connection = self._require_connection()
-        async with self._write_lock:
-            await connection.execute(
-                "UPDATE automations SET status = ?, next_run_at = NULL "
-                "WHERE id = ? AND status = 'scheduled'",
-                (AutomationStatus.CANCELLED, automation_id),
-            )
-            await connection.commit()
-        return await self.automation(automation_id)
 
     async def claim(
         self,

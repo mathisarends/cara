@@ -26,7 +26,7 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
         if trailing_silence_seconds < 0:
             raise ValueError("trailing_silence_seconds must not be negative.")
         self._trailing_silence_seconds = trailing_silence_seconds
-        self._session = session or PortAudioSession()
+        self._session = PortAudioSession() if session is None else session
         self._owns_session = session is None
         self._stream: pyaudio.Stream | None = None
         self._sample_rate: int | None = None

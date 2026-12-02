@@ -1,7 +1,4 @@
 from abc import ABC, abstractmethod
-from collections.abc import Callable
-
-type Clock = Callable[[], float]
 
 
 class EchoCanceller(ABC):

@@ -31,7 +31,7 @@ class MicrophoneAudioInput(AudioInput):
         self._sample_rate = sample_rate
         self._channels = channels
         self._frames_per_chunk = frames_per_chunk
-        self._session = session or PortAudioSession()
+        self._session = PortAudioSession() if session is None else session
         self._owns_session = session is None
         self._stream: pyaudio.Stream | None = None
         self._active = False

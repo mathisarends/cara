@@ -215,12 +215,6 @@ def _next_occurrence(cron: str, timezone: str, after: datetime) -> datetime:
     return occurrence.astimezone()
 
 
-def _due_at(automation: Automation) -> datetime:
-    due_at = automation.next_run_at
-    assert due_at is not None, "only scheduled automations are due"
-    return due_at
-
-
 def _reminder_prompt(reminder: Automation, late_by: timedelta) -> str:
     set_at = reminder.created_at.strftime("%H:%M on %A")
     lines = [
@@ -232,6 +226,12 @@ def _reminder_prompt(reminder: Automation, late_by: timedelta) -> str:
         due_at = _due_at(reminder).strftime("%H:%M on %A")
         lines.append(f"It was due at {due_at}; say briefly that it comes late.")
     return "\n".join(lines)
+
+
+def _due_at(automation: Automation) -> datetime:
+    due_at = automation.next_run_at
+    assert due_at is not None, "only scheduled automations are due"
+    return due_at
 
 
 def _routine_prompt(routine: Automation) -> str:

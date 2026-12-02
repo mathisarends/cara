@@ -1,0 +1,165 @@
+# yaml-language-server: $schema=.smelt.schema.json
+# Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
+# Rules that are not listed were reviewed and left off on purpose:
+# - imports/forbidden-import-style: AGENTS.md wants relative re-exports in
+#   package initializers and absolute imports elsewhere; one style cannot say that.
+# - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
+#   which the rule does not follow.
+# - imports/prefer-package-import, idioms/missing-interface-docstring and
+#   idioms/prefer-callable-instance: advice that does not match how Cara is written.
+# - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
+#   Cara has no project exception or model base class.
+# - Layer, third-party and test-mirror rules: extensions have no inner layers,
+#   and tests are grouped by topic rather than mirroring the source tree.
+version: 2
+
+project:
+  source_roots: [.]
+  test_roots: [tests]
+  exclude:
+    - path: "examples/**"
+      reason: Example scripts and configs for users; not part of the cara package.
+
+architecture:
+  # Every package below cara.extensions is a feature (an extension). Extensions
+  # build on the shared core and never import each other.
+  features: {root: cara.extensions}
+  shared:
+    - cara.agent
+    - cara.audio
+    - cara.llms
+    - cara.provider_ring
+    - cara.situation
+    - cara.speech
+    - cara.threads
+    - cara.voice
+  composition_root: [cara.__main__, cara.composition]
+  # Settings assemble every extension's options; extension CLIs wire a feature
+  # into a standalone process.
+  wiring: [cara.settings, cara.extensions.*.__main__]
+  cross_feature:
+    default: deny
+  packages:
+    # Outside code uses an extension only through its package facade.
+    extension-api:
+      match: cara.extensions.*
+      public: ['.']
+
+style:
+  reexports: all
+  future_annotations: when-needed
+  private_modules: forbid
+  forbidden_names: [utils, helpers, util, helper, common, misc]
+  public_attribute_boundary: class
+  private_attribute_boundary: module
+  dataclass_options: [frozen, slots]
+  str_enum_values: explicit
+  type_dispatch: {style: match}
+
+tests:
+  layout: none
+
+ignore:
+  - rule: architecture/non-public-module-import
+    paths: ["tests/**"]
+    reason: Unit tests exercise extension internals such as cancellers and devices directly.
+  - rule: tests/private-access
+    paths: ["tests/echo_cancellation/cancellers/test_nlms.py"]
+    reason: The divergence guard only runs inside the adaptation step, so the test drives it directly.
+  - rule: modeling/missing-dataclass-option
+    paths: ["cara/voice/hooks.py"]
+    reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
+
+rules:
+  # architecture
+  architecture/cross-feature-import: error
+  architecture/shared-imports-feature: error
+  architecture/composition-root-leak: error
+  architecture/non-public-module-import: error
+  architecture/missing-required-module: off
+  architecture/import-cycle: error
+  architecture/unclassified-module: warning
+  architecture/uncovered-source: error
+  # imports
+  imports/excess-module-imports: hint
+  # layout
+  layout/forbidden-module-name: error
+  layout/forbidden-private-module: error
+  layout/definition-order: error
+  layout/misplaced-static-helper: hint
+  layout/callee-before-caller: hint
+  layout/misplaced-private-constant: warning
+  layout/redundant-module-name: hint
+  layout/reexport-only-module: hint
+  layout/misplaced-module-logger: warning
+  layout/redundant-comment: hint
+  # visibility
+  visibility/internal-public-member: warning
+  visibility/internal-public-module-symbol: warning
+  visibility/misplaced-dunder-all: error
+  visibility/internal-public-attribute: warning
+  visibility/foreign-private-access: warning
+  visibility/redundant-private-delegate: hint
+  visibility/excess-private-definitions: hint
+  visibility/reexport-convention: warning
+  visibility/test-only-public-function: warning
+  visibility/test-only-public-attribute: warning
+  visibility/deep-package-reexport: warning
+  visibility/foreign-package-reexport: warning
+  # modeling
+  modeling/redundant-str-enum-value: hint
+  modeling/str-enum-value-convention: hint
+  modeling/forbidden-class-affix: error
+  modeling/prefer-str-enum-discriminator: hint
+  modeling/dataclass-field-mutation: hint
+  modeling/missing-dataclass-option: warning
+  modeling/duplicate-class-name: warning
+  modeling/implicit-duration-unit: warning
+  modeling/mutable-field-in-frozen-dataclass: warning
+  modeling/parallel-record-fields: hint
+  modeling/prefer-error-name: error
+  # typing
+  typing/forbidden-future-annotations: error
+  typing/redundant-future-annotations: hint
+  typing/implicit-optional-default: warning
+  typing/deprecated-async-contextmanager-return: error
+  typing/duplicate-literal-type: hint
+  typing/anonymous-tuple-type: hint
+  typing/prefer-inline-type-parameters: warning
+  typing/anonymous-dict-type: hint
+  # complexity
+  complexity/excess-attribute-depth: hint
+  complexity/inline-call-argument: warning
+  complexity/excess-positional-parameters: warning
+  complexity/duplicate-function: warning
+  complexity/forbidden-nested-conditional: hint
+  complexity/excess-comprehension-loops: hint
+  complexity/excess-constructor-decisions: hint
+  complexity/inline-constructor-receiver: warning
+  complexity/duplicate-parameter-group: hint
+  complexity/excess-constructor-parameters: hint
+  # idioms
+  idioms/bundled-instance-assignment: error
+  idioms/prefer-match-type-dispatch: hint
+  idioms/redundant-name-alias: hint
+  idioms/missing-broad-except-reason: hint
+  idioms/duplicate-narrowing-assert: warning
+  idioms/loop-invariant-collection: hint
+  idioms/redundant-getattr: warning
+  # frameworks
+  frameworks/prefer-secret-type: warning
+  # tests
+  tests/private-access: error
+  tests/excess-patches: {severity: warning, max: 3}
+  tests/string-patch-target: error
+  tests/vacuous-assertion: warning
+  tests/unbounded-wait: warning
+  tests/independent-case-loop: hint
+  tests/missing-await-assertion: warning
+  tests/nondeterministic-data: warning
+  tests/missing-skip-reason: warning
+  tests/duplicate-test-double: hint
+  tests/missing-mock-spec: hint
+  tests/duplicate-fixture-name: hint
+  # meta
+  meta/missing-tool-suppression-reason: warning

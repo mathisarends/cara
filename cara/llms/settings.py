@@ -6,7 +6,8 @@ from cara.llms.reasoning import ReasoningEffort, reasoning_effort_error
 
 
 def _duplicates(values: tuple[str, ...]) -> str:
-    return ", ".join(sorted({value for value in values if values.count(value) > 1}))
+    duplicates = {value for value in values if values.count(value) > 1}
+    return ", ".join(sorted(duplicates))
 
 
 class LlmOption(BaseModel):

@@ -3,9 +3,9 @@ import re
 import httpx2
 from pydantic import BaseModel, Field
 
-from cara.extensions.provider_ring import ProviderError
 from cara.extensions.web_search.providers.mcp import call_tool_for_text
 from cara.extensions.web_search.providers.models import SearchHit
+from cara.provider_ring import ProviderError
 
 
 class _ExaArguments(BaseModel):

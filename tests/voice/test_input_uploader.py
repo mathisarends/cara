@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from typing import cast
-from uuid import uuid4
+from uuid import UUID
 
 from doubles import CHUNK, EndInput, FakeVoiceBackend
 
@@ -9,7 +9,7 @@ from cara.audio import AudioFrame, AudioReader
 from cara.voice.input_uploader import TurnInputUploader
 from cara.voice.spoken import TurnRef
 
-_TURN = TurnRef(uuid4())
+_TURN = TurnRef(UUID(int=10))
 
 
 class _Reader:

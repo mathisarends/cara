@@ -10,14 +10,15 @@ from pydantic import ValidationError
 
 logger = logging.getLogger(__name__)
 _COOLDOWN_SECONDS = 60
+_TIMEOUT_SECONDS = 8
 
 
 class ProviderError(RuntimeError):
     """A provider is unavailable or returned an unusable response."""
 
 
-@dataclass
-class _Circuit:
+@dataclass(slots=True)
+class _Circuit:  # smelt: ignore[modeling/missing-dataclass-option] -- the ring updates circuit state in place.
     retry_at: float = 0
     probing: bool = False
 
@@ -51,7 +52,7 @@ class ProviderRing[Name: StrEnum, Result, **Params]:
             provider_name, provider = self._providers[index]
             circuit.probing = circuit.retry_at > 0
             try:
-                async with asyncio.timeout(8):
+                async with asyncio.timeout(_TIMEOUT_SECONDS):
                     result = await provider(*args, **kwargs)
             except httpx2.HTTPStatusError as error:
                 status = error.response.status_code

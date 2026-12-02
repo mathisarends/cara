@@ -91,11 +91,12 @@ class SonosOutput(AudioOutput, VolumeControl):
         client = self._client
         frame_size = channels * _BYTES_PER_SAMPLE
         prebuffer_seconds = self._settings.clip_prebuffer_seconds
+        volume = await self._clip_volume(client)
         stream = await client.stream_audio_clip(
             local_host=self._settings.local_host,
             app_id=_CLIP_APP_ID,
             name=_CLIP_NAME,
-            volume=await self._clip_volume(client),
+            volume=volume,
             priority=ClipPriority.HIGH,
             clip_type=ClipType.CUSTOM,
             led_behavior=ClipLEDBehavior.WHITE_LED_QUICK_BREATHING,

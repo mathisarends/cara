@@ -1,5 +1,5 @@
 import asyncio
-from uuid import uuid4
+from uuid import UUID
 
 from harnessed.kernel import Scope
 
@@ -57,7 +57,9 @@ def test_conversation_ended_plays_the_sleep_earcon() -> None:
 
 
 def test_assistant_turn_started_plays_the_success_earcon() -> None:
-    assert _played(AssistantTurnStarted(turn_id=uuid4())) == [_earcon(Earcon.SUCCESS)]
+    assert _played(AssistantTurnStarted(turn_id=UUID(int=10))) == [
+        _earcon(Earcon.SUCCESS)
+    ]
 
 
 def test_session_stop_plays_the_sleep_earcon() -> None:

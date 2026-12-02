@@ -35,7 +35,9 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
     # the exact same test sentences, so the words cannot distinguish them.
     script = Path(__file__).with_name("synthesize.ps1")
     subprocess.run(
-        ["powershell", "-NoProfile", "-File", str(script), str(tmp_path)], check=True
+        ["powershell", "-NoProfile", "-File", str(script), str(tmp_path)],
+        check=True,
+        timeout=300,
     )
     cli = [
         sys.executable,
@@ -46,7 +48,7 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
     ]
     for name in ("Hedda", "Stefan"):
         recordings = [str(tmp_path / f"{name}-{i}.wav") for i in (0, 1)]
-        subprocess.run([*cli, "enroll", name, *recordings], check=True)
+        subprocess.run([*cli, "enroll", name, *recordings], check=True, timeout=120)
 
     probes = [
         tmp_path / f"{name}-{i}.wav"

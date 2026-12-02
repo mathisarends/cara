@@ -62,7 +62,7 @@ class Dreaming(Plugin):
             logger.info("Dreamed %d memory changes", len(changes))
 
 
-def next_dream_at(
+def next_dream_at(  # smelt: ignore[visibility/test-only-public-function] -- the nightly schedule is a domain rule tested directly.
     dreams_at: time,
     dreamed_until: datetime | None,
     last_attempt: datetime | None,

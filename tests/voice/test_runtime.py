@@ -280,7 +280,9 @@ def test_wake_word_barge_in_interrupts_through_the_activation() -> None:
 def test_an_activation_timeout_ends_the_turn_input() -> None:
     async def scenario() -> None:
         async with _Harness() as harness:
-            harness.activations.activate(ListenActivation(speech_start_timeout=0.01))
+            harness.activations.activate(
+                ListenActivation(speech_start_timeout_seconds=0.01)
+            )
             await asyncio.sleep(0.05)
             await settle()
             turn = harness.backend.started_turns[0]

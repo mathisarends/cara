@@ -5,10 +5,10 @@ import httpx2
 from harnessed import Plugin, PluginScope, tool
 from pydantic import BaseModel
 
-from cara.extensions.provider_ring import ProviderRing
 from cara.extensions.weather.coordinates import Coordinates, Latitude, Longitude
 from cara.extensions.weather.geocoding import OpenMeteoGeocoding, Place
 from cara.extensions.weather.providers import Forecast, OpenMeteo, Wttr
+from cara.provider_ring import ProviderRing
 
 
 class WeatherProvider(StrEnum):
