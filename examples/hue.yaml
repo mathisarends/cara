@@ -1,0 +1,28 @@
+# Replace the example IDs with resource IDs from your Hue bridge.
+wake_word:
+  - kind: light
+    target: &desk {label: Schreibtischlampe, id: "00000000-0000-4000-8000-000000000001"}
+    action: pulse
+listening: []
+thinking:
+  - kind: room
+    target: &office {label: Arbeitszimmer, id: "00000000-0000-4000-8000-000000000002"}
+    action: scene
+    scene: {label: Konzentration, id: "00000000-0000-4000-8000-000000000003"}
+    lights:
+      - *desk
+      - &reading {label: Leselampe, id: "00000000-0000-4000-8000-000000000004"}
+speaking:
+  - kind: room
+    target: *office
+    action: fade_on
+    color: "#ffc080"
+    lights: [*desk]
+    brightness: 35
+    seconds: 0.5
+idle:
+  - kind: room
+    target: *office
+    action: fade_off
+    lights: [*desk, *reading]
+    seconds: 1
