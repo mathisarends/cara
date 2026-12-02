@@ -1,0 +1,2 @@
+description: Wake the user with a sunrise that slowly fades in Philips Hue lights.
+programs: [huerise, huego]
