@@ -10,6 +10,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Look things up**: web search, weather, date and time
 - **Remember**: long-term memory that she consolidates every night, and searchable conversation history
 - **Follow through**: one-time reminders and recurring routines that survive restarts, plus an hourly silent check of what she promised to keep an eye on
+- **Work in the background**: she hands off longer work such as thorough research, stays available while it runs and reports back when it is done
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
 - **See**: take a photo, zoom in on details, or watch you do something
 - **Recognize voices**: local speaker identification for enrolled household members
@@ -21,6 +22,15 @@ You can change a request while Cara is working. For example, ask her to look
 for trains to Hamburg, then add “Direct connections only.” While the search
 continues, Cara can briefly confirm what she understood in her own words. If
 the result is ready first, she answers directly with the updated constraint.
+
+Work that takes longer does not block the conversation. Ask “Recherchier mal
+gründlich, welche Wärmepumpe zu unserem Haus passt, und sag mir, wie das Wetter
+wird” and Cara answers the weather at once while the research runs in the
+background. When it is done, she tells you the result in the room where you
+asked, as soon as nobody is speaking. Ask her what she is working on, or to
+stop a task. A task that is still running after
+`automations.task_time_limit_minutes` reports what it has found so far. A task
+that a restart interrupts is not repeated; the heartbeat check picks it up.
 
 ## Setup
 
@@ -79,7 +89,7 @@ changing room or device assignments.
 
 Every hour from 7:00 to 22:00, Cara runs a silent heartbeat check. She works
 through `HEARTBEAT.md`, where she notes what she promised to follow up on, and
-looks at reminders and routines that failed or were missed. The check never
+looks at reminders, routines and background tasks that failed or were missed. The check never
 speaks: what you should know is kept as a notice that she mentions the next
 time you talk to her. Without checklist entries or failed runs, the check is
 skipped without calling the model. Ask her to pause the checks, for example

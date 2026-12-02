@@ -143,13 +143,26 @@ class AutomationStore:
             await connection.commit()
         return await self.automation(automation_id)
 
+    async def finish(
+        self, automation_id: str, status: AutomationStatus
+    ) -> Automation | None:
+        """Move a running background task to its final status."""
+        connection = self._require_connection()
+        async with self._write_lock:
+            await connection.execute(
+                "UPDATE automations SET status = ? WHERE id = ? AND status = 'running'",
+                (status, automation_id),
+            )
+            await connection.commit()
+        return await self.automation(automation_id)
+
     async def automation(self, automation_id: str) -> Automation | None:
         automations = await self._automations("WHERE id = ?", (automation_id,))
         return automations[0] if automations else None
 
     async def automations(self, *, include_finished: bool = False) -> list[Automation]:
-        """List automations by their next run, then the finished ones newest first."""
-        where = "" if include_finished else "WHERE status = 'scheduled'"
+        """List automations by their next run, then running tasks and the finished ones."""
+        where = "" if include_finished else "WHERE status IN ('scheduled', 'running')"
         return await self._automations(
             f"{where} ORDER BY next_run_at IS NULL, next_run_at, created_at DESC", ()
         )
@@ -222,12 +235,19 @@ class AutomationStore:
             await connection.commit()
 
     async def interrupt_unfinished_runs(self) -> None:
-        """Mark runs that an earlier process left unfinished as interrupted."""
+        """Mark runs that an earlier process left unfinished as interrupted.
+
+        The background tasks among them have no result and count as failed.
+        """
         connection = self._require_connection()
         async with self._write_lock:
             await connection.execute(
                 "UPDATE runs SET outcome = ? WHERE outcome IS NULL",
                 (RunOutcome.INTERRUPTED,),
+            )
+            await connection.execute(
+                "UPDATE automations SET status = ? WHERE status = 'running'",
+                (AutomationStatus.FAILED,),
             )
             await connection.commit()
 

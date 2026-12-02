@@ -117,6 +117,12 @@ automations:
   # The check never speaks; she mentions what she found the next time you
   # talk to her. Quote the expression. null disables the heartbeat.
   heartbeat_schedule: "0 7-22 * * *"
+  # Minutes a background task may work, for example thorough research that
+  # Cara hands off while you keep talking. After that she reports what the
+  # task has found so far.
+  task_time_limit_minutes: 15
+  # How many background tasks may be waiting or running at once.
+  max_background_tasks: 3
 skill_review:
   # Seconds of quiet in a thread before Cara reviews its completed interactions
   # and may edit workspace skills. null disables review.

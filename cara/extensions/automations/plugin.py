@@ -9,7 +9,7 @@ from harnessed.models import UserMessage
 from harnessed.tools import ToolError
 from pydantic import Field
 
-from cara.agent import ISOLATED_TURN, IsolatedTurns, ProactivePrompts
+from cara.agent import ISOLATED_TURN, BackgroundWork, IsolatedTurns, ProactivePrompts
 from cara.situation import VOICE_ORIGIN, RoomRouting
 
 from .heartbeat import Heartbeat
@@ -27,9 +27,13 @@ _INSTRUCTIONS = (
     "You can schedule automations. Use remind when the user wants to be "
     "reminded of something once, and schedule_routine for something that "
     "should happen repeatedly, such as a morning briefing. Tell the user the "
-    "time the tool resolved. A message that starts with [Automation] comes "
-    "from your scheduler, not from the user: follow it, and do not thank the "
-    "user for it."
+    "time the tool resolved. Use start_background_task for work that takes "
+    "longer than the user should wait in a conversation, such as thorough "
+    "research or comparing many sources, and whenever the user asks you to "
+    "look into something and get back to them. Answer the rest of the request "
+    "right away and say that you will report back; do not wait for the task. "
+    "A message that starts with [Automation] comes from your scheduler, not "
+    "from the user: follow it, and do not thank the user for it."
 )
 _HEARTBEAT_INSTRUCTIONS = (
     "On a regular schedule you run a silent check in the background that "
@@ -47,7 +51,7 @@ _HEARTBEAT_INSTRUCTIONS = (
 
 
 class AutomationTools(Plugin):
-    """Let Cara schedule, list and cancel reminders and routines."""
+    """Let Cara schedule reminders and routines and hand off background tasks."""
 
     def __init__(
         self, scheduler: Scheduler, room_routing: RoomRouting | None = None
@@ -100,16 +104,37 @@ class AutomationTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
 
+    @tool
+    async def start_background_task(
+        self, task: str, room_id: str | None = None
+    ) -> Automation:
+        """Hand task to a background worker and return at once.
+
+        The worker starts right away and knows nothing of this conversation.
+        Write task as a complete brief: what to find out or do, what you
+        already know, and what the result should contain. The worker has your
+        tools for research and the workspace, but it cannot speak, ask
+        questions or schedule anything. When it is done, you tell the user its
+        result in the current thread. The returned ID is for cancel_automation.
+        """
+        if not task.strip():
+            raise ToolError("A background task needs a task")
+        try:
+            destination = self._destination(room_id)
+            return await self._scheduler.start_task(task, room_id=destination)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+
     @tool(readonly=True)
     async def list_automations(
         self, include_finished: bool = False
     ) -> list[Automation]:
-        """List scheduled reminders and routines, soonest first."""
+        """List scheduled reminders and routines and running background tasks."""
         return await self._scheduler.automations(include_finished=include_finished)
 
     @tool
     async def cancel_automation(self, automation_id: str) -> Automation:
-        """Cancel a scheduled reminder or routine."""
+        """Cancel a scheduled reminder or routine, or stop a running background task."""
         automation = await self._scheduler.cancel(automation_id)
         if automation is None:
             raise ToolError(f"No automation has the ID {automation_id}")
@@ -190,6 +215,7 @@ class Automations(Plugin):
 
     _proactive_prompts = needs(ProactivePrompts)
     _isolated_turns = needs(IsolatedTurns)
+    _background_work = needs(BackgroundWork)
 
     def __init__(
         self, scheduler: Scheduler, heartbeat: Heartbeat | None = None
@@ -200,7 +226,9 @@ class Automations(Plugin):
 
     async def setup(self, scope: PluginScope) -> None:
         await scope.enter(self._scheduler)
-        runner = self._scheduler.run(self._proactive_prompts, self._isolated_turns)
+        runner = self._scheduler.run(
+            self._proactive_prompts, self._isolated_turns, self._background_work
+        )
         task = asyncio.create_task(runner, name="automations")
         task.add_done_callback(_report_failure)
         scope.effect(lambda: _stop(task))

@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import AsyncGenerator
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -6,11 +7,11 @@ from zoneinfo import ZoneInfo
 import pytest
 from doubles import ScriptedPrompts
 from harnessed import Agent
-from harnessed.models import AssistantMessage, ModelRequest, UserMessage
-from harnessed.testing import ScriptedModel, call, mount_plugin, reply
+from harnessed.models import AssistantMessage, ModelChunk, ModelRequest, UserMessage
+from harnessed.testing import CallbackModel, ScriptedModel, call, mount_plugin, reply
 from harnessed.tools import ToolError
 
-from cara.agent import CaraAgent, IsolatedTurns, ProactivePrompts
+from cara.agent import BackgroundWork, CaraAgent, IsolatedTurns, ProactivePrompts
 from cara.extensions.automations import (
     AutomationKind,
     Automations,
@@ -61,9 +62,11 @@ def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
             await scheduler.remind("Pflanzen giessen", now - timedelta(hours=13))
             await scheduler.remind("Muell rausbringen", now - timedelta(hours=2))
             proactive_prompts = ProactivePrompts()
-            isolated_turns = IsolatedTurns(Agent(model=ScriptedModel([])))
+            agent = Agent(model=ScriptedModel([]))
             runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, isolated_turns)
+                scheduler.run(
+                    proactive_prompts, IsolatedTurns(agent), BackgroundWork(agent)
+                )
             )
             try:
                 async with asyncio.timeout(5):
@@ -116,9 +119,11 @@ def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
         async with Scheduler(automation_store) as scheduler:
             proactive_prompts = ProactivePrompts()
             failing_model = ScriptedModel([])
-            isolated_turns = IsolatedTurns(Agent(model=failing_model))
+            agent = Agent(model=failing_model)
             runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, isolated_turns)
+                scheduler.run(
+                    proactive_prompts, IsolatedTurns(agent), BackgroundWork(agent)
+                )
             )
             try:
                 async with asyncio.timeout(5):
@@ -134,6 +139,93 @@ def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
     assert prompt.prompt.startswith("[Automation]")
     assert "'Wetterbericht' failed" in prompt.prompt
     assert [run.outcome for run in runs] == [RunOutcome.FAILED]
+
+
+def test_a_background_task_works_apart_from_the_thread_and_reports_its_result(
+    tmp_path,
+):
+    greeting = ScriptedModel([reply("Gern.")])
+    _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
+    asyncio.run(_start_task(tmp_path, "Teesorten vergleichen"))
+    model = ScriptedModel([reply("Sencha ist mild."), reply("Sencha passt zu dir.")])
+
+    _run(model, tmp_path, ScriptedPrompts(proactive=1))
+
+    worker, relayed = model.requests
+    (task_prompt,) = _dialogue(worker)
+    assert "Work on this task now: Teesorten vergleichen" in task_prompt
+    *earlier, report = _dialogue(relayed)
+    assert earlier == ["Ich trinke gerne Tee.", "Gern."]
+    assert "Sencha ist mild." in report
+    (done,) = asyncio.run(_automations(tmp_path))
+    assert done.status is AutomationStatus.DONE
+
+
+def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
+    async def exercise():
+        working = asyncio.Event()
+
+        async def never_answers(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+            working.set()
+            await asyncio.Event().wait()
+            yield ModelChunk(text="")
+
+        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+        settings = AutomationSettings(max_background_tasks=1)
+        scheduler = Scheduler(automation_store, settings)
+        async with scheduler, mount_plugin(AutomationTools(scheduler)) as tools:
+            proactive_prompts = ProactivePrompts()
+            agent = Agent(model=CallbackModel(never_answers))
+            runner = asyncio.create_task(
+                scheduler.run(
+                    proactive_prompts, IsolatedTurns(agent), BackgroundWork(agent)
+                )
+            )
+            try:
+                task = await tools.start_background_task("Teesorten vergleichen")
+                with pytest.raises(ToolError, match="already running"):
+                    await tools.start_background_task("Kaffeesorten vergleichen")
+                async with asyncio.timeout(5):
+                    await working.wait()
+                (running,) = await tools.list_automations()
+                cancelled = await tools.cancel_automation(task.automation_id)
+            finally:
+                runner.cancel()
+                await asyncio.gather(runner, return_exceptions=True)
+            runs = await automation_store.runs(task.automation_id)
+            marker = proactive_prompts.submit("Nothing was reported before this.")
+            async with asyncio.timeout(5):
+                first_prompt = await anext(aiter(proactive_prompts.prompts()))
+        return running, cancelled, runs, first_prompt is marker
+
+    running, cancelled, runs, nothing_reported = asyncio.run(exercise())
+
+    assert running.status is AutomationStatus.RUNNING
+    assert cancelled.status is AutomationStatus.CANCELLED
+    assert [run.outcome for run in runs] == [RunOutcome.CANCELLED]
+    assert nothing_reported
+
+
+def test_a_task_past_its_time_limit_reports_what_it_has_found():
+    async def answers(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+        if any("<deadline>" in text for text in _dialogue(request)):
+            yield ModelChunk(text="Bisher: Sencha ist mild.")
+        else:
+            # The time limit passes while the model is still working.
+            await asyncio.sleep(0.05)
+            yield ModelChunk(text="Ich suche noch.")
+
+    async def exercise():
+        background_work = BackgroundWork(Agent(model=CallbackModel(answers)))
+        async with asyncio.timeout(5):
+            return await background_work.run(
+                "Teesorten vergleichen", timedelta(milliseconds=1)
+            )
+
+    result = asyncio.run(exercise())
+
+    assert result.text == "Bisher: Sencha ist mild."
+    assert not result.finished
 
 
 def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
@@ -204,6 +296,11 @@ async def _add_due_routine(directory: Path, instruction: str):
             cron="0 7 * * *",
             timezone="Europe/Berlin",
         )
+
+
+async def _start_task(directory: Path, instruction: str):
+    async with _scheduler(directory) as scheduler:
+        return await scheduler.start_task(instruction)
 
 
 async def _automations(directory: Path):
