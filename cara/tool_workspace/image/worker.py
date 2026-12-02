@@ -12,22 +12,29 @@ from harnessed.tools.workspace import LocalShell, ProcessState, ShellProcess
 
 
 def _skills(name: str | None) -> str | list[dict]:
-    directory = Path("/workspace/skills")
+    # A workspace SKILL.md shadows the image's copy for both discovery and loading.
+    folders = {
+        path.parent.name: path.parent
+        for root in (Path("/opt/cara/skills"), Path("/workspace/skills"))
+        for path in root.glob("*/SKILL.md")
+        if path.is_file()
+    }
     if name is not None:
         if not name or Path(name).name != name or name in (".", ".."):
             raise ValueError("Provide the skill directory name")
-        _, body = read_skill(directory / name, body=True)
+        if name not in folders:
+            raise ValueError(f"Unknown skill: {name}")
+        _, body = read_skill(folders[name], body=True)
         if body is None or len(body.encode()) > 32_768:
             raise ValueError("SKILL.md must fit in 32 KiB")
         return body
     entries = []
-    for folder in sorted(directory.iterdir()):
-        if (folder / "SKILL.md").is_file():
-            try:
-                info, _ = read_skill(folder)
-                entries.append({"name": info.name, "description": info.description})
-            except ValueError as error:
-                entries.append({"name": folder.name, "error": str(error)})
+    for skill_name, folder in sorted(folders.items()):
+        try:
+            info, _ = read_skill(folder)
+            entries.append({"name": info.name, "description": info.description})
+        except ValueError as error:
+            entries.append({"name": skill_name, "error": str(error)})
     return entries
 
 
