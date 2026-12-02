@@ -12,9 +12,9 @@ from harnessed.models import ToolMessage
 from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.core.agent import CaraAgent
-from cara.core.voice.lifecycle import UserTurnStarted, WakeWordDetected
+from cara.agent import CaraAgent
 from cara.extensions.hue import HueActivity, HueSkills
+from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
 _ROOM_ID = "00000000-0000-4000-8000-000000000010"
 _SCENE_ID = "00000000-0000-4000-8000-000000000011"

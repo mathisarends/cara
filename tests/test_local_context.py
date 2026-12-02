@@ -10,10 +10,10 @@ from harnessed.models import ModelRequest, SystemMessage
 from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
-from cara.core.agent import CaraAgent
-from cara.core.threads import ThreadStore
+from cara.agent import CaraAgent
 from cara.extensions.clock import Clock
 from cara.extensions.memory import Memory
+from cara.threads import ThreadStore
 
 
 def test_clock_resolves_date_and_weekday_across_the_date_line():

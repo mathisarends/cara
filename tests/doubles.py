@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from harnessed import Plugin, events, hook, needs, tool
 
-from cara.core.agent import AgentStarted, Conversation
-from cara.core.audio import (
+from cara.agent import AgentStarted, Conversation, ProactivePrompts
+from cara.audio import (
     AudioDeviceFactory,
     AudioDevices,
     AudioFormat,
@@ -17,14 +17,15 @@ from cara.core.audio import (
     AudioInput,
     AudioOutput,
 )
-from cara.core.voice.activation import Activation, ActivationSource
-from cara.core.voice.hooks import BargeInSignal
-from cara.core.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
-from cara.core.voice.spoken import (
+from cara.voice.activation import Activation, ActivationSource
+from cara.voice.hooks import BargeInSignal
+from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
+from cara.voice.spoken import (
     BackendAudio,
     BackendEvent,
     StartedTurn,
     StartTurn,
+    TurnAlreadyActiveError,
     TurnRef,
     VoiceBackend,
 )
@@ -63,6 +64,10 @@ class FakeVoiceBackend(VoiceBackend):
         self.inputs: list[tuple[TurnRef, int]] = []
         self.commands: list[EndInput | Interrupt | PlaybackCompleted] = []
         self.input_error: Exception | None = None
+        self.assistant_prompts: list[str] = []
+        # While true the backend refuses assistant turns, as when it still
+        # listens for a follow-up.
+        self.busy = False
         self.close_calls = 0
 
     @property
@@ -95,6 +100,14 @@ class FakeVoiceBackend(VoiceBackend):
     async def start_turn(self, request: StartTurn) -> StartedTurn:
         turn = TurnRef(uuid4())
         self.start_requests.append(request)
+        self.started_turns.append(turn)
+        return StartedTurn(turn=turn)
+
+    async def start_assistant_turn(self, prompt: str) -> StartedTurn:
+        if self.busy:
+            raise TurnAlreadyActiveError("A voice turn is already active")
+        turn = TurnRef(uuid4())
+        self.assistant_prompts.append(prompt)
         self.started_turns.append(turn)
         return StartedTurn(turn=turn)
 
@@ -239,25 +252,40 @@ class RecordingObserver(VoiceLifecycleObserver):
 
 
 class ScriptedPrompts(Plugin):
+    """Send prompts, then run ``proactive`` turns the assistant starts itself."""
+
     _conversation = needs(Conversation)
+    _proactive_prompts = needs(ProactivePrompts)
 
     def __init__(
-        self, *prompts: str, on_reply: Callable[[str], None] | None = None
+        self,
+        *prompts: str,
+        on_reply: Callable[[str], None] | None = None,
+        proactive: int = 0,
     ) -> None:
         super().__init__()
         self._prompts = prompts
         self._on_reply = on_reply
+        self._proactive = proactive
 
     @hook(AgentStarted)
     async def _send_prompts(self, event: AgentStarted) -> None:
         for prompt in self._prompts:
-            deltas: list[str] = []
-            async with self._conversation.stream(prompt) as stream:
-                async for update in stream:
-                    if isinstance(update, events.TextDeltaEvent):
-                        deltas.append(update.text)
-            if self._on_reply is not None:
-                self._on_reply("".join(deltas))
+            await self._send(prompt)
+        if self._proactive:
+            async with asyncio.timeout(10):
+                proactive_prompts = aiter(self._proactive_prompts.prompts())
+                for _ in range(self._proactive):
+                    await self._send(await anext(proactive_prompts))
+
+    async def _send(self, prompt: str) -> None:
+        deltas: list[str] = []
+        async with self._conversation.stream(prompt) as stream:
+            async for update in stream:
+                if isinstance(update, events.TextDeltaEvent):
+                    deltas.append(update.text)
+        if self._on_reply is not None:
+            self._on_reply("".join(deltas))
 
 
 class Calculator(Plugin):

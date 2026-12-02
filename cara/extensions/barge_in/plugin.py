@@ -1,13 +1,13 @@
 from harnessed import Plugin, PluginScope, hook, needs
 
-from cara.core.audio import BufferedAudioInput
-from cara.core.voice.activation import ActivationKind
-from cara.core.voice.hooks import (
+from cara.audio import BufferedAudioInput
+from cara.extensions.barge_in.speech import SpeechBargeIn
+from cara.voice.activation import ActivationKind
+from cara.voice.hooks import (
     BargeInSignal,
     CollectVoiceInputs,
     RespondingActivation,
 )
-from cara.extensions.barge_in.speech import SpeechBargeIn
 
 
 class InterruptOnSpeech(Plugin):

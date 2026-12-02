@@ -3,19 +3,19 @@ from uuid import uuid4
 
 from harnessed.kernel import Scope
 
-from cara.core.audio import AudioPlayback
-from cara.core.voice.lifecycle import (
-    AssistantTurnStarted,
-    VoiceConversationEnded,
-    VoiceLifecycleEvent,
-    WakeWordDetected,
-)
-from cara.core.voice.lifecycle.events import SessionStopped, VoiceOpening
+from cara.audio import AudioPlayback
 from cara.extensions.earcons.plugin import (
     DEFAULT_SOUNDS_DIR,
     Earcon,
     Earcons,
 )
+from cara.voice.lifecycle import (
+    AssistantTurnStarted,
+    VoiceConversationEnded,
+    VoiceLifecycleEvent,
+    WakeWordDetected,
+)
+from cara.voice.lifecycle.events import SessionStopped, VoiceOpening
 
 
 class _RecordingPlayback(AudioPlayback):

@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from cara.core.audio import AudioOutput, AudioPlayer
+from cara.audio import AudioOutput, AudioPlayer
 
 
 class _RecordingOutput(AudioOutput):

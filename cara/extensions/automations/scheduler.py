@@ -1,0 +1,254 @@
+import asyncio
+import logging
+from contextlib import AsyncExitStack
+from datetime import datetime, timedelta
+from types import TracebackType
+from typing import Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from croniter import croniter
+from tzlocal import get_localzone_name
+
+from cara.agent import IsolatedTurns, ProactivePrompts
+from cara.extensions.automations.models import (
+    Automation,
+    AutomationKind,
+    AutomationStatus,
+    RunOutcome,
+)
+from cara.extensions.automations.settings import AutomationSettings
+from cara.extensions.automations.store import AutomationStore
+
+logger = logging.getLogger(__name__)
+
+# The loop also wakes at this interval, so a changed system clock or a
+# resumed machine delays a run by at most this long.
+_MAX_SLEEP_SECONDS = 60.0
+# A routine run this late is skipped; a reminder this late mentions the delay.
+_ON_TIME = timedelta(minutes=5)
+
+
+class Scheduler:
+    """Keep reminders and routines and carry them out when they are due.
+
+    A reminder speaks once in the current thread. A routine runs on a cron
+    schedule, each time as an isolated turn whose result Cara then tells the
+    user in the current thread. Enter the scheduler before use; it opens its
+    store.
+    """
+
+    def __init__(
+        self,
+        automation_store: AutomationStore,
+        settings: AutomationSettings | None = None,
+    ) -> None:
+        self._automation_store = automation_store
+        if settings is None:
+            settings = AutomationSettings()
+        self._settings = settings
+        self._changed = asyncio.Event()
+        self._resources = AsyncExitStack()
+
+    async def __aenter__(self) -> Self:
+        await self._resources.enter_async_context(self._automation_store)
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        await self._resources.aclose()
+
+    async def remind(self, message: str, at: datetime) -> Automation:
+        reminder = await self._automation_store.add(
+            AutomationKind.REMINDER, message, at
+        )
+        self._changed.set()
+        return reminder
+
+    async def add_routine(
+        self, instruction: str, cron: str, timezone: str | None = None
+    ) -> Automation:
+        """Schedule a routine; raises ``ValueError`` for an invalid schedule."""
+        if timezone is None:
+            timezone = get_localzone_name()
+        next_run_at = _next_occurrence(cron, timezone, _now())
+        routine = await self._automation_store.add(
+            AutomationKind.ROUTINE,
+            instruction,
+            next_run_at,
+            cron=cron,
+            timezone=timezone,
+        )
+        self._changed.set()
+        return routine
+
+    async def automations(self, *, include_finished: bool = False) -> list[Automation]:
+        return await self._automation_store.automations(
+            include_finished=include_finished
+        )
+
+    async def cancel(self, automation_id: str) -> Automation | None:
+        automation = await self._automation_store.cancel(automation_id)
+        self._changed.set()
+        return automation
+
+    async def run(
+        self, proactive_prompts: ProactivePrompts, isolated_turns: IsolatedTurns
+    ) -> None:
+        """Carry out due automations until cancelled."""
+        await self._automation_store.interrupt_unfinished_runs()
+        async with asyncio.TaskGroup() as routines:
+            while True:
+                self._changed.clear()
+                now = _now()
+                for automation in await self._automation_store.due(now):
+                    match automation.kind:
+                        case AutomationKind.REMINDER:
+                            await self._remind(automation, now, proactive_prompts)
+                        case AutomationKind.ROUTINE:
+                            await self._start_routine(
+                                automation,
+                                now,
+                                routines,
+                                proactive_prompts,
+                                isolated_turns,
+                            )
+                await self._sleep(now)
+
+    async def _remind(
+        self,
+        reminder: Automation,
+        now: datetime,
+        proactive_prompts: ProactivePrompts,
+    ) -> None:
+        late_by = now - _due_at(reminder)
+        if late_by > self._settings.catch_up:
+            run_id = await self._automation_store.claim(
+                reminder, status=AutomationStatus.MISSED, next_run_at=None
+            )
+            if run_id is not None:
+                logger.info(
+                    "Reminder %s is too late to deliver", reminder.automation_id
+                )
+                await self._automation_store.finish_run(run_id, RunOutcome.MISSED)
+            return
+        run_id = await self._automation_store.claim(
+            reminder, status=AutomationStatus.DONE, next_run_at=None
+        )
+        if run_id is None:
+            return
+        prompt = _reminder_prompt(reminder, late_by)
+        proactive_prompts.submit(prompt)
+        await self._automation_store.finish_run(run_id, RunOutcome.COMPLETED)
+
+    async def _start_routine(
+        self,
+        routine: Automation,
+        now: datetime,
+        routines: asyncio.TaskGroup,
+        proactive_prompts: ProactivePrompts,
+        isolated_turns: IsolatedTurns,
+    ) -> None:
+        assert routine.cron is not None and routine.timezone is not None
+        following = _next_occurrence(routine.cron, routine.timezone, now)
+        run_id = await self._automation_store.claim(
+            routine, status=AutomationStatus.SCHEDULED, next_run_at=following
+        )
+        if run_id is None:
+            return
+        if now - _due_at(routine) > _ON_TIME:
+            # A routine is about its moment, so a late run is not worth having.
+            logger.info("Skipping the late run of routine %s", routine.automation_id)
+            await self._automation_store.finish_run(run_id, RunOutcome.MISSED)
+            return
+        routines.create_task(
+            self._run_routine(routine, run_id, proactive_prompts, isolated_turns),
+            name=f"routine-{routine.automation_id}",
+        )
+
+    async def _run_routine(
+        self,
+        routine: Automation,
+        run_id: int,
+        proactive_prompts: ProactivePrompts,
+        isolated_turns: IsolatedTurns,
+    ) -> None:
+        try:
+            result = await isolated_turns.run(_routine_prompt(routine))
+        except Exception as error:
+            logger.exception("Routine %s failed", routine.automation_id)
+            await self._automation_store.finish_run(
+                run_id, RunOutcome.FAILED, str(error)
+            )
+            return
+        await self._automation_store.finish_run(run_id, RunOutcome.COMPLETED, result)
+        if result.strip():
+            report = _routine_report(routine, result)
+            proactive_prompts.submit(report)
+
+    async def _sleep(self, now: datetime) -> None:
+        next_run_at = await self._automation_store.next_run_at()
+        seconds = _MAX_SLEEP_SECONDS
+        if next_run_at is not None:
+            until_due = (next_run_at - now).total_seconds()
+            seconds = min(max(until_due, 0.0), _MAX_SLEEP_SECONDS)
+        try:
+            async with asyncio.timeout(seconds):
+                await self._changed.wait()
+        except TimeoutError:
+            pass
+
+
+def _next_occurrence(cron: str, timezone: str, after: datetime) -> datetime:
+    if not croniter.is_valid(cron):
+        raise ValueError(f"{cron!r} is not a valid cron expression")
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise ValueError(f"{timezone!r} is not an IANA time zone") from error
+    occurrence = croniter(cron, after.astimezone(zone)).get_next(datetime)
+    return occurrence.astimezone()
+
+
+def _due_at(automation: Automation) -> datetime:
+    due_at = automation.next_run_at
+    assert due_at is not None, "only scheduled automations are due"
+    return due_at
+
+
+def _reminder_prompt(reminder: Automation, late_by: timedelta) -> str:
+    set_at = reminder.created_at.strftime("%H:%M on %A")
+    lines = [
+        f"[Automation] A reminder the user set at {set_at} is due now.",
+        f"Reminder: {reminder.instruction}",
+        "Remind the user now in one or two short spoken sentences.",
+    ]
+    if late_by > _ON_TIME:
+        due_at = _due_at(reminder).strftime("%H:%M on %A")
+        lines.append(f"It was due at {due_at}; say briefly that it comes late.")
+    return "\n".join(lines)
+
+
+def _routine_prompt(routine: Automation) -> str:
+    return (
+        f"[Automation] Carry out this routine now: {routine.instruction}\n"
+        f"It runs on the cron schedule {routine.cron} ({routine.timezone}). "
+        "Nobody is listening during this run and you cannot ask questions. "
+        "Your final answer is passed on to the user by voice, so write only "
+        "what they should hear, in a few short sentences."
+    )
+
+
+def _routine_report(routine: Automation, result: str) -> str:
+    return (
+        f"[Automation] The routine '{routine.instruction}' just ran in the "
+        f"background. Its result:\n{result}\n"
+        "Tell the user in short spoken sentences."
+    )
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from doubles import RecordingAudioOutput, StreamingAudioInput
 
-from cara.core.audio.devices import AudioDevices
+from cara.audio.devices import AudioDevices
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
 
 _RATE = 16_000
@@ -48,7 +48,9 @@ async def _capture(
     capture = devices.input.stream_chunks()
     cleaned = []
     confidence = []
-    with patch("cara.extensions.echo_cancellation.devices.monotonic", lambda: pos / _RATE):
+    with patch(
+        "cara.extensions.echo_cancellation.devices.monotonic", lambda: pos / _RATE
+    ):
         for pos in range(0, microphone.size, _CHUNK):
             # TTS delivers bursts of 400 ms while capture advances in 80 ms chunks.
             if pos % (5 * _CHUNK) == 0:

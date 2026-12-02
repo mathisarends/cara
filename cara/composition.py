@@ -6,11 +6,14 @@ from harnessed import Plugin
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace
 
-from cara.core.agent import CaraAgent
-from cara.core.audio.plugin import BufferedAudio, Devices
-from cara.core.speech import SpeechToText, TextToSpeech
-from cara.core.threads import ThreadStore
-from cara.core.voice import SpokenConversation, VoiceTurns
+from cara.agent import CaraAgent
+from cara.audio.plugin import BufferedAudio, Devices
+from cara.extensions.automations import (
+    Automations,
+    AutomationStore,
+    AutomationTools,
+    Scheduler,
+)
 from cara.extensions.barge_in import InterruptOnSpeech
 from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
@@ -28,6 +31,9 @@ from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSett
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
 from cara.settings import load_settings
+from cara.speech import SpeechToText, TextToSpeech
+from cara.threads import ThreadStore
+from cara.voice import SpokenConversation, VoiceTurns
 
 
 def run_agent() -> None:
@@ -43,8 +49,10 @@ def create_agent() -> CaraAgent:
     cara_directory = Path.home() / ".cara"
     settings = load_settings(cara_directory / "cara.yml")
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
-    runtime_plugins = _runtime_plugins(cara_directory)
-    session_plugins = _session_plugins(cara_directory, thread_store)
+    automation_store = AutomationStore(cara_directory / "automations.sqlite3")
+    scheduler = Scheduler(automation_store, settings.automations)
+    runtime_plugins = _runtime_plugins(cara_directory, scheduler)
+    session_plugins = _session_plugins(cara_directory, thread_store, scheduler)
     compaction = Compaction(at=0.8)
     context = Context(max_tokens=64_000, compaction=compaction)
     return CaraAgent(
@@ -57,7 +65,7 @@ def create_agent() -> CaraAgent:
     )
 
 
-def _runtime_plugins(cara_directory: Path) -> list[Plugin]:
+def _runtime_plugins(cara_directory: Path, scheduler: Scheduler) -> list[Plugin]:
     device_factory = LocalDevices()
     echo_settings = EchoCancellationSettings()
     plugins: list[Plugin] = [
@@ -85,11 +93,14 @@ def _runtime_plugins(cara_directory: Path) -> list[Plugin]:
             min_speech_seconds=0.35,
             max_echo_confidence=0.5,
         ),
+        Automations(scheduler),
         VoiceTurns(max_echo_confidence=0.5),
     ]
 
 
-def _session_plugins(cara_directory: Path, thread_store: ThreadStore) -> list[Plugin]:
+def _session_plugins(
+    cara_directory: Path, thread_store: ThreadStore, scheduler: Scheduler
+) -> list[Plugin]:
     return [
         WebSearch(),
         Weather(),
@@ -101,6 +112,7 @@ def _session_plugins(cara_directory: Path, thread_store: ThreadStore) -> list[Pl
         SonosSkills(),
         SpotifySkills(),
         ThreadHistory(thread_store),
+        AutomationTools(scheduler),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
         Memory(cara_directory),
     ]

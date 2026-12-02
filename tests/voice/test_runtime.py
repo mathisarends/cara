@@ -18,19 +18,22 @@ from doubles import (
 )
 from harnessed.kernel import Scope
 
-from cara.core.audio import BufferedAudioInput
-from cara.core.voice.activation import (
+from cara.audio import BufferedAudioInput
+from cara.extensions.barge_in import InterruptOnWakeWord
+from cara.voice.activation import (
     ActivationKind,
     ListenActivation,
+    PromptActivation,
     WakeWordDetection,
 )
-from cara.core.voice.hooks import CollectVoiceInputs
-from cara.core.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
-from cara.core.voice.runtime import VoiceRuntime
-from cara.core.voice.spoken import (
+from cara.voice.hooks import CollectVoiceInputs
+from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
+from cara.voice.runtime import VoiceRuntime
+from cara.voice.spoken import (
     BackendAudioEnd,
     BackendAudioFrame,
     BackendStreamEndedError,
+    ConversationEnded,
     SessionClosed,
     StartTurn,
     TranscriptCompleted,
@@ -39,7 +42,6 @@ from cara.core.voice.spoken import (
     TurnRef,
     TurnStarted,
 )
-from cara.extensions.barge_in import InterruptOnWakeWord
 
 
 class _Harness:
@@ -174,10 +176,48 @@ def test_rejects_an_activation_while_a_turn_is_active(
             assert len(harness.backend.start_requests) == 1
             assert "WakeWordDetected" in harness.observer.names
 
-    with caplog.at_level("INFO", logger="cara.core.voice.runtime"):
+    with caplog.at_level("INFO", logger="cara.voice.runtime"):
         _run(scenario)
 
     assert "Ignoring the wake_word activation" in caplog.text
+
+
+def test_a_prompted_turn_waits_until_the_backend_is_free() -> None:
+    async def scenario() -> None:
+        async with _Harness() as harness:
+            turn = await harness.activate(sequence=0)
+            harness.activations.activate(PromptActivation("Remind them of the tea."))
+            await settle()
+            assert harness.backend.assistant_prompts == []
+
+            await harness.respond(turn)
+            harness.backend.emit_audio(BackendAudioEnd(turn))
+            await settle()
+            # Like the real backend, which listens for a follow-up by now.
+            harness.backend.busy = True
+            harness.backend.emit(TurnCompleted(turn))
+            await settle()
+            assert harness.backend.assistant_prompts == []
+
+            harness.backend.busy = False
+            harness.backend.emit(ConversationEnded("inactivity"))
+            await settle()
+            assert harness.backend.assistant_prompts == ["Remind them of the tea."]
+
+            prompted = harness.backend.started_turns[-1]
+            harness.backend.emit_audio(BackendAudioFrame(prompted, CHUNK))
+            await settle()
+
+        assert harness.output.chunks == [CHUNK, CHUNK]
+        assert harness.observer.names[-5:] == [
+            "VoiceConversationEnded",
+            "AssistantTurnStarted",
+            "AssistantSpeechStarted",
+            "VoiceTurnEnded",
+            "SessionStopped",
+        ]
+
+    _run(scenario)
 
 
 def test_barge_in_is_ignored_while_the_user_holds_the_floor() -> None:

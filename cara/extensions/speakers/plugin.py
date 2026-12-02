@@ -3,9 +3,9 @@ from pathlib import Path
 
 from harnessed import Plugin, PluginScope, hook
 
-from cara.core.speech.ports import SPEAKER_RECOGNITION
-from cara.core.voice.lifecycle import UserSpeechEnded
 from cara.extensions.speakers.recognizer import LocalSpeakerRecognizer
+from cara.speech.ports import SPEAKER_RECOGNITION
+from cara.voice.lifecycle import UserSpeechEnded
 
 logger = logging.getLogger(__name__)
 

@@ -30,7 +30,7 @@ To reproduce the synthetic voice test on Windows with the German OneCore voices 
 
 ## Configuration
 
-The agent, voice loop and shared audio and speech contracts live in [core/](cara/core/). Device adapters, speech providers and optional capabilities live in [extensions/](cara/extensions/).
+The agent, voice loop and shared audio and speech contracts live in the root of [cara/](cara/). Device adapters, speech providers and optional capabilities live in [extensions/](cara/extensions/).
 
 Set the model, plugins and their options in [composition.py](cara/composition.py). Move any settings from an existing YAML profile to the corresponding constructor there. The default composition uses local audio devices, echo cancellation, and `InterruptOnSpeech`.
 
@@ -38,9 +38,9 @@ Set the model, plugins and their options in [composition.py](cara/composition.py
 - Use `InterruptOnWakeWord()` in place of `InterruptOnSpeech` to interrupt with the wake word. Remove the interruption plugin to disable barge-in.
 - For Sonos playback, set `device_factory = SonosDeviceFactory(settings)` in the composition. Create `settings` with `SonosSettings(ip_address="…")` and import both classes from `cara.extensions.sonos`. Cara lowers background playback on the speaker while listening, including during follow-ups and interruptions, and releases it when capture ends.
 - Add `Earcons()` from `cara.extensions.earcons` to the runtime plugins to play sounds for voice events. `EchoCancellation` is enabled in the default runtime plugins.
-- Use `SpeechToText()` and `TextToSpeech()` from `cara.core.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
+- Use `SpeechToText()` and `TextToSpeech()` from `cara.speech` for live transcription and speech synthesis. The default composition configures both on one `Deepgram` client. Set `stt_model` or `tts_model` on `Deepgram` to select which roles it supplies. With `stt_model="flux-general-multi"`, pass `language_hints=["de", "en"]` to give Flux language hints.
 
-A speech provider plugin owns its client and registers either or both factories from `cara.core.speech.ports`. `STREAMING_STT_FACTORY` receives the microphone sample rate and returns a Vocalbin `StreamingSpeechToText` handle. `INCREMENTAL_TTS_FACTORY` receives the playback sample rate and returns a Vocalbin `IncrementalTextToSpeech` handle configured for raw mono PCM16. A Cartesia provider can use `client.stt(sample_rate=...)` and `client.tts(..., output_format=RawOutputFormat(sample_rate=...))`.
+A speech provider plugin owns its client and registers either or both factories from `cara.speech.ports`. `STREAMING_STT_FACTORY` receives the microphone sample rate and returns a Vocalbin `StreamingSpeechToText` handle. `INCREMENTAL_TTS_FACTORY` receives the playback sample rate and returns a Vocalbin `IncrementalTextToSpeech` handle configured for raw mono PCM16. A Cartesia provider can use `client.stt(sample_rate=...)` and `client.tts(..., output_format=RawOutputFormat(sample_rate=...))`.
 
 With Sonos and a separate microphone, Cara uses the PCM it sends to the speaker as the echo reference. It matches that audio against the microphone to track network delay and room reflections. At the default 16 kHz microphone rate, WebRTC AEC3 suppresses echo and a parallel adaptive filter helps preserve a quieter person speaking over playback. Wake word detection, barge-in and speech recognition use the cleaned microphone signal and its remaining similarity to playback. Audio from other apps on the speaker would need its own playback reference.
 
@@ -87,6 +87,16 @@ Set both rules under `threads` in `~/.cara/cara.yml`, as in [the example](exampl
 `ThreadHistory` gives Cara four tools. `new_thread` starts a fresh thread with the next turn, for example when the user changes the topic. `search_threads` finds messages in all threads through a SQLite FTS5 trigram index, so "Lampe" also matches "Schreibtischlampe". `list_threads` lists recent threads with their opening message, and `read_thread` reads one in order. Threads keep every message, including history that compaction has summarized.
 
 The system prompt is rendered once each time the session opens, so every model request in a voice conversation sends the same system text. Fixed instructions come first, followed by the workspace files from the most stable to the most changeable: `SOUL.md`, `TOOLS.md`, `USER.md`, `MEMORY.md`. Harnessed appends the skill catalog last. A file Cara edits during a conversation reaches the prompt when the next voice conversation opens. That keeps the prompt prefix stable for the provider's prompt cache.
+
+## Reminders and routines
+
+`AutomationTools` lets Cara schedule automations, and the `Automations` runtime plugin carries them out while Cara runs. They are stored in `~/.cara/automations.sqlite3`, so they survive restarts.
+
+- `remind` schedules a one-time reminder, either `in_minutes` or `at` a local ISO time. The tool returns the resolved time, which Cara confirms. When the reminder is due, Cara starts a turn in the current thread and speaks first. If the user is still talking or Cara is answering, the reminder waits until the voice session is free. Afterwards Cara listens for a reply as after any answer.
+- `schedule_routine` repeats an instruction on a five-field cron schedule in an IANA time zone, by default the device's. Each run is an isolated turn in a fresh session that no thread records, so its tool calls stay out of the conversation. Cara then tells the user the result in the current thread.
+- `list_automations` and `cancel_automation` show and cancel them.
+
+Prompts from the scheduler start with `[Automation]`, so the model and the thread history can tell them from the user's words. A run is marked as started before it begins, so a run interrupted by a crash is never repeated. A reminder that fell due while Cara was not running is still delivered up to 12 hours late and mentions the delay; after that it counts as missed. Set the grace period as `catch_up_hours` under `automations` in `cara.yml`. A routine run that is more than five minutes late is skipped, and the routine moves on to its next time.
 
 ## Device skills
 

@@ -5,7 +5,7 @@ from time import monotonic
 
 import numpy as np
 
-from cara.core.audio.ports import AudioInput, AudioOutput, EchoPresence
+from cara.audio.ports import AudioInput, AudioOutput, EchoPresence
 from cara.extensions.echo_cancellation.alignment import ReferenceAligner
 from cara.extensions.echo_cancellation.ports import EchoCanceller
 from cara.extensions.echo_cancellation.reference import PlaybackReference

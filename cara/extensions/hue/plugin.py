@@ -5,15 +5,15 @@ from pathlib import Path
 from harnessed import Plugin, SkillSource, hook
 from hueify import Hueify, MissingCredentialsError
 
-from cara.core.voice.lifecycle import (
+from cara.extensions.hue.actions import apply_action
+from cara.extensions.hue.rules import Activity, load_actions
+from cara.voice.lifecycle import (
     AssistantSpeechStarted,
     AssistantTurnStarted,
     UserTurnStarted,
     VoiceConversationEnded,
     WakeWordDetected,
 )
-from cara.extensions.hue.actions import apply_action
-from cara.extensions.hue.rules import Activity, load_actions
 
 logger = logging.getLogger(__name__)
 

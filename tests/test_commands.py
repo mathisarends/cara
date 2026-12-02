@@ -6,7 +6,7 @@ from harnessed.models import SystemMessage, ToolMessage
 from harnessed.plugins import LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.core.agent import CaraAgent
+from cara.agent import CaraAgent
 from cara.extensions.commands import Commands
 from cara.extensions.hue import HueSkills
 from cara.extensions.sonos import SonosSkills
