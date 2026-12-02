@@ -1,9 +1,15 @@
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from cara.audio.settings import AudioOutputSettings
 
 
-class SonosSettings(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class SonosSettings(AudioOutputSettings):
+    """Play through a Sonos speaker as audio clips over the local network."""
 
+    type: Literal["sonos"] = "sonos"
+    name: Annotated[str, Field(min_length=1)] = "sonos"
     ip_address: str = Field(min_length=1)
     local_host: str | None = None
     # Speech carries less energy than music, so clips play above the speaker's

@@ -7,7 +7,8 @@ from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace
 
 from cara.agent import CaraAgent
-from cara.audio.plugin import BufferedAudio, Devices
+from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
+from cara.audio.plugin import BufferedAudio, Devices, OutputSwitching
 from cara.extensions.automations import (
     Automations,
     AutomationStore,
@@ -20,9 +21,13 @@ from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.extensions.hue import HueActivity, HueSkills
-from cara.extensions.local_audio import LocalDevices
+from cara.extensions.local_audio import (
+    LocalMicrophone,
+    LocalOutputFactory,
+    LocalOutputSettings,
+)
 from cara.extensions.memory import Memory
-from cara.extensions.sonos import SonosSkills
+from cara.extensions.sonos import SonosOutputFactory, SonosSettings, SonosSkills
 from cara.extensions.speakers import SpeakerIdentification
 from cara.extensions.speakers.recognizer import DATABASE_FILENAME
 from cara.extensions.spotify import SpotifySkills
@@ -31,7 +36,7 @@ from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSett
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
 from cara.llms import ModelSwitching, SwitchableModel
-from cara.settings import load_settings
+from cara.settings import AnyAudioOutputSettings, load_settings
 from cara.speech import SpeechToText, TextToSpeech
 from cara.threads import ThreadStore
 from cara.voice import SpokenConversation, VoiceTurns
@@ -53,9 +58,14 @@ def create_agent() -> CaraAgent:
     automation_store = AutomationStore(cara_directory / "automations.sqlite3")
     scheduler = Scheduler(automation_store, settings.automations)
     switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
-    runtime_plugins = _runtime_plugins(cara_directory, scheduler)
+    output_factories = [
+        _audio_output_factory(output_settings)
+        for output_settings in settings.audio.outputs
+    ]
+    switchable_output = SwitchableOutput(output_factories, settings.audio.default)
+    runtime_plugins = _runtime_plugins(cara_directory, scheduler, switchable_output)
     session_plugins = _session_plugins(
-        cara_directory, thread_store, scheduler, switchable_model
+        cara_directory, thread_store, scheduler, switchable_model, switchable_output
     )
     # The window of the model Cara currently runs on sets when to compact.
     compaction = Compaction(at=settings.llms.compact_at)
@@ -70,8 +80,21 @@ def create_agent() -> CaraAgent:
     )
 
 
-def _runtime_plugins(cara_directory: Path, scheduler: Scheduler) -> list[Plugin]:
-    device_factory = LocalDevices()
+def _audio_output_factory(
+    output_settings: AnyAudioOutputSettings,
+) -> AudioOutputFactory:
+    match output_settings:
+        case LocalOutputSettings():
+            return LocalOutputFactory(output_settings)
+        case SonosSettings():
+            return SonosOutputFactory(output_settings)
+
+
+def _runtime_plugins(
+    cara_directory: Path, scheduler: Scheduler, switchable_output: SwitchableOutput
+) -> list[Plugin]:
+    microphone_factory = LocalMicrophone()
+    device_factory = SwitchableOutputDevices(microphone_factory, switchable_output)
     echo_settings = EchoCancellationSettings()
     plugins: list[Plugin] = [
         Devices(device_factory),
@@ -108,9 +131,11 @@ def _session_plugins(
     thread_store: ThreadStore,
     scheduler: Scheduler,
     switchable_model: SwitchableModel,
+    switchable_output: SwitchableOutput,
 ) -> list[Plugin]:
     return [
         ModelSwitching(switchable_model),
+        OutputSwitching(switchable_output),
         WebSearch(),
         Weather(),
         Clock(),
