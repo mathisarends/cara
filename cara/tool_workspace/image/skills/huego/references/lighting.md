@@ -1,0 +1,7 @@
+# Set and verify lighting
+
+- “Warm light in the kitchen at 30%, slowly” maps to `huego room update ROOM_ID --on --brightness 30 --temperature 2700 --transition 3 --json`. Substitute the resolved ID. The bridge applies the settings in one grouped write. Temperature is in kelvin and transition time is in seconds.
+- “Dim the desk lamp by ten points” uses `huego light update LIGHT_ID --brightness-delta -10 --json`. “Dim it to 10%” uses `--brightness 10`. If a relative update times out, inspect the lamp before retrying so it doesn't dim twice.
+- For a colour request, `huego light get LIGHT_ID --json` shows the lamp's capabilities. Use `huego light update LIGHT_ID --on --color blue --json` on a colour-capable lamp. For “turn off the kitchen”, use `huego room update ROOM_ID --off --json`.
+
+Read the addressed resource back with `huego room get ROOM_ID --json`, `huego zone get ZONE_ID --json` or `huego light get LIGHT_ID --json`. Allow a requested fade to finish before checking final brightness. If the bridge is unreachable, use `huego bridge get --json` to distinguish a connection problem from an unknown light.

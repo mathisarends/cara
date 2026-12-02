@@ -13,3 +13,7 @@ For “add this song to Road Trip”, capture the current item's URI with `spoti
 Use `spoti playlist add PLAYLIST_URI TRACK_URI --json` with the two resolved values. Multiple track or episode URIs can follow the playlist URI in the requested order. If the user asks for a new playlist, `spoti playlist create "Road Trip" --json` creates a private one by default. Use the URI from that response for subsequent additions.
 
 An append can create duplicate tracks. If the user says “only if missing”, check the playlist's pages first. After an uncertain write, inspect the contents before repeating the append.
+
+## Remove or replace items
+
+`spoti playlist remove PLAYLIST_URI TRACK_URI --json` removes every occurrence of that track. Use `playlist replace` when the request calls for overwriting the contents. `playlist delete` removes the playlist from the user's library.
