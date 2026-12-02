@@ -46,7 +46,7 @@ You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker,
 
 ### Optional
 
-- **Hue lights**: set `HUE_BRIDGE_IP` and `HUE_APP_KEY`. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"`. Ask Cara which lights should react to her, or start from [the example rules](examples/hue.yaml) in `~/.cara/hue.yaml`.
+- **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 

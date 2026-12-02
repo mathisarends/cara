@@ -110,3 +110,36 @@ def test_interrupt_clears_the_output_and_drops_later_audio() -> None:
 
     assert output.chunks == []
     assert output.clear_calls == 1
+
+
+def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> None:
+    class BufferedSpeaker(RecordingAudioOutput):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fetched = asyncio.Event()
+
+        async def wait_for_playout(self) -> None:
+            await self.fetched.wait()
+
+    async def run() -> None:
+        speaker = BufferedSpeaker()
+        controller, _ = _controller(speaker)
+        read_level = controller.observe_speech()
+        turn = TurnRef(uuid4())
+        await controller.select(turn)
+        # A network speaker accepts this entire packet before fetching the clip.
+        loud = (12000).to_bytes(2, "little") * 4800
+        await controller.accept(BackendAudioFrame(turn, loud + bytes(len(loud))))
+        await settle()
+        assert read_level(turn.id) == 0
+        speaker.fetched.set()
+        await settle()
+        assert read_level(turn.id) == 1
+        assert read_level(uuid4()) == 0
+        await asyncio.sleep(0.23)
+        assert read_level(turn.id) == 0
+        await controller.accept(BackendAudioFrame(turn, loud))
+        await controller.interrupt()
+        assert read_level(turn.id) == 0
+
+    asyncio.run(run())

@@ -1,19 +1,29 @@
 import asyncio
 import logging
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
+from uuid import UUID
 
-from harnessed import Plugin, hook
+from harnessed import Plugin, PluginScope, hook
 from hueify import Hueify, MissingCredentialsError
 
 from cara.extensions.hue.actions import apply_action
-from cara.extensions.hue.rules import Activity, load_actions
+from cara.extensions.hue.ambient import AmbientLighting
+from cara.extensions.hue.rules import Activity, Ambient, load_rules
 from cara.voice.lifecycle import (
+    AssistantSpeechCompleted,
     AssistantSpeechStarted,
     AssistantTurnStarted,
+    SessionStarted,
+    SessionStopped,
     UserTurnStarted,
     VoiceConversationEnded,
+    VoiceTurnEnded,
+    VoiceTurnInterrupted,
     WakeWordDetected,
 )
+from cara.voice.lifecycle.events import VoiceOpening
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +34,42 @@ class HueActivity(Plugin):
     def __init__(self, rules_path: Path) -> None:
         super().__init__()
         self._rules_path = rules_path
+        self._ambient: AmbientLighting | None = None
+        self._observe_speech: Callable[[], Callable[[UUID], float]] | None = None
+        self._speech_level: Callable[[UUID], float] | None = None
+
+    async def setup(self, scope: PluginScope) -> None:
+        scope.effect(self._close)
+
+    @hook(VoiceOpening)
+    def _on_opening(self, event: VoiceOpening) -> None:
+        self._observe_speech = event.observe_speech
+
+    @hook(SessionStarted)
+    async def _warm_cache(self, event: SessionStarted) -> None:
+        try:
+            rules = await asyncio.to_thread(load_rules, self._rules_path)
+            if any(
+                isinstance(action, Ambient)
+                for actions in rules.values()
+                for action in actions
+            ):
+                await self._start_ambient()
+        except Exception:
+            logger.exception("Could not prepare Hue ambient feedback")
+
+    async def _start_ambient(self) -> AmbientLighting:
+        if self._ambient is None:
+            ambient = AmbientLighting()
+            try:
+                await ambient.start()
+            except BaseException:
+                await ambient.close()
+                raise
+            self._ambient = ambient
+            if self._observe_speech is not None:
+                self._speech_level = self._observe_speech()
+        return self._ambient
 
     @hook(WakeWordDetected)
     async def _on_wake_word(self, event: WakeWordDetected) -> None:
@@ -39,26 +85,69 @@ class HueActivity(Plugin):
 
     @hook(AssistantSpeechStarted)
     async def _on_speaking(self, event: AssistantSpeechStarted) -> None:
-        await self._apply_rules(Activity.SPEAKING)
+        await self._apply_rules(Activity.SPEAKING, event.turn_id)
+
+    @hook(AssistantSpeechCompleted, VoiceTurnInterrupted, VoiceTurnEnded)
+    async def _on_end(
+        self, event: AssistantSpeechCompleted | VoiceTurnInterrupted | VoiceTurnEnded
+    ) -> None:
+        if self._ambient:
+            await self._ambient.clear()
+
+    @hook(SessionStopped)
+    async def _on_stop(self, event: SessionStopped) -> None:
+        await self._close()
+
+    async def _close(self) -> None:
+        if self._ambient:
+            await self._ambient.close()
+            self._ambient = None
+        self._speech_level = None
+        self._observe_speech = None
 
     @hook(VoiceConversationEnded)
     async def _on_idle(self, event: VoiceConversationEnded) -> None:
         await self._apply_rules(Activity.IDLE)
 
-    async def _apply_rules(self, activity: Activity) -> None:
+    async def _apply_rules(
+        self, activity: Activity, turn_id: UUID | None = None
+    ) -> None:
         try:
-            actions = await asyncio.to_thread(load_actions, self._rules_path, activity)
-            if not actions:
+            rules = await asyncio.to_thread(load_rules, self._rules_path)
+            actions = rules.get(activity, [])
+            ambient_rules = [
+                action for action in actions if isinstance(action, Ambient)
+            ]
+            static_rules = [
+                action for action in actions if not isinstance(action, Ambient)
+            ]
+            if (
+                self._ambient
+                and activity != Activity.WAKE_WORD
+                and (not ambient_rules or static_rules)
+            ):
+                await self._ambient.clear()
+            if static_rules:
+                async with Hueify() as hue_bridge:
+                    for action in static_rules:
+                        try:
+                            await apply_action(hue_bridge, action)
+                        except Exception:
+                            logger.exception(
+                                "Hue %s failed for %s", activity, action.target
+                            )
+            if not ambient_rules:
                 return
-            async with Hueify() as hue_bridge:
-                for action in actions:
-                    try:
-                        await apply_action(hue_bridge, action)
-                    except Exception:
-                        logger.exception(
-                            "Hue %s failed for %s", activity, action.target
-                        )
+            ambient = await self._start_ambient()
+            level = (
+                partial(self._speech_level, turn_id)
+                if self._speech_level and turn_id
+                else None
+            )
+            ambient.show(activity, ambient_rules, level)
         except MissingCredentialsError:
             logger.warning("Hue activity needs HUE_BRIDGE_IP and HUE_APP_KEY")
         except Exception:
             logger.exception("Could not load Hue rules or connect for %s", activity)
+            if self._ambient and activity != Activity.WAKE_WORD:
+                await self._ambient.clear()

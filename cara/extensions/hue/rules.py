@@ -48,6 +48,10 @@ class Pulse(_ControlTarget):
     action: Literal["pulse"]
 
 
+class Ambient(_ControlTarget):
+    action: Literal["ambient"]
+
+
 class FadeOff(_ControlTarget):
     action: Literal["fade_off"]
     seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.3
@@ -67,14 +71,20 @@ class RecallScene(_Target):
 
 
 type LightAction = Pulse | FadeOff | _FadeOn
-type HueAction = Annotated[LightAction | RecallScene, Field(discriminator="action")]
+type StaticAction = LightAction | RecallScene
+type HueAction = Annotated[StaticAction | Ambient, Field(discriminator="action")]
 _rules = TypeAdapter(dict[Activity, list[HueAction]])
 
 
-def load_actions(path: Path, activity: Activity) -> list[HueAction]:
+def load_rules(path: Path) -> dict[Activity, list[HueAction]]:
     try:
         content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return []
+        return {}
     rules = _rules.validate_python(yaml.safe_load(content))
-    return rules.get(activity, [])
+    for activity in (Activity.WAKE_WORD, Activity.IDLE):
+        if any(isinstance(action, Ambient) for action in rules.get(activity, [])):
+            raise ValueError(
+                f"Ambient feedback needs a listening, thinking or speaking phase, got {activity}"
+            )
+    return rules

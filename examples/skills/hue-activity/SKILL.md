@@ -6,15 +6,19 @@ description: Configure which Philips Hue lights or rooms react to Cara's wake wo
 Read `hue.yaml` with `read_file`. If it is missing, create it with `write_file`. For an existing file, use `edit` to change the requested rule and preserve other entries.
 
 ```yaml
-wake_word:
-  - {kind: light, target: Desk, action: pulse}
+listening:
+  - {kind: room, target: Office, action: ambient}
 thinking:
-  - {kind: room, target: Office, action: scene, scene: Concentrate, lights: [Desk, Shelf]}
+  - {kind: room, target: Office, action: ambient}
 speaking:
-  - {kind: room, target: Office, action: fade_on, color: "#ffc080", brightness: 35, seconds: 0.5}
+  - {kind: room, target: Office, action: ambient}
 ```
 
 Each event (`wake_word`, `listening`, `thinking`, `speaking`, `idle`) takes a list. For `target`, `scene`, and each entry in `lights`, prefer a pair such as `{label: Desk, id: "<Hue resource UUID>"}` when you know the bridge ID. Keep the ID when a label changes. Cara addresses the ID even after a rename. A bare UUID or exact Hue name also works. If only a name is known, use it. If the target is unclear, ask which resource to use.
+
+Use `ambient` for feedback based on the user's current lights. Listening gently raises the brightness, thinking breathes slowly, and speaking follows the loudness of Cara's reply. Off lamps stay off. To switch from a speaking scene to this behavior, keep its target and light selection, replace the action with `ambient` and remove the `scene` field. Ambient feedback releases the lights when the phase ends. Leave `idle` empty unless the user specifically asks for another action.
+
+Cara keeps light settings current through the Hue event stream. For the fastest response, use the same targets across phases and a Hue Entertainment area containing exactly those lamps. The local UDP stream runs at 25 Hz when the area is available, all selected lights are on, their colors can be represented, and Cara has the matching `HUE_CLIENT_KEY` from `hueify setup`. Otherwise Cara uses slower, brightness-only fades on lit lamps. On Sonos, timing starts when the speaker fetches the clip.
 
 Use `action: scene` with the exact scene name or ID in the target room. Any room action accepts a `lights` list of room member names or IDs. Omit it for the whole room. An empty list skips the action. With selected lights, Cara applies each lamp's saved scene settings individually. Use `fade_on` for a single color.
 

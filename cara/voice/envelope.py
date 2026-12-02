@@ -1,0 +1,47 @@
+from collections import deque
+from math import log10
+
+import numpy as np
+
+from cara.audio.models import AudioFormat
+
+
+class SpeechEnvelope:
+    """Short RMS windows on the output clock, including audio queued ahead of it."""
+
+    def __init__(self, audio_format: AudioFormat) -> None:
+        self._samples_per_second = audio_format.sample_rate * audio_format.channels
+        self._window = max(1, audio_format.sample_rate // 20) * audio_format.channels
+        self._windows: deque[tuple[float, float, float]] = deque()
+        self._origin: float | None = None
+        self._end = 0.0
+
+    def start(self, now: float) -> None:
+        self._origin = now
+
+    def append(self, pcm: bytes, now: float) -> None:
+        position = self._position(now)
+        self._end = max(self._end, position)
+        samples = np.frombuffer(pcm, dtype="<i2", count=len(pcm) // 2)
+        for offset in range(0, len(samples), self._window):
+            window = samples[offset : offset + self._window].astype(np.float32)
+            power = float(window @ window) / (len(window) * 32768**2)
+            # Map the useful speech range (-48 to -12 dBFS) to a gentle lift.
+            level = min(1.0, max(0.0, (10 * log10(max(power, 1e-10)) + 48) / 36))
+            start = self._end
+            self._end += len(window) / self._samples_per_second
+            self._windows.append((start, self._end, level))
+
+    def level(self, now: float) -> float:
+        if self._origin is None:
+            return 0.0
+        position = self._position(now)
+        if self._windows and self._windows[0][0] <= position:
+            return self._windows[0][2]
+        return 0.0
+
+    def _position(self, now: float) -> float:
+        position = 0.0 if self._origin is None else now - self._origin
+        while self._windows and self._windows[0][1] <= position:
+            self._windows.popleft()
+        return position

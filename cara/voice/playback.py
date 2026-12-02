@@ -1,10 +1,14 @@
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from time import monotonic
+from uuid import UUID
 
 from cara.audio.models import AudioFormat
 from cara.audio.player import AudioPlayer
 from cara.audio.ports import AudioOutput, AudioPlayback
+from cara.voice.envelope import SpeechEnvelope
 from cara.voice.spoken import (
     BackendAudio,
     BackendAudioEnd,
@@ -13,6 +17,7 @@ from cara.voice.spoken import (
 )
 
 _END = object()
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,11 +52,25 @@ class PlaybackController(AudioPlayback):
         if queue_size <= 0:
             raise ValueError("queue_size must be positive")
         self._player = AudioPlayer(output)
+        self._output = output
         self._format = audio_format
         self._notify = notify
         self._queue_size = queue_size
         self._selected: TurnRef | None = None
         self._response: _Response | None = None
+        self._metered_turn: tuple[UUID, SpeechEnvelope] | None = None
+        self._metering = False
+
+    def observe_speech(self) -> Callable[[UUID], float]:
+        """Enable the playback meter and return a reader scoped to a voice turn."""
+        self._metering = True
+        return self._speech_level
+
+    def _speech_level(self, turn_id: UUID) -> float:
+        metered = self._metered_turn
+        if metered is None or metered[0] != turn_id:
+            return 0.0
+        return metered[1].level(monotonic())
 
     async def play(self, audio: bytes) -> None:
         await self._player.play(audio)
@@ -103,9 +122,23 @@ class PlaybackController(AudioPlayback):
     async def _play_response(
         self, turn: TurnRef, queue: asyncio.Queue[bytes | object]
     ) -> None:
+        clock_task: asyncio.Task[None] | None = None
+        envelope: SpeechEnvelope | None = None
+
+        async def chunks() -> AsyncIterator[bytes]:
+            nonlocal clock_task, envelope
+            async for chunk in _drain(queue):
+                if self._metering:
+                    if envelope is None:
+                        envelope = SpeechEnvelope(self._format)
+                        self._metered_turn = (turn.id, envelope)
+                        clock_task = asyncio.create_task(self._start_clock(envelope))
+                    envelope.append(chunk, monotonic())
+                yield chunk
+
         try:
             await self._player.stream(
-                _drain(queue),
+                chunks(),
                 sample_rate=self._format.sample_rate,
                 channels=self._format.channels,
                 on_first_chunk=lambda: self._notify(PlaybackStarted(turn)),
@@ -115,9 +148,23 @@ class PlaybackController(AudioPlayback):
         except Exception as error:  # noqa: BLE001 - forward the device error to the turn owner
             self._notify(PlaybackFinished(turn, error))
             return
+        finally:
+            if self._metered_turn is not None and self._metered_turn[1] is envelope:
+                self._metered_turn = None
+            if clock_task is not None:
+                clock_task.cancel()
+                await asyncio.gather(clock_task, return_exceptions=True)
         self._notify(PlaybackFinished(turn))
 
+    async def _start_clock(self, envelope: SpeechEnvelope) -> None:
+        try:
+            await self._output.wait_for_playout()
+            envelope.start(monotonic())
+        except Exception:
+            logger.exception("Could not anchor speech feedback to the audio output")
+
     async def _cancel_response(self) -> None:
+        self._metered_turn = None
         response, self._response = self._response, None
         if response is not None:
             await response.cancel()

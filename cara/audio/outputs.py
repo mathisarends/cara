@@ -104,6 +104,9 @@ class SwitchableOutput(AudioOutput):
     def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
         return self._current.duck_while_listening()
 
+    async def wait_for_playout(self) -> None:
+        await self._current.wait_for_playout()
+
     async def start(self, *, sample_rate: int, channels: int) -> None:
         selected = self._outputs[self._selected.name]
         previous = self._current
