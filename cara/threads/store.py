@@ -160,6 +160,23 @@ class ThreadStore:
         )
         return [_message(row) for row in rows]
 
+    async def user_messages_between(
+        self, after: datetime, until: datetime
+    ) -> list[StoredMessage]:
+        """Return what the user said in threads after ``after`` up to ``until``.
+
+        Messages come oldest first and are dated by when they were stored.
+        """
+        connection = self._require_connection()
+        rows = await connection.execute_fetchall(
+            "SELECT m.session_id, m.role, m.text, m.created_at FROM messages m "
+            "JOIN threads t ON t.session_id = m.session_id "
+            "WHERE m.role = 'user' AND m.created_at > ? AND m.created_at <= ? "
+            "ORDER BY m.created_at, m.id",
+            (after.timestamp(), until.timestamp()),
+        )
+        return [_message(row) for row in rows]
+
     async def search(self, query: str, *, limit: int) -> list[StoredMessage]:
         """Find thread messages that contain any of the query's words.
 

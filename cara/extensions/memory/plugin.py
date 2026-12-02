@@ -1,18 +1,9 @@
-from enum import StrEnum
 from pathlib import Path
 
 from harnessed import Instructions, Plugin, PluginScope, SystemPrompt
 from harnessed.tools.workspace import LocalFileSystem
 
-
-class _WorkspaceFile(StrEnum):
-    # Ordered from most to least stable, so a changed note invalidates as little
-    # of the cached prompt prefix as possible.
-    SOUL = "SOUL.md"
-    TOOLS = "TOOLS.md"
-    USER = "USER.md"
-    MEMORY = "MEMORY.md"
-
+from cara.extensions.memory.workspace import WorkspaceFile
 
 _INSTRUCTIONS = (
     "Four Markdown files in your workspace persist across conversations:\n"
@@ -28,6 +19,10 @@ _INSTRUCTIONS = (
     "Mark each entry (said) when the user stated it or (inferred) when you "
     "concluded it. Save what will matter in later conversations, not what only "
     "matters now. After you change a file, read it before you edit it again.\n\n"
+    "Each night you consolidate the user's messages from earlier threads into "
+    "USER.md and MEMORY.md. DREAMS.md lists each entry added or updated that "
+    "way with the messages behind it. Read it when the user asks what you "
+    "remembered overnight or why an entry exists.\n\n"
     "For questions about 'here' or 'near me', use the device location in USER.md. "
     "If the location is unknown, ask for the town or postcode and wait for the answer. "
     "Save the location in USER.md, then continue with the original question. "
@@ -56,7 +51,7 @@ class Memory(Plugin, slot="memory"):
 
     async def _render_files(self, _scope: PluginScope) -> str | None:
         sections = []
-        for workspace_file in _WorkspaceFile:
+        for workspace_file in WorkspaceFile:
             text = await _read_text(self._workspace_files, Path(workspace_file))
             if text and text.strip():
                 section = (
