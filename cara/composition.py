@@ -2,12 +2,14 @@ import asyncio
 import logging
 from pathlib import Path
 
+from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
 from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
 from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.hue import HueActivity, HueRules, HueSettingsTools
+from cara.hue import HueActivity
 from cara.memory import Memory
 from cara.speakers import SpeakerIdentification
 from cara.speakers.recognizer import DATABASE_FILENAME
@@ -50,11 +52,14 @@ def create_agent() -> CaraAgent:
     web_search = WebSearch()
     weather = Weather()
     clock = Clock()
-    memory_directory = Path.home() / ".cara" / "memory"
+    cara_directory = Path.home() / ".cara"
+    memory_directory = cara_directory / "memory"
     memory = Memory(memory_directory)
-    hue_rules = HueRules(Path.home() / ".cara" / "hue.yaml")
-    hue_activity = HueActivity(hue_rules)
-    hue_settings = HueSettingsTools(hue_rules)
+    workspace = LocalWorkspace(root=cara_directory)
+    filesystem = Filesystem()
+    skills_directory = Path(__file__).parent / "skills"
+    skills = Skills(skills_directory)
+    hue_activity = HueActivity(cara_directory / "hue.yaml")
 
     runtime_plugins = [
         devices,
@@ -65,12 +70,20 @@ def create_agent() -> CaraAgent:
         speech_to_text,
         text_to_speech,
     ]
-    speakers = Path.home() / ".cara" / "speakers"
+    speakers = cara_directory / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():
         speaker_identification = SpeakerIdentification(speakers)
         runtime_plugins.append(speaker_identification)
     runtime_plugins.extend([conversation, activation, barge_in, turns])
-    session_plugins = [web_search, weather, clock, memory, hue_settings]
+    session_plugins = [
+        web_search,
+        weather,
+        clock,
+        memory,
+        workspace,
+        filesystem,
+        skills,
+    ]
     return CaraAgent(
         "openai:gpt-4.1-mini",
         plugins=session_plugins,

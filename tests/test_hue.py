@@ -1,20 +1,23 @@
 import asyncio
 import json
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
-import pytest
+from doubles import ScriptedPrompts
+from harnessed import SkillTools
 from harnessed.kernel import Scope
-from harnessed.testing import mount_plugin
-from pydantic import ValidationError
+from harnessed.models import ToolMessage
+from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+from harnessed.testing import ScriptedModel, call, reply
 
-from cara.hue import HueActivity, HueRules, HueSettingsTools
+from cara.agent import CaraAgent
+from cara.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
 
 def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch):
     rules_path = tmp_path / ".cara" / "hue.yaml"
-    hue_rules = HueRules(rules_path)
     room_id, group_id, lamp_id = (str(uuid4()) for _ in range(3))
     room = {
         "id": room_id,
@@ -39,19 +42,44 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
 
     async def exercise():
-        activity = HueActivity(hue_rules)
-        settings = HueSettingsTools(hue_rules)
+        activity = HueActivity(rules_path)
         wake = WakeWordDetected("hey_mycroft", 0.9, 1)
         listening = UserTurnStarted(uuid4())
-        async with Scope() as scope, mount_plugin(settings) as tools:
+        async with Scope() as scope:
             await scope.plugin(activity)
             await scope.dispatch(wake)
-            assert await tools.list_hue_targets("room") == {room_id: "Office"}
-            content = "wake_word: [{kind: room, target: Office, action: pulse}]"
-            await tools.write_hue_rules(content)
-            with pytest.raises(ValidationError):
-                await tools.write_hue_rules(content.replace("pulse", "typo"))
-            assert await tools.read_hue_rules() == content
+            existing = "idle: []\n"
+            updated = (
+                existing + "wake_word: [{kind: room, target: Office, action: pulse}]\n"
+            )
+            model = ScriptedModel(
+                [
+                    call(SkillTools.load_skill, name="hue-activity"),
+                    call(Filesystem.write_file, path="hue.yaml", text=existing),
+                    call(Filesystem.read_file, path="hue.yaml"),
+                    call(Filesystem.edit, path="hue.yaml", old=existing, new=updated),
+                    reply("Saved."),
+                ]
+            )
+            prompts = ScriptedPrompts("Pulse the Office room on the wake word.")
+            skill_directory = Path(__file__).resolve().parents[1] / "cara" / "skills"
+            skills = Skills(skill_directory)
+            workspace = LocalWorkspace(root=rules_path.parent)
+            filesystem = Filesystem()
+            agent = CaraAgent(
+                model,
+                plugins=[workspace, filesystem, skills],
+                runtime_plugins=[prompts],
+            )
+            await agent.run()
+            results = [
+                m.text
+                for m in model.requests[-1].messages
+                if isinstance(m, ToolMessage)
+            ]
+            assert "fade_off" in results[0]
+            assert results[2] == existing
+            assert rules_path.read_text(encoding="utf-8") == updated
             await scope.dispatch(wake)
             rules_path.write_text(
                 f"listening: [{{kind: light, target: {lamp_id}, action: fade_on, brightness: 35}}]",

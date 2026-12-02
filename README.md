@@ -48,7 +48,7 @@ The default reference history is eight seconds. Cara allows up to four seconds o
 
 Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"` and follow the link-button prompt.
 
-Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara can list the bridge's lights and rooms, read the current YAML and save validated changes. It reads the file on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
+Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
 
 For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and substitute the exact Hue names or resource IDs. Each event accepts multiple targets. `pulse` requests the bridge's brief breathing effect. `fade_on` and `fade_off` leave the requested state in place. In the example the whole office switches off when the conversation ends. Set `idle: []` to skip that action, or save `{}` to disable all activity lighting.
 
