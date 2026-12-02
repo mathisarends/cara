@@ -1,7 +1,10 @@
-from harnessed import Plugin, PluginScope, hook, needs, observes
+from harnessed import Plugin, PluginScope, hook, needs, observes, tool
+from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, Conversation, ProactivePrompts
 from cara.audio import AudioOutput, BufferedAudioInput
+from cara.audio.devices import MICROPHONE_BUFFERS
+from cara.situation.rooms import RoomRouting
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 from cara.speech.ports import SPEAKER_RECOGNITION
 from cara.voice.acknowledgement import ACKNOWLEDGE
@@ -12,6 +15,27 @@ from cara.voice.lifecycle.trace import LifecycleTrace
 from cara.voice.runtime import VoiceRuntime
 from cara.voice.spoken import VoiceBackend
 from cara.voice.spoken.turns import SpokenTurns
+
+
+class RoomAnnouncements(Plugin):
+    def __init__(
+        self, room_routing: RoomRouting, proactive_prompts: ProactivePrompts
+    ) -> None:
+        super().__init__()
+        self._room_routing = room_routing
+        self._proactive_prompts = proactive_prompts
+
+    @tool
+    async def announce_in_room(self, room_id: str, message: str) -> str:
+        """Queue this exact spoken message in a room after the current conversation."""
+        try:
+            self._room_routing.speech_output(room_id)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        if not message.strip():
+            raise ToolError("An announcement needs a message")
+        self._proactive_prompts.submit(message, room_id=room_id, verbatim=True)
+        return f"Announcement queued for {room_id}"
 
 
 class SpokenConversation(Plugin):
@@ -43,14 +67,20 @@ class SpokenConversation(Plugin):
 class VoiceTurns(Plugin):
     """Run the voice session, including the turns the assistant starts itself."""
 
-    _audio_input = needs(BufferedAudioInput)
+    _microphones = needs(MICROPHONE_BUFFERS)
     _audio_output = needs(AudioOutput)
     _backend = needs(VoiceBackend)
     _proactive_prompts = needs(ProactivePrompts)
 
-    def __init__(self, *, max_echo_confidence: float = 0.5) -> None:
+    def __init__(
+        self,
+        *,
+        max_echo_confidence: float = 0.5,
+        room_routing: RoomRouting | None = None,
+    ) -> None:
         super().__init__()
         self._max_echo_confidence = max_echo_confidence
+        self._room_routing = room_routing
 
     async def setup(self, scope: PluginScope) -> None:
         trace = LifecycleTrace()
@@ -65,7 +95,8 @@ class VoiceTurns(Plugin):
     async def _listen(self, event: AgentStarted) -> None:
         runtime = VoiceRuntime(
             backend=self._backend,
-            audio_input=self._audio_input,
+            audio_input=self._microphones,
+            room_routing=self._room_routing,
             audio_output=self._audio_output,
             max_echo_confidence=self._max_echo_confidence,
             scope=self.scope,

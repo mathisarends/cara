@@ -6,6 +6,7 @@ from harnessed import Plugin, SystemPrompt, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
+from cara.situation.rooms import VOICE_ORIGIN
 from cara.threads.store import (
     StoredMessage,
     StoredThread,
@@ -44,7 +45,9 @@ class ThreadHistory(Plugin):
     @tool
     async def new_thread(self) -> str:
         """Start a new thread with the next user turn, without this history."""
-        await self._thread_store.start_thread()
+        origin = VOICE_ORIGIN.get()
+        scope = origin.thread_scope if origin is not None else None
+        await self._thread_store.start_thread(scope=scope)
         return (
             "The next turn starts a new thread. This one stays stored and searchable."
         )

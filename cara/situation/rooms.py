@@ -1,0 +1,97 @@
+import json
+from collections.abc import Awaitable, Callable, Mapping
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+type RoomLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+@dataclass(frozen=True, slots=True)
+class VoiceOrigin:
+    room_id: str
+    speaker: str | None = None
+
+    @property
+    def thread_scope(self) -> str:
+        if self.speaker is not None:
+            return f"speaker:{self.speaker}"
+        return f"room:{self.room_id}"
+
+
+VOICE_ORIGIN = ContextVar[VoiceOrigin | None]("cara.voice_origin", default=None)
+
+
+class RoomSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: RoomLabel
+    microphones: tuple[RoomLabel, ...] = ()
+    speech_output: RoomLabel | None = None
+    music_output: RoomLabel | None = None
+    hue_room: RoomLabel | None = None
+
+
+class RoomRouting:
+    """Resolve the microphone that accepted a wake word to its reply destination."""
+
+    def __init__(
+        self,
+        rooms: Mapping[str, RoomSettings],
+        *,
+        default_output: str,
+        select_output: Callable[[str], Awaitable[object]],
+    ) -> None:
+        self._rooms = rooms
+        self._select_output = select_output
+        self._default_output = default_output
+        self._origins: dict[str, str] = {}
+        for room_id, room in rooms.items():
+            for microphone in room.microphones:
+                self._origins[microphone] = room_id
+
+    async def accept_microphone(self, microphone: str) -> str:
+        room_id = self._origins[microphone]
+        await self.select_room(room_id)
+        return room_id
+
+    async def select_room(self, room_id: str | None) -> tuple[str, ...]:
+        if room_id is None:
+            # Old automations have no room. Use the configured startup output
+            # and wait for a fresh wake word to establish the next input.
+            await self._select_output(self._default_output)
+            return ()
+        output = self.speech_output(room_id)
+        await self._select_output(output)
+        return self._rooms[room_id].microphones
+
+    def speech_output(self, room_id: str) -> str:
+        room = self._rooms.get(room_id)
+        if room is None:
+            raise ValueError(f"Unknown room {room_id!r}")
+        output = room.speech_output
+        if output is None:
+            raise ValueError(f"No speech output for room {room_id!r}")
+        return output
+
+    def instructions(self, music_devices: Mapping[str, str]) -> str:
+        rooms = {
+            key: room.model_dump(exclude_none=True) for key, room in self._rooms.items()
+        }
+        return (
+            "Use the configured room directory for device routing. Each spoken turn "
+            "identifies its source room. An explicit room wins; 'here' always means "
+            "the source room. A follow-up about a previous device keeps that target. "
+            "For a new request use the source room. Use hue_room for room lighting "
+            "and music_output for music. Resolve Sonos music outputs by matching "
+            "the configured IP to discovery. Ask if a destination or capability is "
+            "missing or ambiguous. These mappings take precedence over TOOLS.md. "
+            "Changing lights or music leaves speech in the source room. For a "
+            "one-off announcement use announce_in_room with the requested text. Use "
+            "switch_audio_output only for explicit requests to speak elsewhere; "
+            "the next spoken user turn returns to its microphone's room. "
+            f"Rooms: {json.dumps(rooms, ensure_ascii=False)}. "
+            f"Music destinations by output: {json.dumps(dict(music_devices), ensure_ascii=False)}."
+        )

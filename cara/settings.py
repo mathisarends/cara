@@ -10,6 +10,7 @@ from cara.extensions.local_audio import LocalOutputSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.sonos import SonosSettings
 from cara.llms import LlmSettings
+from cara.situation.rooms import RoomLabel, RoomSettings
 from cara.threads import ThreadSettings
 
 AnyAudioOutputSettings = Annotated[
@@ -23,12 +24,19 @@ class AudioSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "local"
+    # Microphone ID to PortAudio input device index. Null uses the host default.
+    inputs: Annotated[
+        dict[RoomLabel, Annotated[int, Field(ge=0, strict=True)] | None],
+        Field(min_length=1),
+    ] = Field(default_factory=lambda: {"local": None})
     outputs: Annotated[tuple[AnyAudioOutputSettings, ...], Field(min_length=1)] = (
         LocalOutputSettings(),
     )
 
     @model_validator(mode="after")
     def _check_names(self) -> Self:
+        if len(set(self.inputs.values())) != len(self.inputs):
+            raise ValueError("audio input device indices must be unique")
         names = [output.name for output in self.outputs]
         duplicates = {name for name in names if names.count(name) > 1}
         if duplicates:
@@ -52,10 +60,46 @@ class CaraSettings(BaseModel):
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
     audio: AudioSettings = Field(default_factory=AudioSettings)
+    rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)
+
+    @model_validator(mode="after")
+    def _check_rooms(self) -> Self:
+        if not self.rooms:
+            if len(self.audio.inputs) > 1:
+                raise ValueError("multiple microphones require room assignments")
+            return self
+        assigned: set[str] = set()
+        outputs = {output.name for output in self.audio.outputs}
+        for room_id, room in self.rooms.items():
+            if room.microphones and room.speech_output is None:
+                raise ValueError(
+                    f"room {room_id!r} with a microphone needs speech_output"
+                )
+            for output in (room.speech_output, room.music_output):
+                if output is not None and output not in outputs:
+                    raise ValueError(
+                        f"unknown audio output {output!r} in room {room_id!r}"
+                    )
+            for microphone in room.microphones:
+                if microphone not in self.audio.inputs:
+                    raise ValueError(
+                        f"unknown microphone {microphone!r} in room {room_id!r}"
+                    )
+                if microphone in assigned:
+                    raise ValueError(
+                        f"microphone {microphone!r} assigned more than once"
+                    )
+                assigned.add(microphone)
+        missing = self.audio.inputs.keys() - assigned
+        if missing:
+            raise ValueError(
+                f"microphones without a room: {', '.join(sorted(missing))}"
+            )
+        return self
 
 
 def load_settings(path: Path) -> CaraSettings:

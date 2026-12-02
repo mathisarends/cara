@@ -1,12 +1,20 @@
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 
 from harnessed.kernel import Key
 
+from cara.audio.buffered_input import BufferedAudioInput
 from cara.audio.outputs import SwitchableOutput
 from cara.audio.ports import AudioInput, AudioOutput, EchoPresence
+
+
+@dataclass(frozen=True, slots=True)
+class NamedMicrophone:
+    name: str
+    input: AudioInput
+    echo_presence: EchoPresence | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,11 +22,14 @@ class AudioDevices:
     input: AudioInput
     output: AudioOutput
     echo_presence: EchoPresence | None = None
+    microphone_name: str = "local"
+    additional_microphones: tuple[NamedMicrophone, ...] = ()
 
 
 AUDIO_DEVICE_TRANSFORM = Key[Callable[[AudioDevices], AudioDevices]](
     "cara.audio.device_transform"
 )
+MICROPHONE_BUFFERS = Key[dict[str, BufferedAudioInput]]("cara.audio.microphones")
 
 
 class AudioDeviceFactory(ABC):
@@ -34,17 +45,27 @@ class AudioInputFactory(ABC):
 
 
 class SwitchableOutputDevices(AudioDeviceFactory):
-    """Pairs one microphone with the outputs Cara can switch between."""
+    """Open configured microphones alongside the shared speech outputs."""
 
     def __init__(
         self,
-        microphone_factory: AudioInputFactory,
+        microphone_factories: Mapping[str, AudioInputFactory],
         switchable_output: SwitchableOutput,
     ) -> None:
-        self._microphone_factory = microphone_factory
+        self._microphone_factories = microphone_factories
         self._switchable_output = switchable_output
 
     async def open(self, resources: AsyncExitStack) -> AudioDevices:
-        microphone = await self._microphone_factory.open(resources)
+        microphones = []
+        for name, factory in self._microphone_factories.items():
+            microphone = await factory.open(resources)
+            device = NamedMicrophone(name, microphone)
+            microphones.append(device)
+        primary, *others = microphones
         await resources.enter_async_context(self._switchable_output)
-        return AudioDevices(microphone, self._switchable_output)
+        return AudioDevices(
+            primary.input,
+            self._switchable_output,
+            microphone_name=primary.name,
+            additional_microphones=tuple(others),
+        )

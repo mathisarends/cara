@@ -21,6 +21,7 @@ class MicrophoneAudioInput(AudioInput):
         channels: int = 1,
         frames_per_chunk: int = 1_280,
         session: PortAudioSession | None = None,
+        device_index: int | None = None,
     ) -> None:
         if sample_rate <= 0:
             raise ValueError("sample_rate must be positive")
@@ -29,6 +30,7 @@ class MicrophoneAudioInput(AudioInput):
         if frames_per_chunk <= 0:
             raise ValueError("frames_per_chunk must be positive")
         self._sample_rate = sample_rate
+        self._device_index = device_index
         self._channels = channels
         self._frames_per_chunk = frames_per_chunk
         self._session = PortAudioSession() if session is None else session
@@ -100,6 +102,7 @@ class MicrophoneAudioInput(AudioInput):
             channels=self._channels,
             format=pyaudio.paInt16,
             input=True,
+            input_device_index=self._device_index,
             frames_per_buffer=self._frames_per_chunk,
         )
 

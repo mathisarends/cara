@@ -11,6 +11,7 @@ class BargeInSignal:
     """Marks the captured audio position at which the user took the floor."""
 
     sequence: int
+    microphone: str | None = None
 
 
 @dataclass

@@ -62,6 +62,9 @@ llms:
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
 audio:
+  # Optional named microphones. Values are PortAudio input device indices
+  # on this host; null selects the system default. Default: {local: null}.
+  # inputs: {local: null, living_mic: 3}
   # The output Cara speaks through at startup. She can switch to any listed
   # output with her switch_audio_output tool and change its volume; both
   # last until Cara restarts. Listing outputs replaces the default, which is
@@ -73,6 +76,7 @@ audio:
   outputs:
     - type: local
       name: desk
+      # device_index: 4  # Omit to use the host's default output.
       description: Speaker at the desk.
     - type: sonos
       name: wohnzimmer
@@ -81,6 +85,22 @@ audio:
       # The address Sonos fetches clips from. Set it to the host's LAN address
       # when Cara picks the wrong network interface, such as in a container.
       # local_host: 192.168.1.10
+# Optional. Omit rooms for the original single-room setup. Output names
+# reference audio.outputs. A room can have lights or speakers without a mic.
+# With rooms enabled, assign each configured microphone exactly once and give
+# every room that has a microphone a speech_output.
+# rooms:
+#   arbeitszimmer:
+#     name: Arbeitszimmer
+#     microphones: [local]
+#     speech_output: desk
+#     hue_room: Arbeitszimmer
+#   wohnzimmer:
+#     name: Wohnzimmer
+#     # microphones: [living_mic]  # Enable together with audio.inputs above.
+#     speech_output: wohnzimmer
+#     music_output: wohnzimmer
+#     hue_room: Wohnzimmer
 threads:
   # Start a new thread after this many hours without activity.
   # null keeps the thread going however long the pause.

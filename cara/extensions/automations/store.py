@@ -38,10 +38,12 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 """
 
-_COLUMNS = "id, kind, instruction, status, next_run_at, created_at, cron, timezone"
+_COLUMNS = (
+    "id, kind, instruction, status, next_run_at, created_at, cron, timezone, room_id"
+)
 
 type _AutomationRow = tuple[
-    str, str, str, str, float | None, float, str | None, str | None
+    str, str, str, str, float | None, float, str | None, str | None, str | None
 ]
 
 
@@ -65,6 +67,14 @@ class AutomationStore:
             await connection.execute("PRAGMA journal_mode=WAL")
             await connection.execute("PRAGMA synchronous=NORMAL")
             await connection.executescript(_SCHEMA)
+            await connection.execute("BEGIN IMMEDIATE")
+            columns = await connection.execute_fetchall(
+                "PRAGMA table_info(automations)"
+            )
+            if not any(row[1] == "room_id" for row in columns):
+                await connection.execute(
+                    "ALTER TABLE automations ADD COLUMN room_id TEXT"
+                )
             await connection.commit()
         except BaseException:
             await connection.close()
@@ -91,12 +101,13 @@ class AutomationStore:
         *,
         cron: str | None = None,
         timezone: str | None = None,
+        room_id: str | None = None,
     ) -> Automation:
         connection = self._require_connection()
         automation_id = uuid.uuid4().hex[:8]
         async with self._write_lock:
             await connection.execute(
-                f"INSERT INTO automations ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO automations ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     automation_id,
                     kind,
@@ -106,6 +117,7 @@ class AutomationStore:
                     time.time(),
                     cron,
                     timezone,
+                    room_id,
                 ),
             )
             await connection.commit()
@@ -249,7 +261,17 @@ class AutomationStore:
 
 
 def _automation(row: _AutomationRow) -> Automation:
-    automation_id, kind, instruction, status, next_run_at, created_at, cron, zone = row
+    (
+        automation_id,
+        kind,
+        instruction,
+        status,
+        next_run_at,
+        created_at,
+        cron,
+        zone,
+        room_id,
+    ) = row
     return Automation(
         automation_id=automation_id,
         kind=AutomationKind(kind),
@@ -259,6 +281,7 @@ def _automation(row: _AutomationRow) -> Automation:
         created_at=_local_time(created_at),
         cron=cron,
         timezone=zone,
+        room_id=room_id,
     )
 
 

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from croniter import croniter
 from tzlocal import get_localzone_name
 
-from cara.agent import IsolatedTurns, ProactivePrompts
+from cara.agent import IsolatedTurns, ProactivePrompts, PromptActivation
 from cara.extensions.automations.models import (
     Automation,
     AutomationKind,
@@ -61,15 +61,22 @@ class Scheduler:
     ) -> None:
         await self._resources.aclose()
 
-    async def remind(self, message: str, at: datetime) -> Automation:
+    async def remind(
+        self, message: str, at: datetime, *, room_id: str | None = None
+    ) -> Automation:
         reminder = await self._automation_store.add(
-            AutomationKind.REMINDER, message, at
+            AutomationKind.REMINDER, message, at, room_id=room_id
         )
         self._changed.set()
         return reminder
 
     async def add_routine(
-        self, instruction: str, cron: str, timezone: str | None = None
+        self,
+        instruction: str,
+        cron: str,
+        timezone: str | None = None,
+        *,
+        room_id: str | None = None,
     ) -> Automation:
         """Schedule a routine; raises ``ValueError`` for an invalid schedule."""
         if timezone is None:
@@ -81,6 +88,7 @@ class Scheduler:
             next_run_at,
             cron=cron,
             timezone=timezone,
+            room_id=room_id,
         )
         self._changed.set()
         return routine
@@ -107,7 +115,9 @@ class Scheduler:
                 for automation in await self._automation_store.due(now):
                     match automation.kind:
                         case AutomationKind.REMINDER:
-                            await self._remind(automation, now, proactive_prompts)
+                            await self._remind(
+                                automation, now, proactive_prompts, routines
+                            )
                         case AutomationKind.ROUTINE:
                             await self._start_routine(
                                 automation,
@@ -123,6 +133,7 @@ class Scheduler:
         reminder: Automation,
         now: datetime,
         proactive_prompts: ProactivePrompts,
+        tasks: asyncio.TaskGroup,
     ) -> None:
         late_by = now - _due_at(reminder)
         if late_by > self._settings.catch_up:
@@ -141,8 +152,8 @@ class Scheduler:
         if run_id is None:
             return
         prompt = _reminder_prompt(reminder, late_by)
-        proactive_prompts.submit(prompt)
-        await self._automation_store.finish_run(run_id, RunOutcome.COMPLETED)
+        scheduled = proactive_prompts.submit(prompt, room_id=reminder.room_id)
+        tasks.create_task(self._finish_delivery(run_id, scheduled))
 
     async def _start_routine(
         self,
@@ -184,12 +195,25 @@ class Scheduler:
                 run_id, RunOutcome.FAILED, str(error)
             )
             failure = _routine_failure(routine)
-            proactive_prompts.submit(failure)
+            proactive_prompts.submit(failure, room_id=routine.room_id)
             return
-        await self._automation_store.finish_run(run_id, RunOutcome.COMPLETED, result)
         if result.strip():
             report = _routine_report(routine, result)
-            proactive_prompts.submit(report)
+            scheduled = proactive_prompts.submit(report, room_id=routine.room_id)
+            await self._finish_delivery(run_id, scheduled, result)
+        else:
+            await self._automation_store.finish_run(
+                run_id, RunOutcome.COMPLETED, result
+            )
+
+    async def _finish_delivery(
+        self, run_id: int, scheduled: PromptActivation, detail: str | None = None
+    ) -> None:
+        if scheduled.delivery is not None and not await scheduled.delivery:
+            detail = f"Could not deliver speech to room {scheduled.room_id!r}"
+            await self._automation_store.finish_run(run_id, RunOutcome.FAILED, detail)
+            return
+        await self._automation_store.finish_run(run_id, RunOutcome.COMPLETED, detail)
 
     async def _sleep(self, now: datetime) -> None:
         next_run_at = await self._automation_store.next_run_at()
@@ -235,9 +259,12 @@ def _due_at(automation: Automation) -> datetime:
 
 
 def _routine_prompt(routine: Automation) -> str:
+    destination = (
+        f" The scheduled room is {routine.room_id}." if routine.room_id else ""
+    )
     return (
         f"[Automation] Carry out this routine now: {routine.instruction}\n"
-        f"It runs on the cron schedule {routine.cron} ({routine.timezone}). "
+        f"It runs on the cron schedule {routine.cron} ({routine.timezone}).{destination} "
         "Nobody is listening during this run and you cannot ask questions. "
         "Your final answer is passed on to the user by voice, so write only "
         "what they should hear, in a few short sentences."

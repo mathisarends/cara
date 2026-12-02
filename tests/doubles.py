@@ -103,7 +103,14 @@ class FakeVoiceBackend(VoiceBackend):
         self.started_turns.append(turn)
         return StartedTurn(turn=turn)
 
-    async def start_assistant_turn(self, prompt: str) -> StartedTurn:
+    async def start_assistant_turn(
+        self,
+        prompt: str,
+        *,
+        room_id: str | None = None,
+        follow_up: bool = True,
+        verbatim: bool = False,
+    ) -> StartedTurn:
         if self.busy:
             raise TurnAlreadyActiveError("A voice turn is already active")
         turn = TurnRef(uuid4())
@@ -276,7 +283,8 @@ class ScriptedPrompts(Plugin):
             async with asyncio.timeout(10):
                 proactive_prompts = aiter(self._proactive_prompts.prompts())
                 for _ in range(self._proactive):
-                    await self._send(await anext(proactive_prompts))
+                    scheduled = await anext(proactive_prompts)
+                    await self._send(scheduled.prompt)
 
     async def _send(self, prompt: str) -> None:
         deltas: list[str] = []

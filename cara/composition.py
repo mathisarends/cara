@@ -6,7 +6,7 @@ from harnessed import Plugin
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 
-from cara.agent import CaraAgent
+from cara.agent import CaraAgent, ProactivePrompts
 from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
 from cara.audio.plugin import BufferedAudio, Devices, OutputSwitching
 from cara.extensions.acknowledgements import SpokenAcknowledgements
@@ -43,9 +43,11 @@ from cara.extensions.web_search import WebSearch
 from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import AnyAudioOutputSettings, load_settings
 from cara.situation import Situation, SituationalAwareness
+from cara.situation.rooms import RoomRouting
 from cara.speech import SpeechToText, TextToSpeech
 from cara.threads import ThreadStore
 from cara.voice import SpokenConversation, VoiceTurns
+from cara.voice.plugin import RoomAnnouncements
 
 
 def run_agent() -> None:
@@ -69,6 +71,23 @@ def create_agent() -> CaraAgent:
         for output_settings in settings.audio.outputs
     ]
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
+    room_routing = None
+    instructions = None
+    if settings.rooms:
+        room_routing = RoomRouting(
+            settings.rooms,
+            default_output=settings.audio.default,
+            select_output=switchable_output.select,
+        )
+        music_devices = {}
+        for output in settings.audio.outputs:
+            if isinstance(output, SonosSettings):
+                music_devices[output.name] = f"Sonos at {output.ip_address}"
+            else:
+                music_devices[output.name] = (
+                    f"Spotify Connect device named {output.name}"
+                )
+        instructions = room_routing.instructions(music_devices)
     dreamer = Dreamer(thread_store, switchable_model, cara_directory)
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
     # Runtime plugins report into the situation; every conversation is shown it.
@@ -85,6 +104,8 @@ def create_agent() -> CaraAgent:
         switchable_model,
         recorder=recorder,
         language=settings.language,
+        microphone_indices=settings.audio.inputs,
+        room_routing=room_routing,
     )
     session_plugins = _session_plugins(
         cara_directory,
@@ -96,14 +117,21 @@ def create_agent() -> CaraAgent:
         recorder=recorder,
         language=settings.language,
         situation=situation,
+        room_routing=room_routing,
     )
     # The model Cara currently runs on sets when to compact.
+    proactive_prompts = ProactivePrompts()
+    if room_routing is not None:
+        announcements = RoomAnnouncements(room_routing, proactive_prompts)
+        session_plugins.append(announcements)
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
     return CaraAgent(
         switchable_model,
         plugins=session_plugins,
+        instructions=instructions,
         runtime_plugins=runtime_plugins,
+        proactive_prompts=proactive_prompts,
         context=context,
         thread_store=thread_store,
         thread_settings=settings.threads,
@@ -129,9 +157,13 @@ def _runtime_plugins(
     *,
     recorder: Recorder,
     language: str | None,
+    microphone_indices: dict[str, int | None],
+    room_routing: RoomRouting | None,
 ) -> list[Plugin]:
-    microphone_factory = LocalMicrophone()
-    device_factory = SwitchableOutputDevices(microphone_factory, switchable_output)
+    microphone_factories = {
+        name: LocalMicrophone(index) for name, index in microphone_indices.items()
+    }
+    device_factory = SwitchableOutputDevices(microphone_factories, switchable_output)
     echo_settings = EchoCancellationSettings()
     plugins: list[Plugin] = [
         Devices(device_factory),
@@ -172,7 +204,7 @@ def _runtime_plugins(
         Automations(scheduler),
         dreaming,
         CameraRecording(recorder),
-        VoiceTurns(max_echo_confidence=0.5),
+        VoiceTurns(max_echo_confidence=0.5, room_routing=room_routing),
     ]
 
 
@@ -187,6 +219,7 @@ def _session_plugins(
     recorder: Recorder,
     language: str | None,
     situation: Situation,
+    room_routing: RoomRouting | None,
 ) -> list[Plugin]:
     # Skills are workspace files that Cara can read and edit. Harnessed rejects
     # a missing skill folder, so an empty workspace starts with an empty one.
@@ -200,7 +233,9 @@ def _session_plugins(
     return [
         Language(language),
         ModelSwitching(switchable_model),
-        OutputSwitching(switchable_output),
+        OutputSwitching(
+            switchable_output, room_routing_enabled=room_routing is not None
+        ),
         WebSearch(),
         Weather(),
         Clock(),
@@ -216,7 +251,7 @@ def _session_plugins(
         Skills(skills_directory),
         Bundles(bundle_library),
         ThreadHistory(thread_store),
-        AutomationTools(scheduler),
+        AutomationTools(scheduler, room_routing),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
         Memory(cara_directory),
     ]

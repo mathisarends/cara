@@ -22,10 +22,12 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
         *,
         trailing_silence_seconds: float = _DEFAULT_TRAILING_SILENCE_SECONDS,
         session: PortAudioSession | None = None,
+        device_index: int | None = None,
     ) -> None:
         if trailing_silence_seconds < 0:
             raise ValueError("trailing_silence_seconds must not be negative.")
         self._trailing_silence_seconds = trailing_silence_seconds
+        self._device_index = device_index
         self._session = PortAudioSession() if session is None else session
         self._owns_session = session is None
         self._stream: pyaudio.Stream | None = None
@@ -55,6 +57,7 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
             channels=channels,
             rate=sample_rate,
             output=True,
+            output_device_index=self._device_index,
         )
         self._sample_rate = sample_rate
         self._channels = channels

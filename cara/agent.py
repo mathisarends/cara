@@ -6,6 +6,7 @@ from contextlib import (
     aclosing,
     asynccontextmanager,
 )
+from dataclasses import dataclass
 from datetime import datetime
 
 from harnessed import Agent, Plugin, Session, events
@@ -14,11 +15,24 @@ from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, UserMessage
 
+from cara.situation.rooms import VOICE_ORIGIN
 from cara.threads import ThreadSettings, ThreadStore
 
 
 class AgentStarted(Emit):
     """The configured channel can now accept input until shutdown."""
+
+
+@dataclass(frozen=True, slots=True)
+class PromptActivation:
+    prompt: str
+    room_id: str | None = None
+    delivery: asyncio.Future[bool] | None = None
+    verbatim: bool = False
+
+    def finish(self, *, played: bool) -> None:
+        if self.delivery is not None and not self.delivery.done():
+            self.delivery.set_result(played)
 
 
 class ProactivePrompts:
@@ -29,12 +43,19 @@ class ProactivePrompts:
     """
 
     def __init__(self) -> None:
-        self._prompts: asyncio.Queue[str] = asyncio.Queue()
+        self._prompts: asyncio.Queue[PromptActivation] = asyncio.Queue()
 
-    def submit(self, prompt: str) -> None:
-        self._prompts.put_nowait(prompt)
+    def submit(
+        self, prompt: str, *, room_id: str | None = None, verbatim: bool = False
+    ) -> PromptActivation:
+        delivery = (
+            asyncio.get_running_loop().create_future() if room_id is not None else None
+        )
+        scheduled = PromptActivation(prompt, room_id, delivery, verbatim)
+        self._prompts.put_nowait(scheduled)
+        return scheduled
 
-    async def prompts(self) -> AsyncIterator[str]:
+    async def prompts(self) -> AsyncIterator[PromptActivation]:
         while True:
             yield await self._prompts.get()
 
@@ -61,15 +82,24 @@ class Conversation:
         self._resources = AsyncExitStack()
         self._session: Session | None = None
         self._thread_id: str | None = None
+        self._thread_scope: str | None = None
 
     @asynccontextmanager
     async def stream(
         self, prompt: str
     ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
+        origin = VOICE_ORIGIN.get()
+        thread_scope = origin.thread_scope if origin is not None else None
+        if self._thread_scope != thread_scope:
+            await self.close()
+            self._thread_scope = thread_scope
         if self._session is None:
             manager = await self._open_session()
             self._session = await self._resources.enter_async_context(manager)
         session = self._session
+        if origin is not None:
+            notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
+            session.observe(notice, source="voice_room")
         async with session.stream(prompt) as run:
             try:
                 updates = _updates(session, aiter(run))
@@ -99,19 +129,19 @@ class Conversation:
         await self._resources.aclose()
 
     async def _current_thread_id(self, store: ThreadStore) -> str:
-        latest = await store.latest_thread()
+        latest = await store.latest_thread(scope=self._thread_scope)
         now = datetime.now().astimezone()
         if latest is None or self._thread_settings.starts_new_thread(
             latest.last_active_at, now
         ):
-            return await store.start_thread()
+            return await store.start_thread(scope=self._thread_scope)
         return latest.thread_id
 
     async def _thread_replaced(self) -> bool:
         store = self._thread_store
         if store is None or self._thread_id is None:
             return False
-        latest = await store.latest_thread()
+        latest = await store.latest_thread(scope=self._thread_scope)
         return latest is not None and latest.thread_id != self._thread_id
 
 
@@ -144,6 +174,7 @@ class CaraAgent:
         *,
         plugins: Iterable[Plugin] = (),
         runtime_plugins: Iterable[Plugin] = (),
+        proactive_prompts: ProactivePrompts | None = None,
         instructions: str | None = None,
         context: ContextStrategy | None = None,
         thread_store: ThreadStore | None = None,
@@ -156,6 +187,9 @@ class CaraAgent:
             context=context,
         )
         self._runtime_plugins = tuple(runtime_plugins)
+        self._proactive_prompts = (
+            ProactivePrompts() if proactive_prompts is None else proactive_prompts
+        )
         self._thread_store = thread_store
         self._thread_settings = thread_settings
 
@@ -168,8 +202,7 @@ class CaraAgent:
             )
             scope.provide(Conversation, conversation)
             scope.effect(conversation.close)
-            proactive_prompts = ProactivePrompts()
-            scope.provide(ProactivePrompts, proactive_prompts)
+            scope.provide(ProactivePrompts, self._proactive_prompts)
             isolated_turns = IsolatedTurns(self._agent)
             scope.provide(IsolatedTurns, isolated_turns)
             await scope.install(self._runtime_plugins, strict=True)

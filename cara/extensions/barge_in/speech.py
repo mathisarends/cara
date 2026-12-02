@@ -26,6 +26,7 @@ class SpeechBargeIn:
         frames: AudioFrameSource,
         *,
         detector: VoiceActivityDetector | None = None,
+        microphone: str | None = None,
         min_level_dbfs: float = -45.0,
         min_speech_probability: float = 0.6,
         min_speech_seconds: float = 0.35,
@@ -49,6 +50,7 @@ class SpeechBargeIn:
             raise ValueError("Speech barge-in requires mono audio.")
 
         self._frames = frames
+        self._microphone = microphone
         self._detector = detector
         self._min_level_dbfs = min_level_dbfs
         self._min_speech_probability = min_speech_probability
@@ -73,7 +75,7 @@ class SpeechBargeIn:
             previous_sequence = frame.sequence
             speech_start = self._score_frame(frame)
             if speech_start is not None:
-                yield BargeInSignal(sequence=speech_start)
+                yield BargeInSignal(sequence=speech_start, microphone=self._microphone)
 
     def _score_frame(self, frame: AudioFrame) -> int | None:
         self._buffer = np.concatenate(

@@ -1,6 +1,6 @@
 from harnessed import Plugin, PluginScope, hook, needs
 
-from cara.audio import BufferedAudioInput
+from cara.audio.devices import MICROPHONE_BUFFERS
 from cara.extensions.barge_in.speech import SpeechBargeIn
 from cara.voice.activation import ActivationKind
 from cara.voice.hooks import (
@@ -11,7 +11,7 @@ from cara.voice.hooks import (
 
 
 class InterruptOnSpeech(Plugin):
-    _audio_input = needs(BufferedAudioInput)
+    _microphones = needs(MICROPHONE_BUFFERS)
 
     def __init__(
         self,
@@ -28,17 +28,21 @@ class InterruptOnSpeech(Plugin):
         self._max_echo_confidence = max_echo_confidence
 
     async def setup(self, scope: PluginScope) -> None:
-        self._detector = SpeechBargeIn(
-            self._audio_input,
-            min_level_dbfs=self._min_level_dbfs,
-            min_speech_probability=self._min_speech_probability,
-            min_speech_seconds=self._min_speech_seconds,
-            max_echo_confidence=self._max_echo_confidence,
-        )
+        self._detectors = [
+            SpeechBargeIn(
+                frames,
+                microphone=name,
+                min_level_dbfs=self._min_level_dbfs,
+                min_speech_probability=self._min_speech_probability,
+                min_speech_seconds=self._min_speech_seconds,
+                max_echo_confidence=self._max_echo_confidence,
+            )
+            for name, frames in self._microphones.items()
+        ]
 
     @hook(CollectVoiceInputs)
     def _register(self, event: CollectVoiceInputs) -> None:
-        event.interruptions.append(self._detector.signals)
+        event.interruptions.extend(detector.signals for detector in self._detectors)
 
 
 class InterruptOnWakeWord(Plugin):

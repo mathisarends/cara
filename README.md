@@ -44,6 +44,34 @@ You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker,
    uv run python -m cara
    ```
 
+### Rooms
+
+The default setup uses one microphone and the selected speech output. To enable
+room routing, uncomment the `rooms` example in [cara.yml](examples/cara.yml).
+List each microphone in exactly one room. Give that room a `speech_output` for
+voice replies. A room can also have a `music_output` and a `hue_room`, and can
+receive commands from another room even if it has no microphone.
+
+For example, from the office, “Spiel Jazz im Wohnzimmer” uses the living room's
+music output and Cara confirms on the office speaker. “Hier das Licht aus”
+addresses the office Hue room. Sonos music outputs use the speaker's configured
+IP. For local music outputs, use the Spotify Connect device name as the output name.
+“Sag im Wohnzimmer, dass das Essen fertig ist” queues a spoken announcement
+there after the current conversation.
+
+For a second microphone, set `audio.inputs` to a mapping of microphone IDs to
+PortAudio input indices visible on the Cara host. A null index uses the system
+default. Local speech outputs can likewise specify a PortAudio `device_index`.
+The first microphone to detect a wake word owns that interaction, including
+follow-ups and interruptions. A wake word in another room can take over during
+an idle follow-up. Enrolled speakers can continue their thread across rooms.
+Unidentified voices resume the thread for their room.
+
+Reminders and routines remember the room where they were requested unless
+another destination is specified. If that room's output is unavailable, the
+delivery fails and the scheduler records the failure. Restart Cara after
+changing room or device assignments.
+
 ### Optional
 
 - **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.

@@ -16,6 +16,7 @@ class StartTurn:
     # Where the turn's input begins in the captured audio; ``None`` starts at
     # live audio.
     pre_roll_sequence: int | None = None
+    room_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
