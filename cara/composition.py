@@ -4,7 +4,7 @@ from pathlib import Path
 
 from harnessed import Plugin
 from harnessed.context import Compaction, Context
-from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+from harnessed.plugins import Filesystem, LocalWorkspace
 
 from cara.agent import CaraAgent, ProactivePrompts
 from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
@@ -36,6 +36,7 @@ from cara.extensions.local_audio import (
 )
 from cara.extensions.memory import Dreamer, Dreaming, Memory
 from cara.extensions.progress_updates import ProgressUpdates
+from cara.extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
 from cara.extensions.sonos import SonosOutputFactory, SonosSettings
 from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.thread_history import ThreadHistory
@@ -119,6 +120,14 @@ def create_agent() -> CaraAgent:
         microphone_indices=settings.audio.inputs,
         room_routing=room_routing,
     )
+    skill_reviewer = SkillReviewer(switchable_model, thread_store, cara_directory)
+    skill_review = SkillReview(
+        skill_reviewer,
+        thread_store,
+        settings.skill_review,
+        cara_directory / "skill-review" / "positions.json",
+    )
+    runtime_plugins.append(skill_review)
     session_plugins = _session_plugins(
         cara_directory,
         thread_store,
@@ -264,7 +273,7 @@ def _session_plugins(
         # Remove to let run_command start any program. Enabled bundles add the
         # programs they declare.
         AllowedPrograms(("hueify", "sonos", "spogo")),
-        Skills(skills_directory),
+        WorkspaceSkills(skills_directory, cara_directory / "skill-review" / "versions"),
         Bundles(bundle_library),
         ThreadHistory(thread_store),
         AutomationTools(scheduler, room_routing),

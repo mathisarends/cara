@@ -11,8 +11,14 @@ from types import TracebackType
 from typing import Self
 
 import aiosqlite
-from harnessed.events import AssistantMessageEvent, UserMessageEvent
-from harnessed.sessions import SessionCommit, StoredSession
+from harnessed.events import (
+    AssistantMessageEvent,
+    TurnEndedEvent,
+    TurnOutcome,
+    TurnStartedEvent,
+    UserMessageEvent,
+)
+from harnessed.sessions import JournalEntry, SessionCommit, StoredSession
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS threads (
@@ -35,6 +41,16 @@ CREATE TABLE IF NOT EXISTS journal (
     document TEXT NOT NULL,
     PRIMARY KEY (session_id, sequence)
 );
+CREATE TABLE IF NOT EXISTS thread_turns (
+    session_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    first_sequence INTEGER NOT NULL,
+    last_sequence INTEGER,
+    completed_at REAL,
+    PRIMARY KEY (session_id, turn_id)
+);
+CREATE INDEX IF NOT EXISTS completed_turns ON thread_turns(session_id, last_sequence)
+    WHERE last_sequence IS NOT NULL;
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -81,6 +97,13 @@ class StoredMessage:
     said_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class CompletedThread:
+    thread_id: str
+    through: int
+    completed_at: float
+
+
 class ThreadStore:
     """Persist Cara's threads in SQLite and index their messages for search.
 
@@ -93,6 +116,8 @@ class ThreadStore:
         self._path = path
         self._connection: aiosqlite.Connection | None = None
         self._write_lock = asyncio.Lock()
+        self._active_threads: dict[str, str] = {}
+        self._turn_activity = asyncio.Event()
 
     async def __aenter__(self) -> Self:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,6 +130,7 @@ class ThreadStore:
         except BaseException:
             await connection.close()
             raise
+        self._active_threads.clear()
         self._connection = connection
         return self
 
@@ -172,7 +198,7 @@ class ThreadStore:
             "WHERE session_id = ? ORDER BY sequence LIMIT ? OFFSET ?",
             (thread_id, limit, offset),
         )
-        return [_message(row) for row in rows]
+        return [_message(*row) for row in rows]
 
     async def user_messages_between(
         self, after: datetime, until: datetime
@@ -189,7 +215,7 @@ class ThreadStore:
             "ORDER BY m.created_at, m.id",
             (after.timestamp(), until.timestamp()),
         )
-        return [_message(row) for row in rows]
+        return [_message(*row) for row in rows]
 
     async def search(self, query: str, *, limit: int) -> list[StoredMessage]:
         """Find thread messages that contain any of the query's words.
@@ -210,7 +236,40 @@ class ThreadStore:
             "ORDER BY messages_fts.rank LIMIT ?",
             (expression, limit),
         )
-        return [_message(row) for row in rows]
+        return [_message(*row) for row in rows]
+
+    @property
+    def turn_activity(self) -> asyncio.Event:
+        """A one-shot signal for the next committed turn start or end."""
+        return self._turn_activity
+
+    async def idle_threads(self) -> list[CompletedThread]:
+        """Last completed boundary for each idle top-level conversation."""
+        connection = self._require_connection()
+        async with self._write_lock:
+            rows = await connection.execute_fetchall(
+                "SELECT session_id, MAX(last_sequence), MAX(completed_at) FROM thread_turns "
+                "JOIN threads USING (session_id) WHERE last_sequence IS NOT NULL GROUP BY session_id"
+            )
+        return [
+            CompletedThread(*row) for row in rows if row[0] not in self._active_threads
+        ]
+
+    async def turn_evidence(
+        self, thread_id: str, *, after: int, through: int
+    ) -> list[JournalEntry]:
+        """Return dialogue and tool results from completed turns within fixed boundaries."""
+        connection = self._require_connection()
+        rows = await connection.execute_fetchall(
+            "SELECT j.document FROM thread_turns t JOIN journal j "
+            "ON j.session_id = t.session_id AND j.sequence BETWEEN t.first_sequence AND t.last_sequence "
+            "WHERE t.session_id = ? AND t.last_sequence > ? AND t.last_sequence <= ? "
+            "AND json_extract(j.document, '$.record.type') IN "
+            "('turn.started', 'user.message', 'assistant.message', 'tool.call.finished') "
+            "ORDER BY j.sequence",
+            (thread_id, after, through),
+        )
+        return [JournalEntry.from_json(row[0]) for row in rows]
 
     async def read(self, session_id: str) -> StoredSession | None:
         connection = self._require_connection()
@@ -249,6 +308,36 @@ class ThreadStore:
                     "VALUES (?, ?, ?)",
                     entries,
                 )
+                active_turn = self._active_threads.get(session_id)
+                turn_boundaries = [
+                    entry
+                    for entry in commit.journal
+                    if isinstance(entry.record, TurnStartedEvent | TurnEndedEvent)
+                ]
+                for entry in turn_boundaries:
+                    match entry.record:
+                        case TurnStartedEvent(turn_id=turn_id):
+                            cursor = await connection.execute(
+                                "INSERT OR IGNORE INTO thread_turns(session_id, turn_id, first_sequence) "
+                                "VALUES (?, ?, ?)",
+                                (session_id, turn_id, entry.sequence),
+                            )
+                            if cursor.rowcount:
+                                active_turn = turn_id
+                            await cursor.close()
+                        case TurnEndedEvent(
+                            turn_id=turn_id, reason=TurnOutcome.COMPLETED
+                        ):
+                            await connection.execute(
+                                "UPDATE thread_turns SET last_sequence = ?, completed_at = ? "
+                                "WHERE session_id = ? AND turn_id = ? AND last_sequence IS NULL",
+                                (entry.sequence, now, session_id, turn_id),
+                            )
+                    if (
+                        isinstance(entry.record, TurnEndedEvent)
+                        and active_turn == entry.record.turn_id
+                    ):
+                        active_turn = None
                 snapshot = commit.snapshot
                 if snapshot is not None:
                     await connection.execute(
@@ -271,6 +360,14 @@ class ThreadStore:
             except BaseException:
                 await connection.rollback()
                 raise
+
+            if turn_boundaries:
+                if active_turn is None:
+                    self._active_threads.pop(session_id, None)
+                else:
+                    self._active_threads[session_id] = active_turn
+                self._turn_activity.set()
+                self._turn_activity = asyncio.Event()
 
     async def _threads(
         self, clause: str, parameters: tuple[object, ...]
@@ -323,8 +420,7 @@ def _match_expression(query: str) -> str | None:
     return " OR ".join(f'"{word}"' for word in words)
 
 
-def _message(row: tuple[str, str, str, float]) -> StoredMessage:
-    thread_id, role, text, created_at = row
+def _message(thread_id: str, role: str, text: str, created_at: float) -> StoredMessage:
     return StoredMessage(
         thread_id=thread_id,
         role=MessageRole(role),

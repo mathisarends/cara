@@ -8,6 +8,7 @@ from cara.extensions.automations import AutomationSettings
 from cara.extensions.camera import CameraSettings
 from cara.extensions.local_audio import LocalOutputSettings
 from cara.extensions.memory import DreamingSettings
+from cara.extensions.skill_review import SkillReviewSettings
 from cara.extensions.sonos import SonosSettings
 from cara.llms import LlmSettings
 from cara.situation.rooms import RoomLabel, RoomSettings
@@ -64,6 +65,7 @@ class CaraSettings(BaseModel):
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
+    skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)
 
     @model_validator(mode="after")

@@ -123,6 +123,7 @@ Cara keeps everything she knows in `~/.cara`:
 ├── heartbeat.json             when the last check ran and whether checks are paused
 ├── hue.yaml                   lights that react to voice events
 ├── skills/                    one folder per skill
+├── skill-review/              review positions and original skill versions
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
@@ -130,6 +131,15 @@ Cara keeps everything she knows in `~/.cara`:
 ```
 
 Cara can edit these files herself, so most changes work by asking her.
+
+After two quiet minutes in a thread, Cara's selected model reviews the completed
+user turns in the background. It sees a short transcript with tool calls and
+results, can read more of the thread, and decides whether to edit an existing
+workspace skill. Later turns can continue while the review runs. Replaced
+instructions are saved under `~/.cara/skill-review/versions/<skill>/`.
+Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or
+set it to `null` to disable reviews. Tracking starts with turns recorded by
+this version. Pending work resumes after a restart.
 
 ## Development
 
