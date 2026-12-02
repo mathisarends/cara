@@ -2,20 +2,24 @@ import asyncio
 import logging
 from pathlib import Path
 
-from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+from harnessed.context import Compaction, Context
+from harnessed.plugins import Filesystem, LocalWorkspace
 
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices, LocalDevices
 from cara.barge_in import InterruptOnSpeech
 from cara.clock import Clock
+from cara.commands import Commands
+from cara.conversations import ConversationStore
 from cara.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.hue import HueActivity
+from cara.hue import HueActivity, HueSkills
 from cara.memory import Memory
+from cara.sonos import SonosSkills
 from cara.speakers import SpeakerIdentification
 from cara.speakers.recognizer import DATABASE_FILENAME
 from cara.speech import SpeechToText, TextToSpeech
 from cara.speech.deepgram import Deepgram
-from cara.tool_workspace import ToolWorkspace, WorkspaceRuntime, WorkspaceTools
+from cara.spotify import SpotifySkills
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.weather import Weather
@@ -54,20 +58,19 @@ def create_agent() -> CaraAgent:
     weather = Weather()
     clock = Clock()
     cara_directory = Path.home() / ".cara"
-    memory_directory = cara_directory / "memory"
-    memory = Memory(memory_directory)
-    workspace_directory = cara_directory / "tools"
-    tool_workspace = ToolWorkspace(workspace_directory)
-    workspace_runtime = WorkspaceRuntime(tool_workspace)
-    workspace_tools = WorkspaceTools(tool_workspace)
     workspace = LocalWorkspace(root=cara_directory)
     filesystem = Filesystem()
-    skills_directory = Path(__file__).parent / "skills"
-    skills = Skills(skills_directory)
+    commands = Commands(programs=("hueify", "sonos", "spogo"))
+    hue_skills = HueSkills()
+    sonos_skills = SonosSkills()
+    spotify_skills = SpotifySkills()
+    memory = Memory(cara_directory)
     hue_activity = HueActivity(cara_directory / "hue.yaml")
+    conversation_store = ConversationStore(cara_directory / "conversations.sqlite3")
+    compaction = Compaction(at=0.8)
+    context = Context(max_tokens=64_000, compaction=compaction)
 
     runtime_plugins = [
-        workspace_runtime,
         devices,
         echo_cancellation,
         buffered_audio,
@@ -81,18 +84,24 @@ def create_agent() -> CaraAgent:
         speaker_identification = SpeakerIdentification(speakers)
         runtime_plugins.append(speaker_identification)
     runtime_plugins.extend([conversation, activation, barge_in, turns])
+    # Memory renders the editable workspace files, so it goes last: the stable
+    # instructions before it stay a cacheable prompt prefix when a file changes.
     session_plugins = [
         web_search,
         weather,
         clock,
-        memory,
         workspace,
         filesystem,
-        skills,
-        workspace_tools,
+        commands,
+        hue_skills,
+        sonos_skills,
+        spotify_skills,
+        memory,
     ]
     return CaraAgent(
         "openai:gpt-4.1-mini",
         plugins=session_plugins,
         runtime_plugins=runtime_plugins,
+        context=context,
+        conversation_store=conversation_store,
     )

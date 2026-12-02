@@ -48,9 +48,9 @@ The default reference history is eight seconds. Cara allows up to four seconds o
 
 Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"` and follow the link-button prompt.
 
-Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
+Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/hue/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
 
-For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and replace the example UUIDs with resource IDs from your bridge. Each `target`, `scene`, or entry in `lights` can pair a readable `label` with an `id`. Cara uses the ID, so renaming a lamp, room, or scene in the Hue app keeps the rule working. A bare UUID or exact Hue name also works. To look up IDs, run `uv run --with "hueify[cli]" hueify --plain light list`, using `room list` or `scene list` for the other resources.
+For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and replace the example UUIDs with resource IDs from your bridge. Each `target`, `scene`, or entry in `lights` can pair a readable `label` with an `id`. Cara uses the ID, so renaming a lamp, room, or scene in the Hue app keeps the rule working. A bare UUID or exact Hue name also works. To look up IDs, run `uv run hueify --plain light list`, using `room list` or `scene list` for the other resources.
 
 Use `action: scene` with the room in `target` and the saved scene in `scene`. Add a `lights` list to any room action to limit it to those lamps. For a filtered scene, each selected lamp receives its own stored settings. Omitting `lights` uses the full room action. An empty list skips it. Save `{}` to disable all activity lighting.
 
@@ -63,7 +63,7 @@ The default composition includes `WebSearch`. The tool returns titles, URLs and 
 Cara also includes weather, local time and persistent memory.
 
 - `Weather` returns current conditions and a three-day forecast for coordinates, with daily highs and lows in °C. It tries [Open-Meteo](https://open-meteo.com/) first, then [wttr.in](https://wttr.in/) if the first provider is unavailable. Both use the same circuit breaker as web search.
-- `Memory` reads and writes three Markdown files in `~/.cara/memory/`. `User.md` holds the user profile, preferences, and device location. `Memory.md` holds durable notes. `Soul.md` sets Cara's persona and speaking style at the start of each conversation. Cara reads the profile and notes as needed. If the device location is unknown, Cara asks for the town or postcode and saves it in `User.md`. An existing `location.txt` remains the location fallback until `User.md` is saved.
+- `Memory` loads four Markdown files from the workspace root `~/.cara` into the system prompt: `SOUL.md` (persona and speaking style), `TOOLS.md` (notes about the home's devices, such as which speaker or lamp belongs to which room), `USER.md` (profile, preferences, and device location) and `MEMORY.md` (durable facts and decisions). Everyone shares one `USER.md`. Cara changes the files with the filesystem tools and marks each entry as said or inferred. If the device location is unknown, Cara asks for the town or postcode and saves it in `USER.md`.
 - `Clock` returns the current date, weekday, time, UTC offset and timezone. It uses the host's timezone by default and also accepts an IANA timezone such as `Europe/Berlin`.
 
 For a question like “Wann schließt der MediaMarkt heute?”, Cara can combine the locality and local date with web search to check the relevant branch's published hours. Custom agents select these tools through their plugin list.
@@ -76,20 +76,15 @@ Runtime plugins own devices, recognition and synthesis connections, wake word de
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 
-## Docker tool workspace
+## Conversation history and the system prompt
 
-The default composition gives Cara a persistent Linux workspace for command-line tools. Start a local Docker Engine or Docker Desktop in Linux container mode to use it. Cara starts the container on the first workspace request. Voice, memory and other tools can run with Docker offline.
+`ConversationStore` keeps Cara's sessions in `~/.cara/conversations.sqlite3`. Each voice conversation reopens the most recent stored conversation, also after a restart, so the history continues across wake words and runs. Compaction summarizes older history once the input reaches 80% of a 64,000-token budget.
 
-The Linux AMD64 and ARM64 images include `spoti` 0.3.0 for Spotify, `huego` 0.3.0 for Philips Hue and `sonos` 0.3.6 for Sonos. Cara can find their guides with `workspace_skills`. The Sonos guide comes from [OpenClaw's sonoscli skill](https://github.com/openclaw/openclaw/blob/43ba2666b8646cc94fec162de43bbfc94b2bd180/skills/sonoscli/SKILL.md). Spotify authorization and Hue bridge pairing use the container's persistent home directory. A matching skill in `/workspace/skills` or executable in `/workspace/bin` takes precedence over its bundled copy.
+The system prompt is rendered once each time the session opens, so every model request in a voice conversation sends the same system text. Fixed instructions come first, followed by the workspace files from the most stable to the most changeable: `SOUL.md`, `TOOLS.md`, `USER.md`, `MEMORY.md`. Harnessed appends the skill catalog last. A file Cara edits during a conversation reaches the prompt when the next voice conversation opens. That keeps the prompt prefix stable for the provider's prompt cache.
 
-For example, place an audio file in `~/.cara/tools/workspace/` and ask Cara to convert it to MP3 and save the procedure. Cara can install the Debian `ffmpeg` package, run it against the file, write a script under `scripts/` and describe it in `skills/<name>/SKILL.md`. The skill file uses YAML frontmatter with a matching `name` and a `description`. The `workspace_skills` tool can discover and load it immediately, including in a later conversation.
+## Device skills
 
-- `install_packages` adds Debian packages to the environment. The host builds and starts a candidate image, waits for current commands to finish and saves the accepted package list in `~/.cara/tools/packages.json`. A failed build leaves the current environment available. Docker reuses the local image on restart.
-- `run_command` runs an argument list and returns output and exit status. `start_command` returns an ID for a background or interactive process. Use `list_commands`, `read_command`, `write_command` and `terminate_command` across conversation changes. Each command has a deadline of up to ten minutes and 16 KiB of captured output. Shutting down Cara ends active jobs.
-- For a standalone CLI, place its executable in `/workspace/bin`. Python CLIs can use `python -m pip install --user`. Both install locations are on the container's `PATH` and persist with the workspace.
-- The worker runs as an unprivileged user with a read-only root filesystem and network access. Its writable workspace is the dedicated host directory above. Docker control stays on the host. Files in the workspace survive container replacement and Cara restarts.
-
-To exercise package installation, interactive stdin, rebuild failure recovery and saved-skill reuse with real Docker, set `CARA_TEST_DOCKER=1` and run `uv run --locked pytest tests/test_tool_workspace.py`.
+`HueSkills`, `SonosSkills` and `SpotifySkills` contribute skills only, without dedicated model tools. Each skill explains a command-line program, and `Commands` runs exactly those programs through `run_command`: [`hueify`](cara/hue/skills/hue-lights/SKILL.md) for Hue lights, [`sonos`](cara/sonos/skills/sonos/SKILL.md) for Sonos speakers and [`spogo`](cara/spotify/skills/spotify/SKILL.md) for Spotify. Every other program is rejected. `hueify` installs with Cara. Install `sonos` and `spogo` separately, put them on `PATH`, and import Spotify's browser cookies once with `spogo auth import`. Cara records which speaker or lamp belongs to which room in `TOOLS.md`.
 
 ## Development
 

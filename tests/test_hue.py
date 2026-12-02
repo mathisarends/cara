@@ -1,6 +1,5 @@
 import asyncio
 import json
-from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -10,11 +9,11 @@ from doubles import ScriptedPrompts
 from harnessed import SkillTools
 from harnessed.kernel import Scope
 from harnessed.models import ToolMessage
-from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
-from cara.hue import HueActivity
+from cara.hue import HueActivity, HueSkills
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
 _ROOM_ID = "00000000-0000-4000-8000-000000000010"
@@ -68,13 +67,12 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch
                 ]
             )
             prompts = ScriptedPrompts("Pulse the Office room on the wake word.")
-            skill_directory = Path(__file__).resolve().parents[1] / "cara" / "skills"
-            skills = Skills(skill_directory)
+            hue_skills = HueSkills()
             workspace = LocalWorkspace(root=rules_path.parent)
             filesystem = Filesystem()
             agent = CaraAgent(
                 model,
-                plugins=[workspace, filesystem, skills],
+                plugins=[workspace, filesystem, hue_skills],
                 runtime_plugins=[prompts],
             )
             await agent.run()
