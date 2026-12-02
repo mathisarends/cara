@@ -5,6 +5,7 @@ from doubles import ScriptedPrompts
 from harnessed.kernel import Scope
 from harnessed.models import SystemMessage
 from harnessed.testing import ScriptedModel
+from pydantic import ValidationError
 
 from cara.agent import CaraAgent
 from cara.extensions.acknowledgements import SpokenAcknowledgements
@@ -16,7 +17,8 @@ from cara.voice.acknowledgement import ACKNOWLEDGE
 @pytest.mark.parametrize(
     ("yaml", "instruction"),
     [
-        ("language: Spanish", "Reply to the user in Spanish"),
+        ("language: de", "ISO 639-1 code 'de'"),
+        ("language: en", "ISO 639-1 code 'en'"),
         ("{}", "Reply in the user's language"),
     ],
 )
@@ -47,3 +49,10 @@ def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction)
             isinstance(message, SystemMessage) and instruction in message.text
             for message in request.messages
         )
+
+
+def test_language_setting_rejects_a_spelled_out_name(tmp_path):
+    path = tmp_path / "cara.yml"
+    path.write_text("language: German", encoding="utf-8")
+    with pytest.raises(ValidationError, match="language"):
+        load_settings(path)

@@ -46,7 +46,8 @@ class CaraSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     language: (
-        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+        Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z]{2}$")]
+        | None
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
     audio: AudioSettings = Field(default_factory=AudioSettings)

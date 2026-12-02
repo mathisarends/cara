@@ -1,6 +1,7 @@
 # Copy to ~/.cara/cara.yml. Every setting is optional.
-# Preferred language for replies and spoken acknowledgements. Omit to follow the user.
-language: German
+# Two-letter reply language code, e.g. de for German or en for English.
+# Omit to follow the user's language.
+language: de
 
 llms:
   # The model Cara starts with. She can switch to any listed model with her
