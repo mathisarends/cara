@@ -5,6 +5,7 @@ from contextlib import (
     aclosing,
     asynccontextmanager,
 )
+from datetime import datetime
 
 from harnessed import Agent, Plugin, Session, events
 from harnessed.context import ContextStrategy
@@ -12,7 +13,7 @@ from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, UserMessage
 
-from cara.conversations import ConversationStore
+from cara.threads import ThreadSettings, ThreadStore
 
 
 class AgentStarted(Emit):
@@ -22,17 +23,25 @@ class AgentStarted(Emit):
 class Conversation:
     """One live conversation. Device plugins can outlive several conversations.
 
-    With a store, each opening resumes the most recent stored conversation, so
-    the history survives closed voice conversations and restarts.
+    With a store, each conversation continues the latest thread unless the
+    settings say it is over, so the history survives closed voice conversations
+    and restarts. When a turn starts a new thread, the next turn opens it.
     """
 
     def __init__(
-        self, agent: Agent, conversation_store: ConversationStore | None = None
+        self,
+        agent: Agent,
+        thread_store: ThreadStore | None = None,
+        thread_settings: ThreadSettings | None = None,
     ) -> None:
         self._agent = agent
-        self._conversation_store = conversation_store
+        self._thread_store = thread_store
+        if thread_settings is None:
+            thread_settings = ThreadSettings()
+        self._thread_settings = thread_settings
         self._resources = AsyncExitStack()
         self._session: Session | None = None
+        self._thread_id: str | None = None
 
     @asynccontextmanager
     async def stream(
@@ -50,13 +59,32 @@ class Conversation:
             finally:
                 if not run.done():
                     await run.cancel()
+        if await self._thread_replaced():
+            await self.close()
 
     async def _open_session(self) -> AbstractAsyncContextManager[Session]:
-        store = self._conversation_store
+        store = self._thread_store
         if store is None:
             return self._agent.session()
-        session_id = await store.current_session_id()
-        return self._agent.session(id=session_id, store=store)
+        thread_id = await self._current_thread_id(store)
+        self._thread_id = thread_id
+        return self._agent.session(id=thread_id, store=store)
+
+    async def _current_thread_id(self, store: ThreadStore) -> str:
+        latest = await store.latest_thread()
+        now = datetime.now().astimezone()
+        if latest is None or self._thread_settings.starts_new_thread(
+            latest.last_active_at, now
+        ):
+            return await store.start_thread()
+        return latest.thread_id
+
+    async def _thread_replaced(self) -> bool:
+        store = self._thread_store
+        if store is None or self._thread_id is None:
+            return False
+        latest = await store.latest_thread()
+        return latest is not None and latest.thread_id != self._thread_id
 
     async def append_context(self, message: UserMessage) -> None:
         if self._session is not None:
@@ -64,6 +92,7 @@ class Conversation:
 
     async def close(self) -> None:
         self._session = None
+        self._thread_id = None
         await self._resources.aclose()
 
 
@@ -78,7 +107,8 @@ class CaraAgent:
         runtime_plugins: Iterable[Plugin] = (),
         instructions: str | None = None,
         context: ContextStrategy | None = None,
-        conversation_store: ConversationStore | None = None,
+        thread_store: ThreadStore | None = None,
+        thread_settings: ThreadSettings | None = None,
     ) -> None:
         self._agent = Agent(
             model=model,
@@ -87,11 +117,16 @@ class CaraAgent:
             context=context,
         )
         self._runtime_plugins = tuple(runtime_plugins)
-        self._conversation_store = conversation_store
+        self._thread_store = thread_store
+        self._thread_settings = thread_settings
 
     async def run(self) -> None:
         async with Scope() as scope:
-            conversation = Conversation(self._agent, self._conversation_store)
+            if self._thread_store is not None:
+                await scope.enter(self._thread_store)
+            conversation = Conversation(
+                self._agent, self._thread_store, self._thread_settings
+            )
             scope.provide(Conversation, conversation)
             scope.effect(conversation.close)
             await scope.install(self._runtime_plugins, strict=True)

@@ -1,0 +1,8 @@
+# Copy to ~/.cara/cara.yml. Every setting is optional.
+threads:
+  # Start a new thread after this many hours without activity.
+  # null keeps the thread going however long the pause.
+  idle_hours: 4
+  # Start a new thread once this local time has passed since the last
+  # activity, so each morning begins fresh. Quote the time. null disables it.
+  day_starts_at: "04:00"
