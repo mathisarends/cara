@@ -30,6 +30,7 @@ from cara.extensions.local_audio import (
     LocalOutputSettings,
 )
 from cara.extensions.memory import Dreamer, Dreaming, Memory
+from cara.extensions.progress_updates import ProgressUpdates
 from cara.extensions.sonos import SonosOutputFactory, SonosSettings
 from cara.extensions.speakers import SpeakerIdentification
 from cara.extensions.speakers.recognizer import DATABASE_FILENAME
@@ -194,6 +195,7 @@ def _session_plugins(
         Weather(),
         Clock(),
         SituationalAwareness(situation),
+        ProgressUpdates(),
         Camera(webcam, recorder),
         LocalWorkspace(root=cara_directory),
         Filesystem(),
