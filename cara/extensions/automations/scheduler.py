@@ -183,6 +183,8 @@ class Scheduler:
             await self._automation_store.finish_run(
                 run_id, RunOutcome.FAILED, str(error)
             )
+            failure = _routine_failure(routine)
+            proactive_prompts.submit(failure)
             return
         await self._automation_store.finish_run(run_id, RunOutcome.COMPLETED, result)
         if result.strip():
@@ -247,6 +249,14 @@ def _routine_report(routine: Automation, result: str) -> str:
         f"[Automation] The routine '{routine.instruction}' just ran in the "
         f"background. Its result:\n{result}\n"
         "Tell the user in short spoken sentences."
+    )
+
+
+def _routine_failure(routine: Automation) -> str:
+    return (
+        f"[Automation] The routine '{routine.instruction}' failed with an "
+        "error and did not run this time. Tell the user in one short spoken "
+        "sentence."
     )
 
 

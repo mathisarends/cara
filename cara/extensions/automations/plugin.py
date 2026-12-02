@@ -8,7 +8,7 @@ from harnessed.tools import ToolError
 from pydantic import Field
 
 from cara.agent import IsolatedTurns, ProactivePrompts
-from cara.extensions.automations.models import Automation
+from cara.extensions.automations.models import Automation, AutomationStatus
 from cara.extensions.automations.scheduler import Scheduler
 
 logger = logging.getLogger(__name__)
@@ -78,6 +78,11 @@ class AutomationTools(Plugin):
         automation = await self._scheduler.cancel(automation_id)
         if automation is None:
             raise ToolError(f"No automation has the ID {automation_id}")
+        if automation.status is not AutomationStatus.CANCELLED:
+            raise ToolError(
+                f"Automation {automation_id} has already finished "
+                f"({automation.status}), so there is nothing to cancel"
+            )
         return automation
 
 

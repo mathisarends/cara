@@ -109,6 +109,33 @@ def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_path):
     assert scheduled.next_run_at > routine.created_at
 
 
+def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
+    async def exercise():
+        routine = await _add_due_routine(tmp_path, "Wetterbericht")
+        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+        async with Scheduler(automation_store) as scheduler:
+            proactive_prompts = ProactivePrompts()
+            failing_model = ScriptedModel([])
+            isolated_turns = IsolatedTurns(Agent(model=failing_model))
+            runner = asyncio.create_task(
+                scheduler.run(proactive_prompts, isolated_turns)
+            )
+            try:
+                async with asyncio.timeout(5):
+                    prompt = await anext(aiter(proactive_prompts.prompts()))
+            finally:
+                runner.cancel()
+                await asyncio.gather(runner, return_exceptions=True)
+            runs = await automation_store.runs(routine.automation_id)
+        return prompt, runs
+
+    prompt, runs = asyncio.run(exercise())
+
+    assert prompt.startswith("[Automation]")
+    assert "'Wetterbericht' failed" in prompt
+    assert [run.outcome for run in runs] == [RunOutcome.FAILED]
+
+
 def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
     async def exercise():
         automation_store = AutomationStore(tmp_path / "automations.sqlite3")
@@ -142,6 +169,13 @@ def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
             assert await tools.list_automations() == [routine]
             with pytest.raises(ToolError, match="No automation"):
                 await tools.cancel_automation("unknown")
+
+            delivered = await tools.remind("Lueften", in_minutes=1)
+            await automation_store.claim(
+                delivered, status=AutomationStatus.DONE, next_run_at=None
+            )
+            with pytest.raises(ToolError, match="already finished"):
+                await tools.cancel_automation(delivered.automation_id)
 
     asyncio.run(exercise())
 
