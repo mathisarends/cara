@@ -5,6 +5,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cara.extensions.automations import AutomationSettings
+from cara.extensions.camera import CameraSettings
 from cara.extensions.local_audio import LocalOutputSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.sonos import SonosSettings
@@ -49,6 +50,7 @@ class CaraSettings(BaseModel):
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
+    camera: CameraSettings = Field(default_factory=CameraSettings)
 
 
 def load_settings(path: Path) -> CaraSettings:

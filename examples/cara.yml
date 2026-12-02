@@ -93,3 +93,10 @@ dreaming:
   # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
   # every change with the messages behind it. Quote the time. null disables it.
   dreams_at: "03:00"
+camera:
+  # The camera Cara takes a photo with when you ask what she sees. 0 is the
+  # system's first camera. She asks for this resolution and takes the
+  # closest one the camera supports.
+  device: 0
+  width: 1920
+  height: 1080
