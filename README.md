@@ -83,6 +83,8 @@ The voice control loop serializes changes of speaker. At barge-in it stops playb
 
 Voice requests can start with a short, contextual acknowledgement such as “Ich schau nach dem Regen in Köln.” The default runtime uses the listed GPT-6 Luna on the startup model's provider with reasoning effort `none`. If that Luna is absent or its effort list excludes `none`, feedback is disabled. The plugin sends the final transcript in a separate request while the conversation runs. Quick answers take priority. Reminders skip the acknowledgement.
 
+During longer work, such as a research across many tool calls, `ProgressUpdates` keeps the user informed. When a turn has run for 15 seconds without the user hearing anything from Cara, the next model request carries a `<nudge>` asking for one short sentence about what she is doing right now, alongside her next tool calls. The silence starts again with each step whose text the user hears. The nudge joins only that request and never the thread history. Pass `ProgressUpdates(silence=timedelta(seconds=...))` to change the interval.
+
 ## Models
 
 Set `language: de` for German or `language: en` for English in `~/.cara/cara.yml` and restart Cara. Use a lowercase two-letter language code for replies, reminders and spoken acknowledgements. If omitted, Cara follows the user's language. This setting controls model instructions. The Deepgram synthesis voice is configured separately in the runtime.
