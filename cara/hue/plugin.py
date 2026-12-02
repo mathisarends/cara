@@ -25,23 +25,23 @@ class HueActivity(Plugin):
 
     @hook(WakeWordDetected)
     async def _on_wake_word(self, event: WakeWordDetected) -> None:
-        await self._apply_rules("wake_word")
+        await self._apply_rules(Activity.WAKE_WORD)
 
     @hook(UserTurnStarted)
     async def _on_listening(self, event: UserTurnStarted) -> None:
-        await self._apply_rules("listening")
+        await self._apply_rules(Activity.LISTENING)
 
     @hook(AssistantTurnStarted)
     async def _on_thinking(self, event: AssistantTurnStarted) -> None:
-        await self._apply_rules("thinking")
+        await self._apply_rules(Activity.THINKING)
 
     @hook(AssistantSpeechStarted)
     async def _on_speaking(self, event: AssistantSpeechStarted) -> None:
-        await self._apply_rules("speaking")
+        await self._apply_rules(Activity.SPEAKING)
 
     @hook(VoiceConversationEnded)
     async def _on_idle(self, event: VoiceConversationEnded) -> None:
-        await self._apply_rules("idle")
+        await self._apply_rules(Activity.IDLE)
 
     async def _apply_rules(self, activity: Activity) -> None:
         try:

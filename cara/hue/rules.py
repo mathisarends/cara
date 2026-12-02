@@ -1,3 +1,4 @@
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -5,8 +6,15 @@ from uuid import UUID
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-type Activity = Literal["wake_word", "listening", "thinking", "speaking", "idle"]
 type _Name = Annotated[str, Field(min_length=1)]
+
+
+class Activity(StrEnum):
+    WAKE_WORD = "wake_word"
+    LISTENING = "listening"
+    THINKING = "thinking"
+    SPEAKING = "speaking"
+    IDLE = "idle"
 
 
 class LabeledResource(BaseModel):
