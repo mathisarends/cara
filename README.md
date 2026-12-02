@@ -9,7 +9,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Talk naturally**: wake word, barge-in, follow-up questions and a short spoken acknowledgement while she works
 - **Look things up**: web search, weather, date and time
 - **Remember**: long-term memory that she consolidates every night, and searchable conversation history
-- **Follow through**: one-time reminders and recurring routines that survive restarts
+- **Follow through**: one-time reminders and recurring routines that survive restarts, plus an hourly silent check of what she promised to keep an eye on
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
 - **See**: take a photo, zoom in on details, or watch you do something
 - **Recognize voices**: local speaker identification for enrolled household members
@@ -72,6 +72,14 @@ another destination is specified. If that room's output is unavailable, the
 delivery fails and the scheduler records the failure. Restart Cara after
 changing room or device assignments.
 
+Every hour from 7:00 to 22:00, Cara runs a silent heartbeat check. She works
+through `HEARTBEAT.md`, where she notes what she promised to follow up on, and
+looks at reminders and routines that failed or were missed. The check never
+speaks: what you should know is kept as a notice that she mentions the next
+time you talk to her. Without checklist entries or failed runs, the check is
+skipped without calling the model. Ask her to pause the checks, for example
+until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
+
 ### Optional
 
 - **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.
@@ -111,12 +119,14 @@ Cara keeps everything she knows in `~/.cara`:
 ├── MEMORY.md                  durable facts and decisions
 ├── TOOLS.md                   which device belongs to which room
 ├── DREAMS.md                  log of the nightly memory changes
+├── HEARTBEAT.md               what the hourly check follows up on
+├── heartbeat.json             when the last check ran and whether checks are paused
 ├── hue.yaml                   lights that react to voice events
 ├── skills/                    one folder per skill
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
-└── automations.sqlite3        reminders and routines
+└── automations.sqlite3        reminders, routines and notices from the checks
 ```
 
 Cara can edit these files herself, so most changes work by asking her.

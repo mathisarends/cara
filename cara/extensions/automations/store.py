@@ -13,6 +13,7 @@ from cara.extensions.automations.models import (
     AutomationKind,
     AutomationRun,
     AutomationStatus,
+    Notice,
     RunOutcome,
 )
 
@@ -36,7 +37,16 @@ CREATE TABLE IF NOT EXISTS runs (
     outcome TEXT,
     detail TEXT
 );
+CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    delivered_at REAL
+);
 """
+
+# Runs the heartbeat looks at again because they did not do what was asked.
+_UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 
 _COLUMNS = (
     "id, kind, instruction, status, next_run_at, created_at, cron, timezone, room_id"
@@ -226,11 +236,64 @@ class AutomationStore:
             await connection.commit()
 
     async def runs(self, automation_id: str) -> list[AutomationRun]:
+        return await self._runs("WHERE automation_id = ?", (automation_id,))
+
+    async def unsuccessful_runs(self, since: datetime) -> list[AutomationRun]:
+        """Runs started since ``since`` that failed, were missed or were interrupted."""
+        placeholders = ", ".join("?" for _ in _UNSUCCESSFUL)
+        return await self._runs(
+            f"WHERE started_at >= ? AND outcome IN ({placeholders})",
+            (since.timestamp(), *_UNSUCCESSFUL),
+        )
+
+    async def add_notice(self, text: str) -> None:
+        """Keep ``text`` for the user; a notice already waiting is not added again."""
+        connection = self._require_connection()
+        async with self._write_lock:
+            await connection.execute(
+                "INSERT INTO notices (text, created_at) SELECT ?, ? WHERE NOT EXISTS "
+                "(SELECT 1 FROM notices WHERE text = ? AND delivered_at IS NULL)",
+                (text, time.time(), text),
+            )
+            await connection.commit()
+
+    async def pending_notices(self) -> list[Notice]:
+        notices = await self._notices()
+        return [notice for _, notice in notices]
+
+    async def take_notices(self) -> list[Notice]:
+        """Return the notices waiting for the user and mark them as delivered."""
+        connection = self._require_connection()
+        async with self._write_lock:
+            notices = await self._notices()
+            delivered_at = time.time()
+            rows = [(delivered_at, notice_id) for notice_id, _ in notices]
+            await connection.executemany(
+                "UPDATE notices SET delivered_at = ? WHERE id = ?", rows
+            )
+            await connection.commit()
+        return [notice for _, notice in notices]
+
+    async def _notices(self) -> list[tuple[int, Notice]]:
+        connection = self._require_connection()
+        async with connection.execute(
+            "SELECT id, text, created_at FROM notices "
+            "WHERE delivered_at IS NULL ORDER BY id"
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [
+            (notice_id, Notice(text, _local_time(created_at)))
+            for notice_id, text, created_at in rows
+        ]
+
+    async def _runs(
+        self, clause: str, parameters: tuple[object, ...]
+    ) -> list[AutomationRun]:
         connection = self._require_connection()
         async with connection.execute(
             "SELECT automation_id, due_at, started_at, outcome, detail FROM runs "
-            "WHERE automation_id = ? ORDER BY id",
-            (automation_id,),
+            f"{clause} ORDER BY id",
+            parameters,
         ) as cursor:
             rows = await cursor.fetchall()
         return [
