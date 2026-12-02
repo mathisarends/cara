@@ -22,6 +22,7 @@ from cara.extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
+from cara.extensions.earcons import Earcons
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.extensions.guardrails import AllowedPrograms
 from cara.extensions.hue import HueActivity
@@ -136,6 +137,7 @@ def _runtime_plugins(
         Devices(device_factory),
         EchoCancellation(echo_settings),
         BufferedAudio(),
+        Earcons(),
         HueActivity(cara_directory / "hue.yaml"),
         Deepgram(stt_model="flux-general-multi", tts_model="aura-2-viktoria-de"),
         SpeechToText(),

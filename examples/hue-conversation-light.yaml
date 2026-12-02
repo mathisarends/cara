@@ -1,0 +1,14 @@
+# Use the exact name or UUID of a dedicated status light.
+listening:
+  - kind: light
+    target: &indicator "Cara Status"
+    action: fade_on
+    brightness: 25
+    seconds: 0.2
+
+# The light stays on across replies and follow-ups until the conversation closes.
+idle:
+  - kind: light
+    target: *indicator
+    action: fade_off
+    seconds: 0.45

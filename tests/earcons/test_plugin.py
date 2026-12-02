@@ -53,7 +53,7 @@ def test_player_warms_cache_and_play_uses_cached_wav_bytes(
             await scope.plugin(integration)
             opening = VoiceOpening(audio_player)
             await scope.dispatch(opening)
-            assert reads == len(Earcon)
+            assert reads == 1
             wake = WakeWordDetected("hey_mycroft", 0.9, 1)
             await scope.dispatch(wake)
             await scope.dispatch(wake)
@@ -62,4 +62,4 @@ def test_player_warms_cache_and_play_uses_cached_wav_bytes(
     requested = asyncio.run(run())
 
     assert requested == [sounds[Earcon.WAKE], sounds[Earcon.WAKE]]
-    assert reads == len(Earcon)
+    assert reads == 1
