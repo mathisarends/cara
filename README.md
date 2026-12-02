@@ -48,6 +48,7 @@ You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker,
 
 - **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.
 - For a silent conversation-end signal, use the [status light example](examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.
+- **Sunrise alarm**: install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huego@v0.3.0` and `go install github.com/mathisarends/huerise@latest`, pair it once with `huego setup`, and copy [the bundle](examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 
@@ -67,7 +68,7 @@ cara/
 ├── audio/, speech/            audio and speech contracts
 ├── llms/, threads/            model switching and conversation storage
 └── extensions/                one folder per capability (wake word, memory, hue, sonos, camera, ...)
-examples/                      cara.yml, hue.yaml and skills to copy into ~/.cara
+examples/                      cara.yml, hue.yaml, skills and bundles to copy into ~/.cara
 tests/                         offline test suite
 ```
 
