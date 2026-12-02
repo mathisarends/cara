@@ -52,7 +52,7 @@ from .extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
-from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
+from .extensions.wake_word import HEY_CARA, WakeWordActivation, WakeWordSettings
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
 from .llms import ModelSwitching, SwitchableModel
@@ -255,7 +255,7 @@ def _runtime_plugins(
         speaker_identification = SpeakerIdentification(speakers)
         plugins.append(speaker_identification)
 
-    wake_word_settings = WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
+    wake_word_settings = WakeWordSettings(wake_word=HEY_CARA)
     return [
         *plugins,
         SpokenConversation(
