@@ -2,6 +2,7 @@ import asyncio
 import json
 
 import pytest
+from harnessed.context import ContextState
 from harnessed.errors import ConfigError
 from harnessed.models import (
     AssistantMessage,
@@ -17,9 +18,17 @@ from pydantic_ai.providers.openai_codex import OpenAICodexCredentials
 from cara.llms import CodexCliCredentials, LlmOption, LlmSettings, SwitchableModel
 from cara.settings import load_settings
 
-_SOL = LlmOption(name="sol", model="openai:gpt-6.2-sol", context_window=1_050_000)
+_SOL = LlmOption(
+    name="sol",
+    model="openai:gpt-6.2-sol",
+    max_context_window=1_050_000,
+    compact_at=200_000,
+)
 _LUNA = LlmOption(
-    name="codex-luna", model="openai-codex:gpt-6-luna", context_window=272_000
+    name="codex-luna",
+    model="openai-codex:gpt-6-luna",
+    max_context_window=272_000,
+    compact_at=150_000,
 )
 
 
@@ -29,8 +38,8 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
         "llms:\n"
         "  default: codex-luna\n"
         "  models:\n"
-        "    - {name: sol, model: openai:gpt-6.2-sol, context_window: 1050000}\n"
-        "    - {name: codex-luna, model: openai-codex:gpt-6-luna, context_window: 272000}\n",
+        "    - {name: sol, model: openai:gpt-6.2-sol, max_context_window: 1050000, compact_at: 200000}\n"
+        "    - {name: codex-luna, model: openai-codex:gpt-6-luna, max_context_window: 272000, compact_at: 150000}\n",
         encoding="utf-8",
     )
 
@@ -42,6 +51,8 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
         LlmSettings(default="terra", models=(_SOL, _LUNA))
     with pytest.raises(ValidationError, match="must be unique: sol"):
         LlmSettings(default="sol", models=(_SOL, _SOL))
+    with pytest.raises(ValidationError, match="exceeds max_context_window"):
+        LlmOption(name="m", model="openai:m", max_context_window=10, compact_at=11)
 
 
 @pytest.mark.parametrize(
@@ -91,25 +102,33 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
 )
 def test_invalid_reasoning_efforts_stop_cara_at_startup(model, reasoning, error):
     with pytest.raises(ValidationError, match=error):
-        LlmOption(name="m", model=model, context_window=272_000, **reasoning)
+        LlmOption(
+            name="m",
+            model=model,
+            max_context_window=272_000,
+            compact_at=200_000,
+            **reasoning,
+        )
 
 
-def test_a_switch_changes_the_model_and_its_context_window():
+def test_a_switch_changes_the_model_its_context_window_and_compaction():
     built: list[str] = []
 
     def factory(option: LlmOption) -> ScriptedModel:
         built.append(option.name)
-        info = ModelInfo(option.model, context_window=option.context_window)
+        info = ModelInfo(option.model, context_window=option.max_context_window)
         return ScriptedModel([], info=info)
 
     switchable_model = SwitchableModel((_SOL, _LUNA), "sol", model_factory=factory)
     assert built == ["sol"]
     assert switchable_model.info.context_window == 1_050_000
+    assert not switchable_model.reaches_compaction(_state_at(150_000))
 
     switchable_model.select("codex-luna")
 
     assert switchable_model.selected == _LUNA
     assert switchable_model.info.context_window == 272_000
+    assert switchable_model.reaches_compaction(_state_at(150_000))
     assert built == ["sol", "codex-luna"]
 
 
@@ -155,7 +174,8 @@ def test_each_request_carries_the_selected_reasoning_effort():
     luna = LlmOption(
         name="luna",
         model="openai-codex:gpt-6-luna",
-        context_window=272_000,
+        max_context_window=272_000,
+        compact_at=200_000,
         reasoning_efforts=("low", "medium", "high"),
         reasoning_effort="low",
     )
@@ -223,3 +243,12 @@ def test_refreshed_codex_tokens_are_written_back_for_the_codex_cli(tmp_path):
     }
     assert stored["last_refresh"] != auth["last_refresh"]
     assert asyncio.run(credential_source.load()) == refreshed
+
+
+def _state_at(tokens: int) -> ContextState:
+    return ContextState(
+        input_tokens=tokens - 1_000,
+        reserve_tokens=1_000,
+        context_window=None,
+        turns_since_compaction=1,
+    )

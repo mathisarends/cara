@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 
+from harnessed.context import ContextState
 from harnessed.errors import ConfigError
 from harnessed.models import (
     AssistantMessage,
@@ -28,14 +29,14 @@ def create_model(option: LlmOption) -> Model:
     """Build the model ``option`` names, with its configured context window."""
     provider, _, model_name = option.model.partition(":")
     if provider != _CODEX_PROVIDER:
-        return PydanticAIModel(option.model, context_window=option.context_window)
+        return PydanticAIModel(option.model, context_window=option.max_context_window)
     auth_path = codex_auth_path()
     if not auth_path.is_file():
         raise ConfigError(f"No Codex login at {auth_path}. Run `codex login` first.")
     credentials = CodexCliCredentials(auth_path)
     codex_provider = OpenAICodexProvider(credential_source=credentials)
     codex_model = OpenAICodexModel(model_name, provider=codex_provider)
-    return PydanticAIModel(codex_model, context_window=option.context_window)
+    return PydanticAIModel(codex_model, context_window=option.max_context_window)
 
 
 class SwitchableModel:
@@ -43,7 +44,7 @@ class SwitchableModel:
 
     Harnessed looks up the session model before every model request, so a
     switch applies from the next request on, also within the current turn.
-    The selected model's context window drives compaction. Each model is built
+    The selected model's ``compact_at`` decides when to compact. Each model is built
     when it is first selected, so a missing login or API key of an unused
     model does not stop Cara.
 
@@ -101,6 +102,13 @@ class SwitchableModel:
         self._selected = option
         self._reasoning_effort = reasoning_effort
         return option
+
+    def reaches_compaction(self, state: ContextState) -> bool:
+        """Whether the request ``state`` measures should compact first.
+
+        Like Harnessed's ratio trigger, this counts the reserved output too.
+        """
+        return state.input_tokens + state.reserve_tokens >= self._selected.compact_at
 
     @property
     def info(self) -> ModelInfo:
