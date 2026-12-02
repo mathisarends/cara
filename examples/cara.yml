@@ -3,13 +3,13 @@ llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.
   default: gpt-6-luna
-  # Compact older history once the input reaches this share of the current
-  # model's context window.
-  compact_at: 0.8
   # name is how you and Cara refer to a model. model is a Pydantic AI
   # identifier: openai:<model> bills OPENAI_API_KEY, openai-codex:<model> uses
   # the Codex CLI login of this device (run `codex login` once). Listing
   # models replaces the defaults below.
+  # max_context_window is the most tokens the model accepts; Cara compacts
+  # older history once a request reaches compact_at tokens, so she need not
+  # fill a million-token window.
   # reasoning_efforts lists the efforts Cara may switch between, out of none,
   # minimal, low, medium, high, xhigh and max; reasoning_effort is the one
   # she starts with. Cara refuses to start with an effort the model rejects.
@@ -17,37 +17,43 @@ llms:
   models:
     - name: gpt-6.2-sol
       model: openai:gpt-6.2-sol
-      context_window: 1050000
+      max_context_window: 1050000
+      compact_at: 200000
       description: Most capable, for hard questions. OpenAI API.
       reasoning_efforts: [low, medium, high, xhigh, max]
       reasoning_effort: low
     - name: gpt-6.1-terra
       model: openai:gpt-6.1-terra
-      context_window: 1050000
+      max_context_window: 1050000
+      compact_at: 200000
       description: Balanced speed and capability. OpenAI API.
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
     - name: gpt-6-luna
       model: openai:gpt-6-luna
-      context_window: 1050000
+      max_context_window: 1050000
+      compact_at: 200000
       description: Fastest, for everyday requests. OpenAI API.
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
     - name: codex-gpt-6.2-sol
       model: openai-codex:gpt-6.2-sol
-      context_window: 500000
+      max_context_window: 500000
+      compact_at: 200000
       description: Most capable, for hard questions. Codex subscription.
       reasoning_efforts: [low, medium, high, xhigh, max]
       reasoning_effort: low
     - name: codex-gpt-6.1-terra
       model: openai-codex:gpt-6.1-terra
-      context_window: 500000
+      max_context_window: 500000
+      compact_at: 200000
       description: Balanced speed and capability. Codex subscription.
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
     - name: codex-gpt-6-luna
       model: openai-codex:gpt-6-luna
-      context_window: 272000
+      max_context_window: 272000
+      compact_at: 200000
       description: Fastest, for everyday requests. Codex subscription.
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low

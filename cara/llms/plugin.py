@@ -19,7 +19,8 @@ _INSTRUCTIONS = (
 class LlmChoice(BaseModel):
     name: str
     description: str
-    context_window: int
+    max_context_window: int
+    compact_at: int
     reasoning_efforts: list[ReasoningEffort]
     # The current effort of the selected model, otherwise its configured one.
     reasoning_effort: ReasoningEffort | None
@@ -77,7 +78,8 @@ class ModelSwitching(Plugin):
         return LlmChoice(
             name=option.name,
             description=option.description,
-            context_window=option.context_window,
+            max_context_window=option.max_context_window,
+            compact_at=option.compact_at,
             reasoning_efforts=list(option.reasoning_efforts),
             reasoning_effort=reasoning_effort,
             selected=selected,

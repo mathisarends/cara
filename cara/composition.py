@@ -67,8 +67,8 @@ def create_agent() -> CaraAgent:
     session_plugins = _session_plugins(
         cara_directory, thread_store, scheduler, switchable_model, switchable_output
     )
-    # The window of the model Cara currently runs on sets when to compact.
-    compaction = Compaction(at=settings.llms.compact_at)
+    # The model Cara currently runs on sets when to compact.
+    compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
     return CaraAgent(
         switchable_model,
