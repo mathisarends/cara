@@ -13,7 +13,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
 - **See**: take a photo, zoom in on details, or watch you do something
 - **Recognize voices**: local speaker identification for enrolled household members
-- **Grow**: switch between models, and load skills she can read and edit herself
+- **Grow**: switch between models, load skills she can read and edit herself, and enable bundles that add skills, MCP servers, programs and tools while she runs
 
 She answers in German or English.
 
@@ -82,6 +82,8 @@ Cara keeps everything she knows in `~/.cara`:
 ├── DREAMS.md                  log of the nightly memory changes
 ├── hue.yaml                   lights that react to voice events
 ├── skills/                    one folder per skill
+├── bundles/                   one folder per bundle, described by its bundle.yaml
+├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
 └── automations.sqlite3        reminders and routines
 ```

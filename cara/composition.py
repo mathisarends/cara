@@ -17,11 +17,13 @@ from cara.extensions.automations import (
     Scheduler,
 )
 from cara.extensions.barge_in import InterruptOnSpeech
+from cara.extensions.bundles import BundleLibrary, Bundles
 from cara.extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
+from cara.extensions.guardrails import AllowedPrograms
 from cara.extensions.hue import HueActivity
 from cara.extensions.language import Language
 from cara.extensions.local_audio import (
@@ -188,6 +190,11 @@ def _session_plugins(
     # a missing skill folder, so an empty workspace starts with an empty one.
     skills_directory = cara_directory / "skills"
     skills_directory.mkdir(parents=True, exist_ok=True)
+    # Bundles package skills, MCP servers, programs and plugins that Cara can
+    # enable while she runs; the enabled ones return in every conversation.
+    bundles_directory = cara_directory / "bundles"
+    bundles_directory.mkdir(exist_ok=True)
+    bundle_library = BundleLibrary(bundles_directory, cara_directory / "bundles.yaml")
     return [
         Language(language),
         ModelSwitching(switchable_model),
@@ -200,8 +207,12 @@ def _session_plugins(
         Camera(webcam, recorder),
         LocalWorkspace(root=cara_directory),
         Filesystem(),
-        Commands(programs=("hueify", "sonos", "spogo")),
+        Commands(),
+        # Remove to let run_command start any program. Enabled bundles add the
+        # programs they declare.
+        AllowedPrograms(("hueify", "sonos", "spogo")),
         Skills(skills_directory),
+        Bundles(bundle_library),
         ThreadHistory(thread_store),
         AutomationTools(scheduler),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
