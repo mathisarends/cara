@@ -1,3 +1,3 @@
-from .plugin import HueActivity, HueSkills
+from .plugin import HueActivity
 
-__all__ = ["HueActivity", "HueSkills"]
+__all__ = ["HueActivity"]

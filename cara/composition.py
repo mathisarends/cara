@@ -4,7 +4,7 @@ from pathlib import Path
 
 from harnessed import Plugin
 from harnessed.context import Compaction, Context
-from harnessed.plugins import Filesystem, LocalWorkspace
+from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 
 from cara.agent import CaraAgent
 from cara.audio import AudioOutputFactory, SwitchableOutput, SwitchableOutputDevices
@@ -20,17 +20,16 @@ from cara.extensions.clock import Clock
 from cara.extensions.commands import Commands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.extensions.hue import HueActivity, HueSkills
+from cara.extensions.hue import HueActivity
 from cara.extensions.local_audio import (
     LocalMicrophone,
     LocalOutputFactory,
     LocalOutputSettings,
 )
 from cara.extensions.memory import Memory
-from cara.extensions.sonos import SonosOutputFactory, SonosSettings, SonosSkills
+from cara.extensions.sonos import SonosOutputFactory, SonosSettings
 from cara.extensions.speakers import SpeakerIdentification
 from cara.extensions.speakers.recognizer import DATABASE_FILENAME
-from cara.extensions.spotify import SpotifySkills
 from cara.extensions.thread_history import ThreadHistory
 from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.extensions.weather import Weather
@@ -133,6 +132,10 @@ def _session_plugins(
     switchable_model: SwitchableModel,
     switchable_output: SwitchableOutput,
 ) -> list[Plugin]:
+    # Skills are workspace files that Cara can read and edit. Harnessed rejects
+    # a missing skill folder, so an empty workspace starts with an empty one.
+    skills_directory = cara_directory / "skills"
+    skills_directory.mkdir(parents=True, exist_ok=True)
     return [
         ModelSwitching(switchable_model),
         OutputSwitching(switchable_output),
@@ -142,9 +145,7 @@ def _session_plugins(
         LocalWorkspace(root=cara_directory),
         Filesystem(),
         Commands(programs=("hueify", "sonos", "spogo")),
-        HueSkills(),
-        SonosSkills(),
-        SpotifySkills(),
+        Skills(skills_directory),
         ThreadHistory(thread_store),
         AutomationTools(scheduler),
         # Keep the stable prompt prefix cacheable when a workspace file changes.

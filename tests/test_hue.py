@@ -9,11 +9,11 @@ from doubles import ScriptedPrompts
 from harnessed import SkillTools
 from harnessed.kernel import Scope
 from harnessed.models import ToolMessage
-from harnessed.plugins import Filesystem, LocalWorkspace
+from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.agent import CaraAgent
-from cara.extensions.hue import HueActivity, HueSkills
+from cara.extensions.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
 _ROOM_ID = "00000000-0000-4000-8000-000000000010"
@@ -21,7 +21,9 @@ _SCENE_ID = "00000000-0000-4000-8000-000000000011"
 _DESK_ID = "00000000-0000-4000-8000-000000000012"
 
 
-def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch):
+def test_agent_edits_and_manual_edits_reach_the_next_event(
+    tmp_path, monkeypatch, example_skills
+):
     rules_path = tmp_path / ".cara" / "hue.yaml"
     room_id, group_id, lamp_id = (str(uuid4()) for _ in range(3))
     room = {
@@ -67,7 +69,7 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch
                 ]
             )
             prompts = ScriptedPrompts("Pulse the Office room on the wake word.")
-            hue_skills = HueSkills()
+            hue_skills = Skills(example_skills)
             workspace = LocalWorkspace(root=rules_path.parent)
             filesystem = Filesystem()
             agent = CaraAgent(

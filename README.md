@@ -51,7 +51,7 @@ The default reference history is eight seconds. Cara allows up to four seconds o
 
 Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridge, run `uv run python -c "from hueify.onboarding import setup; setup()"` and follow the link-button prompt.
 
-Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/extensions/hue/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
+Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](examples/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
 
 For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and replace the example UUIDs with resource IDs from your bridge. Each `target`, `scene`, or entry in `lights` can pair a readable `label` with an `id`. Cara uses the ID, so renaming a lamp, room, or scene in the Hue app keeps the rule working. A bare UUID or exact Hue name also works. To look up IDs, run `uv run hueify --plain light list`, using `room list` or `scene list` for the other resources.
 
@@ -71,7 +71,7 @@ Cara also includes weather, local time and persistent memory.
 
 For a question like “Wann schließt der MediaMarkt heute?”, Cara can combine the locality and local date with web search to check the relevant branch's published hours. Custom agents select these tools through their plugin list.
 
-Conversation plugins can bring skills through `skills()` and MCP connections through `mcp_servers()`. Each follows the plugin's activation. Cara installs both Harnessed extras, so these plugins can use `Skill.from_dir(...)` for on-disk skills and `MCP.http(...)` or `MCP.stdio(...)` for MCP servers. See the [Harnessed skills guide](https://github.com/mathisarends/harnessed/blob/v0.31.0/docs/guides/skills.md) and the [MCP guide](https://github.com/mathisarends/harnessed/blob/v0.31.0/docs/guides/mcp.md).
+Conversation plugins can bring MCP connections through `mcp_servers()`. Each follows the plugin's activation. Cara installs the Harnessed MCP extra, so these plugins can use `MCP.http(...)` or `MCP.stdio(...)` for MCP servers. See the [MCP guide](https://github.com/mathisarends/harnessed/blob/v0.31.0/docs/guides/mcp.md).
 
 Pass `harnessed.experimental.Extensions(directory)` as a plugin to let the model load, replace and unload Python plugins in the running conversation. Their instructions join the system prompt while mounted. Extensions execute in Cara's process with its privileges. See the [Harnessed extensions guide](https://github.com/mathisarends/harnessed/blob/v0.31.0/docs/guides/extensions.md).
 
@@ -107,9 +107,19 @@ The system prompt is rendered once each time the session opens, so every model r
 
 Prompts from the scheduler start with `[Automation]`, so the model and the thread history can tell them from the user's words. A run is marked as started before it begins, so a run interrupted by a crash is never repeated. A reminder that fell due while Cara was not running is still delivered up to 12 hours late and mentions the delay; after that it counts as missed. Set the grace period as `catch_up_hours` under `automations` in `cara.yml`. A routine run that is more than five minutes late is skipped, and the routine moves on to its next time.
 
+## Skills
+
+Skills are files in the workspace, not code. Cara loads every folder in `~/.cara/skills` that contains a `SKILL.md`, whose frontmatter `name` must match the folder name. The catalog is read when a conversation opens, so a skill that is added or changed reaches Cara with the next conversation. Because the folder is part of her workspace, Cara can read and edit her skills with the filesystem tools. Cara creates an empty folder at startup; copy [the example skills](examples/skills) into it to begin:
+
+```
+cp -r examples/skills/. ~/.cara/skills/
+```
+
+See the [Harnessed skills guide](https://github.com/mathisarends/harnessed/blob/v0.31.0/docs/guides/skills.md) for the file format.
+
 ## Device skills
 
-`HueSkills`, `SonosSkills` and `SpotifySkills` contribute skills only, without dedicated model tools. Each skill explains a command-line program, and `Commands` runs exactly those programs through `run_command`: [`hueify`](cara/extensions/hue/skills/hue-lights/SKILL.md) for Hue lights, [`sonos`](cara/extensions/sonos/skills/sonos/SKILL.md) for Sonos speakers and [`spogo`](cara/extensions/spotify/skills/spotify/SKILL.md) for Spotify. Every other program is rejected. `hueify` installs with Cara. Install `sonos` and `spogo` separately, put them on `PATH`, and import Spotify's browser cookies once with `spogo auth import`. Cara records which speaker or lamp belongs to which room in `TOOLS.md`.
+The device skills come without dedicated model tools. Each skill explains a command-line program, and `Commands` runs exactly those programs through `run_command`: [`hueify`](examples/skills/hue-lights/SKILL.md) for Hue lights, [`sonos`](examples/skills/sonos/SKILL.md) for Sonos speakers and [`spogo`](examples/skills/spotify/SKILL.md) for Spotify. Every other program is rejected. `hueify` installs with Cara. Install `sonos` and `spogo` separately, put them on `PATH`, and import Spotify's browser cookies once with `spogo auth import`. Cara records which speaker or lamp belongs to which room in `TOOLS.md`.
 
 ## Development
 

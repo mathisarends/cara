@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,3 +11,9 @@ def pcm() -> Callable[..., bytes]:
         return np.asarray(samples, dtype="<i2").tobytes()
 
     return encode
+
+
+@pytest.fixture
+def example_skills() -> Path:
+    """The skills a new workspace copies into ``~/.cara/skills``."""
+    return Path(__file__).parents[1] / "examples" / "skills"
