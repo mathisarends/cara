@@ -22,10 +22,8 @@ from cara.llms.codex import CodexCliCredentials, codex_auth_path
 from cara.llms.reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
 from cara.llms.settings import LlmOption
 
-_CODEX_PROVIDER = "openai-codex"
 
-
-def create_model(option: LlmOption) -> Model:
+def _create_model(option: LlmOption) -> Model:
     """Build the model ``option`` names, with its configured context window."""
     provider, _, model_name = option.model.partition(":")
     if provider != _CODEX_PROVIDER:
@@ -37,6 +35,9 @@ def create_model(option: LlmOption) -> Model:
     codex_provider = OpenAICodexProvider(credential_source=credentials)
     codex_model = OpenAICodexModel(model_name, provider=codex_provider)
     return PydanticAIModel(codex_model, context_window=option.max_context_window)
+
+
+_CODEX_PROVIDER = "openai-codex"
 
 
 class SwitchableModel:
@@ -62,7 +63,7 @@ class SwitchableModel:
         options: Iterable[LlmOption],
         default: str,
         *,
-        model_factory: Callable[[LlmOption], Model] = create_model,
+        model_factory: Callable[[LlmOption], Model] = _create_model,
     ) -> None:
         self._options = {option.name: option for option in options}
         self._model_factory = model_factory
@@ -131,6 +132,15 @@ class SwitchableModel:
         prepared = self._prepare(request)
         return self._current.stream(prepared)
 
+    def model_for(self, name: str) -> Model:
+        """Resolve a listed model without changing the conversation's selection."""
+        model = self._models.get(name)
+        if model is None:
+            option = self._option(name)
+            model = self._model_factory(option)
+            self._models[name] = model
+        return model
+
     def _prepare(self, request: ModelRequest) -> ModelRequest:
         # Requests that bypass the agent loop, such as compaction summaries,
         # get the reasoning effort here; the request's own settings win.
@@ -146,15 +156,6 @@ class SwitchableModel:
         if option is None:
             raise KeyError(name)
         return option
-
-    def model_for(self, name: str) -> Model:
-        """Resolve a listed model without changing the conversation's selection."""
-        model = self._models.get(name)
-        if model is None:
-            option = self._option(name)
-            model = self._model_factory(option)
-            self._models[name] = model
-        return model
 
 
 def _effort_choices(option: LlmOption) -> str:

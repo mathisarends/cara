@@ -91,7 +91,8 @@ def test_cancel_interrupts_wav_output_while_finishing() -> None:
         )
         await output.finish_started.wait()
         cancel.set()
-        await playback
+        async with asyncio.timeout(2):
+            await playback
         return output
 
     output = asyncio.run(run())

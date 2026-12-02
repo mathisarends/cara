@@ -32,8 +32,7 @@ from cara.extensions.local_audio import (
 from cara.extensions.memory import Dreamer, Dreaming, Memory
 from cara.extensions.progress_updates import ProgressUpdates
 from cara.extensions.sonos import SonosOutputFactory, SonosSettings
-from cara.extensions.speakers import SpeakerIdentification
-from cara.extensions.speakers.recognizer import DATABASE_FILENAME
+from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.thread_history import ThreadHistory
 from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.extensions.weather import Weather
@@ -81,8 +80,8 @@ def create_agent() -> CaraAgent:
         dreaming,
         switchable_output,
         switchable_model,
-        recorder,
-        settings.language,
+        recorder=recorder,
+        language=settings.language,
     )
     session_plugins = _session_plugins(
         cara_directory,
@@ -90,10 +89,10 @@ def create_agent() -> CaraAgent:
         scheduler,
         switchable_model,
         switchable_output,
-        webcam,
-        recorder,
-        settings.language,
-        situation,
+        webcam=webcam,
+        recorder=recorder,
+        language=settings.language,
+        situation=situation,
     )
     # The model Cara currently runs on sets when to compact.
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
@@ -124,6 +123,7 @@ def _runtime_plugins(
     dreaming: Dreaming,
     switchable_output: SwitchableOutput,
     switchable_model: SwitchableModel,
+    *,
     recorder: Recorder,
     language: str | None,
 ) -> list[Plugin]:
@@ -157,7 +157,7 @@ def _runtime_plugins(
     wake_word_settings = WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
     return [
         *plugins,
-        SpokenConversation(speech_start_timeout=8.0),
+        SpokenConversation(speech_start_timeout_seconds=8.0),
         WakeWordActivation(wake_word_settings),
         InterruptOnSpeech(
             min_level_dbfs=-45.0,
@@ -178,6 +178,7 @@ def _session_plugins(
     scheduler: Scheduler,
     switchable_model: SwitchableModel,
     switchable_output: SwitchableOutput,
+    *,
     webcam: Webcam,
     recorder: Recorder,
     language: str | None,

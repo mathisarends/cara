@@ -28,7 +28,7 @@ class ThreadTranscript:
     started_at: datetime
     message_count: int
     offset: int
-    messages: list[StoredMessage]
+    messages: tuple[StoredMessage, ...]
 
 
 class ThreadHistory(Plugin):
@@ -85,5 +85,5 @@ class ThreadHistory(Plugin):
             started_at=thread.started_at,
             message_count=thread.message_count,
             offset=offset,
-            messages=messages,
+            messages=tuple(messages),
         )

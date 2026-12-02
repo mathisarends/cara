@@ -18,6 +18,7 @@ from vocalbin.deepgram import events as deepgram_events
 from cara.agent import CaraAgent
 from cara.audio.plugin import BufferedAudio, Devices
 from cara.extensions.deepgram import Deepgram
+from cara.extensions.deepgram import plugin as deepgram_plugin
 from cara.speech import SpeechToText, TextToSpeech
 from cara.voice import SpokenConversation, VoiceTurns
 from cara.voice.activation import ListenActivation
@@ -188,7 +189,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         def _finish(self, event):
             activation.end()
 
-    monkeypatch.setattr("cara.extensions.deepgram.plugin.Client", DeepgramClient)
+    monkeypatch.setattr(deepgram_plugin, "Client", DeepgramClient)
     model = ScriptedModel(
         [call(Calculator.add, left=2, right=3), reply("Five.", reasoning="private")]
     )
@@ -211,7 +212,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         )
         deepgram_tts = Deepgram(tts_model="aura-2-viktoria-de")
         speech_providers = [deepgram_stt, deepgram_tts]
-    conversation = SpokenConversation(speech_start_timeout=8.0)
+    conversation = SpokenConversation(speech_start_timeout_seconds=8.0)
     turns = VoiceTurns()
     agent = CaraAgent(
         model,

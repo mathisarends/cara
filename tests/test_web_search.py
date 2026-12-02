@@ -7,10 +7,11 @@ from doubles import ScriptedPrompts
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
 
+from cara import provider_ring
 from cara.agent import CaraAgent
-from cara.extensions.provider_ring import ProviderError
 from cara.extensions.web_search import WebSearch
 from cara.extensions.web_search.ring import SearchProvider, SearchRing
+from cara.provider_ring import ProviderError
 
 
 def test_web_search_returns_sources_through_the_agent(monkeypatch):
@@ -49,7 +50,7 @@ def test_web_search_returns_sources_through_the_agent(monkeypatch):
 
 def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
     now = 100
-    monkeypatch.setattr("cara.extensions.provider_ring.monotonic", lambda: now)
+    monkeypatch.setattr(provider_ring, "monotonic", lambda: now)
     attempts = []
 
     async def exercise():
@@ -88,7 +89,9 @@ def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
                 await ring.search("python", 1)
             assert attempts.count("search.parallel.ai") == 2
             release.set()
-            assert (await first).provider is SearchProvider.PARALLEL
+            async with asyncio.timeout(2):
+                outcome = await first
+            assert outcome.provider is SearchProvider.PARALLEL
             assert (await ring.search("python", 1)).results == []
 
     asyncio.run(exercise())

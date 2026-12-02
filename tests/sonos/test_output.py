@@ -16,6 +16,8 @@ from sonosify import (
 from cara.extensions.echo_cancellation.devices import ReferenceTapOutput
 from cara.extensions.echo_cancellation.reference import PlaybackReference
 from cara.extensions.sonos import SonosOutputFactory, SonosSettings
+from cara.extensions.sonos import devices as sonos_devices
+from cara.extensions.sonos import output as sonos_output
 from cara.extensions.sonos.output import SonosOutput
 
 _SAMPLE_RATE = 16_000
@@ -105,7 +107,7 @@ def test_sonos_output_factory_opens_playback_and_closes_its_connection(
             assert ip_address == client.ip
             return client
 
-        monkeypatch.setattr("cara.extensions.sonos.devices.SonosClient", connect)
+        monkeypatch.setattr(sonos_devices, "SonosClient", connect)
         settings = SonosSettings(ip_address=client.ip)
         output_factory = SonosOutputFactory(settings)
         async with AsyncExitStack() as resources:
@@ -122,7 +124,7 @@ def test_sonos_output_factory_opens_playback_and_closes_its_connection(
 def test_listening_renews_and_releases_ducking_through_echo_cancellation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("cara.extensions.sonos.output._DUCK_SECONDS", 1)
+    monkeypatch.setattr(sonos_output, "_DUCK_SECONDS", 1)
 
     async def run() -> None:
         client = FakeSonosClient()
@@ -186,7 +188,8 @@ def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:
         finish = asyncio.create_task(output.finish_response())
         await asyncio.sleep(0)
         client.stream.finished.set()
-        await finish
+        async with asyncio.timeout(2):
+            await finish
         return client.stream
 
     stream = asyncio.run(run())
@@ -209,7 +212,8 @@ def test_finish_response_leaves_long_responses_unpadded() -> None:
         finish = asyncio.create_task(output.finish_response())
         await asyncio.sleep(0)
         client.stream.finished.set()
-        await finish
+        async with asyncio.timeout(2):
+            await finish
         return client.stream
 
     stream = asyncio.run(run())

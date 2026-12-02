@@ -16,7 +16,7 @@ from cara.settings import load_settings
 from cara.threads import ThreadStore
 
 
-def main() -> None:
+def _main() -> None:
     parser = argparse.ArgumentParser(
         description="Consolidate recent threads into USER.md and MEMORY.md now."
     )
@@ -45,4 +45,4 @@ async def _dream(hours: float) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    _main()

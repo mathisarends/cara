@@ -221,6 +221,30 @@ class VoiceRuntime:
         self._prompts.popleft()
         await self._await_assistant(started.turn)
 
+    async def _on_barge_in(self, signal: BargeInSignal) -> None:
+        match self._state:
+            case _WaitingForAssistant() | _Playing() as responding:
+                await self._interrupt(responding.turn, signal)
+            case _:
+                # While the user holds the floor, their speech is the turn.
+                logger.debug(
+                    "Ignoring barge-in at sequence %d: the assistant is not responding",
+                    signal.sequence,
+                )
+
+    async def _interrupt(self, turn: TurnRef, signal: BargeInSignal) -> None:
+        logger.info(
+            "Barge-in at sequence %d interrupts voice turn %s", signal.sequence, turn.id
+        )
+        await self._playback.interrupt()
+        self._publish(VoiceTurnInterrupted(turn_id=turn.id))
+        await self._backend.interrupt(turn, signal.sequence)
+        await self._end_turn(turn)
+        activation = ListenActivation(
+            sequence=signal.sequence, kind=ActivationKind.BARGE_IN
+        )
+        await self._start_turn(activation)
+
     async def _start_turn(self, activation: ListenActivation) -> None:
         request = StartTurn(
             activation=activation.kind,
@@ -238,38 +262,8 @@ class VoiceRuntime:
         await self._begin_capture(
             started.turn,
             from_sequence=activation.sequence,
-            end_after=activation.speech_start_timeout,
+            end_after=activation.speech_start_timeout_seconds,
         )
-
-    async def _begin_capture(
-        self,
-        turn: TurnRef,
-        *,
-        from_sequence: int | None = None,
-        end_after: float | None = None,
-    ) -> None:
-        self._state = _Capturing(turn)
-        await self._playback.select(turn)
-        self._publish(UserTurnStarted(turn_id=turn.id))
-        reader = await self._audio_input.open_reader(
-            from_sequence=from_sequence,
-            pre_roll_seconds=_PRE_ROLL_SECONDS,
-        )
-        uploader = TurnInputUploader(
-            self._backend,
-            turn,
-            reader,
-            max_echo_confidence=self._max_echo_confidence,
-            end_after=end_after,
-        )
-        self._upload = self._spawn(
-            self._upload_input(turn, uploader), name=f"voice-input-{turn.id}"
-        )
-
-    async def _await_assistant(self, turn: TurnRef) -> None:
-        self._state = _WaitingForAssistant(turn)
-        await self._playback.select(turn)
-        self._publish(AssistantTurnStarted(turn_id=turn.id))
 
     async def _on_backend_event(self, event: BackendEvent) -> None:
         match event:
@@ -300,15 +294,30 @@ class VoiceRuntime:
                     self._publish(VoiceTurnFailed(turn_id=turn.id, message=message))
                 await self._end_turn(turn)
 
-    def _on_user_speech(self, turn: TurnRef) -> None:
-        # Transcription is what distinguishes speech from an open microphone,
-        # so a follow-up turn only counts as speech once the backend hears it.
-        match self._state:
-            case _Capturing(speech_detected=False) as capturing if (
-                capturing.turn == turn
-            ):
-                self._state = replace(capturing, speech_detected=True)
-                self._publish(UserSpeechStarted(turn_id=turn.id))
+    async def _begin_capture(
+        self,
+        turn: TurnRef,
+        *,
+        from_sequence: int | None = None,
+        end_after: float | None = None,
+    ) -> None:
+        self._state = _Capturing(turn)
+        await self._playback.select(turn)
+        self._publish(UserTurnStarted(turn_id=turn.id))
+        reader = await self._audio_input.open_reader(
+            from_sequence=from_sequence,
+            pre_roll_seconds=_PRE_ROLL_SECONDS,
+        )
+        uploader = TurnInputUploader(
+            self._backend,
+            turn,
+            reader,
+            max_echo_confidence=self._max_echo_confidence,
+            end_after=end_after,
+        )
+        self._upload = self._spawn(
+            self._upload_input(turn, uploader), name=f"voice-input-{turn.id}"
+        )
 
     async def _on_transcript_completed(
         self, completed: backend.TranscriptCompleted
@@ -324,29 +333,20 @@ class VoiceRuntime:
         self._publish(UserSpeechEnded(turn_id=turn.id, speaker=completed.speaker))
         await self._await_assistant(turn)
 
-    async def _on_barge_in(self, signal: BargeInSignal) -> None:
-        match self._state:
-            case _WaitingForAssistant() | _Playing() as responding:
-                await self._interrupt(responding.turn, signal)
-            case _:
-                # While the user holds the floor, their speech is the turn.
-                logger.debug(
-                    "Ignoring barge-in at sequence %d: the assistant is not responding",
-                    signal.sequence,
-                )
+    async def _await_assistant(self, turn: TurnRef) -> None:
+        self._state = _WaitingForAssistant(turn)
+        await self._playback.select(turn)
+        self._publish(AssistantTurnStarted(turn_id=turn.id))
 
-    async def _interrupt(self, turn: TurnRef, signal: BargeInSignal) -> None:
-        logger.info(
-            "Barge-in at sequence %d interrupts voice turn %s", signal.sequence, turn.id
-        )
-        await self._playback.interrupt()
-        self._publish(VoiceTurnInterrupted(turn_id=turn.id))
-        await self._backend.interrupt(turn, signal.sequence)
-        await self._end_turn(turn)
-        activation = ListenActivation(
-            sequence=signal.sequence, kind=ActivationKind.BARGE_IN
-        )
-        await self._start_turn(activation)
+    def _on_user_speech(self, turn: TurnRef) -> None:
+        # Transcription is what distinguishes speech from an open microphone,
+        # so a follow-up turn only counts as speech once the backend hears it.
+        match self._state:
+            case _Capturing(speech_detected=False) as capturing if (
+                capturing.turn == turn
+            ):
+                self._state = replace(capturing, speech_detected=True)
+                self._publish(UserSpeechStarted(turn_id=turn.id))
 
     async def _on_upload_failed(self, turn: TurnRef, error: Exception) -> None:
         if turn != self._active_turn:
@@ -383,6 +383,23 @@ class VoiceRuntime:
         # The backend would otherwise wait for this turn forever.
         self._publish(VoiceTurnFailed(turn_id=turn.id, message=str(error)))
         await self._backend.interrupt(turn, None)
+        await self._end_turn(turn)
+
+    async def _release_active_turn(self, failure: BaseException | None) -> None:
+        turn = self._active_turn
+        if turn is None:
+            return
+        await self._stop_upload()
+        if isinstance(failure, Exception):
+            self._publish(VoiceTurnFailed(turn_id=turn.id, message=str(failure)))
+        try:
+            await self._backend.interrupt(turn, None)
+        except Exception:
+            logger.warning(
+                "Could not interrupt voice turn %s while stopping",
+                turn.id,
+                exc_info=True,
+            )
         await self._end_turn(turn)
 
     async def _end_turn(self, turn: TurnRef) -> None:
@@ -492,23 +509,6 @@ class VoiceRuntime:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-
-    async def _release_active_turn(self, failure: BaseException | None) -> None:
-        turn = self._active_turn
-        if turn is None:
-            return
-        await self._stop_upload()
-        if isinstance(failure, Exception):
-            self._publish(VoiceTurnFailed(turn_id=turn.id, message=str(failure)))
-        try:
-            await self._backend.interrupt(turn, None)
-        except Exception:
-            logger.warning(
-                "Could not interrupt voice turn %s while stopping",
-                turn.id,
-                exc_info=True,
-            )
-        await self._end_turn(turn)
 
     async def _stop_observers(self) -> None:
         self._publish(SessionStopped())

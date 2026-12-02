@@ -30,9 +30,10 @@ class AudioSettings(BaseModel):
     @model_validator(mode="after")
     def _check_names(self) -> Self:
         names = [output.name for output in self.outputs]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
+        duplicates = {name for name in names if names.count(name) > 1}
         if duplicates:
-            raise ValueError(f"output names must be unique: {', '.join(duplicates)}")
+            listed = ", ".join(sorted(duplicates))
+            raise ValueError(f"output names must be unique: {listed}")
         if self.default not in names:
             raise ValueError(
                 f"default {self.default!r} is not a listed output: {', '.join(names)}"

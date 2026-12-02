@@ -15,6 +15,16 @@
 - Do not inline factory or constructor calls as arguments to another operation. Assign the created object to a descriptive local variable first, especially before passing it to a repository or service call.
 - When renaming an API, complete the rename throughout the codebase instead of leaving compatibility aliases or other transitional shims unless explicitly requested.
 
+## Smelt
+
+`smelt.yml` turns these conventions and the extension boundaries into checks. Use the `smelt` skill in `.agents/skills/smelt` for details.
+
+- Before writing a new file, run `uv run smelt context <path> --guide` and follow the rules it lists.
+- After editing, run `uv run smelt check --changed --fail-on warning --format concise` and fix the findings rather than suppressing them.
+- Extensions in `cara/extensions` never import each other. Move a concept that two extensions need into the shared core.
+- Code outside an extension imports it only through the extension's package `__init__.py`.
+- A deliberate exception names the rule and a reason: `# smelt: ignore[<rule>] -- <reason>`.
+
 ## Tests
 
 Do not automatically add unit tests for every change.
