@@ -12,18 +12,10 @@ from cara.voice.lifecycle import (
     AssistantTurnStarted,
     UserTurnStarted,
     VoiceConversationEnded,
-    VoiceLifecycleEvent,
     WakeWordDetected,
 )
 
 logger = logging.getLogger(__name__)
-_activities: dict[type[VoiceLifecycleEvent], Activity] = {
-    WakeWordDetected: "wake_word",
-    UserTurnStarted: "listening",
-    AssistantTurnStarted: "thinking",
-    AssistantSpeechStarted: "speaking",
-    VoiceConversationEnded: "idle",
-}
 
 
 class HueActivity(Plugin):
@@ -31,9 +23,27 @@ class HueActivity(Plugin):
         super().__init__()
         self._rules_path = rules_path
 
-    @hook(*_activities)
-    async def _on_activity(self, event: VoiceLifecycleEvent) -> None:
-        activity = _activities[type(event)]
+    @hook(WakeWordDetected)
+    async def _on_wake_word(self, event: WakeWordDetected) -> None:
+        await self._apply_rules("wake_word")
+
+    @hook(UserTurnStarted)
+    async def _on_listening(self, event: UserTurnStarted) -> None:
+        await self._apply_rules("listening")
+
+    @hook(AssistantTurnStarted)
+    async def _on_thinking(self, event: AssistantTurnStarted) -> None:
+        await self._apply_rules("thinking")
+
+    @hook(AssistantSpeechStarted)
+    async def _on_speaking(self, event: AssistantSpeechStarted) -> None:
+        await self._apply_rules("speaking")
+
+    @hook(VoiceConversationEnded)
+    async def _on_idle(self, event: VoiceConversationEnded) -> None:
+        await self._apply_rules("idle")
+
+    async def _apply_rules(self, activity: Activity) -> None:
         try:
             actions = await asyncio.to_thread(load_actions, self._rules_path, activity)
             if not actions:
