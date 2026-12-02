@@ -212,8 +212,12 @@ def _runtime_plugins(
         ):
             luna = switchable_model.model_for(option.name)
             acknowledgements = SpokenAcknowledgements(luna, language=language)
-            plugins.append(acknowledgements)
             break
+    else:
+        acknowledgements = SpokenAcknowledgements(
+            switchable_model, language=language, steering_only=True
+        )
+    plugins.append(acknowledgements)
     speakers = cara_directory / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():
         speaker_identification = SpeakerIdentification(speakers)

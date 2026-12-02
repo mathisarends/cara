@@ -1,28 +1,34 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine
-from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing, asynccontextmanager
+from typing import Protocol
 
 from harnessed.kernel import Key
 
 logger = logging.getLogger(__name__)
 
-type Acknowledge = Callable[[str], Coroutine[None, None, str | None]]
+
+class Acknowledge(Protocol):
+    async def __call__(
+        self, transcript: str, *, steering: bool = False
+    ) -> str | None: ...
+
+
 ACKNOWLEDGE = Key[Acknowledge]("cara.voice.acknowledge")
 
 
 @asynccontextmanager
 async def acknowledged_phrases(
-    answer: AbstractAsyncContextManager[AsyncIterator[str]],
+    answer: AsyncIterator[str],
     acknowledgement: asyncio.Task[str | None],
 ) -> AsyncGenerator[AsyncIterator[str]]:
-    """Keep opening the conversation and running its tools while feedback plays."""
+    """Keep consuming the accepted turn while feedback and its answer race."""
     phrases: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
 
     async def forward_answer() -> None:
-        async with answer as stream:
-            async for phrase in stream:
-                await phrases.put(phrase)
+        async for phrase in answer:
+            await phrases.put(phrase)
         await phrases.put(None)
 
     async def read() -> AsyncGenerator[str]:

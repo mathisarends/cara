@@ -17,6 +17,11 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 
 She answers in German or English.
 
+You can change a request while Cara is working. For example, ask her to look
+for trains to Hamburg, then add “Direct connections only.” While the search
+continues, Cara can briefly confirm what she understood in her own words. If
+the result is ready first, she answers directly with the updated constraint.
+
 ## Setup
 
 You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker, a [Deepgram](https://deepgram.com/) API key, and either an OpenAI API key or a Codex subscription.
