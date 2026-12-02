@@ -4,6 +4,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from cara.extensions.automations import AutomationSettings
+from cara.llms import LlmSettings
 from cara.threads import ThreadSettings
 
 
@@ -12,6 +13,7 @@ class CaraSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    llms: LlmSettings = Field(default_factory=LlmSettings)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
 

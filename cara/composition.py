@@ -30,6 +30,7 @@ from cara.extensions.thread_history import ThreadHistory
 from cara.extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
+from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import load_settings
 from cara.speech import SpeechToText, TextToSpeech
 from cara.threads import ThreadStore
@@ -51,12 +52,16 @@ def create_agent() -> CaraAgent:
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
     automation_store = AutomationStore(cara_directory / "automations.sqlite3")
     scheduler = Scheduler(automation_store, settings.automations)
+    switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
     runtime_plugins = _runtime_plugins(cara_directory, scheduler)
-    session_plugins = _session_plugins(cara_directory, thread_store, scheduler)
-    compaction = Compaction(at=0.8)
-    context = Context(max_tokens=64_000, compaction=compaction)
+    session_plugins = _session_plugins(
+        cara_directory, thread_store, scheduler, switchable_model
+    )
+    # The window of the model Cara currently runs on sets when to compact.
+    compaction = Compaction(at=settings.llms.compact_at)
+    context = Context(compaction=compaction)
     return CaraAgent(
-        "openai:gpt-4.1-mini",
+        switchable_model,
         plugins=session_plugins,
         runtime_plugins=runtime_plugins,
         context=context,
@@ -99,9 +104,13 @@ def _runtime_plugins(cara_directory: Path, scheduler: Scheduler) -> list[Plugin]
 
 
 def _session_plugins(
-    cara_directory: Path, thread_store: ThreadStore, scheduler: Scheduler
+    cara_directory: Path,
+    thread_store: ThreadStore,
+    scheduler: Scheduler,
+    switchable_model: SwitchableModel,
 ) -> list[Plugin]:
     return [
+        ModelSwitching(switchable_model),
         WebSearch(),
         Weather(),
         Clock(),

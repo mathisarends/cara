@@ -4,7 +4,7 @@ Cara runs a Harnessed agent with a configurable model and plugins. Cara listens 
 
 ## Run
 
-Set `OPENAI_API_KEY` and `DEEPGRAM_API_KEY` in the launch environment. Connect a microphone and a playback device, then run from the repository root.
+Set `OPENAI_API_KEY` and `DEEPGRAM_API_KEY` in the launch environment. To run on your Codex subscription instead of the OpenAI API, sign in once with `codex login` and choose a `codex-` model, as described under [Models](#models). Connect a microphone and a playback device, then run from the repository root.
 
 ```sh
 uv run python -m cara
@@ -78,9 +78,17 @@ Runtime plugins own devices, recognition and synthesis connections, wake word de
 
 The voice control loop serializes changes of speaker. At barge-in it stops playback, cancels and drains the current model run, records that playback may be incomplete and listens again from the triggering microphone frame. Completed tool results remain in the conversation. Text deltas feed phrase buffering and synthesis. Tool activity travels through typed lifecycle hooks, and reasoning and tool payloads stay out of playback.
 
+## Models
+
+List the models Cara may run on under `llms` in `~/.cara/cara.yml`, as in [the example](examples/cara.yml), and name the one she starts with as `default`. Each entry has a `name`, a Pydantic AI `model` identifier, its `context_window` in tokens and an optional `description`. `reasoning_efforts` lists the efforts Cara may choose for the model, and `reasoning_effort` names the one she starts with. Cara stops at startup on an effort that is not listed, a duplicate, or an effort that Pydantic AI's profile of the model rejects, such as `none` for GPT-6.2 Sol or any effort for a model that does not reason. Efforts work with `openai:` and `openai-codex:` models; leave both fields out to let the provider decide. Without a list Cara offers GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna, each through the OpenAI API (`openai:`) and through the Codex subscription (`openai-codex:`), all at reasoning effort `low`, and starts on `gpt-6-luna` through the OpenAI API.
+
+`ModelSwitching` gives Cara two tools. `list_models` shows the models with their reasoning efforts and marks the current one. `switch_model` takes a model `name`, a `reasoning_effort` or both, and applies from the next model request on, until Cara restarts. Without an effort the new model starts at its configured one; without a name only the effort of the current model changes. An effort the model does not list is refused, and Cara keeps running as before. The switch also applies to routines. Compaction follows the current model: it summarizes older history once the input plus the reserved output reaches `compact_at` (default 0.8) of that model's context window.
+
+`openai-codex:` models use the Codex CLI login in `~/.codex/auth.json` (`CODEX_HOME` moves it). Refresh tokens work only once, so when Cara refreshes the login she writes the new tokens back to that file and keeps the Codex CLI signed in. A model is built when Cara first selects it, so a missing API key or Codex login only stops a switch to that model.
+
 ## Threads and the system prompt
 
-Cara stores her conversations as threads in `~/.cara/threads.sqlite3` through `aiosqlite`. A voice conversation continues the latest thread, also after a restart, unless that thread is over. By default a thread is over after four hours without activity or once 04:00 local time has passed since its last message. Compaction summarizes older history once the input reaches 80% of a 64,000-token budget.
+Cara stores her conversations as threads in `~/.cara/threads.sqlite3` through `aiosqlite`. A voice conversation continues the latest thread, also after a restart, unless that thread is over. By default a thread is over after four hours without activity or once 04:00 local time has passed since its last message. Compaction summarizes older history once the input reaches 80% of the current model's context window.
 
 Set both rules under `threads` in `~/.cara/cara.yml`, as in [the example](examples/cara.yml). A missing file keeps the defaults, and an invalid one stops Cara at startup. Quote the time: YAML reads an unquoted `4:00` as a number. Set a rule to `null` to disable it. With both disabled, Cara always continues the latest thread.
 

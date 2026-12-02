@@ -1,0 +1,163 @@
+from collections.abc import Callable, Iterable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
+
+from harnessed.errors import ConfigError
+from harnessed.models import (
+    AssistantMessage,
+    GenerationSettings,
+    Message,
+    Model,
+    ModelInfo,
+    ModelRequest,
+    ModelResponse,
+    ModelStream,
+)
+from harnessed.models.pydantic_ai import PydanticAIModel
+from pydantic_ai.models.openai_codex import OpenAICodexModel
+from pydantic_ai.providers.openai_codex import OpenAICodexProvider
+
+from cara.llms.codex import CodexCliCredentials, codex_auth_path
+from cara.llms.reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
+from cara.llms.settings import LlmOption
+
+_CODEX_PROVIDER = "openai-codex"
+
+
+def create_model(option: LlmOption) -> Model:
+    """Build the model ``option`` names, with its configured context window."""
+    provider, _, model_name = option.model.partition(":")
+    if provider != _CODEX_PROVIDER:
+        return PydanticAIModel(option.model, context_window=option.context_window)
+    auth_path = codex_auth_path()
+    if not auth_path.is_file():
+        raise ConfigError(f"No Codex login at {auth_path}. Run `codex login` first.")
+    credentials = CodexCliCredentials(auth_path)
+    codex_provider = OpenAICodexProvider(credential_source=credentials)
+    codex_model = OpenAICodexModel(model_name, provider=codex_provider)
+    return PydanticAIModel(codex_model, context_window=option.context_window)
+
+
+class SwitchableModel:
+    """The model Cara runs on, which she can switch to another listed one.
+
+    Harnessed looks up the session model before every model request, so a
+    switch applies from the next request on, also within the current turn.
+    The selected model's context window drives compaction. Each model is built
+    when it is first selected, so a missing login or API key of an unused
+    model does not stop Cara.
+
+    Each request carries the selected reasoning effort. A switch to another
+    model starts at that model's configured effort unless it names one.
+
+    A model replays only the signed provider state of its own responses, such
+    as encrypted reasoning. Requests therefore drop that state from answers of
+    another model, which keep their text and tool calls. This also covers a
+    thread that continues after the default model changed.
+    """
+
+    def __init__(
+        self,
+        options: Iterable[LlmOption],
+        default: str,
+        *,
+        model_factory: Callable[[LlmOption], Model] = create_model,
+    ) -> None:
+        self._options = {option.name: option for option in options}
+        self._model_factory = model_factory
+        self._models: dict[str, Model] = {}
+        self._selected = self._option(default)
+        self._current = self._model(self._selected)
+        self._reasoning_effort = self._selected.reasoning_effort
+
+    @property
+    def options(self) -> tuple[LlmOption, ...]:
+        return tuple(self._options.values())
+
+    @property
+    def selected(self) -> LlmOption:
+        return self._selected
+
+    @property
+    def reasoning_effort(self) -> ReasoningEffort | None:
+        return self._reasoning_effort
+
+    def select(
+        self, name: str, reasoning_effort: ReasoningEffort | None = None
+    ) -> LlmOption:
+        """Run on the model called ``name`` from the next model request on.
+
+        Without ``reasoning_effort`` the model reasons at its configured effort.
+        Raises ``KeyError`` for an unlisted name, ``ValueError`` for an effort
+        the model does not list and ``ConfigError`` when the model cannot be
+        built; the selection stays unchanged in each case.
+        """
+        option = self._option(name)
+        if reasoning_effort is None:
+            reasoning_effort = option.reasoning_effort
+        elif reasoning_effort not in option.reasoning_efforts:
+            raise ValueError(_effort_choices(option))
+        self._current = self._model(option)
+        self._selected = option
+        self._reasoning_effort = reasoning_effort
+        return option
+
+    @property
+    def info(self) -> ModelInfo:
+        return self._current.info
+
+    @property
+    def settings(self) -> GenerationSettings:
+        defaults = self._current.settings
+        if self._reasoning_effort is None:
+            return defaults
+        effort = {REASONING_EFFORT_SETTING: self._reasoning_effort}
+        reasoning = GenerationSettings(provider_options=effort)
+        return defaults.override(reasoning)
+
+    async def request(self, request: ModelRequest) -> ModelResponse:
+        prepared = self._prepare(request)
+        return await self._current.request(prepared)
+
+    def stream(self, request: ModelRequest) -> AbstractAsyncContextManager[ModelStream]:
+        prepared = self._prepare(request)
+        return self._current.stream(prepared)
+
+    def _prepare(self, request: ModelRequest) -> ModelRequest:
+        # Requests that bypass the agent loop, such as compaction summaries,
+        # get the reasoning effort here; the request's own settings win.
+        settings = self.settings.override(request.settings)
+        messages = tuple(
+            _without_foreign_state(message, self._current.info)
+            for message in request.messages
+        )
+        return replace(request, settings=settings, messages=messages)
+
+    def _option(self, name: str) -> LlmOption:
+        option = self._options.get(name)
+        if option is None:
+            raise KeyError(name)
+        return option
+
+    def _model(self, option: LlmOption) -> Model:
+        model = self._models.get(option.name)
+        if model is None:
+            model = self._model_factory(option)
+            self._models[option.name] = model
+        return model
+
+
+def _effort_choices(option: LlmOption) -> str:
+    if not option.reasoning_efforts:
+        return f"{option.name} has no reasoning efforts to choose from"
+    choices = ", ".join(option.reasoning_efforts)
+    return f"{option.name} reasons at {choices}"
+
+
+def _without_foreign_state(message: Message, info: ModelInfo) -> Message:
+    if not isinstance(message, AssistantMessage) or message.provider_state is None:
+        return message
+    state = message.provider_state
+    if state.provider == info.provider and state.model == info.name:
+        return message
+    return replace(message, provider_state=None)
