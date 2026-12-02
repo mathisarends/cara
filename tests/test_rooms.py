@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, aclosing
 
 import pytest
 from doubles import (
@@ -15,7 +15,7 @@ from harnessed.kernel import Scope
 from harnessed.testing import ScriptedModel, mount_plugin, reply
 from pydantic import ValidationError
 
-from cara.agent import Conversation, PromptActivation
+from cara.agent import LiveThread, PromptActivation
 from cara.audio import (
     AudioOutputFactory,
     AudioOutputSettings,
@@ -217,18 +217,19 @@ def test_room_change_continues_a_recognized_speaker_and_separates_unknown_voices
             (VoiceOrigin("kitchen"), "Is it ready?"),
         ]
         async with store:
-            conversation = Conversation(agent, store)
+            live_thread = LiveThread(agent, store)
             try:
                 for origin, prompt in turns:
                     token = VOICE_ORIGIN.set(origin)
                     try:
-                        async with conversation.stream(prompt) as stream:
+                        answer = await live_thread.start(prompt)
+                        async with aclosing(answer) as stream:
                             async for _ in stream:
                                 pass
                     finally:
                         VOICE_ORIGIN.reset(token)
             finally:
-                await conversation.close()
+                await live_thread.close()
         messages = [
             [message.text for message in request.messages] for request in model.requests
         ]

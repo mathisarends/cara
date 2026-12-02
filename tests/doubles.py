@@ -2,13 +2,13 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, aclosing, asynccontextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
 from harnessed import Plugin, events, hook, needs, tool
 
-from cara.agent import AgentStarted, Conversation, ProactivePrompts
+from cara.agent import AgentStarted, LiveThread, ProactivePrompts
 from cara.audio import (
     AudioDeviceFactory,
     AudioDevices,
@@ -266,7 +266,7 @@ class RecordingObserver(VoiceLifecycleObserver):
 class ScriptedPrompts(Plugin):
     """Send prompts, then run ``proactive`` turns the assistant starts itself."""
 
-    _conversation = needs(Conversation)
+    _live_thread = needs(LiveThread)
     _proactive_prompts = needs(ProactivePrompts)
 
     def __init__(
@@ -293,7 +293,8 @@ class ScriptedPrompts(Plugin):
 
     async def _send(self, prompt: str) -> None:
         deltas: list[str] = []
-        async with self._conversation.stream(prompt) as stream:
+        answer = await self._live_thread.start(prompt)
+        async with aclosing(answer) as stream:
             async for update in stream:
                 if isinstance(update, events.TextDeltaEvent):
                     deltas.append(update.text)

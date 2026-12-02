@@ -1,12 +1,15 @@
 import asyncio
 import json
+from contextlib import aclosing
 from pathlib import Path
 
 from doubles import ScriptedPrompts
+from harnessed import Agent
+from harnessed.events import TextDeltaEvent
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
+from cara import CaraAgent, LiveThread
 from cara.extensions.thread_history import ThreadHistory
 from cara.threads import ThreadSettings, ThreadStore
 
@@ -26,6 +29,30 @@ def test_thread_continues_after_restart(tmp_path):
         "Notiert: Lasagne.",
         "Was gibt es heute Abend?",
     ]
+
+
+def test_a_thread_left_paused_by_a_crash_answers_after_a_restart(tmp_path):
+    async def run() -> list[str]:
+        model = ScriptedModel([reply("Hallo!")])
+        agent = Agent(model=model)
+        store = ThreadStore(tmp_path / "threads.sqlite3")
+        async with asyncio.timeout(5), store:
+            thread_id = await store.start_thread()
+            async with agent.session(id=thread_id, store=store) as session:
+                await session.pause()
+            live_thread = LiveThread(agent, store, ALWAYS_CONTINUE)
+            try:
+                answer = await live_thread.start("Hallo")
+                async with aclosing(answer) as stream:
+                    return [
+                        event.text
+                        async for event in stream
+                        if isinstance(event, TextDeltaEvent)
+                    ]
+            finally:
+                await live_thread.close()
+
+    assert asyncio.run(run()) == ["Hallo!"]
 
 
 def test_a_thread_over_by_the_settings_starts_without_history(tmp_path):

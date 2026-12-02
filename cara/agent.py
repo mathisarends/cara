@@ -1,14 +1,10 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Iterable
-from contextlib import (
-    AbstractAsyncContextManager,
-    AsyncExitStack,
-    aclosing,
-    asynccontextmanager,
-)
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, aclosing
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
 from harnessed import (
@@ -25,13 +21,21 @@ from harnessed.errors import SessionStateError
 from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.kernel import Emit, Scope
 from harnessed.models import Model, StopReason, UserMessage
-from harnessed.runtime.handles import RunHandle
+from harnessed.runtime.handles import RunHandle, RunStream
 
 from .situation import VOICE_ORIGIN
 from .threads import ThreadSettings, ThreadStore
 
 # True while an isolated background turn runs, such as a routine or a check.
 ISOLATED_TURN = ContextVar[bool]("cara.isolated_turn", default=False)
+
+_STEERING_NOTICE = (
+    "The user spoke during the last response. Apply their latest input "
+    "to the ongoing request if it changes it. Reuse completed actions "
+    "and tool results. Briefly reflect the changed detail in your answer "
+    "so the user can hear what you understood. The voice layer handles "
+    "standalone acknowledgements."
+)
 
 # A background task may take far more steps than a spoken turn. The last one is
 # reserved for an answer, so a task that reaches the limit still reports.
@@ -65,7 +69,7 @@ class ProactivePrompts:
     """Prompts for turns the assistant starts on its own, such as a due reminder.
 
     Producers submit prompts at any time; the channel that runs the live
-    conversation takes them in order once it can start a turn.
+    thread takes them in order once it can start a turn.
     """
 
     def __init__(self) -> None:
@@ -86,10 +90,20 @@ class ProactivePrompts:
             yield await self._prompts.get()
 
 
-class Conversation:
-    """One live conversation. Device plugins can outlive several conversations.
+class ThreadState(StrEnum):
+    IDLE = "idle"
+    RUNNING = "running"
+    PAUSED = "paused"
 
-    With a store, each conversation continues the latest thread unless the
+
+class LiveThread:
+    """The thread the assistant talks in, and the turn that runs on it.
+
+    A turn belongs to the thread, not to its listener: closing a turn's events
+    never ends it. ``pause`` holds the thread while the user speaks over it,
+    ``resume`` continues with what they said, and ``stop`` ends the turn.
+
+    With a store, the live thread continues the latest stored thread unless the
     settings say it is over, so the history survives closed voice conversations
     and restarts. When a turn starts a new thread, the next turn opens it.
     """
@@ -109,8 +123,73 @@ class Conversation:
         self._session: Session | None = None
         self._thread_id: str | None = None
         self._thread_scope: str | None = None
-        self._active_run: RunHandle[None] | None = None
-        self._held_run: RunHandle[None] | None = None
+        self._turn: _Turn | None = None
+        self._paused = False
+
+    @property
+    def state(self) -> ThreadState:
+        if self._paused:
+            return ThreadState.PAUSED
+        if self._turn is not None and not self._turn.ended:
+            return ThreadState.RUNNING
+        return ThreadState.IDLE
+
+    async def start(self, prompt: str) -> AsyncGenerator[StreamItem[None]]:
+        """Begin a turn on the idle thread and return its events."""
+        self._expect(ThreadState.IDLE, "start a turn")
+        session = await self._session_for_origin()
+        return await self._begin(session, prompt)
+
+    def pause(self) -> None:
+        """Hold the thread while the user speaks over it.
+
+        A running turn completes its current step and then waits. Nothing here
+        waits for that, so capturing the user is never delayed.
+        """
+        self._paused = True
+        if self._turn is not None:
+            self._turn.hold()
+
+    async def resume(self, correction: str) -> AsyncGenerator[StreamItem[None]]:
+        """Continue the paused thread with what the user said meanwhile.
+
+        A held turn applies the correction in its next step, and the returned
+        events begin there. A turn that already ended is followed by a new one.
+        """
+        self._expect(ThreadState.PAUSED, "resume")
+        session = await self._session_for_origin()
+        notice = UserMessage(_STEERING_NOTICE)
+        session.observe(notice, source="voice_steering")
+        turn = self._turn
+        if turn is not None and await turn.steer(correction):
+            self._paused = False
+            return self._until_ended(turn.events())
+        await self.stop()
+        return await self._begin(session, correction)
+
+    async def close(self) -> None:
+        self._session = None
+        self._thread_id = None
+        try:
+            await self.stop()
+        finally:
+            await self._resources.aclose()
+
+    async def stop(self) -> None:
+        """End the running or held turn and return to idle."""
+        turn = self._turn
+        self._turn = None
+        self._paused = False
+        if turn is not None:
+            await turn.stop()
+
+    async def append_context(self, message: UserMessage) -> None:
+        if self._session is not None:
+            await self._session.append_message(message)
+
+    def _expect(self, state: ThreadState, action: str) -> None:
+        if self.state is not state:
+            raise RuntimeError(f"Cannot {action} while the thread is {self.state}")
 
     async def _session_for_origin(self) -> Session:
         origin = VOICE_ORIGIN.get()
@@ -120,76 +199,11 @@ class Conversation:
             self._thread_scope = thread_scope
         if self._session is None:
             manager = await self._open_session()
-            self._session = await self._resources.enter_async_context(manager)
+            session = await self._resources.enter_async_context(manager)
+            # A process that died while a turn was held left its thread paused.
+            await session.resume()
+            self._session = session
         return self._session
-
-    @asynccontextmanager
-    async def stream(
-        self, prompt: str
-    ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
-        session = await self._session_for_origin()
-        held = self._held_run
-        self._held_run = None
-        if held is not None and not held.done():
-            await held.cancel()
-        origin = VOICE_ORIGIN.get()
-        if origin is not None:
-            notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
-            session.observe(notice, source="voice_room")
-        async with session.stream(prompt) as run:
-            self._active_run = run
-            try:
-                updates = _updates(session, aiter(run))
-                async with aclosing(updates) as stream:
-                    yield stream
-            finally:
-                await self._release_run(run)
-        if await self._thread_replaced():
-            await self.close()
-
-    def detach_playback(self) -> None:
-        """Keep the session-owned run alive while voice captures an interruption."""
-        self._held_run = self._active_run
-
-    @asynccontextmanager
-    async def steer(
-        self, correction: str
-    ) -> AsyncGenerator[AsyncIterator[StreamItem[None]]]:
-        """Deliver a correction to the interrupted run, or follow up if it finished."""
-        session = await self._session_for_origin()
-        notice = UserMessage(
-            "The user spoke during the last response. Apply their latest input "
-            "to the ongoing request if it changes it. Reuse completed actions "
-            "and tool results. Briefly reflect the changed detail in your answer "
-            "so the user can hear what you understood. The voice layer handles "
-            "standalone acknowledgements."
-        )
-        session.observe(notice, source="voice_steering")
-        held = self._held_run
-        if (
-            held is None
-            or held.done()
-            or not await _steer_running_turn(session, held, correction)
-        ):
-            self._held_run = None
-            async with self.stream(correction) as updates:
-                yield updates
-            return
-        self._held_run = None
-        try:
-            async with aclosing(_steered_answer(held)) as answer:
-                yield answer
-        finally:
-            await self._release_run(held)
-        if await self._thread_replaced():
-            await self.close()
-
-    async def _release_run(self, run: RunHandle[None]) -> None:
-        if self._held_run is run:
-            return
-        self._active_run = None
-        if not run.done():
-            await run.cancel()
 
     async def _open_session(self) -> AbstractAsyncContextManager[Session]:
         store = self._thread_store
@@ -199,21 +213,26 @@ class Conversation:
         self._thread_id = thread_id
         return self._agent.session(id=thread_id, store=store)
 
-    async def append_context(self, message: UserMessage) -> None:
-        if self._session is not None:
-            await self._session.append_message(message)
+    async def _begin(
+        self, session: Session, prompt: str
+    ) -> AsyncGenerator[StreamItem[None]]:
+        origin = VOICE_ORIGIN.get()
+        if origin is not None:
+            notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
+            session.observe(notice, source="voice_room")
+        turn = _Turn(session, prompt)
+        self._turn = turn
+        await turn.admitted()
+        return self._until_ended(turn.events())
 
-    async def close(self) -> None:
-        run = self._active_run
-        self._held_run = None
-        self._active_run = None
-        self._session = None
-        self._thread_id = None
-        try:
-            if run is not None and not run.done():
-                await run.cancel()
-        finally:
-            await self._resources.aclose()
+    async def _until_ended(
+        self, updates: AsyncGenerator[StreamItem[None]]
+    ) -> AsyncGenerator[StreamItem[None]]:
+        async with aclosing(updates) as stream:
+            async for event in stream:
+                yield event
+        if await self._thread_replaced():
+            await self.close()
 
     async def _current_thread_id(self, store: ThreadStore) -> str:
         latest = await store.latest_thread(scope=self._thread_scope)
@@ -232,12 +251,119 @@ class Conversation:
         return latest is not None and latest.thread_id != self._thread_id
 
 
+class _Turn:
+    """One session run and its observation, which lasts as long as the run.
+
+    The run is observed even while nobody listens, so its approvals stay
+    answered and the session never drops a listener that fell behind.
+    """
+
+    def __init__(self, session: Session, prompt: str) -> None:
+        self._session = session
+        self._run: RunStream[None] | None = None
+        self._admitted = asyncio.Event()
+        self._events: asyncio.Queue[StreamItem[None]] = asyncio.Queue()
+        self._failure: Exception | None = None
+        self._hold: asyncio.Task[None] | None = None
+        self._correction_id: str | None = None
+        self._observation = asyncio.create_task(self._observe(prompt))
+
+    @property
+    def ended(self) -> bool:
+        return self._observation.done()
+
+    async def admitted(self) -> None:
+        """Wait until the session accepted the prompt, raising what rejected it."""
+        await self._admitted.wait()
+        if self._run is None and self._failure is not None:
+            raise self._failure
+
+    async def events(self) -> AsyncGenerator[StreamItem[None]]:
+        """Yield what the run did since it began or was last corrected."""
+        queue = self._events
+        while True:
+            try:
+                event = await queue.get()
+            except asyncio.QueueShutDown:
+                break
+            yield event
+        if self._failure is not None:
+            raise self._failure
+
+    def hold(self) -> None:
+        """Ask the session to wait at its next step boundary."""
+        if self.ended or self._hold is not None:
+            return
+        # Started eagerly, so the request is in line before a later resume.
+        loop = asyncio.get_running_loop()
+        self._hold = asyncio.eager_task_factory(loop, self._session.pause())
+
+    async def steer(self, correction: str) -> bool:
+        """Give the held run the correction; False when the run already ended."""
+        await self._admitted.wait()
+        run = self._run
+        if run is None or run.done():
+            return False
+        correction_id = await _steer_running_turn(self._session, run, correction)
+        if correction_id is None:
+            return False
+        # Playback of the earlier steps was interrupted. Only the revised ones count.
+        self._events = asyncio.Queue()
+        self._correction_id = correction_id
+        await self._release()
+        return True
+
+    async def stop(self) -> None:
+        """Cancel the run and end its observation."""
+        try:
+            await self._admitted.wait()
+            await self._release()
+            if self._run is not None:
+                await self._run.cancel()
+        finally:
+            self._observation.cancel()
+            await asyncio.gather(self._observation, return_exceptions=True)
+
+    async def _observe(self, prompt: str) -> None:
+        try:
+            async with self._session.stream(prompt) as run:
+                self._run = run
+                self._admitted.set()
+                updates = _updates(self._session, aiter(run))
+                async with aclosing(updates) as stream:
+                    async for event in stream:
+                        self._record(event)
+        except Exception as error:  # noqa: BLE001 - propagate run failures to listeners
+            self._failure = error
+        finally:
+            self._admitted.set()
+            self._events.shutdown()
+
+    def _record(self, event: StreamItem[None]) -> None:
+        correction_id = self._correction_id
+        if correction_id is not None:
+            if not _requests_with(event, correction_id):
+                return
+            self._correction_id = None
+        self._events.put_nowait(event)
+
+    async def _release(self) -> None:
+        hold = self._hold
+        self._hold = None
+        if hold is None:
+            return
+        try:
+            await self._session.resume()
+        finally:
+            await asyncio.gather(hold, return_exceptions=True)
+
+
 class IsolatedTurns:
     """Run single turns in fresh sessions that no thread records.
 
     Background work such as a routine uses them, so its tool calls stay out of
-    the live conversation. While such a turn runs, ``ISOLATED_TURN`` is true,
-    so plugins can keep what belongs to the user's conversation out of it.
+    the live thread. While such a turn runs, ``ISOLATED_TURN`` is true, so
+    plugins can keep what belongs to the user's thread out of it.
     """
 
     def __init__(self, agent: Agent) -> None:
@@ -280,10 +406,10 @@ class TaskResult:
 
 
 class BackgroundWork:
-    """Work on tasks the conversation handed off, in fresh sessions no thread records.
+    """Work on tasks the live thread handed off, in fresh sessions no thread records.
 
     The work runs on its own agent, so a task has the tools to research and
-    none that act on the conversation it left. Once ``time_limit`` has passed,
+    none that act on the thread it left. Once ``time_limit`` has passed,
     the model is told to answer with what it has; if it is still working a
     grace period later, the work is cancelled.
     """
@@ -315,7 +441,7 @@ class BackgroundWork:
 
 
 class CaraAgent:
-    """Compose process-lifetime channel plugins and conversation-lifetime model tools.
+    """Compose process-lifetime channel plugins and session-lifetime model tools.
 
     ``task_plugins`` are the tools of background tasks. They are separate from
     ``plugins`` so that a task cannot speak, switch devices or hand off further
@@ -361,11 +487,11 @@ class CaraAgent:
         async with Scope() as scope:
             if self._thread_store is not None:
                 await scope.enter(self._thread_store)
-            conversation = Conversation(
+            live_thread = LiveThread(
                 self._agent, self._thread_store, self._thread_settings
             )
-            scope.provide(Conversation, conversation)
-            scope.effect(conversation.close)
+            scope.provide(LiveThread, live_thread)
+            scope.effect(live_thread.close)
             scope.provide(ProactivePrompts, self._proactive_prompts)
             isolated_turns = IsolatedTurns(self._agent)
             scope.provide(IsolatedTurns, isolated_turns)
@@ -395,9 +521,10 @@ async def _task_result(session: Session, run: RunHandle[None]) -> RunResult[None
 
 async def _steer_running_turn(
     session: Session, run: RunHandle[None], prompt: str
-) -> bool:
+) -> str | None:
+    """Add ``prompt`` to the running turn; return its message id, or None once it ended."""
     try:
-        await session.inbox.steer(prompt, during_run=run.id)
+        item = await session.inbox.steer(prompt, during_run=run.id)
     except SessionStateError:
         # A committed turn can still be notifying hooks before its handle resolves.
         if not run.done() and not any(
@@ -405,16 +532,15 @@ async def _steer_running_turn(
             for turn in reversed(session.log.turns)
         ):
             raise
-        return False
-    return True
+        return None
+    return item.id
 
 
-async def _steered_answer(run: RunHandle[None]) -> AsyncGenerator[StreamItem[None]]:
-    # Playback of the earlier step was interrupted. Only speak the revised result.
-    result = await run.result()
-    if not result.completed:
-        raise RuntimeError(f"Agent turn ended with {result.stop_reason}")
-    yield events.TextDeltaEvent(run.id, result.text)
+def _requests_with(event: StreamItem[None], message_id: str) -> bool:
+    return isinstance(event, events.ModelRequestedEvent) and any(
+        isinstance(message, UserMessage) and message.id == message_id
+        for message in event.request.messages
+    )
 
 
 async def _updates[T](

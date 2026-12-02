@@ -244,7 +244,7 @@ class ThreadStore:
         return self._turn_activity
 
     async def idle_threads(self) -> list[CompletedThread]:
-        """Last completed boundary for each idle top-level conversation."""
+        """Last completed boundary for each idle top-level thread."""
         connection = self._require_connection()
         async with self._write_lock:
             rows = await connection.execute_fetchall(
