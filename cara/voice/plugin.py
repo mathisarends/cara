@@ -1,7 +1,7 @@
 from harnessed import Plugin, PluginScope, hook, needs, observes, tool
 from harnessed.tools import ToolError
 
-from cara.agent import AgentStarted, Conversation, ProactivePrompts
+from cara.agent import AgentStarted, LiveThread, ProactivePrompts
 from cara.audio import MICROPHONE_BUFFERS, AudioOutput, BufferedAudioInput
 from cara.situation import RoomRouting
 from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESIS
@@ -36,7 +36,7 @@ class RoomAnnouncements(Plugin):
 
 
 class SpokenConversation(Plugin):
-    _conversation = needs(Conversation)
+    _live_thread = needs(LiveThread)
     _audio_input = needs(BufferedAudioInput)
     _recognition = needs(SPEECH_RECOGNITION)
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
@@ -52,7 +52,7 @@ class SpokenConversation(Plugin):
             self._audio_input.format,
             self._recognition,
             self._synthesis,
-            self._conversation,
+            self._live_thread,
             self._speech_start_timeout_seconds,
             speaker_recognizer=self._speaker_recognizer,
             acknowledge=self._acknowledge,

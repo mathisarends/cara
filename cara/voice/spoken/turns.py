@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import AbstractAsyncContextManager, aclosing
+from contextlib import aclosing
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -9,7 +9,7 @@ from harnessed import events as agent_events
 from harnessed.events.stream import StreamItem
 from harnessed.models import UserMessage
 
-from cara.agent import Conversation
+from cara.agent import LiveThread
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
 from cara.speech import (
@@ -44,7 +44,7 @@ class SpokenTurns(VoiceBackend):
         input_format: AudioFormat,
         transcriber: SpeechRecognition,
         synthesizer: SpeechSynthesis,
-        conversation: Conversation,
+        live_thread: LiveThread,
         speech_start_timeout_seconds: float,
         *,
         speaker_recognizer: SpeakerRecognizer | None = None,
@@ -57,7 +57,7 @@ class SpokenTurns(VoiceBackend):
         self._input_format = input_format
         self._transcriber = transcriber
         self._synthesizer = synthesizer
-        self._conversation = conversation
+        self._live_thread = live_thread
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._events: asyncio.Queue[models.BackendEvent] = asyncio.Queue()
         self._audio: asyncio.Queue[models.BackendAudio] = asyncio.Queue(maxsize=4)
@@ -192,12 +192,13 @@ class SpokenTurns(VoiceBackend):
                 origin = VoiceOrigin(self._room_id, name)
             token = VOICE_ORIGIN.set(origin)
             try:
-                response = (
-                    self._conversation.steer(transcript)
-                    if steering
-                    else self._conversation.stream(transcript)
-                )
-                await self._answer(turn, response, acknowledgement)
+                started = asyncio.get_running_loop().time()
+                if steering:
+                    answer = await self._live_thread.resume(transcript)
+                else:
+                    await self._live_thread.stop()
+                    answer = await self._live_thread.start(transcript)
+                await self._answer(turn, answer, started, acknowledgement)
             finally:
                 VOICE_ORIGIN.reset(token)
         except Exception as error:
@@ -211,15 +212,16 @@ class SpokenTurns(VoiceBackend):
 
     async def _respond(self, turn: TurnRef, prompt: str, verbatim: bool) -> None:
         try:
+            started = asyncio.get_running_loop().time()
             if verbatim:
-                started = asyncio.get_running_loop().time()
                 async with aclosing(_announcement_text(prompt)) as phrases:
                     await self._synthesize(turn, phrases, started)
                 audio_end = models.BackendAudioEnd(turn)
                 await self._audio.put(audio_end)
             else:
-                response = self._conversation.stream(prompt)
-                await self._answer(turn, response)
+                await self._live_thread.stop()
+                answer = await self._live_thread.start(prompt)
+                await self._answer(turn, answer, started)
         except Exception as error:
             logger.exception("Voice turn %s failed", turn.id)
             await self._fail(turn, error)
@@ -259,17 +261,17 @@ class SpokenTurns(VoiceBackend):
     async def _answer(
         self,
         turn: TurnRef,
-        response: AbstractAsyncContextManager[AsyncIterator[StreamItem[None]]],
+        answer: AsyncGenerator[StreamItem[None]],
+        started: float,
         acknowledgement: asyncio.Task[str | None] | None = None,
     ) -> None:
-        started = asyncio.get_running_loop().time()
-        async with response as stream:
+        async with aclosing(answer) as stream:
             deltas = self._text_deltas(turn, stream)
-            async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as answer:
+            async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as spoken:
                 if acknowledgement is None:
-                    await self._synthesize(turn, answer, started)
+                    await self._synthesize(turn, spoken, started)
                 else:
-                    async with acknowledged_phrases(answer, acknowledgement) as phrases:
+                    async with acknowledged_phrases(spoken, acknowledgement) as phrases:
                         await self._synthesize(turn, phrases, started)
         audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
@@ -328,8 +330,8 @@ class SpokenTurns(VoiceBackend):
             return
         task = self._turn_task
         self._turn = None
-        if sequence is not None and self._last_request_origin is not None:
-            self._conversation.detach_playback()
+        if sequence is not None:
+            self._live_thread.pause()
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -341,7 +343,7 @@ class SpokenTurns(VoiceBackend):
             notice = UserMessage(
                 "The user interrupted this voice turn. Playback may be incomplete."
             )
-            await self._conversation.append_context(notice)
+            await self._live_thread.append_context(notice)
 
     async def close(self) -> None:
         if self._closed:
@@ -357,7 +359,7 @@ class SpokenTurns(VoiceBackend):
             self._events.put_nowait(models.SessionClosed("closed"))
 
     async def _end_conversation(self, reason: str) -> None:
-        await self._conversation.close()
+        await self._live_thread.close()
         self._turn = None
         self._in_conversation = False
         self._last_request_origin = None
