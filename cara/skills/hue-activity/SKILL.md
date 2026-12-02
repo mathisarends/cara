@@ -14,7 +14,7 @@ speaking:
   - {kind: room, target: Office, action: fade_on, color: "#ffc080", brightness: 35, seconds: 0.5}
 ```
 
-Each event (`wake_word`, `listening`, `thinking`, `speaking`, `idle`) takes a list. Use the exact Hue light or room name, or its resource ID. If the target is unclear, ask which Hue name to use.
+Each event (`wake_word`, `listening`, `thinking`, `speaking`, `idle`) takes a list. For `target`, `scene`, and each entry in `lights`, prefer a pair such as `{label: Desk, id: "<Hue resource UUID>"}` when you know the bridge ID. Keep the ID when a label changes. Cara addresses the ID even after a rename. A bare UUID or exact Hue name also works. If only a name is known, use it. If the target is unclear, ask which resource to use.
 
 Use `action: scene` with the exact scene name or ID in the target room. Any room action accepts a `lights` list of room member names or IDs. Omit it for the whole room. An empty list skips the action. With selected lights, Cara applies each lamp's saved scene settings individually. Use `fade_on` for a single color.
 

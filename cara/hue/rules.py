@@ -1,18 +1,29 @@
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 type Activity = Literal["wake_word", "listening", "thinking", "speaking", "idle"]
-type _Selector = Annotated[str, Field(min_length=1)]
+type _Name = Annotated[str, Field(min_length=1)]
+
+
+class LabeledResource(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    label: _Name
+    id: Annotated[UUID, Field(strict=False)]
+
+
+type Selector = _Name | LabeledResource
 
 
 class _Target(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    target: _Selector
-    lights: list[_Selector] | None = None
+    target: Selector
+    lights: list[Selector] | None = None
 
 
 class _ControlTarget(_Target):
@@ -44,7 +55,7 @@ class _FadeOn(_ControlTarget):
 class RecallScene(_Target):
     kind: Literal["room"]
     action: Literal["scene"]
-    scene: _Selector
+    scene: Selector
 
 
 type LightAction = Pulse | FadeOff | _FadeOn

@@ -50,9 +50,9 @@ Set `HUE_BRIDGE_IP` and `HUE_APP_KEY` in Cara's environment. To pair a new bridg
 
 Ask Cara “Lass die Schreibtischlampe beim Wake Word kurz aufblenden” or edit `~/.cara/hue.yaml` directly. Cara's [Hue activity skill](cara/skills/hue-activity/SKILL.md) explains how to edit `hue.yaml` with the standard filesystem tools. Their workspace is `~/.cara`. The runtime reads and validates the YAML on each mapped voice event. A missing file, an omitted event or an empty list leaves the lights alone.
 
-For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and substitute the exact Hue names or resource IDs. The example pulses the desk light at the wake word, applies the room's saved “Konzentration” scene to two lamps while Cara thinks, and fades the desk light to a warm color while Cara speaks. The `idle` rule switches off the two selected lights when the conversation ends.
+For manual setup, copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml` and replace the example UUIDs with resource IDs from your bridge. Each `target`, `scene`, or entry in `lights` can pair a readable `label` with an `id`. Cara uses the ID, so renaming a lamp, room, or scene in the Hue app keeps the rule working. A bare UUID or exact Hue name also works. To look up IDs, run `uv run --with "hueify[cli]" hueify --plain light list`, using `room list` or `scene list` for the other resources.
 
-Use `action: scene` and `scene: <name or ID>` to recall a saved scene in the target room. Add `lights: [<name or ID>, ...]` to any room action to limit it to those lamps. For a filtered scene, each selected lamp receives its own stored settings. Omitting `lights` uses the full room action. An empty list skips it. Save `{}` to disable all activity lighting.
+Use `action: scene` with the room in `target` and the saved scene in `scene`. Add a `lights` list to any room action to limit it to those lamps. For a filtered scene, each selected lamp receives its own stored settings. Omitting `lights` uses the full room action. An empty list skips it. Save `{}` to disable all activity lighting.
 
 ## Compose an agent
 

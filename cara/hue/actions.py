@@ -4,30 +4,41 @@ from uuid import UUID
 from hueify import HueApiResponse, Hueify, LightNamespace, RoomNamespace, Scene
 from hueify.models import NamedResource, ResourceType
 
-from cara.hue.rules import FadeOff, HueAction, LightAction, Pulse, RecallScene
+from cara.hue.rules import (
+    FadeOff,
+    HueAction,
+    LabeledResource,
+    LightAction,
+    Pulse,
+    RecallScene,
+    Selector,
+)
 
 
 async def apply_action(hue_bridge: Hueify, action: HueAction) -> None:
     if action.lights == []:
         return
     resources = hue_bridge.lights if action.kind == "light" else hue_bridge.rooms
-    try:
-        target_id = UUID(action.target)
-    except ValueError:
+    target = _lookup_key(action.target)
+    if isinstance(target, UUID):
+        target_id = target
+    else:
         available = await resources.list()
         _check_response(available)
-        target_id = _select(available.data, action.target).id
+        target_id = _select(available.data, target).id
 
     light_ids = None
     if action.lights is not None:
         members = await hue_bridge.rooms.lights(target_id)
         light_ids = list(
-            dict.fromkeys(_select(members, name).id for name in action.lights)
+            dict.fromkeys(
+                _select(members, _lookup_key(light)).id for light in action.lights
+            )
         )
 
     if isinstance(action, RecallScene):
         scenes = await hue_bridge.rooms.scenes(target_id)
-        scene = _select(scenes, action.scene)
+        scene = _select(scenes, _lookup_key(action.scene))
         await _apply_scene(hue_bridge, scene, light_ids)
     elif light_ids is None:
         await _apply_light_action(resources, target_id, action)
@@ -36,15 +47,21 @@ async def apply_action(hue_bridge: Hueify, action: HueAction) -> None:
             await _apply_light_action(hue_bridge.lights, light_id, action)
 
 
-def _select[T: NamedResource](resources: Sequence[T], selector: str) -> T:
+def _lookup_key(selector: Selector) -> str | UUID:
+    if isinstance(selector, LabeledResource):
+        return selector.id
     try:
-        resource_id = UUID(selector)
+        return UUID(selector)
     except ValueError:
-        matches = [
-            resource for resource in resources if resource.metadata.name == selector
-        ]
-    else:
-        matches = [resource for resource in resources if resource.id == resource_id]
+        return selector
+
+
+def _select[T: NamedResource](resources: Sequence[T], selector: str | UUID) -> T:
+    matches = [
+        resource
+        for resource in resources
+        if resource.id == selector or resource.metadata.name == selector
+    ]
     if len(matches) != 1:
         raise ValueError(
             f"Expected one Hue resource matching {selector!r}, found {len(matches)}"

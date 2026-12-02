@@ -17,6 +17,10 @@ from cara.agent import CaraAgent
 from cara.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
+_ROOM_ID = "00000000-0000-4000-8000-000000000010"
+_SCENE_ID = "00000000-0000-4000-8000-000000000011"
+_DESK_ID = "00000000-0000-4000-8000-000000000012"
+
 
 def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch):
     rules_path = tmp_path / ".cara" / "hue.yaml"
@@ -111,6 +115,25 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch
     [
         ({"action": "scene", "scene": "Focus"}, "room scene"),
         ({"action": "scene", "scene": "Focus", "lights": ["Desk"]}, "desk scene"),
+        (
+            {
+                "target": {"label": "Former office", "id": _ROOM_ID},
+                "action": "scene",
+                "scene": {"label": "Former scene", "id": _SCENE_ID},
+                "lights": [{"label": "Shelf", "id": _DESK_ID}],
+            },
+            "desk scene",
+        ),
+        (
+            {
+                "action": "scene",
+                "scene": "Focus",
+                "lights": [
+                    {"label": "Desk", "id": "00000000-0000-4000-8000-000000000099"}
+                ],
+            },
+            "no writes",
+        ),
         ({"action": "fade_on", "color": "#ffc080", "lights": ["Desk"]}, "desk color"),
         ({"action": "scene", "scene": "Focus", "lights": []}, "no writes"),
         (
@@ -122,26 +145,29 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(tmp_path, monkeypatch
 def test_room_actions_respect_the_light_selection(
     tmp_path, monkeypatch, rule, expected
 ):
-    room_id, scene_id, other_room_id = (str(uuid4()) for _ in range(3))
     lights = [
         {
-            "id": str(uuid4()),
+            "id": light_id,
             "owner": {"rtype": "device", "rid": str(uuid4())},
             "metadata": {"name": name},
             "on": {"on": True},
         }
-        for name in ("Desk", "Shelf", "Hall")
+        for name, light_id in (
+            ("Desk", _DESK_ID),
+            ("Shelf", str(uuid4())),
+            ("Hall", str(uuid4())),
+        )
     ]
     room = {
-        "id": room_id,
+        "id": _ROOM_ID,
         "metadata": {"name": "Office", "archetype": "office"},
         "children": [light["owner"] for light in lights[:2]],
     }
     desk_state = {"on": {"on": True}, "dimming": {"brightness": 27}}
     scene = {
-        "id": scene_id,
+        "id": _SCENE_ID,
         "metadata": {"name": "Focus"},
-        "group": {"rtype": "room", "rid": room_id},
+        "group": {"rtype": "room", "rid": _ROOM_ID},
         "actions": [
             {
                 "target": {"rtype": "light", "rid": lights[0]["id"]},
@@ -156,10 +182,10 @@ def test_room_actions_respect_the_light_selection(
     other_scene = {
         **scene,
         "id": str(uuid4()),
-        "group": {"rtype": "room", "rid": other_room_id},
+        "group": {"rtype": "room", "rid": str(uuid4())},
     }
     inventory = {
-        f"room/{room_id}": [room],
+        f"room/{_ROOM_ID}": [room],
         "scene": [other_scene, scene],
         "light": lights,
     }
@@ -179,7 +205,7 @@ def test_room_actions_respect_the_light_selection(
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
     rules_path = tmp_path / "hue.yaml"
     content = yaml.safe_dump(
-        {"wake_word": [{"kind": "room", "target": room_id, **rule}]}
+        {"wake_word": [{"kind": "room", "target": _ROOM_ID, **rule}]}
     )
     rules_path.write_text(content, encoding="utf-8")
 
@@ -193,7 +219,7 @@ def test_room_actions_respect_the_light_selection(
     asyncio.run(exercise())
     desk_path = f"light/{lights[0]['id']}"
     if expected == "room scene":
-        assert writes == [(f"scene/{scene_id}", {"recall": {"action": "active"}})]
+        assert writes == [(f"scene/{_SCENE_ID}", {"recall": {"action": "active"}})]
     elif expected == "desk scene":
         assert writes == [(desk_path, desk_state)]
     elif expected == "desk color":
