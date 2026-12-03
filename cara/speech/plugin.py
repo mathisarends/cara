@@ -11,7 +11,10 @@ from .ports import (
     SPEECH_SYNTHESIS,
     STREAMING_STT_FACTORY,
     FinalTranscript,
+    LikelyTranscript,
+    RecognitionEvent,
     SpeechDetected,
+    SpeechResumed,
 )
 
 
@@ -27,16 +30,21 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
 
     async def recognize(
         self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
+    ) -> AsyncGenerator[RecognitionEvent]:
         async with self._streaming_stt.listen(audio) as turns:
             async for event in turns:
-                if isinstance(event, events.TurnEnd):
-                    yield FinalTranscript(event.transcript.strip())
-                    return
-                if isinstance(event, events.TurnStart) or (
-                    isinstance(event, events.TurnUpdate) and event.transcript.strip()
-                ):
-                    yield SpeechDetected()
+                match event:
+                    case events.TurnEnd(transcript=transcript):
+                        yield FinalTranscript(transcript.strip())
+                        return
+                    case events.TurnEagerEnd(transcript=transcript) if transcript.strip():
+                        yield LikelyTranscript(transcript.strip())
+                    case events.TurnResume():
+                        yield SpeechResumed()
+                    case events.TurnStart():
+                        yield SpeechDetected()
+                    case events.TurnUpdate(transcript=transcript) if transcript.strip():
+                        yield SpeechDetected()
 
 
 class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):

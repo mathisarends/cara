@@ -20,8 +20,14 @@ from harnessed.testing import CallbackModel, ScriptedModel, call
 from cara import LiveThread, ThreadState
 from cara.audio import AudioFormat, AudioFrame
 from cara.extensions.acknowledgements import SpokenAcknowledgements
-from cara.speech import FinalTranscript, SpeechDetected
-from cara.voice import ACKNOWLEDGE, ActivationKind
+from cara.speech import (
+    FinalTranscript,
+    LikelyTranscript,
+    RecognitionEvent,
+    SpeechDetected,
+    SpeechResumed,
+)
+from cara.voice import ACKNOWLEDGE, ActivationKind, EarlyResponse
 from cara.voice import spoken as backend
 from cara.voice.spoken import SpokenTurns
 
@@ -188,6 +194,93 @@ def test_spoken_corrections_steer_one_running_search(
             assert "Find trains to Hamburg." in messages
             assert all(correction in messages for correction in corrections)
             assert "08:00 direct, 09:00 with transfer" in messages
+
+    asyncio.run(run())
+
+
+class _ScriptedRecognition:
+    """Recognition events that the test releases one by one."""
+
+    def __init__(self) -> None:
+        self.events: asyncio.Queue[RecognitionEvent] = asyncio.Queue()
+
+    async def recognize(
+        self, audio: AsyncIterator[bytes]
+    ) -> AsyncGenerator[RecognitionEvent]:
+        while True:
+            event = await self.events.get()
+            yield event
+            if isinstance(event, FinalTranscript):
+                return
+
+
+class _Lights(Plugin):
+    def __init__(self, switched_on: list[str]) -> None:
+        super().__init__()
+        self._switched_on = switched_on
+
+    @tool
+    async def turn_on(self, room: str) -> str:
+        """Turn on the light in a room."""
+        self._switched_on.append(room)
+        return f"The {room} light is on."
+
+
+@pytest.mark.parametrize("user_went_on", [False, True])
+def test_a_speculative_answer_acts_only_once_the_user_has_finished(
+    user_went_on: bool,
+) -> None:
+    async def run() -> None:
+        switched_on: list[str] = []
+        lights = _Lights(switched_on)
+        responses: list[str | ModelResponse] = []
+        if user_went_on:
+            responses.append(call(_Lights.turn_on, room="living room"))
+        responses += [call(_Lights.turn_on, room="hallway"), "The hallway is lit."]
+        model = ScriptedModel(responses)
+        agent = Agent(model=model, plugins=[lights])
+        live_thread = LiveThread(agent)
+        recognition = _ScriptedRecognition()
+        async with asyncio.timeout(5), AsyncExitStack() as resources:
+            resources.push_async_callback(live_thread.close)
+            turns = SpokenTurns(
+                AudioFormat(),
+                recognition,
+                _Synthesizer(),
+                live_thread,
+                5,
+                early_response=EarlyResponse.SPECULATE,
+            )
+            resources.push_async_callback(turns.close)
+            audio = turns.output_audio()
+            request = backend.StartTurn(ActivationKind.MANUAL)
+            turn = (await turns.start_turn(request)).turn
+            likely = "Turn on the light" if user_went_on else "Light the hallway"
+            recognition.events.put_nowait(SpeechDetected())
+            recognition.events.put_nowait(LikelyTranscript(likely))
+            while not model.requests:
+                await asyncio.sleep(0.01)
+            # The tentative answer already asked for a tool, which must wait.
+            await asyncio.sleep(0.05)
+            assert switched_on == []
+
+            final = "Turn on the light in the hallway" if user_went_on else likely
+            if user_went_on:
+                recognition.events.put_nowait(SpeechResumed())
+            recognition.events.put_nowait(FinalTranscript(final))
+            spoken = bytearray()
+            async for chunk in audio:
+                if isinstance(chunk, backend.BackendAudioEnd):
+                    break
+                assert chunk.turn == turn
+                spoken.extend(chunk.pcm)
+
+            assert spoken == b"The hallway is lit."
+            assert switched_on == ["hallway"]
+            assert len(model.requests) == len(responses)
+            messages = [message.text for message in model.requests[-1].messages]
+            withdrawn = [text for text in messages if "not finished speaking" in text]
+            assert len(withdrawn) == (1 if user_went_on else 0)
 
     asyncio.run(run())
 

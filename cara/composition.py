@@ -60,7 +60,13 @@ from .settings import AnyAudioOutputSettings, BargeInStrategy, load_settings
 from .situation import RoomRouting, Situation, SituationalAwareness
 from .speech import SpeechToText, TextToSpeech
 from .threads import ThreadStore
-from .voice import RoomAnnouncements, SpokenConversation, VoiceTurns
+from .voice import (
+    EarlyResponse,
+    RoomAnnouncements,
+    SpokenConversation,
+    TurnTakingSettings,
+    VoiceTurns,
+)
 
 
 def run_agent() -> None:
@@ -133,6 +139,7 @@ def create_agent() -> CaraAgent:
         microphone_indices=settings.audio.inputs,
         barge_in=settings.audio.barge_in,
         room_routing=room_routing,
+        turn_taking=settings.turn_taking,
     )
     skill_reviewer = SkillReviewer(switchable_model, thread_store, cara_directory)
     skill_review = SkillReview(
@@ -205,19 +212,29 @@ def _runtime_plugins(
     microphone_indices: dict[str, int | None],
     barge_in: BargeInStrategy,
     room_routing: RoomRouting | None,
+    turn_taking: TurnTakingSettings,
 ) -> list[Plugin]:
     microphone_factories = {
         name: LocalMicrophone(index) for name, index in microphone_indices.items()
     }
     device_factory = SwitchableOutputDevices(microphone_factories, switchable_output)
     echo_settings = EchoCancellationSettings()
+    # Flux reports a likely end of turn only when something responds to it early.
+    likely_end_confidence = None
+    if turn_taking.early_response is not EarlyResponse.OFF:
+        likely_end_confidence = turn_taking.likely_end_confidence
     plugins: list[Plugin] = [
         Devices(device_factory),
         EchoCancellation(echo_settings),
         BufferedAudio(),
         Earcons(),
         HueActivity(cara_directory / "hue.yaml"),
-        Deepgram(stt_model="flux-general-multi", tts_model="aura-2-viktoria-de"),
+        Deepgram(
+            stt_model="flux-general-multi",
+            tts_model="aura-2-viktoria-de",
+            eot_threshold=turn_taking.end_confidence,
+            eager_eot_threshold=likely_end_confidence,
+        ),
         SpeechToText(),
         TextToSpeech(),
     ]
@@ -243,7 +260,10 @@ def _runtime_plugins(
     wake_word_settings = WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
     return [
         *plugins,
-        SpokenConversation(speech_start_timeout_seconds=8.0),
+        SpokenConversation(
+            speech_start_timeout_seconds=8.0,
+            early_response=turn_taking.early_response,
+        ),
         WakeWordActivation(wake_word_settings),
         _barge_in_plugin(barge_in),
         Automations(scheduler, heartbeat),

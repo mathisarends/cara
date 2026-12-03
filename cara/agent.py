@@ -21,12 +21,14 @@ from harnessed import (
     RunResult,
     Session,
     events,
+    hook,
 )
 from harnessed.context import ContextStrategy
 from harnessed.errors import SessionStateError
 from harnessed.events.stream import StreamItem, TurnResultEvent
+from harnessed.hooks import Next, ToolPolicy
 from harnessed.kernel import Emit, Scope
-from harnessed.models import Model, StopReason, UserMessage
+from harnessed.models import Decision, Model, StopReason, UserMessage
 from harnessed.runtime.handles import RunHandle, RunStream
 from harnessed.sessions import SessionStore
 
@@ -42,6 +44,11 @@ _STEERING_NOTICE = (
     "and tool results. Briefly reflect the changed detail in your answer "
     "so the user can hear what you understood. The voice layer handles "
     "standalone acknowledgements."
+)
+_WITHDRAWN_NOTICE = (
+    "The user had not finished speaking when you began on their last message. "
+    "Disregard that message and anything you did for it; their complete "
+    "message follows."
 )
 
 # A background task may take far more steps than a spoken turn. The last one is
@@ -112,6 +119,10 @@ class LiveThread:
     never ends it. ``pause`` holds the thread while the user speaks over it,
     ``resume`` continues with what they said, and ``stop`` ends the turn.
 
+    A tentative turn starts before the user has surely finished speaking. It
+    thinks ahead, but holds its tool calls until ``confirm``; ``withdraw`` ends
+    it when the user went on speaking.
+
     With a store, the live thread continues the latest stored thread unless the
     settings say it is over, so the history survives closed voice conversations
     and restarts. When a turn starts a new thread, the next turn opens it.
@@ -134,6 +145,9 @@ class LiveThread:
         self._thread_scope: str | None = None
         self._turn: _Turn | None = None
         self._paused = False
+        # Cleared while a tentative turn is unconfirmed; see _ToolGate.
+        self._tools_released = asyncio.Event()
+        self._tools_released.set()
 
     @property
     def state(self) -> ThreadState:
@@ -143,11 +157,31 @@ class LiveThread:
             return ThreadState.RUNNING
         return ThreadState.IDLE
 
-    async def start(self, prompt: str) -> AsyncGenerator[StreamItem[None]]:
-        """Begin a turn on the idle thread and return its events."""
+    async def start(
+        self, prompt: str, *, tentative: bool = False
+    ) -> AsyncGenerator[StreamItem[None]]:
+        """Begin a turn on the idle thread and return its events.
+
+        A tentative turn runs no tool until ``confirm`` or ``withdraw``.
+        """
         self._expect(ThreadState.IDLE, "start a turn")
         session = await self._session_for_origin()
-        return await self._begin(session, prompt)
+        if tentative:
+            self._tools_released.clear()
+        try:
+            return await self._begin(session, prompt)
+        except BaseException:
+            self._tools_released.set()
+            raise
+
+    def confirm(self) -> None:
+        """Let the tentative turn run its tools; the user has finished speaking."""
+        self._tools_released.set()
+
+    async def withdraw(self) -> None:
+        """End the tentative turn because the user went on speaking."""
+        await self.stop()
+        await self.append_context(UserMessage(_WITHDRAWN_NOTICE))
 
     def pause(self) -> None:
         """Hold the thread while the user speaks over it.
@@ -189,8 +223,12 @@ class LiveThread:
         turn = self._turn
         self._turn = None
         self._paused = False
-        if turn is not None:
-            await turn.stop()
+        try:
+            if turn is not None:
+                await turn.stop()
+        finally:
+            # Released only now, so a held tool call of the stopped turn never runs.
+            self._tools_released.set()
 
     async def append_context(self, message: UserMessage) -> None:
         if self._session is not None:
@@ -211,6 +249,8 @@ class LiveThread:
             session = await self._resources.enter_async_context(manager)
             # A process that died while a turn was held left its thread paused.
             await session.resume()
+            tool_gate = _ToolGate(self._tools_released)
+            await self._resources.enter_async_context(session.mount(tool_gate))
             self._session = session
         return self._session
 
@@ -258,6 +298,26 @@ class LiveThread:
             return False
         latest = await store.latest_thread(scope=self._thread_scope)
         return latest is not None and latest.thread_id != self._thread_id
+
+
+class _ToolGate(Plugin):
+    """Hold every tool call of the live thread while a tentative turn is unconfirmed.
+
+    The model may already answer, but nothing acts on the world before the user
+    has finished speaking.
+    """
+
+    def __init__(self, released: asyncio.Event) -> None:
+        super().__init__()
+        # Passed in, since harnessed activates its own instance from these arguments.
+        self._released = released
+
+    @hook(ToolPolicy)
+    async def _wait_for_release(
+        self, event: ToolPolicy, next_: Next[Decision]
+    ) -> Decision:
+        await self._released.wait()
+        return await next_()
 
 
 class _Turn:

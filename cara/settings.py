@@ -14,6 +14,7 @@ from .extensions.sonos import SonosSettings
 from .llms import LlmSettings
 from .situation import RoomLabel, RoomSettings
 from .threads import ThreadSettings
+from .voice import TurnTakingSettings
 
 AnyAudioOutputSettings = Annotated[
     LocalOutputSettings | SonosSettings, Field(discriminator="type")
@@ -66,6 +67,7 @@ class CaraSettings(BaseModel):
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
     audio: AudioSettings = Field(default_factory=AudioSettings)
+    turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
