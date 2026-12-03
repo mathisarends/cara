@@ -18,16 +18,58 @@ def test_finds_playback_without_a_latency_estimate(
     aligner = _aligner(reference)
     heard_start = 13_600
 
-    first = aligner.read(pcm(*playback[heard_start : heard_start + _CHUNK_SAMPLES]))
-    second = aligner.read(
-        pcm(*playback[heard_start + _CHUNK_SAMPLES : heard_start + 2 * _CHUNK_SAMPLES])
-    )
+    references = []
+    for start in range(heard_start, heard_start + 4 * _CHUNK_SAMPLES, _CHUNK_SAMPLES):
+        references.append(aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES])))
 
-    assert first == bytes(len(first))
-    assert second == pcm(
-        *playback[heard_start + _CHUNK_SAMPLES : heard_start + 2 * _CHUNK_SAMPLES]
+    # In the middle of a playback one window is not enough to be sure. The
+    # lock follows once a window with entirely new audio agrees.
+    assert references[0] == bytes(len(references[0]))
+    assert references[-1] == pcm(
+        *playback[heard_start + 3 * _CHUNK_SAMPLES : heard_start + 4 * _CHUNK_SAMPLES]
     )
     assert aligner.is_aligned
+
+
+def test_holds_the_direct_path_of_voiced_playback_in_a_reverberant_room(
+    voice: Callable[[int, int], np.ndarray],
+) -> None:
+    # Voiced speech correlates with itself one pitch period on, and a room
+    # that reverberates more than it transmits directly puts the strongest
+    # plain correlation on a reflection. Neither may move the reference.
+    sample_rate, chunk, delay = 16_000, 1_280, 400
+    playback = np.round(voice(5, 6) * 32_768).astype("<i2")
+    rng = np.random.default_rng(3)
+    tail = rng.standard_normal(4_800) * 10 ** (-3 * np.arange(4_800) / 4_800)
+    room = np.zeros(delay + tail.size)
+    room[delay:] = 1.6 * tail / np.linalg.norm(tail)
+    room[delay] += 1.0
+    heard = np.convolve(playback, room)[: 5 * sample_rate]
+    microphone = np.clip(0.3 * heard, -32_768, 32_767).astype("<i2")
+    reference = PlaybackReference(sample_rate)
+    reference.start_playback()
+    reference.write(playback.tobytes())
+    aligner = ReferenceAligner(reference)
+
+    far_end = b"".join(
+        aligner.read(microphone[start : start + chunk].tobytes())
+        for start in range(0, microphone.size, chunk)
+    )
+
+    silent = bytes(2 * chunk)
+    locked = next(
+        position
+        for position in range(0, len(far_end), 2 * chunk)
+        if far_end[position : position + 2 * chunk] != silent
+    )
+    # One uninterrupted run of the playback, leading the direct sound by the
+    # default 20 ms of filter headroom.
+    lead = 320
+    source = 2 * (locked // 2 - delay + lead)
+    assert locked < 2 * sample_rate
+    assert (
+        far_end[locked:] == playback.tobytes()[source : source + len(far_end) - locked]
+    )
 
 
 def test_tracks_from_the_matched_sample_position(
@@ -106,7 +148,7 @@ def test_playback_shares_the_microphone_with_a_speaking_user(
     heard_start = 9_600
 
     confidences = []
-    for start in range(heard_start, heard_start + 3 * _CHUNK_SAMPLES, _CHUNK_SAMPLES):
+    for start in range(heard_start, heard_start + 4 * _CHUNK_SAMPLES, _CHUNK_SAMPLES):
         echo = playback[start : start + _CHUNK_SAMPLES].astype(np.int64)
         user = rng.integers(-12_000, 12_001, _CHUNK_SAMPLES, dtype=np.int64)
         heard = np.clip(echo + user, -32_768, 32_767).astype(np.int16)

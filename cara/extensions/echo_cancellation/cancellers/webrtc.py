@@ -69,6 +69,11 @@ class WebRtcEchoCanceller(EchoCanceller):
             )
         return prefix + output.tobytes()
 
+    def reference_moved(self) -> None:
+        # The linear filter learned the echo at the old delay. Until it has
+        # proven itself again, its residual is playback, not a second talker.
+        self._double_talk.distrust()
+
     def reset(self) -> None:
         self._near_pending = b""
         self._far_pending = b""
@@ -88,6 +93,10 @@ class _DoubleTalkProtection:
         self._converged_frames = 0
         self._silent_frames = 0
         self._mix = 0.0
+
+    def distrust(self) -> None:
+        self._verified = False
+        self._converged_frames = 0
 
     def apply(
         self,
@@ -123,10 +132,14 @@ class _DoubleTalkProtection:
 
         # A substantial residual that varies independently of the predicted
         # echo is evidence of double talk. AEC3 alone can gate that voice.
+        # Substantial means well above what the filter leaves on its own: a
+        # converged filter still slips to 8 or 10 dB on reverberation, noise
+        # and loudspeaker distortion, and a threshold next to the convergence
+        # test would hand exactly that playback to the listener as a voice.
         double_talk = (
             self._verified
             and echo_power > 0.12 * near_power
-            and residual_power > 0.065 * near_power
+            and residual_power > 0.2 * near_power
             and cross**2 < 0.4**2 * residual_power * echo_power
         )
         mix = 0.5 * (self._mix + float(double_talk))
