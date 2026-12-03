@@ -15,7 +15,7 @@ from cara.agent import (
     IsolatedTurns,
     ProactivePrompts,
     PromptActivation,
-    TaskResult,
+    TaskWorker,
 )
 
 from .models import (
@@ -23,6 +23,19 @@ from .models import (
     AutomationKind,
     AutomationStatus,
     RunOutcome,
+    TaskProgress,
+)
+from .prompts import (
+    follow_up_prompt,
+    question_prompt,
+    reminder_prompt,
+    routine_failure,
+    routine_prompt,
+    routine_report,
+    task_failure,
+    task_message,
+    task_prompt,
+    task_report,
 )
 from .settings import AutomationSettings
 from .store import AutomationStore
@@ -34,6 +47,8 @@ logger = logging.getLogger(__name__)
 _MAX_SLEEP_SECONDS = 60.0
 # A routine run this late is skipped; a reminder this late mentions the delay.
 _ON_TIME = timedelta(minutes=5)
+# A task's worker session has this ID prefix followed by the automation ID.
+_TASK_SESSION_PREFIX = "task-"
 
 
 class Scheduler:
@@ -43,8 +58,10 @@ class Scheduler:
     schedule, each time as an isolated turn whose result Cara then tells the
     user in the current thread. A background task is due at once: its work
     runs apart from the conversation that handed it off, and Cara reports the
-    result in the current thread when it is done. Enter the scheduler before
-    use; it opens its store.
+    result in the current thread when it is done. While it works, the user can
+    change it, answer its questions and ask how far it is; afterwards they can
+    follow up, and the task continues in the session it worked in. Enter the
+    scheduler before use; it opens its store.
     """
 
     def __init__(
@@ -59,6 +76,7 @@ class Scheduler:
         self._changed = asyncio.Event()
         self._resources = AsyncExitStack()
         self._working: dict[str, _TaskWork] = {}
+        self._questions: dict[str, _OpenQuestion] = {}
 
     async def __aenter__(self) -> Self:
         await self._resources.enter_async_context(self._automation_store)
@@ -111,17 +129,10 @@ class Scheduler:
 
         Raises ``ValueError`` while too many tasks are waiting or running.
         """
-        open_tasks = [
-            automation
-            for automation in await self._automation_store.automations()
-            if automation.kind is AutomationKind.TASK
-        ]
-        limit = self._settings.max_background_tasks
-        if len(open_tasks) >= limit:
-            raise ValueError(
-                f"{limit} background tasks are already running; wait for one "
-                "to finish or cancel one"
-            )
+        await self._require_capacity()
+        await self._automation_store.prune_task_sessions(
+            _now() - self._settings.task_follow_up
+        )
         task = await self._automation_store.add(
             AutomationKind.TASK, instruction, _now(), room_id=room_id
         )
@@ -131,6 +142,82 @@ class Scheduler:
     async def automations(self, *, include_finished: bool = False) -> list[Automation]:
         return await self._automation_store.automations(
             include_finished=include_finished
+        )
+
+    async def tell(self, automation_id: str, message: str) -> Automation:
+        """Pass the user's words to a background task.
+
+        They answer the question the task waits on, or change its running
+        work. A task that has finished takes them as a follow-up and continues
+        in its session. Raises ``ValueError`` when the task cannot take them.
+        """
+        question = self._questions.get(automation_id)
+        working = self._working.get(automation_id)
+        if question is not None and not question.answer.done():
+            question.answer.set_result(message)
+        elif working is not None:
+            if not await working.worker.steer(task_message(message)):
+                raise ValueError(
+                    "The task is just finishing; follow up once it has reported"
+                )
+        else:
+            return await self._follow_up(automation_id, message)
+        automation = await self._automation_store.automation(automation_id)
+        assert automation is not None
+        return automation
+
+    async def ask_user(self, session_id: str, question: str) -> str | None:
+        """Ask the user ``question`` for the task that works in ``session_id``.
+
+        Returns the answer, or ``None`` when none came in time. The wait does
+        not count towards the task's time limit.
+        """
+        automation_id = session_id.removeprefix(_TASK_SESSION_PREFIX)
+        working = self._working.get(automation_id)
+        if working is None or session_id == automation_id:
+            raise ValueError("Only a running background task can ask the user")
+        if automation_id in self._questions:
+            raise ValueError("You are already waiting for an answer")
+        answer = asyncio.get_running_loop().create_future()
+        self._questions[automation_id] = _OpenQuestion(question, answer)
+        task = working.task
+        prompt = question_prompt(task, question)
+        scheduled = working.proactive_prompts.submit(prompt, room_id=task.room_id)
+        wait = self._settings.task_question_wait.total_seconds()
+        try:
+            async with working.worker.waiting(), asyncio.timeout(wait):
+                if scheduled.delivery is not None and not await asyncio.shield(
+                    scheduled.delivery
+                ):
+                    return None
+                return await answer
+        except TimeoutError:
+            return None
+        finally:
+            del self._questions[automation_id]
+
+    async def progress(self, automation_id: str) -> TaskProgress | None:
+        """Where a background task stands; ``None`` if no task has this ID."""
+        automation = await self._automation_store.automation(automation_id)
+        if automation is None or automation.kind is not AutomationKind.TASK:
+            return None
+        working = self._working.get(automation_id)
+        if working is None:
+            return TaskProgress(
+                automation_id, automation.instruction, automation.status
+            )
+        activity = working.worker.activity
+        question = self._questions.get(automation_id)
+        minutes = (_now() - working.started_at).total_seconds() / 60
+        return TaskProgress(
+            automation_id,
+            automation.instruction,
+            automation.status,
+            working_for_minutes=round(minutes, 1),
+            steps=activity.steps,
+            recent_tools=activity.recent_tools,
+            latest_note=activity.latest_note,
+            open_question=None if question is None else question.text,
         )
 
     async def cancel(self, automation_id: str) -> Automation | None:
@@ -158,6 +245,9 @@ class Scheduler:
     ) -> None:
         """Carry out due automations until cancelled."""
         await self._automation_store.interrupt_unfinished_runs()
+        await self._automation_store.prune_task_sessions(
+            _now() - self._settings.task_follow_up
+        )
         async with asyncio.TaskGroup() as running:
             while True:
                 self._changed.clear()
@@ -205,7 +295,8 @@ class Scheduler:
         )
         if run_id is None:
             return
-        prompt = _reminder_prompt(reminder, late_by)
+        late_since = _due_at(reminder) if late_by > _ON_TIME else None
+        prompt = reminder_prompt(reminder, late_since)
         scheduled = proactive_prompts.submit(prompt, room_id=reminder.room_id)
         tasks.create_task(self._finish_delivery(run_id, scheduled))
 
@@ -242,22 +333,61 @@ class Scheduler:
         isolated_turns: IsolatedTurns,
     ) -> None:
         try:
-            result = await isolated_turns.run(_routine_prompt(routine))
+            result = await isolated_turns.run(routine_prompt(routine))
         except Exception as error:
             logger.exception("Routine %s failed", routine.automation_id)
             await self._automation_store.finish_run(
                 run_id, RunOutcome.FAILED, str(error)
             )
-            failure = _routine_failure(routine)
+            failure = routine_failure(routine)
             proactive_prompts.submit(failure, room_id=routine.room_id)
             return
         if result.strip():
-            report = _routine_report(routine, result)
+            report = routine_report(routine, result)
             scheduled = proactive_prompts.submit(report, room_id=routine.room_id)
             await self._finish_delivery(run_id, scheduled, result)
         else:
             await self._automation_store.finish_run(
                 run_id, RunOutcome.COMPLETED, result
+            )
+
+    async def _follow_up(self, automation_id: str, message: str) -> Automation:
+        automation = await self._automation_store.automation(automation_id)
+        if automation is None or automation.kind is not AutomationKind.TASK:
+            raise ValueError(f"No background task has the ID {automation_id}")
+        if automation.status not in (AutomationStatus.DONE, AutomationStatus.FAILED):
+            raise ValueError(
+                f"The task is {automation.status} and cannot take a message yet"
+            )
+        session_id = _session_id(automation_id)
+        last_activity = await self._automation_store.last_task_activity(session_id)
+        if (
+            last_activity is None
+            or _now() - last_activity > self._settings.task_follow_up
+        ):
+            raise ValueError(
+                "This task is too long ago to continue; start a new background task"
+            )
+        await self._require_capacity()
+        follow_up = await self._automation_store.follow_up(
+            automation_id, message, _now()
+        )
+        if follow_up is None:
+            raise ValueError(f"The task {automation_id} cannot take a follow-up")
+        self._changed.set()
+        return follow_up
+
+    async def _require_capacity(self) -> None:
+        open_tasks = [
+            automation
+            for automation in await self._automation_store.automations()
+            if automation.kind is AutomationKind.TASK
+        ]
+        limit = self._settings.max_background_tasks
+        if len(open_tasks) >= limit:
+            raise ValueError(
+                f"{limit} background tasks are already running; wait for one "
+                "to finish or cancel one"
             )
 
     async def _start_task(
@@ -272,21 +402,25 @@ class Scheduler:
         )
         if run_id is None:
             return
+        session_id = _session_id(task.automation_id)
+        worker = background_work.worker(session_id, self._automation_store)
         work = running.create_task(
-            self._run_task(task, run_id, proactive_prompts, background_work),
-            name=f"task-{task.automation_id}",
+            self._run_task(task, run_id, proactive_prompts, worker),
+            name=session_id,
         )
-        self._working[task.automation_id] = _TaskWork(run_id, work)
+        self._working[task.automation_id] = _TaskWork(
+            task, run_id, work, worker, proactive_prompts, _now()
+        )
 
     async def _run_task(
         self,
         task: Automation,
         run_id: int,
         proactive_prompts: ProactivePrompts,
-        background_work: BackgroundWork,
+        worker: TaskWorker,
     ) -> None:
         try:
-            report = await self._work_on(task, background_work)
+            report = await self._work_on(task, worker)
         finally:
             # The work has ended, so cancelling can no longer stop the report.
             self._working.pop(task.automation_id, None)
@@ -305,22 +439,20 @@ class Scheduler:
             )
         await self._automation_store.finish_run(run_id, outcome, detail)
 
-    async def _work_on(
-        self, task: Automation, background_work: BackgroundWork
-    ) -> "_TaskReport":
-        prompt = _task_prompt(task)
+    async def _work_on(self, task: Automation, worker: TaskWorker) -> "_TaskReport":
+        prompt = task_prompt(task) if task.follow_up is None else follow_up_prompt(task)
         try:
-            result = await background_work.run(prompt, self._settings.task_time_limit)
+            result = await worker.run(prompt, self._settings.task_time_limit)
         except TimeoutError:
             logger.warning("Background task %s ran out of time", task.automation_id)
-            failure = _task_failure(task, "ran out of time")
+            failure = task_failure(task, "ran out of time")
             return _TaskReport(AutomationStatus.FAILED, failure, "Ran out of time")
         except Exception as error:
             # Whatever broke the work, the user is still waiting to hear back.
             logger.exception("Background task %s failed", task.automation_id)
-            failure = _task_failure(task, "failed with an error")
+            failure = task_failure(task, "failed with an error")
             return _TaskReport(AutomationStatus.FAILED, failure, str(error))
-        report = _task_report(task, result)
+        report = task_report(task, result)
         return _TaskReport(AutomationStatus.DONE, report, result.text)
 
     async def _finish_delivery(
@@ -347,8 +479,19 @@ class Scheduler:
 
 @dataclass(frozen=True, slots=True)
 class _TaskWork:
+    task: Automation
     run_id: int
     work: asyncio.Task[None]
+    worker: TaskWorker
+    # Where the task's questions go.
+    proactive_prompts: ProactivePrompts
+    started_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class _OpenQuestion:
+    text: str
+    answer: asyncio.Future[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -371,87 +514,14 @@ def _next_occurrence(cron: str, timezone: str, after: datetime) -> datetime:
     return occurrence.astimezone()
 
 
-def _reminder_prompt(reminder: Automation, late_by: timedelta) -> str:
-    set_at = reminder.created_at.strftime("%H:%M on %A")
-    lines = [
-        f"[Automation] A reminder the user set at {set_at} is due now.",
-        f"Reminder: {reminder.instruction}",
-        "Remind the user now in one or two short spoken sentences.",
-    ]
-    if late_by > _ON_TIME:
-        due_at = _due_at(reminder).strftime("%H:%M on %A")
-        lines.append(f"It was due at {due_at}; say briefly that it comes late.")
-    return "\n".join(lines)
-
-
 def _due_at(automation: Automation) -> datetime:
     due_at = automation.next_run_at
     assert due_at is not None, "only scheduled automations are due"
     return due_at
 
 
-def _routine_prompt(routine: Automation) -> str:
-    destination = (
-        f" The scheduled room is {routine.room_id}." if routine.room_id else ""
-    )
-    return (
-        f"[Automation] Carry out this routine now: {routine.instruction}\n"
-        f"It runs on the cron schedule {routine.cron} ({routine.timezone}).{destination} "
-        "Nobody is listening during this run and you cannot ask questions. "
-        "Your final answer is passed on to the user by voice, so write only "
-        "what they should hear, in a few short sentences."
-    )
-
-
-def _routine_report(routine: Automation, result: str) -> str:
-    return (
-        f"[Automation] The routine '{routine.instruction}' just ran in the "
-        f"background. Its result:\n{result}\n"
-        "Tell the user in short spoken sentences."
-    )
-
-
-def _routine_failure(routine: Automation) -> str:
-    return (
-        f"[Automation] The routine '{routine.instruction}' failed with an "
-        "error and did not run this time. Tell the user in one short spoken "
-        "sentence."
-    )
-
-
-def _task_prompt(task: Automation) -> str:
-    destination = f" It was handed off in room {task.room_id}." if task.room_id else ""
-    return (
-        f"[Automation] Work on this task now: {task.instruction}\n"
-        f"The user handed it off during a conversation and is not waiting.{destination} "
-        "Nobody is listening during this run and you cannot ask questions, so "
-        "decide open points yourself and name the assumptions you made. Work "
-        "thoroughly with your tools. Your final answer is passed on to the user "
-        "by voice: give the result and what it rests on in plain sentences."
-    )
-
-
-def _task_report(task: Automation, result: TaskResult) -> str:
-    if result.finished:
-        return (
-            f"[Automation] The background task '{task.instruction}' is done. "
-            f"Its result:\n{result.text}\n"
-            "Tell the user what came out of it in short spoken sentences. They "
-            "can ask you for the details."
-        )
-    return (
-        f"[Automation] The background task '{task.instruction}' reached its "
-        f"limit before it was finished. What it found until then:\n{result.text}\n"
-        "Tell the user in short spoken sentences, and say that the result is "
-        "incomplete."
-    )
-
-
-def _task_failure(task: Automation, cause: str) -> str:
-    return (
-        f"[Automation] The background task '{task.instruction}' {cause} and "
-        "has no result. Tell the user in one short spoken sentence."
-    )
+def _session_id(automation_id: str) -> str:
+    return f"{_TASK_SESSION_PREFIX}{automation_id}"
 
 
 def _now() -> datetime:

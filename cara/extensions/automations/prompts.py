@@ -1,0 +1,123 @@
+from datetime import datetime
+
+from cara.agent import TaskResult
+
+from .models import Automation
+
+_WORKING_ALONE = (
+    "Nobody is listening during this run. If the result depends on a decision "
+    "only the user can make, ask it with ask_user; decide everything else "
+    "yourself and name the assumptions you made. Work thoroughly with your "
+    "tools. Your final answer is passed on to the user by voice: give the "
+    "result and what it rests on in plain sentences."
+)
+
+
+def reminder_prompt(reminder: Automation, late_since: datetime | None) -> str:
+    """The prompt of a due reminder; ``late_since`` is when a late one was due."""
+    set_at = reminder.created_at.strftime("%H:%M on %A")
+    lines = [
+        f"[Automation] A reminder the user set at {set_at} is due now.",
+        f"Reminder: {reminder.instruction}",
+        "Remind the user now in one or two short spoken sentences.",
+    ]
+    if late_since is not None:
+        due_at = late_since.strftime("%H:%M on %A")
+        lines.append(f"It was due at {due_at}; say briefly that it comes late.")
+    return "\n".join(lines)
+
+
+def routine_prompt(routine: Automation) -> str:
+    destination = (
+        f" The scheduled room is {routine.room_id}." if routine.room_id else ""
+    )
+    return (
+        f"[Automation] Carry out this routine now: {routine.instruction}\n"
+        f"It runs on the cron schedule {routine.cron} ({routine.timezone}).{destination} "
+        "Nobody is listening during this run and you cannot ask questions. "
+        "Your final answer is passed on to the user by voice, so write only "
+        "what they should hear, in a few short sentences."
+    )
+
+
+def routine_report(routine: Automation, result: str) -> str:
+    return (
+        f"[Automation] The routine '{routine.instruction}' just ran in the "
+        f"background. Its result:\n{result}\n"
+        "Tell the user in short spoken sentences."
+    )
+
+
+def routine_failure(routine: Automation) -> str:
+    return (
+        f"[Automation] The routine '{routine.instruction}' failed with an "
+        "error and did not run this time. Tell the user in one short spoken "
+        "sentence."
+    )
+
+
+def task_prompt(task: Automation) -> str:
+    destination = f" It was handed off in room {task.room_id}." if task.room_id else ""
+    return (
+        f"[Automation] Work on this task now: {task.instruction}\n"
+        f"The user handed it off during a conversation and is not waiting.{destination} "
+        f"{_WORKING_ALONE}"
+    )
+
+
+def follow_up_prompt(task: Automation) -> str:
+    return (
+        f"[Automation] The user followed up on this task: {task.follow_up}\n"
+        "Build on what you found before and look into only what the follow-up "
+        f"needs. The user is not waiting. {_WORKING_ALONE}"
+    )
+
+
+def task_message(message: str) -> str:
+    return (
+        f"<user_message>The user said about this task: {message}</user_message>\n"
+        "Apply it to your work if it changes it, and reuse what you have found."
+    )
+
+
+def question_prompt(task: Automation, question: str) -> str:
+    return (
+        f"[Automation] {_task_subject(task)} (ID {task.automation_id}) asks the "
+        f"user: {question}\n"
+        "Ask the user this in one short spoken sentence and pass their answer "
+        "on with message_background_task. If they do not answer, the task goes "
+        "on with its own assumption."
+    )
+
+
+def task_report(task: Automation, result: TaskResult) -> str:
+    follow_up = (
+        f"They can ask you for the details, or follow up on the task with "
+        f"message_background_task (ID {task.automation_id})."
+    )
+    if result.finished:
+        return (
+            f"[Automation] {_task_subject(task)} is done. "
+            f"Its result:\n{result.text}\n"
+            f"Tell the user what came out of it in short spoken sentences. {follow_up}"
+        )
+    return (
+        f"[Automation] {_task_subject(task)} reached its limit before it was "
+        f"finished. What it found until then:\n{result.text}\n"
+        "Tell the user in short spoken sentences, and say that the result is "
+        f"incomplete. {follow_up}"
+    )
+
+
+def task_failure(task: Automation, cause: str) -> str:
+    return (
+        f"[Automation] {_task_subject(task)} {cause} and has no result. Tell "
+        "the user in one short spoken sentence."
+    )
+
+
+def _task_subject(task: Automation) -> str:
+    subject = f"The background task '{task.instruction}'"
+    if task.follow_up is None:
+        return subject
+    return f"The follow-up '{task.follow_up}' on {subject[0].lower()}{subject[1:]}"

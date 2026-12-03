@@ -47,6 +47,26 @@ class Automation:
     cron: str | None = None
     timezone: str | None = None
     room_id: str | None = None
+    # What the user asked a finished background task next, until it has run.
+    follow_up: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TaskProgress:
+    """Where a background task stands, for the user who asks about it."""
+
+    automation_id: str
+    instruction: str
+    status: AutomationStatus
+    # How long the current run has been working; ``None`` unless it is running.
+    working_for_minutes: float | None = None
+    steps: int = 0
+    # The tools of the latest calls, oldest first.
+    recent_tools: tuple[str, ...] = ()
+    # The latest thing the worker wrote, often what it is about to do next.
+    latest_note: str | None = None
+    # A question the worker is waiting for the user to answer.
+    open_question: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

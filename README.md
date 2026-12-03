@@ -27,10 +27,21 @@ Work that takes longer does not block the conversation. Ask “Recherchier mal
 gründlich, welche Wärmepumpe zu unserem Haus passt, und sag mir, wie das Wetter
 wird” and Cara answers the weather at once while the research runs in the
 background. When it is done, she tells you the result in the room where you
-asked, as soon as nobody is speaking. Ask her what she is working on, or to
-stop a task. A task that is still running after
-`automations.task_time_limit_minutes` reports what it has found so far. A task
-that a restart interrupts is not repeated; the heartbeat check picks it up.
+asked, as soon as nobody is speaking. Ask her what she is working on, how far
+a task is, or to stop it.
+
+A running task can be changed: “Nur Geräte unter 10.000 Euro” reaches the
+research while it works. When the result depends on something only you can
+decide, the task asks you through Cara and waits up to
+`automations.task_question_wait_minutes` for your answer; without one it goes
+on with an assumption it names in its result. After a task has reported, a
+follow-up such as “Schau dir die zweite Option genauer an” continues it with
+everything it found, for `automations.task_follow_up_hours` after its last work.
+
+A task that is still running after `automations.task_time_limit_minutes`
+reports what it has found so far; time spent waiting for your answer does not
+count. A task that a restart interrupts is not repeated; the heartbeat check
+picks it up.
 
 ## Setup
 
