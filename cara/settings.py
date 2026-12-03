@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -18,6 +18,7 @@ from .threads import ThreadSettings
 AnyAudioOutputSettings = Annotated[
     LocalOutputSettings | SonosSettings, Field(discriminator="type")
 ]
+BargeInStrategy = Literal["speech", "wake_word"]
 
 
 class AudioSettings(BaseModel):
@@ -34,6 +35,9 @@ class AudioSettings(BaseModel):
     outputs: Annotated[tuple[AnyAudioOutputSettings, ...], Field(min_length=1)] = (
         LocalOutputSettings(),
     )
+    # What interrupts Cara while she speaks. Speech needs a microphone whose
+    # echo of her own voice can be cancelled; the wake word works with any.
+    barge_in: BargeInStrategy = "speech"
 
     @model_validator(mode="after")
     def _check_names(self) -> Self:

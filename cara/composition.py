@@ -25,7 +25,7 @@ from .extensions.automations import (
     Scheduler,
     TaskQuestions,
 )
-from .extensions.barge_in import InterruptOnSpeech
+from .extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from .extensions.bundles import BundleLibrary, Bundles
 from .extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from .extensions.clock import Clock
@@ -56,7 +56,7 @@ from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
 from .llms import ModelSwitching, SwitchableModel
-from .settings import AnyAudioOutputSettings, load_settings
+from .settings import AnyAudioOutputSettings, BargeInStrategy, load_settings
 from .situation import RoomRouting, Situation, SituationalAwareness
 from .speech import SpeechToText, TextToSpeech
 from .threads import ThreadStore
@@ -131,6 +131,7 @@ def create_agent() -> CaraAgent:
         heartbeat=heartbeat,
         language=settings.language,
         microphone_indices=settings.audio.inputs,
+        barge_in=settings.audio.barge_in,
         room_routing=room_routing,
     )
     skill_reviewer = SkillReviewer(switchable_model, thread_store, cara_directory)
@@ -202,6 +203,7 @@ def _runtime_plugins(
     heartbeat: Heartbeat | None,
     language: str | None,
     microphone_indices: dict[str, int | None],
+    barge_in: BargeInStrategy,
     room_routing: RoomRouting | None,
 ) -> list[Plugin]:
     microphone_factories = {
@@ -243,17 +245,25 @@ def _runtime_plugins(
         *plugins,
         SpokenConversation(speech_start_timeout_seconds=8.0),
         WakeWordActivation(wake_word_settings),
-        InterruptOnSpeech(
-            min_level_dbfs=-45.0,
-            min_speech_probability=0.6,
-            min_speech_seconds=0.35,
-            max_echo_confidence=0.5,
-        ),
+        _barge_in_plugin(barge_in),
         Automations(scheduler, heartbeat),
         dreaming,
         CameraRecording(recorder),
         VoiceTurns(max_echo_confidence=0.5, room_routing=room_routing),
     ]
+
+
+def _barge_in_plugin(strategy: BargeInStrategy) -> Plugin:
+    match strategy:
+        case "speech":
+            return InterruptOnSpeech(
+                min_level_dbfs=-45.0,
+                min_speech_probability=0.6,
+                min_speech_seconds=0.35,
+                max_echo_confidence=0.5,
+            )
+        case "wake_word":
+            return InterruptOnWakeWord()
 
 
 def _session_plugins(

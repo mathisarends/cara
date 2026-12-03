@@ -62,6 +62,12 @@ llms:
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
 audio:
+  # What interrupts Cara while she speaks. speech lets you talk over her;
+  # wake_word only stops her when you say the wake word. Use wake_word when
+  # she interrupts herself: some microphones, such as conference
+  # speakerphones, process the sound so that her own voice from another
+  # speaker cannot be told apart from yours. Default: speech.
+  # barge_in: wake_word
   # Optional named microphones. Values are PortAudio input device indices
   # on this host; null selects the system default. Default: {local: null}.
   # inputs: {local: null, living_mic: 3}
