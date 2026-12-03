@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .extensions.automations import AutomationSettings
 from .extensions.camera import CameraSettings
-from .extensions.home_history import HistorySettings
+from .extensions.listening_history import ListeningSettings
 from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
 from .extensions.skill_review import SkillReviewSettings
@@ -68,7 +68,7 @@ class CaraSettings(BaseModel):
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)
-    history: HistorySettings = Field(default_factory=HistorySettings)
+    listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
 
     @model_validator(mode="after")
     def _check_rooms(self) -> Self:

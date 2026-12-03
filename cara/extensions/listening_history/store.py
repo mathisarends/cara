@@ -8,7 +8,7 @@ from typing import Self
 
 import aiosqlite
 
-from .models import LightChange, Play
+from .models import Play
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS plays (
@@ -26,27 +26,16 @@ CREATE TABLE IF NOT EXISTS sources (
     uri TEXT PRIMARY KEY,
     name TEXT
 );
-CREATE TABLE IF NOT EXISTS light_changes (
-    id INTEGER PRIMARY KEY,
-    changed_at REAL NOT NULL,
-    room TEXT NOT NULL,
-    lights_on INTEGER NOT NULL,
-    light_count INTEGER NOT NULL,
-    brightness INTEGER,
-    scene TEXT
-);
-CREATE INDEX IF NOT EXISTS light_changes_time ON light_changes (changed_at);
 """
 
 _PLAY_COLUMNS = (
     "played_at, track, artists, album, track_uri, duration_seconds, "
     "source_type, source_uri, source_name"
 )
-_LIGHT_COLUMNS = "changed_at, room, lights_on, light_count, brightness, scene"
 
 
-class HistoryStore:
-    """Archive played tracks and light changes in SQLite.
+class ListeningStore:
+    """Archive the tracks the user played on Spotify in SQLite.
 
     Enter the store before use; it holds one connection.
     """
@@ -117,8 +106,7 @@ class HistoryStore:
     ) -> list[Play]:
         """The archived plays in the period, most recent first."""
         connection = self._require_connection()
-        conditions, parameters = _period("played_at", since, until)
-        where = _where(conditions)
+        where, parameters = _period("played_at", since, until)
         query = f"SELECT {_PLAY_COLUMNS} FROM plays{where} ORDER BY played_at DESC"
         if limit is not None:
             query += " LIMIT ?"
@@ -150,67 +138,15 @@ class HistoryStore:
             )
             await connection.commit()
 
-    async def add_light_change(self, change: LightChange) -> None:
-        connection = self._require_connection()
-        async with self._write_lock:
-            await connection.execute(
-                f"INSERT INTO light_changes ({_LIGHT_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    change.changed_at.timestamp(),
-                    change.room,
-                    change.lights_on,
-                    change.light_count,
-                    change.brightness,
-                    change.scene,
-                ),
-            )
-            await connection.commit()
-
-    async def light_changes(
-        self,
-        *,
-        since: datetime | None = None,
-        until: datetime | None = None,
-        room: str | None = None,
-        limit: int | None = None,
-    ) -> list[LightChange]:
-        """The archived light changes in the period, most recent first."""
-        connection = self._require_connection()
-        conditions, parameters = _period("changed_at", since, until)
-        if room is not None:
-            conditions.append("room = ? COLLATE NOCASE")
-            parameters.append(room)
-        where = _where(conditions)
-        query = (
-            f"SELECT {_LIGHT_COLUMNS} FROM light_changes{where} "
-            "ORDER BY changed_at DESC, id DESC"
-        )
-        if limit is not None:
-            query += " LIMIT ?"
-            parameters.append(limit)
-        rows = await connection.execute_fetchall(query, parameters)
-        return [_light_change(row) for row in rows]
-
-    async def latest_light_changes(self) -> dict[str, LightChange]:
-        """The last archived change of every room, by room name."""
-        connection = self._require_connection()
-        rows = await connection.execute_fetchall(
-            f"SELECT {_LIGHT_COLUMNS} FROM light_changes AS change "
-            "WHERE id = (SELECT MAX(id) FROM light_changes WHERE room = change.room)"
-        )
-        changes = [_light_change(row) for row in rows]
-        return {change.room: change for change in changes}
-
     def _require_connection(self) -> aiosqlite.Connection:
         if self._connection is None:
-            raise RuntimeError("Enter the history store before using it")
+            raise RuntimeError("Enter the listening store before using it")
         return self._connection
 
 
 def _period(
     column: str, since: datetime | None, until: datetime | None
-) -> tuple[list[str], list[object]]:
+) -> tuple[str, list[object]]:
     conditions: list[str] = []
     parameters: list[object] = []
     if since is not None:
@@ -219,11 +155,8 @@ def _period(
     if until is not None:
         conditions.append(f"{column} < ?")
         parameters.append(until.timestamp())
-    return conditions, parameters
-
-
-def _where(conditions: list[str]) -> str:
-    return f" WHERE {' AND '.join(conditions)}" if conditions else ""
+    where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+    return where, parameters
 
 
 def _play(row: aiosqlite.Row) -> Play:
@@ -248,18 +181,6 @@ def _play(row: aiosqlite.Row) -> Play:
         source_type=source_type,
         source_uri=source_uri,
         source_name=source_name,
-    )
-
-
-def _light_change(row: aiosqlite.Row) -> LightChange:
-    changed_at, room, lights_on, light_count, brightness, scene = row
-    return LightChange(
-        changed_at=_local_time(changed_at),
-        room=room,
-        lights_on=lights_on,
-        light_count=light_count,
-        brightness=brightness,
-        scene=scene,
     )
 
 

@@ -12,7 +12,7 @@ from spotifyify import (
 )
 
 from .models import Play
-from .store import HistoryStore
+from .store import ListeningStore
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +27,10 @@ _LIKED_SONGS = "Liked Songs"
 class ListeningRecorder:
     """Archive the tracks Spotify reports as recently played, on a fixed interval."""
 
-    def __init__(self, history_store: HistoryStore, poll_interval: timedelta) -> None:
-        self._history_store = history_store
+    def __init__(
+        self, listening_store: ListeningStore, poll_interval: timedelta
+    ) -> None:
+        self._listening_store = listening_store
         self._poll_interval = poll_interval
 
     async def run(self) -> None:
@@ -43,7 +45,7 @@ class ListeningRecorder:
                 except SpotifyAuthError as error:
                     logger.warning(
                         "Not archiving Spotify plays (%s). Sign in with "
-                        "`python -m cara.extensions.home_history login`.",
+                        "`python -m cara.extensions.listening_history login`.",
                         error,
                     )
                     return
@@ -63,16 +65,16 @@ class ListeningRecorder:
         ]
         names = await self._source_names(spotify, history)
         plays = [_play(item, names) for item in history]
-        return await self._history_store.add_plays(plays)
+        return await self._listening_store.add_plays(plays)
 
     async def _source_names(
         self, spotify: SpotifyClient, history: list[PlayHistory]
     ) -> dict[str, str | None]:
         playlists = {uri for item in history if (uri := _playlist_uri(item))}
-        names = await self._history_store.source_names(playlists)
+        names = await self._listening_store.source_names(playlists)
         for uri in playlists - names.keys():
             name = await _playlist_name(spotify, uri)
-            await self._history_store.save_source_name(uri, name)
+            await self._listening_store.save_source_name(uri, name)
             names[uri] = name
         return names
 

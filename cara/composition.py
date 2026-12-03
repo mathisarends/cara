@@ -33,9 +33,13 @@ from .extensions.deepgram import Deepgram
 from .extensions.earcons import Earcons
 from .extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from .extensions.guardrails import AllowedPrograms
-from .extensions.home_history import HistoryStore, HistoryTools, HomeHistory
 from .extensions.hue import HueActivity
 from .extensions.language import Language
+from .extensions.listening_history import (
+    ListeningHistory,
+    ListeningStore,
+    ListeningTools,
+)
 from .extensions.local_audio import (
     LocalMicrophone,
     LocalOutputFactory,
@@ -72,9 +76,9 @@ def create_agent() -> CaraAgent:
     settings = load_settings(cara_directory / "cara.yml")
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
     automation_store = AutomationStore(cara_directory / "automations.sqlite3")
-    # What the user played on Spotify and how the lights changed, for Cara to
-    # look back on and learn the user's habits from.
-    history_store = HistoryStore(cara_directory / "history.sqlite3")
+    # What the user played on Spotify, for Cara to look back on and learn the
+    # user's taste from.
+    listening_store = ListeningStore(cara_directory / "listening.sqlite3")
     scheduler = Scheduler(automation_store, settings.automations)
     heartbeat = None
     heartbeat_schedule = settings.automations.heartbeat_schedule
@@ -136,15 +140,15 @@ def create_agent() -> CaraAgent:
         cara_directory / "skill-review" / "positions.json",
     )
     runtime_plugins.append(skill_review)
-    home_history = HomeHistory(history_store, settings.history)
-    runtime_plugins.append(home_history)
+    listening_history = ListeningHistory(listening_store, settings.listening_history)
+    runtime_plugins.append(listening_history)
     session_plugins = _session_plugins(
         cara_directory,
         thread_store,
         scheduler,
         switchable_model,
         switchable_output,
-        history_store=history_store,
+        listening_store=listening_store,
         webcam=webcam,
         recorder=recorder,
         language=settings.language,
@@ -258,7 +262,7 @@ def _session_plugins(
     switchable_model: SwitchableModel,
     switchable_output: SwitchableOutput,
     *,
-    history_store: HistoryStore,
+    listening_store: ListeningStore,
     webcam: Webcam,
     recorder: Recorder,
     language: str | None,
@@ -296,7 +300,7 @@ def _session_plugins(
         Bundles(bundle_library),
         ThreadHistory(thread_store),
         AutomationTools(scheduler, room_routing),
-        HistoryTools(history_store),
+        ListeningTools(listening_store),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
         Memory(cara_directory),
     ]

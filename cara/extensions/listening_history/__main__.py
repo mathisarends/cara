@@ -1,4 +1,4 @@
-"""Sign Cara in to Spotify: ``python -m cara.extensions.home_history login``.
+"""Sign Cara in to Spotify: ``python -m cara.extensions.listening_history login``.
 
 Cara reads the recently played tracks with this grant. It needs
 SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET and an HTTP loopback
@@ -20,7 +20,7 @@ from .listening import SPOTIFY_CACHE_PROFILE, SPOTIFY_SCOPES
 
 
 def _main() -> None:
-    parser = argparse.ArgumentParser(description="Manage Cara's home history.")
+    parser = argparse.ArgumentParser(description="Manage Cara's listening history.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("login", help="Let Cara read your recently played tracks.")
     parser.parse_args()
