@@ -4,7 +4,7 @@ import time
 from collections.abc import AsyncIterator
 
 from wakewordkit import AudioFormat as DetectorAudioFormat
-from wakewordkit import WakeWord, WakeWordDetector
+from wakewordkit import CustomWakeWord, WakeWord, WakeWordDetector
 
 from cara.audio import AudioOverrunError, BufferedAudioInput
 from cara.voice import WakeWordDetection
@@ -30,7 +30,7 @@ class WakeWordListener:
     ) -> None:
         self._buffered_audio_input = buffered_audio_input
         self._max_echo_confidence = settings.max_echo_confidence
-        self._phrase = _WAKE_WORD_PHRASES[settings.wake_word]
+        self._phrase = _phrase(settings.wake_word)
         self._detector = WakeWordDetector(
             settings.wake_word,
             threshold=settings.sensitivity,
@@ -109,3 +109,11 @@ class WakeWordListener:
             return False
         self._last_detection_sequence = sequence
         return True
+
+
+def _phrase(wake_word: WakeWord | CustomWakeWord) -> str:
+    match wake_word:
+        case WakeWord():
+            return _WAKE_WORD_PHRASES[wake_word]
+        case CustomWakeWord():
+            return wake_word.name.replace("_", " ")

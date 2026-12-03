@@ -1,6 +1,6 @@
 # Cara
 
-Cara is a voice assistant for your home. Say “Hey Mycroft”, ask something and she answers out loud. You can interrupt her, ask follow-up questions without the wake word, and continue a conversation later, also after a restart. She remembers what matters to you in plain Markdown files you can read and correct.
+Cara is a voice assistant for your home. Say “Hey Cara”, ask something and she answers out loud. You can interrupt her, ask follow-up questions without the wake word, and continue a conversation later, also after a restart. She remembers what matters to you in plain Markdown files you can read and correct.
 
 Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the model, tools and devices are plugins you can swap or extend. The [product vision](vision.md) describes where she is heading.
 
@@ -122,7 +122,7 @@ until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
   uv run --extra speakers python -m cara
   ```
 
-The wake word, voice and plugin list are set in [composition.py](cara/composition.py).
+The wake word, voice and plugin list are set in [composition.py](cara/composition.py). The “Hey Cara” model is trained with [training/wake_word](training/wake_word/README.md), which can also train other wake words.
 
 ## Folder structure
 

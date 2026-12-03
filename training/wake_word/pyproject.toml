@@ -1,0 +1,30 @@
+[project]
+name = "cara-wake-word-training"
+version = "0.1.0"
+description = "Train custom openWakeWord models (e.g. 'Hey Cara') for Cara."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # 0.4.0 matches the runtime used by wakewordkit, so features are identical.
+    "openwakeword==0.4.0",
+    "onnxruntime>=1.20",
+    "onnx>=1.17",
+    "piper-tts>=1.3.0",
+    "torch>=2.5",
+    "numpy>=1.26,<3",
+    "scipy>=1.13",
+    "soundfile>=0.12",
+    "sounddevice>=0.5",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+wake-word-training = "wake_word_training.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wake_word_training"]
