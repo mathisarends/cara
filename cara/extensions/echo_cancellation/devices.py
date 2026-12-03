@@ -159,6 +159,7 @@ class EchoCancellingInput(AudioInput, EchoPresence):
         self._aligner = aligner
         self._canceller = canceller
         self._echo_confidence = 0.0
+        self._reference_shifts = aligner.shifts
 
     @property
     def echo_confidence(self) -> float:
@@ -191,7 +192,11 @@ class EchoCancellingInput(AudioInput, EchoPresence):
 
     async def stream_chunks(self) -> AsyncIterator[bytes]:
         async for chunk in self._input.stream_chunks():
-            cleaned = self._canceller.process(chunk, self._aligner.read(chunk))
+            far_end = self._aligner.read(chunk)
+            if self._aligner.shifts != self._reference_shifts:
+                self._reference_shifts = self._aligner.shifts
+                self._canceller.reference_moved()
+            cleaned = self._canceller.process(chunk, far_end)
             if cleaned:
                 self._echo_confidence = self._aligner.residual_echo_confidence(cleaned)
                 yield cleaned

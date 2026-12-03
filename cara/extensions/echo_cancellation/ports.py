@@ -7,3 +7,6 @@ class EchoCanceller(ABC):
 
     def reset(self) -> None:
         """Reset the filter history if the filter maintains one."""
+
+    def reference_moved(self) -> None:
+        """Note that the far end no longer lines up with the echo as it did."""

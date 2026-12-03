@@ -1,6 +1,7 @@
 """Exercise the same device transform and echo gate used with Sonos playback."""
 
 import asyncio
+from collections.abc import Callable
 from unittest.mock import patch
 
 import numpy as np
@@ -17,21 +18,6 @@ _CHUNK = 1_280
 
 def _pcm(samples: np.ndarray) -> bytes:
     return np.clip(samples * 32768, -32768, 32767).astype("<i2").tobytes()
-
-
-def _voice(seed: int, seconds: int) -> np.ndarray:
-    """Voiced harmonics, breath and a varying syllable envelope."""
-    rng = np.random.default_rng(seed)
-    t = np.arange(seconds * _RATE) / _RATE
-    changes = np.arange(0, seconds + 0.1, 0.1)
-    pitch = np.interp(t, changes, rng.uniform(95, 235, changes.size))
-    phase = 2 * np.pi * np.cumsum(pitch) / _RATE
-    voiced = sum(
-        np.sin(n * phase + rng.uniform(-np.pi, np.pi)) / n for n in range(1, 14)
-    )
-    breath = np.convolve(rng.standard_normal(t.size), [0.2, 0.5, 0.2], mode="same")
-    envelope = 0.15 + 0.85 * np.sin(2 * np.pi * (1.7 * t + 0.06 * np.sin(3 * t))) ** 2
-    return 0.23 * envelope * (voiced + 0.3 * breath)
 
 
 async def _capture(
@@ -83,12 +69,13 @@ def _reduction_db(original: np.ndarray, cleaned: np.ndarray) -> float:
     ],
 )
 def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
+    voice: Callable[[int, int], np.ndarray],
     delay: float,
     drift_ppm: int,
     jump: float,
     clip: float,
 ) -> None:
-    playback = _voice(17, 12)
+    playback = voice(17, 12)
     time = np.arange(playback.size, dtype=np.float64)
     position = time * (1 + drift_ppm * 1e-6) - _RATE * delay
     position[6 * _RATE :] -= jump * _RATE
@@ -108,28 +95,18 @@ def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
         assert reduction > 15, f"{start=} {reduction=:.1f} dB"
 
 
-def test_double_talk_survives_cancellation_and_the_default_voice_gate() -> None:
-    playback = _voice(11, 10)
+def test_double_talk_survives_cancellation_and_the_default_voice_gate(
+    voice: Callable[[int, int], np.ndarray],
+) -> None:
+    playback = voice(11, 10)
     echo = 0.8 * np.roll(playback, 8721) + 0.32 * np.roll(playback, 9103)
     echo[:9103] = 0
-    voice = 0.6 * _voice(23, 10)
-    voice[: 5 * _RATE] = 0
-    cleaned, confidence = asyncio.run(_capture(playback, echo + voice))
+    speech = 0.6 * voice(23, 10)
+    speech[: 5 * _RATE] = 0
+    cleaned, confidence = asyncio.run(_capture(playback, echo + speech))
 
     segment = slice(6 * _RATE, 9 * _RATE)
-    speech = voice[segment]
-    # The native filter has a short algorithmic delay. Measure how much of
-    # the actual near-end waveform survives, including its absolute level.
-    search = cleaned[segment.start - 320 : segment.stop + 320]
-    size = 1 << (search.size + speech.size - 1).bit_length()
-    spectrum = np.fft.rfft(search, size) * np.fft.rfft(speech, size).conj()
-    matches = np.fft.irfft(spectrum, size)[: search.size - speech.size + 1]
-    offset = int(np.argmax(matches))
-    aligned = search[offset : offset + speech.size]
-    gain = (aligned @ speech) / (speech @ speech)
-    correlation = (aligned @ speech) / (
-        np.linalg.norm(aligned) * np.linalg.norm(speech)
-    )
+    gain, correlation = _survival(cleaned, speech, segment)
     admitted = np.mean(
         confidence[segment.start // _CHUNK : segment.stop // _CHUNK] < 0.5
     )
@@ -137,3 +114,47 @@ def test_double_talk_survives_cancellation_and_the_default_voice_gate() -> None:
     assert gain > 0.6, f"{gain=:.2f}"
     assert correlation > 0.80, f"{correlation=:.2f}"
     assert admitted > 0.90, f"{admitted=:.0%}"
+
+
+def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
+    voice: Callable[[int, int], np.ndarray],
+) -> None:
+    # Headphones, or a speaker in another room: the playback runs, but the
+    # only sound at the microphone is someone talking.
+    playback = voice(11, 10)
+    speech = 0.6 * voice(23, 10)
+    rng = np.random.default_rng(5)
+    microphone = speech + rng.normal(0, 0.0007, speech.size)
+    cleaned, confidence = asyncio.run(_capture(playback, microphone))
+
+    segment = slice(2 * _RATE, 9 * _RATE)
+    gain, correlation = _survival(cleaned, speech, segment)
+    admitted = np.mean(
+        confidence[segment.start // _CHUNK : segment.stop // _CHUNK] < 0.5
+    )
+
+    assert gain > 0.9, f"{gain=:.2f}"
+    assert correlation > 0.95, f"{correlation=:.2f}"
+    assert admitted > 0.97, f"{admitted=:.0%}"
+
+
+def _survival(
+    cleaned: np.ndarray, speech: np.ndarray, segment: slice
+) -> tuple[float, float]:
+    """How much of the near-end waveform survives, as gain and correlation.
+
+    The native filter has a short algorithmic delay, so the waveform is
+    located first. The gain keeps its absolute level.
+    """
+    wanted = speech[segment]
+    search = cleaned[segment.start - 320 : segment.stop + 320]
+    size = 1 << (search.size + wanted.size - 1).bit_length()
+    spectrum = np.fft.rfft(search, size) * np.fft.rfft(wanted, size).conj()
+    matches = np.fft.irfft(spectrum, size)[: search.size - wanted.size + 1]
+    offset = int(np.argmax(matches))
+    aligned = search[offset : offset + wanted.size]
+    gain = (aligned @ wanted) / (wanted @ wanted)
+    correlation = (aligned @ wanted) / (
+        np.linalg.norm(aligned) * np.linalg.norm(wanted)
+    )
+    return float(gain), float(correlation)
