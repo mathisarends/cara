@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 from tqdm import tqdm
 
-from wake_word_training.config import FEATURE_DIM, FEATURE_FRAMES, Recipe
+from .config import FEATURE_DIM, FEATURE_FRAMES, Recipe
 
 _PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 _FEATURES_BASE = (

@@ -7,8 +7,8 @@ import numpy as np
 import sounddevice
 from openwakeword.model import Model
 
-from wake_word_training.augment import load_audio
-from wake_word_training.config import SAMPLE_RATE
+from .augment import load_audio
+from .config import SAMPLE_RATE
 
 _CHUNK = 1280  # 80 ms, the frame size openWakeWord scores
 

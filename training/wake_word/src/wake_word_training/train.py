@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from wake_word_training.config import FEATURE_DIM, FEATURE_FRAMES, Recipe
+from .config import FEATURE_DIM, FEATURE_FRAMES, Recipe
 
 logger = logging.getLogger(__name__)
 

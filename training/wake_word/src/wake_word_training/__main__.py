@@ -3,7 +3,7 @@ import logging
 import os
 from pathlib import Path
 
-from wake_word_training.config import PROJECT_DIR, load_recipe
+from .config import PROJECT_DIR, load_recipe
 
 
 def _default_workers() -> int:
@@ -55,42 +55,42 @@ def main() -> None:
 
     match args.command:
         case "download":
-            from wake_word_training.download import download_all
+            from .download import download_all
 
             download_all(recipe)
         case "synthesize":
-            from wake_word_training.synthesize import synthesize_all
+            from .synthesize import synthesize_all
 
             synthesize_all(recipe, workers=args.workers)
         case "features":
-            from wake_word_training.features import build_features
+            from .features import build_features
 
             build_features(recipe, workers=args.workers)
         case "train":
-            from wake_word_training.train import train
+            from .train import train
 
             train(recipe)
         case "record":
-            from wake_word_training import record as recorder
+            from . import record as recorder
 
             if args.kind == "positive":
                 recorder.record_positive(recipe.workspace, args.takes, args.device)
             else:
                 recorder.record_long(recipe.workspace, args.kind, args.minutes, args.device)
         case "devices":
-            from wake_word_training.record import list_devices
+            from .record import list_devices
 
             list_devices()
         case "listen":
-            from wake_word_training.listen import listen as listen_live
+            from .listen import listen as listen_live
 
             listen_live(args.model or default_model, args.threshold, args.device)
         case "score":
-            from wake_word_training.listen import score_files
+            from .listen import score_files
 
             score_files(args.model or default_model, args.paths, args.threshold)
         case "phrases":
-            from wake_word_training.phrases import check_phrases
+            from .phrases import check_phrases
 
             check_phrases(recipe, args.model or default_model, args.threshold, args.takes)
 

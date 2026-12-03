@@ -9,8 +9,8 @@ import numpy as np
 from openwakeword.model import Model
 from piper import SynthesisConfig
 
-from wake_word_training.config import SAMPLE_RATE, Recipe
-from wake_word_training.synthesize import load_voice, speaker_count, synthesize_clip
+from .config import SAMPLE_RATE, Recipe
+from .synthesize import load_voice, speaker_count, synthesize_clip
 
 _CHUNK = 1280
 

@@ -7,7 +7,7 @@ import numpy as np
 import soundfile
 from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
 
-from wake_word_training.config import SAMPLE_RATE, WINDOW_SAMPLES
+from .config import SAMPLE_RATE, WINDOW_SAMPLES
 
 
 class Augmenter:

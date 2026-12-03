@@ -12,8 +12,8 @@ import soundfile
 from openwakeword.utils import AudioFeatures
 from tqdm import tqdm
 
-from wake_word_training.augment import Augmenter, load_audio, load_impulse_responses
-from wake_word_training.config import SAMPLE_RATE, WINDOW_SAMPLES, Recipe, Workspace
+from .augment import Augmenter, load_audio, load_impulse_responses
+from .config import SAMPLE_RATE, WINDOW_SAMPLES, Recipe, Workspace
 
 logger = logging.getLogger(__name__)
 

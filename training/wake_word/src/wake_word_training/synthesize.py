@@ -16,7 +16,7 @@ from piper.phonemize_espeak import ESPEAK_DATA_DIR
 from scipy.signal import resample_poly
 from tqdm import tqdm
 
-from wake_word_training.config import SAMPLE_RATE, Recipe
+from .config import SAMPLE_RATE, Recipe
 
 logger = logging.getLogger(__name__)
 

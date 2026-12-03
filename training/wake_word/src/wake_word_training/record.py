@@ -8,7 +8,7 @@ import numpy as np
 import sounddevice
 import soundfile
 
-from wake_word_training.config import SAMPLE_RATE, Workspace
+from .config import SAMPLE_RATE, Workspace
 
 _TAKE_SECONDS = 2.5
 _TIPS = (
