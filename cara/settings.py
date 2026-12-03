@@ -11,6 +11,7 @@ from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
 from .extensions.skill_review import SkillReviewSettings
 from .extensions.sonos import SonosSettings
+from .extensions.voice_recordings import VoiceRecordingSettings
 from .llms import LlmSettings
 from .situation import RoomLabel, RoomSettings
 from .threads import ThreadSettings
@@ -75,6 +76,9 @@ class CaraSettings(BaseModel):
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)
     listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
+    voice_recordings: VoiceRecordingSettings = Field(
+        default_factory=VoiceRecordingSettings
+    )
 
     @model_validator(mode="after")
     def _check_rooms(self) -> Self:

@@ -52,6 +52,7 @@ from .extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
+from .extensions.voice_recordings import VoiceRecordings, VoiceRecordingSettings
 from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
@@ -140,6 +141,7 @@ def create_agent() -> CaraAgent:
         barge_in=settings.audio.barge_in,
         room_routing=room_routing,
         turn_taking=settings.turn_taking,
+        voice_recordings=settings.voice_recordings,
     )
     skill_reviewer = SkillReviewer(switchable_model, thread_store, cara_directory)
     skill_review = SkillReview(
@@ -213,6 +215,7 @@ def _runtime_plugins(
     barge_in: BargeInStrategy,
     room_routing: RoomRouting | None,
     turn_taking: TurnTakingSettings,
+    voice_recordings: VoiceRecordingSettings,
 ) -> list[Plugin]:
     microphone_factories = {
         name: LocalMicrophone(index) for name, index in microphone_indices.items()
@@ -256,6 +259,9 @@ def _runtime_plugins(
     if (speakers / DATABASE_FILENAME).is_file():
         speaker_identification = SpeakerIdentification(speakers)
         plugins.append(speaker_identification)
+    if voice_recordings.endpoint is not None:
+        recordings = VoiceRecordings(voice_recordings)
+        plugins.append(recordings)
 
     wake_word_settings = WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
     return [

@@ -98,7 +98,7 @@ turn_taking:
   # the answer: it plays nothing and runs no tool until your turn has surely
   # ended, and is withdrawn when you go on speaking. speculate answers soonest
   # but pays for a model request each time you only paused.
-  early_response: off
+  early_response: "off"
   # How confident the recognizer must be that you finished speaking before
   # your turn ends, from 0.5 to 0.9. Lower answers sooner but cuts you off
   # more often.
@@ -173,3 +173,12 @@ camera:
   height: 1080
   # A recording that Cara never ends stops by itself after this many seconds.
   max_recording_seconds: 120
+voice_recordings:
+  # Keep what Cara heard and said, to review recognition and microphone
+  # placement: per turn a WAV file and a JSON file with the transcript or the
+  # spoken text, grouped by day and conversation. Any S3-compatible store
+  # works, such as MinIO or SeaweedFS. Unset (the default) records nothing.
+  # The keys come from RECORDINGS_S3_ACCESS_KEY and RECORDINGS_S3_SECRET_KEY.
+  # endpoint: localhost:9000
+  bucket: cara-recordings
+  secure: false

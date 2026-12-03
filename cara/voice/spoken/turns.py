@@ -9,6 +9,7 @@ from collections.abc import (
 )
 from contextlib import aclosing
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import uuid4
 
 from harnessed import events as agent_events
@@ -30,6 +31,11 @@ from cara.speech import (
 )
 from cara.voice.acknowledgement import Acknowledge, acknowledged_phrases
 from cara.voice.activation import ActivationKind
+from cara.voice.recording import (
+    RecordedConversation,
+    RecordingRole,
+    VoiceRecorder,
+)
 from cara.voice.turn_taking import EarlyResponse
 
 from . import models
@@ -37,6 +43,7 @@ from .errors import TurnAlreadyActiveError
 from .models import TurnRef
 from .phrases import speakable_phrases
 from .port import VoiceBackend
+from .turn_recording import TurnRecording
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +79,15 @@ class SpokenTurns(VoiceBackend):
         speaker_recognizer: SpeakerRecognizer | None = None,
         acknowledge: Acknowledge | None = None,
         early_response: EarlyResponse = EarlyResponse.OFF,
+        recorder: VoiceRecorder | None = None,
     ) -> None:
         if speaker_recognizer is not None and input_format != AudioFormat():
             raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
         self._speaker_recognizer = speaker_recognizer
         self._acknowledge = acknowledge
         self._early_response = early_response
+        self._recorder = recorder
+        self._conversation: RecordedConversation | None = None
         self._input_format = input_format
         self._transcriber = transcriber
         self._synthesizer = synthesizer
@@ -167,6 +177,8 @@ class SpokenTurns(VoiceBackend):
             raise RuntimeError("The voice session is closed")
         if not self._in_conversation:
             self._in_conversation = True
+            started_at = datetime.now().astimezone()
+            self._conversation = RecordedConversation(uuid4(), started_at)
             self._events.put_nowait(models.ConversationStarted())
 
     def _listen(self, *, barge_in: bool = False) -> TurnRef:
@@ -185,6 +197,8 @@ class SpokenTurns(VoiceBackend):
     ) -> None:
         reply = None
         sample = bytearray() if self._speaker_recognizer is not None else None
+        recording = self._start_recording(turn, RecordingRole.USER, self._input_format)
+        transcript: str | None = None
         early_reply = None
         if self._early_response is not EarlyResponse.OFF:
             speculate = self._early_response is EarlyResponse.SPECULATE
@@ -196,7 +210,11 @@ class SpokenTurns(VoiceBackend):
 
             early_reply = _EarlyReply(prepare_early, self._discard)
         try:
-            transcript = await self._transcribe(turn, microphone, sample, early_reply)
+            transcript = await self._transcribe(
+                turn, microphone, sample, recording, early_reply
+            )
+            if recording is not None:
+                recording.add_text(transcript)
             if not transcript.strip():
                 self._events.put_nowait(models.TurnDiscarded(turn))
                 await self._end_conversation("inactivity")
@@ -229,6 +247,11 @@ class SpokenTurns(VoiceBackend):
             await self._fail(turn, error)
         finally:
             microphone.shutdown(immediate=True)
+            if recording is not None:
+                speaker = None
+                if reply is not None and reply.speaker is not None:
+                    speaker = reply.speaker.name
+                recording.finish(interrupted=transcript is None, speaker=speaker)
             if early_reply is not None:
                 await early_reply.withdraw()
             if reply is not None and reply.acknowledgement is not None:
@@ -346,9 +369,10 @@ class SpokenTurns(VoiceBackend):
         turn: TurnRef,
         microphone: asyncio.Queue[bytes],
         sample: bytearray | None,
+        recording: TurnRecording | None,
         early_reply: _EarlyReply | None,
     ) -> str:
-        audio = _microphone_frames(microphone, sample)
+        audio = _microphone_frames(microphone, sample, recording)
         stream = self._transcriber.recognize(audio)
         heard_speech = False
         async with aclosing(audio), aclosing(stream):
@@ -367,9 +391,7 @@ class SpokenTurns(VoiceBackend):
                             case SpeechDetected() if not heard_speech:
                                 heard_speech = True
                                 deadline.reschedule(None)
-                                self._events.put_nowait(
-                                    models.TranscriptUpdated(turn)
-                                )
+                                self._events.put_nowait(models.TranscriptUpdated(turn))
             except TimeoutError:
                 if not deadline.expired():
                     raise
@@ -423,19 +445,46 @@ class SpokenTurns(VoiceBackend):
         self._events.put_nowait(models.AssistantTextStarted(turn))
         logger.info("First speakable phrase after %.0f ms", _elapsed_ms(started))
         text = _with_first(first, phrases)
+        recording = self._start_recording(
+            turn, RecordingRole.ASSISTANT, self._synthesizer.output_format
+        )
+        if recording is not None:
+            text = recording.collect_text(text)
         audio = self._synthesizer.synthesize(text)
         first_audio = True
-        async with aclosing(audio):
-            async for pcm in audio:
-                if pcm:
-                    if first_audio:
-                        logger.info(
-                            "First synthesized PCM after %.0f ms",
-                            _elapsed_ms(started),
-                        )
-                        first_audio = False
-                    frame = models.BackendAudioFrame(turn, pcm)
-                    await self._audio.put(frame)
+        completed = False
+        try:
+            async with aclosing(audio):
+                async for pcm in audio:
+                    if pcm:
+                        if first_audio:
+                            logger.info(
+                                "First synthesized PCM after %.0f ms",
+                                _elapsed_ms(started),
+                            )
+                            first_audio = False
+                        if recording is not None:
+                            recording.add_audio(pcm)
+                        frame = models.BackendAudioFrame(turn, pcm)
+                        await self._audio.put(frame)
+            completed = True
+        finally:
+            if recording is not None:
+                recording.finish(interrupted=not completed)
+
+    def _start_recording(
+        self, turn: TurnRef, role: RecordingRole, audio_format: AudioFormat
+    ) -> TurnRecording | None:
+        if self._recorder is None or self._conversation is None:
+            return None
+        return TurnRecording(
+            self._recorder,
+            self._conversation,
+            turn,
+            role=role,
+            audio_format=audio_format,
+            room_id=self._room_id,
+        )
 
     async def playback_completed(self, turn: TurnRef) -> None:
         if self._turn != turn:
@@ -540,7 +589,9 @@ class _EarlyReply:
 
 
 async def _microphone_frames(
-    microphone: asyncio.Queue[bytes], sample: bytearray | None
+    microphone: asyncio.Queue[bytes],
+    sample: bytearray | None,
+    recording: TurnRecording | None,
 ) -> AsyncGenerator[bytes]:
     while True:
         try:
@@ -551,6 +602,8 @@ async def _microphone_frames(
             sample.extend(frame)
             # Keep recent audio so a long wake/follow-up pause cannot fill the sample.
             del sample[: -12 * 16_000 * 2]
+        if recording is not None:
+            recording.add_audio(frame)
         yield frame
 
 
