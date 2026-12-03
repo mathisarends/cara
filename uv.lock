@@ -131,6 +131,7 @@ dependencies = [
     { name = "pywebrtc-audio" },
     { name = "pyyaml" },
     { name = "sonosify" },
+    { name = "spotifyify" },
     { name = "tzlocal" },
     { name = "vocalbin", extra = ["deepgram"] },
     { name = "wakewordkit" },
@@ -165,6 +166,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "sherpa-onnx", marker = "extra == 'speakers'", specifier = ">=2.0.3,<3" },
     { name = "sonosify", specifier = ">=0.6.0" },
+    { name = "spotifyify", specifier = ">=0.9.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "vocalbin", extras = ["deepgram"], specifier = "==0.9.0" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
@@ -1737,6 +1739,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/73/82/11db2e264ac2e92048850ffcd04cd4167cabc9326938d5c005385b4bc817/sonosify-0.6.0.tar.gz", hash = "sha256:53e507749edb04db93161a2f16b8a305ba59ed667788c2c31e6238201b459e58", size = 6612801, upload-time = "2026-11-29T14:55:52.471Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/6e/1795043bbbeb084394d6a0f03ef2fbead097b4ca4ac42ee35a8153cf830a/sonosify-0.6.0-py3-none-any.whl", hash = "sha256:cf0e79e4c410dc918426d1b4b12c1acbee68884cf196d8d981a76a24aac18111", size = 47492, upload-time = "2026-11-29T14:55:50.947Z" },
+]
+
+[[package]]
+name = "spotifyify"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/28/10/b94b80376a631bb0f488143c0fcc7000904d2e4607a85eb9d4ebff06b471/spotifyify-0.9.0.tar.gz", hash = "sha256:40e02f73f4dea74d20975da794f25d46f492d24844a63e2a55cee92531cff9e4", size = 129329, upload-time = "2026-11-03T16:27:43.691Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bd/0e/d8accdb9fc224c87a0bd9ab7bbd1088e9b4fe07a7aeb95a773d6c6075f3e/spotifyify-0.9.0-py3-none-any.whl", hash = "sha256:432f3e6e1ca65381f67e0c1474f5e4cb766264dff00a73f51d12b4f549704161", size = 73778, upload-time = "2026-11-03T16:27:42.039Z" },
 ]
 
 [[package]]
