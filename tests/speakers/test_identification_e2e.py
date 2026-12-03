@@ -75,6 +75,9 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
                     yield FinalTranscript("Hallo")
                     return
 
+        def warm_up(self):
+            pass
+
         async def synthesize(self, phrases):
             async for phrase in phrases:
                 yield CHUNK
