@@ -28,6 +28,18 @@ class TurnTakingSettings(BaseModel):
     # The lower confidence at which the turn has likely ended, which starts the
     # early response. Unused while early_response is off.
     likely_end_confidence: float = Field(default=0.5, ge=0.3, le=0.9)
+    # How long Cara waits for the user to start speaking once she listens.
+    speech_start_timeout_seconds: float = Field(default=8.0, gt=0.0)
+
+    @property
+    def likely_end_threshold(self) -> float | None:
+        """The confidence at which the recognizer reports a likely end of turn.
+
+        None while early_response is off, since nothing would respond to it.
+        """
+        if self.early_response is EarlyResponse.OFF:
+            return None
+        return self.likely_end_confidence
 
     @model_validator(mode="after")
     def _check_confidences(self) -> Self:

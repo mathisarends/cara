@@ -18,6 +18,12 @@ llms:
   # minimal, low, medium, high, xhigh and max; reasoning_effort is the one
   # she starts with. Cara refuses to start with an effort the model rejects.
   # Leave both out to let the provider decide.
+  # The listed model that speaks a short acknowledgement while Cara works on
+  # the answer. It runs without reasoning, so it must allow the effort none.
+  # Pick the one on the same account as default, e.g. codex-gpt-6-luna for a
+  # Codex default. null acknowledges only your corrections. Default:
+  # gpt-6-luna.
+  acknowledgements: gpt-6-luna
   models:
     - name: gpt-6.2-sol
       model: openai:gpt-6.2-sol
@@ -97,8 +103,9 @@ turn_taking:
   # the speaker and starts the short acknowledgement. speculate also starts
   # the answer: it plays nothing and runs no tool until your turn has surely
   # ended, and is withdrawn when you go on speaking. speculate answers soonest
-  # but pays for a model request each time you only paused.
-  early_response: off
+  # but pays for a model request each time you only paused. Quote the value,
+  # since YAML reads a bare off as false.
+  early_response: "off"
   # How confident the recognizer must be that you finished speaking before
   # your turn ends, from 0.5 to 0.9. Lower answers sooner but cuts you off
   # more often.
@@ -106,6 +113,25 @@ turn_taking:
   # The lower confidence, from 0.3 up to end_confidence, at which your turn
   # has likely ended and the early response starts.
   likely_end_confidence: 0.5
+  # Seconds Cara waits for you to start speaking once she listens.
+  speech_start_timeout_seconds: 8
+wake_word:
+  # The phrase that makes Cara listen: alexa_v0.1, hey_jarvis_v0.1,
+  # hey_mycroft_v0.1 or hey_marvin_v0.1.
+  wake_word: hey_mycroft_v0.1
+  # How sure the detector must be, from 0 to 1. Higher misses more often;
+  # lower wakes Cara on similar sounds.
+  sensitivity: 0.5
+deepgram:
+  # The Flux model that recognizes what you say.
+  stt_model: flux-general-multi
+  # The Aura voice Cara speaks with. Pick one in her reply language, e.g.
+  # aura-2-thalia-en for English.
+  tts_model: aura-2-viktoria-de
+guardrails:
+  # The programs Cara's run_command tool may start. Enabled bundles add the
+  # programs they declare. null lets her start any program.
+  allowed_programs: [hueify, sonos, spogo]
 # Optional. Omit rooms for the original single-room setup. Output names
 # reference audio.outputs. A room can have lights or speakers without a mic.
 # With rooms enabled, assign each configured microphone exactly once and give

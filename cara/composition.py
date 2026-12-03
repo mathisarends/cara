@@ -33,7 +33,7 @@ from .extensions.commands import Commands
 from .extensions.deepgram import Deepgram
 from .extensions.earcons import Earcons
 from .extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from .extensions.guardrails import AllowedPrograms
+from .extensions.guardrails import AllowedPrograms, GuardrailSettings
 from .extensions.hue import HueActivity
 from .extensions.language import Language
 from .extensions.listening_history import (
@@ -52,21 +52,20 @@ from .extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
-from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
+from .extensions.wake_word import WakeWordActivation
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
 from .llms import ModelSwitching, SwitchableModel
-from .settings import AnyAudioOutputSettings, BargeInStrategy, load_settings
+from .settings import (
+    AnyAudioOutputSettings,
+    BargeInStrategy,
+    CaraSettings,
+    load_settings,
+)
 from .situation import RoomRouting, Situation, SituationalAwareness
 from .speech import SpeechToText, TextToSpeech
 from .threads import ThreadStore
-from .voice import (
-    EarlyResponse,
-    RoomAnnouncements,
-    SpokenConversation,
-    TurnTakingSettings,
-    VoiceTurns,
-)
+from .voice import RoomAnnouncements, SpokenConversation, VoiceTurns
 
 
 def run_agent() -> None:
@@ -110,15 +109,7 @@ def create_agent() -> CaraAgent:
             default_output=settings.audio.default,
             select_output=switchable_output.select,
         )
-        music_devices = {}
-        for output in settings.audio.outputs:
-            if isinstance(output, SonosSettings):
-                music_devices[output.name] = f"Sonos at {output.ip_address}"
-            else:
-                music_devices[output.name] = (
-                    f"Spotify Connect device named {output.name}"
-                )
-        instructions = room_routing.instructions(music_devices)
+        instructions = room_routing.instructions(settings.audio.music_devices)
     dreamer = Dreamer(thread_store, switchable_model, cara_directory)
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
     # Runtime plugins report into the situation; every conversation is shown it.
@@ -135,11 +126,8 @@ def create_agent() -> CaraAgent:
         switchable_model,
         recorder=recorder,
         heartbeat=heartbeat,
-        language=settings.language,
-        microphone_indices=settings.audio.inputs,
-        barge_in=settings.audio.barge_in,
+        settings=settings,
         room_routing=room_routing,
-        turn_taking=settings.turn_taking,
     )
     skill_reviewer = SkillReviewer(switchable_model, thread_store, cara_directory)
     skill_review = SkillReview(
@@ -160,7 +148,7 @@ def create_agent() -> CaraAgent:
         listening_store=listening_store,
         webcam=webcam,
         recorder=recorder,
-        language=settings.language,
+        settings=settings,
         situation=situation,
         room_routing=room_routing,
     )
@@ -208,21 +196,15 @@ def _runtime_plugins(
     *,
     recorder: Recorder,
     heartbeat: Heartbeat | None,
-    language: str | None,
-    microphone_indices: dict[str, int | None],
-    barge_in: BargeInStrategy,
+    settings: CaraSettings,
     room_routing: RoomRouting | None,
-    turn_taking: TurnTakingSettings,
 ) -> list[Plugin]:
+    turn_taking = settings.turn_taking
     microphone_factories = {
-        name: LocalMicrophone(index) for name, index in microphone_indices.items()
+        name: LocalMicrophone(index) for name, index in settings.audio.inputs.items()
     }
     device_factory = SwitchableOutputDevices(microphone_factories, switchable_output)
     echo_settings = EchoCancellationSettings()
-    # Flux reports a likely end of turn only when something responds to it early.
-    likely_end_confidence = None
-    if turn_taking.early_response is not EarlyResponse.OFF:
-        likely_end_confidence = turn_taking.likely_end_confidence
     plugins: list[Plugin] = [
         Devices(device_factory),
         EchoCancellation(echo_settings),
@@ -230,60 +212,53 @@ def _runtime_plugins(
         Earcons(),
         HueActivity(cara_directory / "hue.yaml"),
         Deepgram(
-            stt_model="flux-general-multi",
-            tts_model="aura-2-viktoria-de",
+            stt_model=settings.deepgram.stt_model,
+            tts_model=settings.deepgram.tts_model,
             eot_threshold=turn_taking.end_confidence,
-            eager_eot_threshold=likely_end_confidence,
+            eager_eot_threshold=turn_taking.likely_end_threshold,
         ),
         SpeechToText(),
         TextToSpeech(),
     ]
-    # Keep feedback on the same credentials as the configured startup model.
-    provider = switchable_model.selected.model.partition(":")[0]
-    for option in switchable_model.options:
-        if option.model == f"{provider}:gpt-6-luna" and (
-            not option.reasoning_efforts or "none" in option.reasoning_efforts
-        ):
-            luna = switchable_model.model_for(option.name)
-            acknowledgements = SpokenAcknowledgements(luna, language=language)
-            break
-    else:
-        acknowledgements = SpokenAcknowledgements(
-            switchable_model, language=language, steering_only=True
-        )
-    plugins.append(acknowledgements)
+    plugins.append(_acknowledgements(switchable_model, settings))
     speakers = cara_directory / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():
         speaker_identification = SpeakerIdentification(speakers)
         plugins.append(speaker_identification)
 
-    wake_word_settings = WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
     return [
         *plugins,
         SpokenConversation(
-            speech_start_timeout_seconds=8.0,
+            turn_taking.speech_start_timeout_seconds,
             early_response=turn_taking.early_response,
         ),
-        WakeWordActivation(wake_word_settings),
-        _barge_in_plugin(barge_in),
+        WakeWordActivation(settings.wake_word),
+        _barge_in_plugin(settings.audio.barge_in),
         Automations(scheduler, heartbeat),
         dreaming,
         CameraRecording(recorder),
-        VoiceTurns(max_echo_confidence=0.5, room_routing=room_routing),
+        VoiceTurns(room_routing=room_routing),
     ]
 
 
 def _barge_in_plugin(strategy: BargeInStrategy) -> Plugin:
     match strategy:
         case "speech":
-            return InterruptOnSpeech(
-                min_level_dbfs=-45.0,
-                min_speech_probability=0.6,
-                min_speech_seconds=0.35,
-                max_echo_confidence=0.5,
-            )
+            return InterruptOnSpeech()
         case "wake_word":
             return InterruptOnWakeWord()
+
+
+def _acknowledgements(
+    switchable_model: SwitchableModel, settings: CaraSettings
+) -> SpokenAcknowledgements:
+    acknowledgement_model = settings.llms.acknowledgements
+    if acknowledgement_model is None:
+        return SpokenAcknowledgements(
+            switchable_model, language=settings.language, steering_only=True
+        )
+    model = switchable_model.model_for(acknowledgement_model)
+    return SpokenAcknowledgements(model, language=settings.language)
 
 
 def _session_plugins(
@@ -296,7 +271,7 @@ def _session_plugins(
     listening_store: ListeningStore,
     webcam: Webcam,
     recorder: Recorder,
-    language: str | None,
+    settings: CaraSettings,
     situation: Situation,
     room_routing: RoomRouting | None,
 ) -> list[Plugin]:
@@ -310,7 +285,7 @@ def _session_plugins(
     bundles_directory.mkdir(exist_ok=True)
     bundle_library = BundleLibrary(bundles_directory, cara_directory / "bundles.yaml")
     return [
-        Language(language),
+        Language(settings.language),
         ModelSwitching(switchable_model),
         OutputSwitching(
             switchable_output, room_routing_enabled=room_routing is not None
@@ -324,9 +299,7 @@ def _session_plugins(
         LocalWorkspace(root=cara_directory),
         Filesystem(),
         Commands(),
-        # Remove to let run_command start any program. Enabled bundles add the
-        # programs they declare.
-        AllowedPrograms(("hueify", "sonos", "spogo")),
+        *_program_guardrails(settings.guardrails),
         WorkspaceSkills(skills_directory, cara_directory / "skill-review" / "versions"),
         Bundles(bundle_library),
         ThreadHistory(thread_store),
@@ -335,6 +308,14 @@ def _session_plugins(
         # Keep the stable prompt prefix cacheable when a workspace file changes.
         Memory(cara_directory),
     ]
+
+
+def _program_guardrails(guardrail_settings: GuardrailSettings) -> list[Plugin]:
+    allowed_programs = guardrail_settings.allowed_programs
+    if allowed_programs is None:
+        return []
+    allowed_programs_guardrail = AllowedPrograms(allowed_programs)
+    return [allowed_programs_guardrail]
 
 
 def _task_plugins(session_plugins: list[Plugin], scheduler: Scheduler) -> list[Plugin]:

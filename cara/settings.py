@@ -6,11 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .extensions.automations import AutomationSettings
 from .extensions.camera import CameraSettings
+from .extensions.deepgram import DeepgramSettings
+from .extensions.guardrails import GuardrailSettings
 from .extensions.listening_history import ListeningSettings
 from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
 from .extensions.skill_review import SkillReviewSettings
 from .extensions.sonos import SonosSettings
+from .extensions.wake_word import WakeWordSettings
 from .llms import LlmSettings
 from .situation import RoomLabel, RoomSettings
 from .threads import ThreadSettings
@@ -40,6 +43,11 @@ class AudioSettings(BaseModel):
     # echo of her own voice can be cancelled; the wake word works with any.
     barge_in: BargeInStrategy = "speech"
 
+    @property
+    def music_devices(self) -> dict[str, str]:
+        """How Cara finds each output when she plays music on it, by name."""
+        return {output.name: output.music_device for output in self.outputs}
+
     @model_validator(mode="after")
     def _check_names(self) -> Self:
         if len(set(self.inputs.values())) != len(self.inputs):
@@ -68,6 +76,8 @@ class CaraSettings(BaseModel):
     llms: LlmSettings = Field(default_factory=LlmSettings)
     audio: AudioSettings = Field(default_factory=AudioSettings)
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
+    wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
+    deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
@@ -75,6 +85,7 @@ class CaraSettings(BaseModel):
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)
     listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
+    guardrails: GuardrailSettings = Field(default_factory=GuardrailSettings)
 
     @model_validator(mode="after")
     def _check_rooms(self) -> Self:
