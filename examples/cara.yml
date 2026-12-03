@@ -103,9 +103,8 @@ turn_taking:
   # the speaker and starts the short acknowledgement. speculate also starts
   # the answer: it plays nothing and runs no tool until your turn has surely
   # ended, and is withdrawn when you go on speaking. speculate answers soonest
-  # but pays for a model request each time you only paused. Quote the value,
-  # since YAML reads a bare off as false.
-  early_response: "off"
+  # but pays for a model request each time you only paused.
+  early_response: off
   # How confident the recognizer must be that you finished speaking before
   # your turn ends, from 0.5 to 0.9. Lower answers sooner but cuts you off
   # more often.

@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class EarlyResponse(StrEnum):
@@ -40,6 +40,14 @@ class TurnTakingSettings(BaseModel):
         if self.early_response is EarlyResponse.OFF:
             return None
         return self.likely_end_confidence
+
+    @field_validator("early_response", mode="before")
+    @classmethod
+    def _read_bare_off(cls, value: object) -> object:
+        # YAML reads a bare off in cara.yml as false.
+        if value is False:
+            return EarlyResponse.OFF
+        return value
 
     @model_validator(mode="after")
     def _check_confidences(self) -> Self:
