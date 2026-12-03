@@ -1,0 +1,357 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, aclosing
+from datetime import datetime
+from enum import StrEnum
+
+from harnessed import Agent, Plugin, Session, events, hook
+from harnessed.events.stream import StreamItem
+from harnessed.hooks import Next, ToolPolicy
+from harnessed.models import Decision, UserMessage
+from harnessed.runtime.handles import RunStream
+
+from cara.situation import VOICE_ORIGIN
+from cara.threads import ThreadSettings, ThreadStore
+
+from .runs import run_updates, steer_running_turn
+
+_STEERING_NOTICE = (
+    "The user spoke during the last response. Apply their latest input "
+    "to the ongoing request if it changes it. Reuse completed actions "
+    "and tool results. Briefly reflect the changed detail in your answer "
+    "so the user can hear what you understood. The voice layer handles "
+    "standalone acknowledgements."
+)
+_WITHDRAWN_NOTICE = (
+    "The user had not finished speaking when you began on their last message. "
+    "Disregard that message and anything you did for it; their complete "
+    "message follows."
+)
+
+
+class ThreadState(StrEnum):
+    IDLE = "idle"
+    RUNNING = "running"
+    PAUSED = "paused"
+
+
+class LiveThread:
+    """The thread the assistant talks in, and the turn that runs on it.
+
+    A turn belongs to the thread, not to its listener: closing a turn's events
+    never ends it. ``pause`` holds the thread while the user speaks over it,
+    ``resume`` continues with what they said, and ``stop`` ends the turn.
+
+    A tentative turn starts before the user has surely finished speaking. It
+    thinks ahead, but holds its tool calls until ``confirm``; ``withdraw`` ends
+    it when the user went on speaking.
+
+    With a store, the live thread continues the latest stored thread unless the
+    settings say it is over, so the history survives closed voice conversations
+    and restarts. When a turn starts a new thread, the next turn opens it.
+    """
+
+    def __init__(
+        self,
+        agent: Agent,
+        thread_store: ThreadStore | None = None,
+        thread_settings: ThreadSettings | None = None,
+    ) -> None:
+        self._agent = agent
+        self._thread_store = thread_store
+        if thread_settings is None:
+            thread_settings = ThreadSettings()
+        self._thread_settings = thread_settings
+        self._resources = AsyncExitStack()
+        self._session: Session | None = None
+        self._thread_id: str | None = None
+        self._thread_scope: str | None = None
+        self._turn: _Turn | None = None
+        self._paused = False
+        # Cleared while a tentative turn is unconfirmed; see _ToolGate.
+        self._tools_released = asyncio.Event()
+        self._tools_released.set()
+
+    @property
+    def state(self) -> ThreadState:
+        if self._paused:
+            return ThreadState.PAUSED
+        if self._turn is not None and not self._turn.ended:
+            return ThreadState.RUNNING
+        return ThreadState.IDLE
+
+    async def start(
+        self, prompt: str, *, tentative: bool = False
+    ) -> AsyncGenerator[StreamItem[None]]:
+        """Begin a turn on the idle thread and return its events.
+
+        A tentative turn runs no tool until ``confirm`` or ``withdraw``.
+        """
+        self._expect(ThreadState.IDLE, "start a turn")
+        session = await self._session_for_origin()
+        if tentative:
+            self._tools_released.clear()
+        try:
+            return await self._begin(session, prompt)
+        except BaseException:
+            self._tools_released.set()
+            raise
+
+    def confirm(self) -> None:
+        """Let the tentative turn run its tools; the user has finished speaking."""
+        self._tools_released.set()
+
+    async def withdraw(self) -> None:
+        """End the tentative turn because the user went on speaking."""
+        await self.stop()
+        await self.append_context(UserMessage(_WITHDRAWN_NOTICE))
+
+    def pause(self) -> None:
+        """Hold the thread while the user speaks over it.
+
+        A running turn completes its current step and then waits. Nothing here
+        waits for that, so capturing the user is never delayed.
+        """
+        self._paused = True
+        if self._turn is not None:
+            self._turn.hold()
+
+    async def resume(self, correction: str) -> AsyncGenerator[StreamItem[None]]:
+        """Continue the paused thread with what the user said meanwhile.
+
+        A held turn applies the correction in its next step, and the returned
+        events begin there. A turn that already ended is followed by a new one.
+        """
+        self._expect(ThreadState.PAUSED, "resume")
+        session = await self._session_for_origin()
+        notice = UserMessage(_STEERING_NOTICE)
+        session.observe(notice, source="voice_steering")
+        turn = self._turn
+        if turn is not None and await turn.steer(correction):
+            self._paused = False
+            return self._until_ended(turn.events())
+        await self.stop()
+        return await self._begin(session, correction)
+
+    async def close(self) -> None:
+        self._session = None
+        self._thread_id = None
+        try:
+            await self.stop()
+        finally:
+            await self._resources.aclose()
+
+    async def stop(self) -> None:
+        """End the running or held turn and return to idle."""
+        turn = self._turn
+        self._turn = None
+        self._paused = False
+        try:
+            if turn is not None:
+                await turn.stop()
+        finally:
+            # Released only now, so a held tool call of the stopped turn never runs.
+            self._tools_released.set()
+
+    async def append_context(self, message: UserMessage) -> None:
+        if self._session is not None:
+            await self._session.append_message(message)
+
+    def _expect(self, state: ThreadState, action: str) -> None:
+        if self.state is not state:
+            raise RuntimeError(f"Cannot {action} while the thread is {self.state}")
+
+    async def _session_for_origin(self) -> Session:
+        origin = VOICE_ORIGIN.get()
+        thread_scope = origin.thread_scope if origin is not None else None
+        if self._thread_scope != thread_scope:
+            await self.close()
+            self._thread_scope = thread_scope
+        if self._session is None:
+            manager = await self._open_session()
+            session = await self._resources.enter_async_context(manager)
+            # A process that died while a turn was held left its thread paused.
+            await session.resume()
+            tool_gate = _ToolGate(self._tools_released)
+            await self._resources.enter_async_context(session.mount(tool_gate))
+            self._session = session
+        return self._session
+
+    async def _open_session(self) -> AbstractAsyncContextManager[Session]:
+        store = self._thread_store
+        if store is None:
+            return self._agent.session()
+        thread_id = await self._current_thread_id(store)
+        self._thread_id = thread_id
+        return self._agent.session(id=thread_id, store=store)
+
+    async def _begin(
+        self, session: Session, prompt: str
+    ) -> AsyncGenerator[StreamItem[None]]:
+        origin = VOICE_ORIGIN.get()
+        if origin is not None:
+            notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
+            session.observe(notice, source="voice_room")
+        turn = _Turn(session, prompt)
+        self._turn = turn
+        await turn.admitted()
+        return self._until_ended(turn.events())
+
+    async def _until_ended(
+        self, updates: AsyncGenerator[StreamItem[None]]
+    ) -> AsyncGenerator[StreamItem[None]]:
+        async with aclosing(updates) as stream:
+            async for event in stream:
+                yield event
+        if await self._thread_replaced():
+            await self.close()
+
+    async def _current_thread_id(self, store: ThreadStore) -> str:
+        latest = await store.latest_thread(scope=self._thread_scope)
+        now = datetime.now().astimezone()
+        if latest is None or self._thread_settings.starts_new_thread(
+            latest.last_active_at, now
+        ):
+            return await store.start_thread(scope=self._thread_scope)
+        return latest.thread_id
+
+    async def _thread_replaced(self) -> bool:
+        store = self._thread_store
+        if store is None or self._thread_id is None:
+            return False
+        latest = await store.latest_thread(scope=self._thread_scope)
+        return latest is not None and latest.thread_id != self._thread_id
+
+
+class _ToolGate(Plugin):
+    """Hold every tool call of the live thread while a tentative turn is unconfirmed.
+
+    The model may already answer, but nothing acts on the world before the user
+    has finished speaking.
+    """
+
+    def __init__(self, released: asyncio.Event) -> None:
+        super().__init__()
+        # Passed in, since harnessed activates its own instance from these arguments.
+        self._released = released
+
+    @hook(ToolPolicy)
+    async def _wait_for_release(
+        self, event: ToolPolicy, next_: Next[Decision]
+    ) -> Decision:
+        await self._released.wait()
+        return await next_()
+
+
+class _Turn:
+    """One session run and its observation, which lasts as long as the run.
+
+    The run is observed even while nobody listens, so its approvals stay
+    answered and the session never drops a listener that fell behind.
+    """
+
+    def __init__(self, session: Session, prompt: str) -> None:
+        self._session = session
+        self._run: RunStream[None] | None = None
+        self._admitted = asyncio.Event()
+        self._events: asyncio.Queue[StreamItem[None]] = asyncio.Queue()
+        self._failure: Exception | None = None
+        self._hold: asyncio.Task[None] | None = None
+        self._correction_id: str | None = None
+        self._observation = asyncio.create_task(self._observe(prompt))
+
+    @property
+    def ended(self) -> bool:
+        return self._observation.done()
+
+    async def admitted(self) -> None:
+        """Wait until the session accepted the prompt, raising what rejected it."""
+        await self._admitted.wait()
+        if self._run is None and self._failure is not None:
+            raise self._failure
+
+    async def events(self) -> AsyncGenerator[StreamItem[None]]:
+        """Yield what the run did since it began or was last corrected."""
+        queue = self._events
+        while True:
+            try:
+                event = await queue.get()
+            except asyncio.QueueShutDown:
+                break
+            yield event
+        if self._failure is not None:
+            raise self._failure
+
+    def hold(self) -> None:
+        """Ask the session to wait at its next step boundary."""
+        if self.ended or self._hold is not None:
+            return
+        # Started eagerly, so the request is in line before a later resume.
+        loop = asyncio.get_running_loop()
+        self._hold = asyncio.eager_task_factory(loop, self._session.pause())
+
+    async def steer(self, correction: str) -> bool:
+        """Give the held run the correction; False when the run already ended."""
+        await self._admitted.wait()
+        run = self._run
+        if run is None or run.done():
+            return False
+        correction_id = await steer_running_turn(self._session, run, correction)
+        if correction_id is None:
+            return False
+        # Playback of the earlier steps was interrupted. Only the revised ones count.
+        self._events = asyncio.Queue()
+        self._correction_id = correction_id
+        await self._release()
+        return True
+
+    async def stop(self) -> None:
+        """Cancel the run and end its observation."""
+        try:
+            await self._admitted.wait()
+            await self._release()
+            if self._run is not None:
+                await self._run.cancel()
+        finally:
+            self._observation.cancel()
+            await asyncio.gather(self._observation, return_exceptions=True)
+
+    async def _observe(self, prompt: str) -> None:
+        try:
+            async with self._session.stream(prompt) as run:
+                self._run = run
+                self._admitted.set()
+                updates = run_updates(self._session, aiter(run))
+                async with aclosing(updates) as stream:
+                    async for event in stream:
+                        self._record(event)
+        except Exception as error:  # noqa: BLE001 - propagate run failures to listeners
+            self._failure = error
+        finally:
+            self._admitted.set()
+            self._events.shutdown()
+
+    def _record(self, event: StreamItem[None]) -> None:
+        correction_id = self._correction_id
+        if correction_id is not None:
+            if not _requests_with(event, correction_id):
+                return
+            self._correction_id = None
+        self._events.put_nowait(event)
+
+    async def _release(self) -> None:
+        hold = self._hold
+        self._hold = None
+        if hold is None:
+            return
+        try:
+            await self._session.resume()
+        finally:
+            await asyncio.gather(hold, return_exceptions=True)
+
+
+def _requests_with(event: StreamItem[None], message_id: str) -> bool:
+    return isinstance(event, events.ModelRequestedEvent) and any(
+        isinstance(message, UserMessage) and message.id == message_id
+        for message in event.request.messages
+    )
