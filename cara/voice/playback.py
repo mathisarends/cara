@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections import deque
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
 from time import monotonic
 from uuid import UUID
@@ -48,6 +49,7 @@ class PlaybackController(AudioPlayback):
         audio_format: AudioFormat,
         notify: Callable[[PlaybackSignal], None],
         queue_size: int = 8,
+        prebuffer_seconds: float = 0.0,
     ) -> None:
         if queue_size <= 0:
             raise ValueError("queue_size must be positive")
@@ -56,6 +58,7 @@ class PlaybackController(AudioPlayback):
         self._format = audio_format
         self._notify = notify
         self._queue_size = queue_size
+        self._prebuffer_bytes = _prebuffer_bytes(audio_format, prebuffer_seconds)
         self._selected: TurnRef | None = None
         self._response: _Response | None = None
         self._metered_turn: tuple[UUID, SpeechEnvelope] | None = None
@@ -127,7 +130,8 @@ class PlaybackController(AudioPlayback):
 
         async def chunks() -> AsyncIterator[bytes]:
             nonlocal clock_task, envelope
-            async for chunk in _drain(queue):
+            buffered = _jitter_buffered(queue, self._format, self._prebuffer_bytes)
+            async for chunk in buffered:
                 if self._metering:
                     if envelope is None:
                         envelope = SpeechEnvelope(self._format)
@@ -195,10 +199,65 @@ class _Response:
         await asyncio.gather(self._task, return_exceptions=True)
 
 
-async def _drain(queue: asyncio.Queue[bytes | object]) -> AsyncIterator[bytes]:
-    while True:
-        item = await queue.get()
+def _prebuffer_bytes(audio_format: AudioFormat, seconds: float) -> int:
+    if seconds < 0:
+        raise ValueError("prebuffer_seconds must not be negative")
+    frame_size = audio_format.channels * audio_format.sample_width
+    return round(seconds * audio_format.sample_rate) * frame_size
+
+
+async def _jitter_buffered(
+    queue: asyncio.Queue[bytes | object],
+    audio_format: AudioFormat,
+    prebuffer_bytes: int,
+) -> AsyncGenerator[bytes]:
+    """Release a response once enough of it is ahead to play without gaps.
+
+    Synthesis delivers speech in bursts, phrase by phrase, so playing each
+    burst as it arrives stutters whenever the next one is late. Holding back
+    ``prebuffer_bytes`` first trades a little latency for a smooth voice. If
+    the output still runs dry, it waits for a full buffer again rather than
+    playing every late fragment on its own.
+    """
+    bytes_per_second = (
+        audio_format.sample_rate * audio_format.channels * audio_format.sample_width
+    )
+    pending: deque[bytes] = deque()
+    pending_bytes = 0
+    ended = False
+    # When the audio released so far has played out, or None while buffering.
+    playable_until: float | None = None
+
+    def keep(item: bytes | object) -> None:
+        nonlocal pending_bytes, ended
         if item is _END:
-            return
-        if isinstance(item, bytes):
-            yield item
+            ended = True
+        elif isinstance(item, bytes) and item:
+            pending.append(item)
+            pending_bytes += len(item)
+
+    while True:
+        if not pending:
+            if ended:
+                return
+            item = await queue.get()
+            keep(item)
+            if playable_until is not None and monotonic() > playable_until:
+                logger.info("Speech output ran dry; buffering again")
+                playable_until = None
+        # Take everything that already arrived, so the lead can grow beyond
+        # the queue's bound while the output plays.
+        while not ended and not queue.empty():
+            keep(queue.get_nowait())
+        if playable_until is None:
+            while not ended and pending_bytes < prebuffer_bytes:
+                item = await queue.get()
+                keep(item)
+        if not pending:
+            continue
+        chunk = pending.popleft()
+        pending_bytes -= len(chunk)
+        now = monotonic()
+        playable_from = now if playable_until is None else max(playable_until, now)
+        playable_until = playable_from + len(chunk) / bytes_per_second
+        yield chunk

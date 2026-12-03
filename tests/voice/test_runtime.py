@@ -71,6 +71,8 @@ class _Harness:
             audio_input=BufferedAudioInput(self.microphone),
             audio_output=self.output,
             scope=self.scope.plugin_scope,
+            # These tests follow the turn flow; playback buffering is tested apart.
+            speech_prebuffer_seconds=0.0,
         )
         self._run: asyncio.Task[None] | None = None
         self._awaited = False

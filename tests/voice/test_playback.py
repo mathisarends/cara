@@ -19,11 +19,14 @@ class _FailingOutput(RecordingAudioOutput):
 
 
 def _controller(
-    output: RecordingAudioOutput,
+    output: RecordingAudioOutput, *, prebuffer_seconds: float = 0.0
 ) -> tuple[PlaybackController, list[PlaybackSignal]]:
     signals: list[PlaybackSignal] = []
     controller = PlaybackController(
-        output, audio_format=AudioFormat(sample_rate=24_000), notify=signals.append
+        output,
+        audio_format=AudioFormat(sample_rate=24_000),
+        notify=signals.append,
+        prebuffer_seconds=prebuffer_seconds,
     )
     return controller, signals
 
@@ -42,6 +45,54 @@ def test_plays_the_selected_turn_and_reports_start_and_finish() -> None:
 
     assert asyncio.run(run()) == [PlaybackStarted(turn), PlaybackFinished(turn)]
     assert output.chunks == [CHUNK]
+
+
+def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() -> None:
+    output = RecordingAudioOutput()
+    long_turn, short_turn = TurnRef(UUID(int=20)), TurnRef(UUID(int=21))
+
+    async def run() -> None:
+        # CHUNK holds about 53 ms of audio at 24 kHz.
+        controller, signals = _controller(output, prebuffer_seconds=0.1)
+        await controller.select(long_turn)
+        await controller.accept(BackendAudioFrame(long_turn, CHUNK))
+        await settle()
+        assert signals == [] and output.chunks == []
+        await controller.accept(BackendAudioFrame(long_turn, CHUNK))
+        await settle()
+        assert signals == [PlaybackStarted(long_turn)]
+        assert output.chunks == [CHUNK, CHUNK]
+
+        await controller.select(short_turn)
+        await controller.accept(BackendAudioFrame(short_turn, CHUNK))
+        await controller.accept(BackendAudioEnd(short_turn))
+        await settle()
+        assert output.chunks == [CHUNK, CHUNK, CHUNK]
+
+    asyncio.run(run())
+
+
+def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering() -> None:
+    output = RecordingAudioOutput()
+    turn = TurnRef(UUID(int=22))
+
+    async def run() -> None:
+        controller, _ = _controller(output, prebuffer_seconds=0.1)
+        await controller.select(turn)
+        await controller.accept(BackendAudioFrame(turn, CHUNK))
+        await controller.accept(BackendAudioFrame(turn, CHUNK))
+        await settle()
+        assert len(output.chunks) == 2
+        # The released 106 ms play out before synthesis delivers more.
+        await asyncio.sleep(0.15)
+        await controller.accept(BackendAudioFrame(turn, CHUNK))
+        await settle()
+        assert len(output.chunks) == 2
+        await controller.accept(BackendAudioFrame(turn, CHUNK))
+        await settle()
+        assert len(output.chunks) == 4
+
+    asyncio.run(run())
 
 
 def test_drops_audio_of_turns_that_are_not_selected() -> None:

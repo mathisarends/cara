@@ -64,6 +64,9 @@ from .spoken import (
 logger = logging.getLogger(__name__)
 
 _PRE_ROLL_SECONDS = 0.16
+# Speech synthesis arrives in bursts. Holding this much back before playing
+# costs some latency but keeps the voice from stuttering between phrases.
+_DEFAULT_SPEECH_PREBUFFER_SECONDS = 0.75
 
 
 class VoiceRuntime:
@@ -84,6 +87,7 @@ class VoiceRuntime:
         scope: PluginScope,
         max_echo_confidence: float = 0.5,
         room_routing: RoomRouting | None = None,
+        speech_prebuffer_seconds: float = _DEFAULT_SPEECH_PREBUFFER_SECONDS,
     ) -> None:
         self._backend = backend
         self._microphones = _microphone_buffers(audio_input, backend.input_format)
@@ -96,6 +100,7 @@ class VoiceRuntime:
             audio_output,
             audio_format=backend.output_format,
             notify=self._signals.put_nowait,
+            prebuffer_seconds=speech_prebuffer_seconds,
         )
         self._scope = scope
         self._lifecycle = LifecycleDispatcher(scope.dispatch)
