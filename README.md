@@ -9,6 +9,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Talk naturally**: wake word, barge-in, follow-up questions and a short spoken acknowledgement while she works
 - **Look things up**: web search, weather, date and time
 - **Remember**: long-term memory that she consolidates every night, and searchable conversation history
+- **Know your taste**: an archive of what you played on Spotify, which she can search and summarize into a profile of your music and listening times
 - **Follow through**: one-time reminders and recurring routines that survive restarts, plus an hourly silent check of what she promised to keep an eye on
 - **Work in the background**: she hands off longer work such as thorough research, stays available while it runs and reports back when it is done
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
@@ -113,6 +114,7 @@ until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
 - **Sunrise alarm**: install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huego@v0.3.0` and `go install github.com/mathisarends/huerise@latest`, pair it once with `huego setup`, and copy [the bundle](examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
 - **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
+- **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run python -m cara.extensions.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` in `cara.yml` to turn it off. Then ask “Was lief gestern Abend?” or “Was höre ich abends am liebsten?”
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 
   ```sh
@@ -153,6 +155,7 @@ Cara keeps everything she knows in `~/.cara`:
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
+├── listening.sqlite3          tracks you played on Spotify
 └── automations.sqlite3        reminders, routines and notices from the checks
 ```
 

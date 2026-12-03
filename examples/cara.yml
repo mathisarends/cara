@@ -139,6 +139,10 @@ dreaming:
   # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
   # every change with the messages behind it. Quote the time. null disables it.
   dreams_at: "03:00"
+listening_history:
+  # How often Cara archives your recently played Spotify tracks. Spotify keeps
+  # only the last 50, so stay well below the time they take. null disables it.
+  spotify_poll_minutes: 20
 camera:
   # The camera Cara takes a photo with when you ask what she sees, or records
   # with when she should watch you. 0 is the system's first camera. She asks
