@@ -23,6 +23,7 @@ from .extensions.automations import (
     Heartbeat,
     HeartbeatTools,
     Scheduler,
+    TaskQuestions,
 )
 from .extensions.barge_in import InterruptOnSpeech
 from .extensions.bundles import BundleLibrary, Bundles
@@ -145,7 +146,7 @@ def create_agent() -> CaraAgent:
         room_routing=room_routing,
     )
     # Room announcements and heartbeat tools join the conversation only.
-    task_plugins = _task_plugins(session_plugins)
+    task_plugins = _task_plugins(session_plugins, scheduler)
     # The model Cara currently runs on sets when to compact.
     proactive_prompts = ProactivePrompts()
     if room_routing is not None:
@@ -293,11 +294,11 @@ def _session_plugins(
     ]
 
 
-def _task_plugins(session_plugins: list[Plugin]) -> list[Plugin]:
+def _task_plugins(session_plugins: list[Plugin], scheduler: Scheduler) -> list[Plugin]:
     # A background task researches and works in the workspace. It gets none of
     # the tools that act on the conversation it left: switching the model or
     # the speaker, the camera, starting a new thread, and scheduling or
-    # handing off further work.
+    # handing off further work. It reaches the user only with a question.
     conversation_only = (
         ModelSwitching,
         OutputSwitching,
@@ -306,8 +307,11 @@ def _task_plugins(session_plugins: list[Plugin]) -> list[Plugin]:
         ThreadHistory,
         AutomationTools,
     )
-    return [
+    task_plugins = [
         plugin
         for plugin in session_plugins
         if not isinstance(plugin, conversation_only)
     ]
+    task_questions = TaskQuestions(scheduler)
+    task_plugins.append(task_questions)
+    return task_plugins

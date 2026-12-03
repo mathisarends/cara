@@ -7,7 +7,13 @@ from zoneinfo import ZoneInfo
 import pytest
 from doubles import ScriptedPrompts
 from harnessed import Agent
-from harnessed.models import AssistantMessage, ModelChunk, ModelRequest, UserMessage
+from harnessed.models import (
+    AssistantMessage,
+    ModelChunk,
+    ModelRequest,
+    ToolCall,
+    UserMessage,
+)
 from harnessed.testing import CallbackModel, ScriptedModel, call, mount_plugin, reply
 from harnessed.tools import ToolError
 
@@ -21,6 +27,7 @@ from cara.extensions.automations import (
     AutomationTools,
     RunOutcome,
     Scheduler,
+    TaskQuestions,
 )
 from cara.threads import ThreadSettings, ThreadStore
 
@@ -161,6 +168,96 @@ def test_a_background_task_works_apart_from_the_thread_and_reports_its_result(
     assert done.status is AutomationStatus.DONE
 
 
+def test_a_follow_up_continues_the_finished_task_with_what_it_found(tmp_path):
+    task = asyncio.run(_start_task(tmp_path, "Teesorten vergleichen"))
+    first = ScriptedModel([reply("Sencha ist mild."), reply("Sencha passt zu dir.")])
+    _run(first, tmp_path, ScriptedPrompts(proactive=1))
+    asyncio.run(_tell(tmp_path, task.automation_id, "Und wie ist Matcha?"))
+    model = ScriptedModel(
+        [reply("Matcha ist kraeftiger."), reply("Matcha ist kraeftig.")]
+    )
+
+    _run(model, tmp_path, ScriptedPrompts(proactive=1))
+
+    worker, relayed = model.requests
+    task_prompt, earlier_result, follow_up = _dialogue(worker)
+    assert "Teesorten vergleichen" in task_prompt
+    assert earlier_result == "Sencha ist mild."
+    assert "followed up on this task: Und wie ist Matcha?" in follow_up
+    report = _dialogue(relayed)[-1]
+    assert "The follow-up 'Und wie ist Matcha?'" in report
+    assert "Matcha ist kraeftiger." in report
+    (done,) = asyncio.run(_automations(tmp_path))
+    assert done.status is AutomationStatus.DONE
+    assert done.follow_up is None
+
+
+def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path):
+    async def exercise():
+        comparing = asyncio.Event()
+        added = asyncio.Event()
+
+        async def answers(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+            texts = _texts(request)
+            if any("nur Bio" in text for text in texts):
+                yield ModelChunk(text="Bio-Sencha unter 50 Euro.")
+            elif any("unter 50 Euro" in text for text in texts):
+                comparing.set()
+                await added.wait()
+                yield ModelChunk(text="Ich vergleiche noch.")
+            else:
+                question = ToolCall("ask_user", {"question": "Welches Budget?"})
+                yield ModelChunk(text="Ich frage nach dem Budget.")
+                yield ModelChunk(tool_call=question)
+
+        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+        # The wait for the answer below is longer, but does not count.
+        settings = AutomationSettings(task_time_limit_minutes=0.005)
+        scheduler = Scheduler(automation_store, settings)
+        worker_agent = Agent(
+            model=CallbackModel(answers), plugins=[TaskQuestions(scheduler)]
+        )
+        async with scheduler, mount_plugin(AutomationTools(scheduler)) as tools:
+            proactive_prompts = ProactivePrompts()
+            prompts = aiter(proactive_prompts.prompts())
+            runner = asyncio.create_task(
+                scheduler.run(
+                    proactive_prompts,
+                    IsolatedTurns(worker_agent),
+                    BackgroundWork(worker_agent),
+                )
+            )
+            try:
+                task = await tools.start_background_task("Teesorten vergleichen")
+                async with asyncio.timeout(5):
+                    question = await anext(prompts)
+                    waiting = await tools.background_task_progress(task.automation_id)
+                    await asyncio.sleep(0.5)
+                    await tools.message_background_task(
+                        task.automation_id, "unter 50 Euro"
+                    )
+                    await comparing.wait()
+                    working = await tools.background_task_progress(task.automation_id)
+                    await tools.message_background_task(task.automation_id, "nur Bio")
+                    added.set()
+                    report = await anext(prompts)
+            finally:
+                runner.cancel()
+                await asyncio.gather(runner, return_exceptions=True)
+        return question.prompt, waiting, working, report.prompt
+
+    question, waiting, working, report = asyncio.run(exercise())
+
+    assert "asks the user: Welches Budget?" in question
+    assert waiting.open_question == "Welches Budget?"
+    assert working.open_question is None
+    assert working.recent_tools == ("ask_user",)
+    assert working.steps == 2
+    assert working.latest_note == "Ich frage nach dem Budget."
+    assert "is done" in report
+    assert "Bio-Sencha unter 50 Euro." in report
+
+
 def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
     async def exercise():
         working = asyncio.Event()
@@ -217,10 +314,9 @@ def test_a_task_past_its_time_limit_reports_what_it_has_found():
 
     async def exercise():
         background_work = BackgroundWork(Agent(model=CallbackModel(answers)))
+        worker = background_work.worker()
         async with asyncio.timeout(5):
-            return await background_work.run(
-                "Teesorten vergleichen", timedelta(milliseconds=1)
-            )
+            return await worker.run("Teesorten vergleichen", timedelta(milliseconds=1))
 
     result = asyncio.run(exercise())
 
@@ -303,6 +399,11 @@ async def _start_task(directory: Path, instruction: str):
         return await scheduler.start_task(instruction)
 
 
+async def _tell(directory: Path, automation_id: str, message: str):
+    async with _scheduler(directory) as scheduler:
+        return await scheduler.tell(automation_id, message)
+
+
 async def _automations(directory: Path):
     async with _scheduler(directory) as scheduler:
         return await scheduler.automations(include_finished=True)
@@ -319,3 +420,7 @@ def _dialogue(request: ModelRequest) -> list[str]:
         for message in request.messages
         if isinstance(message, UserMessage | AssistantMessage) and message.text
     ]
+
+
+def _texts(request: ModelRequest) -> list[str]:
+    return [message.text for message in request.messages if message.text]

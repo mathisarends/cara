@@ -7,8 +7,9 @@ from .models import (
     HeartbeatStatus,
     Notice,
     RunOutcome,
+    TaskProgress,
 )
-from .plugin import Automations, AutomationTools, HeartbeatTools
+from .plugin import Automations, AutomationTools, HeartbeatTools, TaskQuestions
 from .scheduler import Scheduler
 from .settings import AutomationSettings
 from .store import AutomationStore
@@ -28,4 +29,6 @@ __all__ = [
     "Notice",
     "RunOutcome",
     "Scheduler",
+    "TaskProgress",
+    "TaskQuestions",
 ]

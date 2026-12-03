@@ -3,7 +3,16 @@ import logging
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from harnessed import Plugin, PluginScope, SystemPrompt, hook, needs, tool
+from harnessed import (
+    Inject,
+    Plugin,
+    PluginScope,
+    SystemPrompt,
+    ToolContext,
+    hook,
+    needs,
+    tool,
+)
 from harnessed.hooks import Next, PreStep, StepDecision
 from harnessed.models import UserMessage
 from harnessed.tools import ToolError
@@ -18,10 +27,14 @@ from .models import (
     AutomationStatus,
     HeartbeatStatus,
     Notice,
+    TaskProgress,
 )
 from .scheduler import Scheduler
 
 logger = logging.getLogger(__name__)
+
+# ask_user waits at most task_question_wait_minutes, which stays below this.
+_ASK_USER_TIMEOUT_SECONDS = 3600.0
 
 _INSTRUCTIONS = (
     "You can schedule automations. Use remind when the user wants to be "
@@ -32,8 +45,17 @@ _INSTRUCTIONS = (
     "research or comparing many sources, and whenever the user asks you to "
     "look into something and get back to them. Answer the rest of the request "
     "right away and say that you will report back; do not wait for the task. "
+    "When the user changes, answers or follows up on a background task, pass "
+    "their words on with message_background_task; a follow-up on a finished "
+    "task continues with what it already found. When they ask how far a task "
+    "is, use background_task_progress. "
     "A message that starts with [Automation] comes from your scheduler, not "
     "from the user: follow it, and do not thank the user for it."
+)
+_ASK_USER_ANSWERED = "The user answered: {answer}"
+_ASK_USER_UNANSWERED = (
+    "The user has not answered. Go on with your best assumption and name it "
+    "in your result. If they answer later, the answer reaches you as a message."
 )
 _HEARTBEAT_INSTRUCTIONS = (
     "On a regular schedule you run a silent check in the background that "
@@ -113,9 +135,11 @@ class AutomationTools(Plugin):
         The worker starts right away and knows nothing of this conversation.
         Write task as a complete brief: what to find out or do, what you
         already know, and what the result should contain. The worker has your
-        tools for research and the workspace, but it cannot speak, ask
-        questions or schedule anything. When it is done, you tell the user its
-        result in the current thread. The returned ID is for cancel_automation.
+        tools for research and the workspace, but it cannot speak or schedule
+        anything; it can ask the user a question through you. When it is done,
+        you tell the user its result in the current thread. The returned ID is
+        for message_background_task, background_task_progress and
+        cancel_automation.
         """
         if not task.strip():
             raise ToolError("A background task needs a task")
@@ -124,6 +148,33 @@ class AutomationTools(Plugin):
             return await self._scheduler.start_task(task, room_id=destination)
         except ValueError as error:
             raise ToolError(str(error)) from error
+
+    @tool
+    async def message_background_task(
+        self, automation_id: str, message: str
+    ) -> Automation:
+        """Pass what the user said to a background task.
+
+        While the task runs, message changes its work or answers the question
+        it asked. Once it has finished, message is a follow-up: the task works
+        on it with everything it found before and reports again. Pass the
+        user's words with what they refer to, since the task does not hear
+        this conversation.
+        """
+        if not message.strip():
+            raise ToolError("A message to a background task needs text")
+        try:
+            return await self._scheduler.tell(automation_id, message)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+
+    @tool(readonly=True)
+    async def background_task_progress(self, automation_id: str) -> TaskProgress:
+        """Show how far a background task is: its steps, latest tools and note, and an open question."""
+        progress = await self._scheduler.progress(automation_id)
+        if progress is None:
+            raise ToolError(f"No background task has the ID {automation_id}")
+        return progress
 
     @tool(readonly=True)
     async def list_automations(
@@ -156,6 +207,33 @@ class AutomationTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
         return room_id
+
+
+class TaskQuestions(Plugin):
+    """Let a background task ask the user a question through Cara."""
+
+    def __init__(self, scheduler: Scheduler) -> None:
+        super().__init__()
+        self._scheduler = scheduler
+
+    @tool(timeout_seconds=_ASK_USER_TIMEOUT_SECONDS)
+    async def ask_user(self, question: str, *, context: Inject[ToolContext]) -> str:
+        """Ask the user a question and wait for the answer.
+
+        Ask only when the result depends on a decision that only the user can
+        make, such as a budget or a preference, and ask one short question
+        that can be answered in a few words. Cara asks it aloud once nobody is
+        speaking, so the answer can take minutes.
+        """
+        if not question.strip():
+            raise ToolError("ask_user needs a question")
+        try:
+            answer = await self._scheduler.ask_user(context.log.id, question)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        if answer is None:
+            return _ASK_USER_UNANSWERED
+        return _ASK_USER_ANSWERED.format(answer=answer)
 
 
 class HeartbeatTools(Plugin):

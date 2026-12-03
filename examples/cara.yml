@@ -123,6 +123,13 @@ automations:
   task_time_limit_minutes: 15
   # How many background tasks may be waiting or running at once.
   max_background_tasks: 3
+  # How long a background task waits for your answer to its question before
+  # it goes on with its own assumption. The wait does not count towards the
+  # time limit.
+  task_question_wait_minutes: 5
+  # How many hours after its last work you can follow up on a background task,
+  # which then continues with what it found.
+  task_follow_up_hours: 24
 skill_review:
   # Seconds of quiet in a thread before Cara reviews its completed interactions
   # and may edit workspace skills. null disables review.
