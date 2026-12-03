@@ -85,6 +85,21 @@ audio:
       # The address Sonos fetches clips from. Set it to the host's LAN address
       # when Cara picks the wrong network interface, such as in a container.
       # local_host: 192.168.1.10
+turn_taking:
+  # What Cara does once you have likely finished speaking, before it is
+  # certain. off waits for the certain end of your turn. prepare identifies
+  # the speaker and starts the short acknowledgement. speculate also starts
+  # the answer: it plays nothing and runs no tool until your turn has surely
+  # ended, and is withdrawn when you go on speaking. speculate answers soonest
+  # but pays for a model request each time you only paused.
+  early_response: off
+  # How confident the recognizer must be that you finished speaking before
+  # your turn ends, from 0.5 to 0.9. Lower answers sooner but cuts you off
+  # more often.
+  end_confidence: 0.7
+  # The lower confidence, from 0.3 up to end_confidence, at which your turn
+  # has likely ended and the early response starts.
+  likely_end_confidence: 0.5
 # Optional. Omit rooms for the original single-room setup. Output names
 # reference audio.outputs. A room can have lights or speakers without a mic.
 # With rooms enabled, assign each configured microphone exactly once and give

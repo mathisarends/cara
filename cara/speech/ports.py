@@ -14,8 +14,23 @@ class SpeechDetected:
 
 
 @dataclass(frozen=True, slots=True)
+class LikelyTranscript:
+    """The user probably finished speaking; a ``SpeechResumed`` may still follow."""
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechResumed:
+    """The user went on speaking after a ``LikelyTranscript``."""
+
+
+@dataclass(frozen=True, slots=True)
 class FinalTranscript:
     text: str
+
+
+type RecognitionEvent = SpeechDetected | LikelyTranscript | SpeechResumed | FinalTranscript
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +46,7 @@ class SpeakerRecognizer(Protocol):
 class SpeechRecognition(Protocol):
     def recognize(
         self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]: ...
+    ) -> AsyncGenerator[RecognitionEvent]: ...
 
 
 class SpeechSynthesis(Protocol):

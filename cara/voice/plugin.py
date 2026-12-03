@@ -12,6 +12,7 @@ from .hooks import CollectVoiceInputs
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
 from .runtime import VoiceRuntime
 from .spoken import SpokenTurns, VoiceBackend
+from .turn_taking import EarlyResponse
 
 
 class RoomAnnouncements(Plugin):
@@ -43,9 +44,15 @@ class SpokenConversation(Plugin):
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
 
-    def __init__(self, speech_start_timeout_seconds: float) -> None:
+    def __init__(
+        self,
+        speech_start_timeout_seconds: float,
+        *,
+        early_response: EarlyResponse = EarlyResponse.OFF,
+    ) -> None:
         super().__init__()
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
+        self._early_response = early_response
 
     async def setup(self, scope: PluginScope) -> None:
         backend = SpokenTurns(
@@ -56,6 +63,7 @@ class SpokenConversation(Plugin):
             self._speech_start_timeout_seconds,
             speaker_recognizer=self._speaker_recognizer,
             acknowledge=self._acknowledge,
+            early_response=self._early_response,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)
