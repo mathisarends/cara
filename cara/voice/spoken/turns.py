@@ -346,7 +346,7 @@ class SpokenTurns(VoiceBackend):
         turn: TurnRef,
         microphone: asyncio.Queue[bytes],
         sample: bytearray | None,
-        early_reply: _EarlyReply | None,
+        early_reply: "_EarlyReply | None",
     ) -> str:
         audio = _microphone_frames(microphone, sample)
         stream = self._transcriber.recognize(audio)
