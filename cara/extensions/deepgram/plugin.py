@@ -6,12 +6,22 @@ from cara.speech import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
 
 
 class Deepgram(Plugin):
+    """Provide Deepgram Flux recognition and Aura synthesis.
+
+    ``eot_threshold`` is how confident Flux must be that the user finished
+    speaking before it ends the turn. With ``eager_eot_threshold``, Flux also
+    reports a likely end of turn at that lower confidence, which the voice layer
+    can use to prepare its answer early.
+    """
+
     def __init__(
         self,
         *,
         stt_model: str | None = None,
         tts_model: str | None = None,
         language_hints: list[str] | None = None,
+        eot_threshold: float | None = None,
+        eager_eot_threshold: float | None = None,
     ) -> None:
         super().__init__()
         if stt_model is None and tts_model is None:
@@ -19,6 +29,8 @@ class Deepgram(Plugin):
         self._stt_model = stt_model
         self._tts_model = tts_model
         self._language_hints = None if language_hints is None else language_hints.copy()
+        self._eot_threshold = eot_threshold
+        self._eager_eot_threshold = eager_eot_threshold
 
     async def setup(self, scope: PluginScope) -> None:
         credentials = Credentials(_env_file=".env")
@@ -32,6 +44,8 @@ class Deepgram(Plugin):
                     model=stt_model,
                     sample_rate=sample_rate,
                     language_hints=self._language_hints,
+                    eot_threshold=self._eot_threshold,
+                    eager_eot_threshold=self._eager_eot_threshold,
                 )
 
             scope.provide(STREAMING_STT_FACTORY, create_stt)

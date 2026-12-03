@@ -154,7 +154,13 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         async def __aexit__(self, *_):
             lifecycle.append("client closed")
 
-        def streaming_stt(self, *, model, sample_rate, language_hints):
+        def streaming_stt(
+            self, *, model, sample_rate, language_hints, **turn_detection
+        ):
+            assert turn_detection == {
+                "eot_threshold": None,
+                "eager_eot_threshold": None,
+            }
             assert (model, sample_rate, language_hints) == (
                 "flux-general-multi",
                 16_000,
