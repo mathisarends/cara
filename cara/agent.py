@@ -150,6 +150,13 @@ class LiveThread:
         self._tools_released.set()
 
     @property
+    def thread_id(self) -> str | None:
+        """The open thread's ID, which is also its session's; None before a turn."""
+        if self._session is None:
+            return None
+        return self._session.id
+
+    @property
     def state(self) -> ThreadState:
         if self._paused:
             return ThreadState.PAUSED

@@ -36,6 +36,12 @@ from cara.voice.recording import (
     RecordingRole,
     VoiceRecorder,
 )
+from cara.voice.tracing import (
+    UntracedVoiceTurns,
+    VoiceTracer,
+    VoiceTurnStart,
+    VoiceTurnTrace,
+)
 from cara.voice.turn_taking import EarlyResponse
 
 from . import models
@@ -80,6 +86,7 @@ class SpokenTurns(VoiceBackend):
         acknowledge: Acknowledge | None = None,
         early_response: EarlyResponse = EarlyResponse.OFF,
         recorder: VoiceRecorder | None = None,
+        tracer: VoiceTracer | None = None,
     ) -> None:
         if speaker_recognizer is not None and input_format != AudioFormat():
             raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
@@ -87,6 +94,7 @@ class SpokenTurns(VoiceBackend):
         self._acknowledge = acknowledge
         self._early_response = early_response
         self._recorder = recorder
+        self._tracer = _tracer_or_untraced(tracer)
         self._conversation: RecordedConversation | None = None
         self._input_format = input_format
         self._transcriber = transcriber
@@ -195,9 +203,22 @@ class SpokenTurns(VoiceBackend):
     async def _run_turn(
         self, turn: TurnRef, microphone: asyncio.Queue[bytes], barge_in: bool
     ) -> None:
+        start = self._turn_start(turn, RecordingRole.USER)
+        with self._tracer.voice_turn(start) as voice_trace:
+            await self._run_traced_turn(turn, microphone, barge_in, voice_trace)
+
+    async def _run_traced_turn(
+        self,
+        turn: TurnRef,
+        microphone: asyncio.Queue[bytes],
+        barge_in: bool,
+        voice_trace: VoiceTurnTrace,
+    ) -> None:
         reply = None
         sample = bytearray() if self._speaker_recognizer is not None else None
-        recording = self._start_recording(turn, RecordingRole.USER, self._input_format)
+        recording = self._start_recording(
+            turn, RecordingRole.USER, self._input_format, voice_trace
+        )
         transcript: str | None = None
         early_reply = None
         if self._early_response is not EarlyResponse.OFF:
@@ -231,15 +252,20 @@ class SpokenTurns(VoiceBackend):
                     turn, transcript, sample, barge_in, speculate=False
                 )
             self._events.put_nowait(models.TranscriptCompleted(turn, reply.speaker))
+            speaker_name = reply.speaker.name if reply.speaker is not None else None
+            voice_trace.heard(transcript, speaker=speaker_name)
             self._last_request_origin = reply.request_origin
             answer = reply.answer
             if answer is None:
                 answer = await self._begin_answer(reply)
             else:
                 self._live_thread.confirm()
+            self._note_thread(voice_trace)
             token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
             try:
-                await self._answer(turn, answer, started, reply.acknowledgement)
+                await self._answer(
+                    turn, answer, started, voice_trace, reply.acknowledgement
+                )
             finally:
                 VOICE_ORIGIN.reset(token)
         except Exception as error:
@@ -345,20 +371,34 @@ class SpokenTurns(VoiceBackend):
         return VoiceOrigin(request_origin.room_id, request_origin.speaker)
 
     async def _respond(self, turn: TurnRef, prompt: str, verbatim: bool) -> None:
-        try:
-            started = asyncio.get_running_loop().time()
-            if verbatim:
-                async with aclosing(_announcement_text(prompt)) as phrases:
-                    await self._synthesize(turn, phrases, started)
-                audio_end = models.BackendAudioEnd(turn)
-                await self._audio.put(audio_end)
-            else:
-                await self._live_thread.stop()
-                answer = await self._live_thread.start(prompt)
-                await self._answer(turn, answer, started)
-        except Exception as error:
-            logger.exception("Voice turn %s failed", turn.id)
-            await self._fail(turn, error)
+        start = self._turn_start(turn, RecordingRole.ASSISTANT)
+        with self._tracer.voice_turn(start) as voice_trace:
+            try:
+                started = asyncio.get_running_loop().time()
+                if verbatim:
+                    async with aclosing(_announcement_text(prompt)) as phrases:
+                        await self._synthesize(turn, phrases, started, voice_trace)
+                    audio_end = models.BackendAudioEnd(turn)
+                    await self._audio.put(audio_end)
+                else:
+                    await self._live_thread.stop()
+                    answer = await self._live_thread.start(prompt)
+                    self._note_thread(voice_trace)
+                    await self._answer(turn, answer, started, voice_trace)
+            except Exception as error:
+                logger.exception("Voice turn %s failed", turn.id)
+                await self._fail(turn, error)
+
+    def _turn_start(self, turn: TurnRef, initiated_by: RecordingRole) -> VoiceTurnStart:
+        conversation_id = None
+        if self._conversation is not None:
+            conversation_id = self._conversation.id
+        return VoiceTurnStart(turn.id, conversation_id, self._room_id, initiated_by)
+
+    def _note_thread(self, voice_trace: VoiceTurnTrace) -> None:
+        thread_id = self._live_thread.thread_id
+        if thread_id is not None:
+            voice_trace.answered_in(thread_id)
 
     async def _fail(self, turn: TurnRef, error: Exception) -> None:
         self._events.put_nowait(models.TurnFailed(turn, str(error)))
@@ -407,16 +447,17 @@ class SpokenTurns(VoiceBackend):
         turn: TurnRef,
         answer: AsyncGenerator[StreamItem[None]],
         started: float,
+        voice_trace: VoiceTurnTrace,
         acknowledgement: asyncio.Task[str | None] | None = None,
     ) -> None:
         async with aclosing(answer) as stream:
             deltas = self._text_deltas(turn, stream)
             async with aclosing(deltas), aclosing(speakable_phrases(deltas)) as spoken:
                 if acknowledgement is None:
-                    await self._synthesize(turn, spoken, started)
+                    await self._synthesize(turn, spoken, started, voice_trace)
                 else:
                     async with acknowledged_phrases(spoken, acknowledgement) as phrases:
-                        await self._synthesize(turn, phrases, started)
+                        await self._synthesize(turn, phrases, started, voice_trace)
         audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
 
@@ -437,7 +478,11 @@ class SpokenTurns(VoiceBackend):
                     )
 
     async def _synthesize(
-        self, turn: TurnRef, phrases: AsyncIterator[str], started: float
+        self,
+        turn: TurnRef,
+        phrases: AsyncIterator[str],
+        started: float,
+        voice_trace: VoiceTurnTrace,
     ) -> None:
         first = await anext(phrases, None)
         if first is None:
@@ -446,7 +491,7 @@ class SpokenTurns(VoiceBackend):
         logger.info("First speakable phrase after %.0f ms", _elapsed_ms(started))
         text = _with_first(first, phrases)
         recording = self._start_recording(
-            turn, RecordingRole.ASSISTANT, self._synthesizer.output_format
+            turn, RecordingRole.ASSISTANT, self._synthesizer.output_format, voice_trace
         )
         if recording is not None:
             text = recording.collect_text(text)
@@ -473,7 +518,11 @@ class SpokenTurns(VoiceBackend):
                 recording.finish(interrupted=not completed)
 
     def _start_recording(
-        self, turn: TurnRef, role: RecordingRole, audio_format: AudioFormat
+        self,
+        turn: TurnRef,
+        role: RecordingRole,
+        audio_format: AudioFormat,
+        voice_trace: VoiceTurnTrace,
     ) -> TurnRecording | None:
         if self._recorder is None or self._conversation is None:
             return None
@@ -484,6 +533,7 @@ class SpokenTurns(VoiceBackend):
             role=role,
             audio_format=audio_format,
             room_id=self._room_id,
+            voice_trace=voice_trace,
         )
 
     async def playback_completed(self, turn: TurnRef) -> None:
@@ -619,3 +669,9 @@ async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncGenerator[st
 
 def _elapsed_ms(started: float) -> float:
     return (asyncio.get_running_loop().time() - started) * 1000
+
+
+def _tracer_or_untraced(tracer: VoiceTracer | None) -> VoiceTracer:
+    if tracer is None:
+        return UntracedVoiceTurns()
+    return tracer

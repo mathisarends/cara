@@ -8,7 +8,7 @@ from minio import Minio
 
 from cara.voice import VOICE_RECORDER, VoiceRecording
 
-from .archive import RecordingArchive
+from .archive import RecordingArchive, object_key
 from .settings import VoiceRecordingSettings
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,7 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
             raise ValueError("Voice recordings need an S3 endpoint")
         self._settings = settings
         self._endpoint = settings.endpoint
+        self._bucket_url = _bucket_url(settings)
         self._pending: asyncio.Queue[VoiceRecording | None] = asyncio.Queue(
             maxsize=_MAX_PENDING_RECORDINGS
         )
@@ -71,7 +72,7 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
         uploads = asyncio.create_task(self._upload(archive), name="voice-recordings")
         scope.effect(lambda: self._finish_uploads(uploads))
 
-    def record(self, recording: VoiceRecording) -> None:
+    def record(self, recording: VoiceRecording) -> str | None:
         try:
             self._pending.put_nowait(recording)
         except asyncio.QueueFull:
@@ -80,6 +81,9 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
                 recording.role,
                 recording.turn_id,
             )
+            return None
+        key = object_key(recording)
+        return f"{self._bucket_url}/{key}.wav"
 
     async def _upload(self, archive: RecordingArchive) -> None:
         bucket_ready = False
@@ -106,6 +110,12 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
             await asyncio.wait_for(uploads, _SHUTDOWN_UPLOAD_SECONDS)
         except TimeoutError:
             logger.warning("Stopped uploading voice recordings before all were stored")
+
+
+def _bucket_url(settings: VoiceRecordingSettings) -> str:
+    """Where a recording's audio can be fetched once it is stored."""
+    scheme = "https" if settings.secure else "http"
+    return f"{scheme}://{settings.endpoint}/{settings.bucket}"
 
 
 def _environment_variable(name: str) -> str:

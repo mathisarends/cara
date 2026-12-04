@@ -16,11 +16,19 @@ from .recording import (
     VoiceRecorder,
     VoiceRecording,
 )
+from .tracing import (
+    VOICE_TRACER,
+    UntracedVoiceTurns,
+    VoiceTracer,
+    VoiceTurnStart,
+    VoiceTurnTrace,
+)
 from .turn_taking import EarlyResponse, TurnTakingSettings
 
 __all__ = [
     "ACKNOWLEDGE",
     "VOICE_RECORDER",
+    "VOICE_TRACER",
     "Activation",
     "ActivationKind",
     "ActivationSource",
@@ -34,8 +42,12 @@ __all__ = [
     "RoomAnnouncements",
     "SpokenConversation",
     "TurnTakingSettings",
+    "UntracedVoiceTurns",
     "VoiceRecorder",
     "VoiceRecording",
+    "VoiceTracer",
+    "VoiceTurnStart",
+    "VoiceTurnTrace",
     "VoiceTurns",
     "WakeWordDetection",
     "reply_language_instruction",

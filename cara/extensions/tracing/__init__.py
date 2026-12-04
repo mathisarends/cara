@@ -1,4 +1,4 @@
 from .settings import TracingSettings
-from .tracer import create_tracer
+from .tracer import Tracing
 
-__all__ = ["TracingSettings", "create_tracer"]
+__all__ = ["Tracing", "TracingSettings"]

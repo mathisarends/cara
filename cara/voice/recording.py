@@ -41,11 +41,17 @@ class VoiceRecording:
     room_id: str | None = None
     speaker: str | None = None
     interrupted: bool = False
+    # The trace of the voice turn, to find what the model saw and answered.
+    trace_id: str | None = None
 
 
 class VoiceRecorder(Protocol):
-    def record(self, recording: VoiceRecording) -> None:
-        """Keep the recording; must return without waiting for storage."""
+    def record(self, recording: VoiceRecording) -> str | None:
+        """Keep the recording and return where its audio will be.
+
+        Must return without waiting for storage. Returns None when the
+        recording is dropped.
+        """
 
 
 VOICE_RECORDER = Key[VoiceRecorder]("cara.voice.recorder")
