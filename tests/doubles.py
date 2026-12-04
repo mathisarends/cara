@@ -25,6 +25,7 @@ from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
 from cara.voice.spoken import (
     BackendAudio,
     BackendEvent,
+    Interruption,
     StartedTurn,
     StartTurn,
     TurnAlreadyActiveError,
@@ -128,7 +129,8 @@ class FakeVoiceBackend(VoiceBackend):
     async def end_input(self, turn: TurnRef, next_sequence: int) -> None:
         self.commands.append(EndInput(turn, next_sequence))
 
-    async def interrupt(self, turn: TurnRef, sequence: int | None) -> None:
+    async def interrupt(self, turn: TurnRef, interruption: Interruption | None) -> None:
+        sequence = interruption.sequence if interruption is not None else None
         self.commands.append(Interrupt(turn, sequence))
 
     async def playback_completed(self, turn: TurnRef) -> None:

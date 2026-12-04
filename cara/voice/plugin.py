@@ -1,4 +1,5 @@
 from harnessed import Plugin, PluginScope, hook, needs, observes, tool
+from harnessed.models import UserMessage
 from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, LiveThread, ProactivePrompts
@@ -8,7 +9,12 @@ from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESI
 
 from .acknowledgement import ACKNOWLEDGE
 from .activation import ProactivePromptActivations
-from .hooks import CollectVoiceInputs
+from .hooks import (
+    CollectVoiceInputs,
+    InterruptionNotice,
+    SpokenReply,
+    interruption_notice,
+)
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
 from .recording import VOICE_RECORDER
 from .runtime import VoiceRuntime
@@ -67,9 +73,16 @@ class SpokenConversation(Plugin):
             acknowledge=self._acknowledge,
             early_response=self._early_response,
             recorder=self._recorder,
+            notice_interruption=self._notice_interruption,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)
+
+    async def _notice_interruption(self, reply: SpokenReply) -> UserMessage | None:
+        notice = InterruptionNotice(reply)
+        return await self.scope.dispatch(
+            notice, default=lambda: interruption_notice(reply)
+        )
 
 
 class VoiceTurns(Plugin):

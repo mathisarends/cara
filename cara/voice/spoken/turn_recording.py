@@ -59,7 +59,13 @@ class TurnRecording:
         if text.strip():
             self._text.append(text.strip())
 
-    def finish(self, *, interrupted: bool, speaker: str | None = None) -> None:
+    def finish(
+        self,
+        *,
+        interrupted: bool,
+        speaker: str | None = None,
+        heard_text: str | None = None,
+    ) -> None:
         if self._finished:
             return
         self._finished = True
@@ -76,6 +82,7 @@ class TurnRecording:
             room_id=self._room_id,
             speaker=speaker,
             interrupted=interrupted,
+            heard_text=heard_text.strip() if heard_text is not None else None,
         )
         try:
             location = self._recorder.record(recording)
