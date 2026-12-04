@@ -15,6 +15,7 @@ from cara.settings import load_settings
 from cara.threads import ThreadStore
 
 from .dreamer import Dreamer
+from .notes import MemoryNotes
 
 
 def _main() -> None:
@@ -34,15 +35,19 @@ async def _dream(hours: float) -> None:
     settings = load_settings(cara_directory / "cara.yml")
     switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
+    memory_notes = MemoryNotes(cara_directory)
     async with thread_store:
-        dreamer = Dreamer(thread_store, switchable_model, cara_directory)
+        dreamer = Dreamer(thread_store, switchable_model, memory_notes, cara_directory)
         until = datetime.now().astimezone()
         lookback = timedelta(hours=hours)
         changes = await dreamer.dream(until - lookback, until)
     if not changes:
         print("Nothing new to remember.")
     for change in changes:
-        print(f"{change.file}: {change.entry}")
+        if change.entry is None:
+            print(f"{change.file}: removed {change.replaced}")
+        else:
+            print(f"{change.file}: {change.entry}")
 
 
 if __name__ == "__main__":

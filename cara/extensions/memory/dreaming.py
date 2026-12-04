@@ -6,7 +6,7 @@ from pathlib import Path
 
 from harnessed import Plugin, PluginScope
 
-from .dreamer import Dreamer, MemoryEditedError
+from .dreamer import Dreamer
 from .settings import DreamingSettings
 
 logger = logging.getLogger(__name__)
@@ -52,9 +52,6 @@ class Dreaming(Plugin):
             since = dreamed_until or until - _FIRST_LOOKBACK
             try:
                 changes = await self._dreamer.dream(since, until)
-            except MemoryEditedError as error:
-                logger.info("Dreaming again tomorrow: %s", error)
-                continue
             except Exception:
                 logger.exception("Dreaming failed; trying again tomorrow")
                 continue

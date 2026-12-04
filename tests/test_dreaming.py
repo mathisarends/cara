@@ -2,45 +2,48 @@ import asyncio
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-import pytest
 from doubles import ScriptedPrompts
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import CaraAgent
-from cara.extensions.memory import Dreamer, MemoryEditedError
+from cara.extensions.memory import Dreamer, MemoryNotes
 from cara.extensions.memory.dreaming import next_dream_at
 from cara.threads import ThreadSettings, ThreadStore
 
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 
 
-def test_a_dream_adds_and_updates_entries_the_user_backed(tmp_path):
+def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path):
     (tmp_path / "USER.md").write_text(
         "# User\n- Wohnt in Bonn (said)\n", encoding="utf-8"
+    )
+    (tmp_path / "MEMORY.md").write_text(
+        "- Trinkt Kaffee schwarz (said)\n", encoding="utf-8"
     )
     _talk(
         tmp_path,
         "Ich mag keinen Koriander.",
         "[Automation] Carry out this routine now: Wetter ansagen",
         "Ich bin letzte Woche nach Köln gezogen.",
+        "Ich trinke gar keinen Kaffee mehr.",
     )
     consolidator = ScriptedModel(
         [
+            _memory("add", "MEMORY.md", content="Mag keinen Koriander (said)"),
+            _memory("patch", "USER.md", old_text="Bonn", content="Köln"),
+            # The memory tool refuses an unmarked entry and skips a duplicate.
+            _memory("add", "MEMORY.md", content="Mag Tee"),
+            _memory("add", "MEMORY.md", content="mag keinen koriander (said)"),
+            _memory("remove", "MEMORY.md", old_text="Kaffee"),
             call(
                 "final_answer",
                 changes=[
-                    _change("MEMORY.md", "- Mag keinen Koriander (said)", [1]),
-                    _change("USER.md", "- Wohnt in Köln (said)", [2], replaces="U1"),
-                    # Each of these breaks a rule, so the dream drops it.
-                    _change(
-                        "USER.md", "- Zieht gern um (inferred)", [2], replaces="U1"
-                    ),
-                    _change("MEMORY.md", "- Hat einen Hund (said)", [7]),
-                    _change("MEMORY.md", "- mag keinen koriander (said)", [1]),
-                    _change("MEMORY.md", "Mag Tee", [1]),
+                    {"entry": "- Mag keinen Koriander (said)", "evidence": [1]},
+                    {"entry": "Wohnt in Köln (said)", "evidence": [2]},
+                    {"entry": "- Trinkt Kaffee schwarz (said)", "evidence": [3, 9]},
                 ],
-            )
+            ),
         ]
     )
 
@@ -49,11 +52,14 @@ def test_a_dream_adds_and_updates_entries_the_user_backed(tmp_path):
     assert _user_messages(consolidator.requests[0]) == [
         "Ich mag keinen Koriander.",
         "Ich bin letzte Woche nach Köln gezogen.",
+        "Ich trinke gar keinen Kaffee mehr.",
     ]
-    assert [change.entry for change in changes] == [
-        "- Mag keinen Koriander (said)",
-        "- Wohnt in Köln (said)",
+    assert [(change.entry, change.replaced) for change in changes] == [
+        ("- Mag keinen Koriander (said)", None),
+        ("- Wohnt in Köln (said)", "- Wohnt in Bonn (said)"),
+        (None, "- Trinkt Kaffee schwarz (said)"),
     ]
+    assert [len(change.evidence) for change in changes] == [1, 1, 1]
     assert (tmp_path / "USER.md").read_text(
         encoding="utf-8"
     ) == "# User\n- Wohnt in Köln (said)\n"
@@ -63,24 +69,29 @@ def test_a_dream_adds_and_updates_entries_the_user_backed(tmp_path):
     diary = (tmp_path / "DREAMS.md").read_text(encoding="utf-8")
     assert "- Updated in USER.md: - Wohnt in Köln (said)" in diary
     assert "  - Before: - Wohnt in Bonn (said)" in diary
+    assert "- Removed from MEMORY.md: - Trinkt Kaffee schwarz (said)" in diary
     assert '"Ich mag keinen Koriander."' in diary
+    assert '"Ich trinke gar keinen Kaffee mehr."' in diary
 
 
-def test_a_memory_file_edited_during_the_dream_is_left_alone(tmp_path):
+def test_a_memory_file_edited_during_the_dream_keeps_the_edit(tmp_path):
     memory = tmp_path / "MEMORY.md"
     memory.write_text("- Trinkt Kaffee schwarz (said)\n", encoding="utf-8")
     _talk(tmp_path, "Ich mag keinen Koriander.")
-    answer = call(
-        "final_answer",
-        changes=[_change("MEMORY.md", "- Mag keinen Koriander (said)", [1])],
+    responses = [
+        _memory("add", "MEMORY.md", content="Mag keinen Koriander (said)"),
+        call("final_answer", changes=[]),
+    ]
+    consolidator = _EditsMemoryOnce(responses, memory)
+
+    _dream(consolidator, tmp_path)
+
+    assert memory.read_text(encoding="utf-8") == (
+        "- Trinkt Tee (said)\n- Mag keinen Koriander (said)\n"
     )
-    consolidator = _EditsMemoryWhileAnswering([answer], memory)
-
-    with pytest.raises(MemoryEditedError):
-        _dream(consolidator, tmp_path)
-
-    assert memory.read_text(encoding="utf-8") == "- Trinkt Tee (said)\n"
-    assert not (tmp_path / "DREAMS.md").exists()
+    assert "- Added to MEMORY.md: - Mag keinen Koriander (said)" in (
+        tmp_path / "DREAMS.md"
+    ).read_text(encoding="utf-8")
 
 
 def test_a_missed_night_is_dreamed_at_startup():
@@ -95,18 +106,23 @@ def test_a_missed_night_is_dreamed_at_startup():
     assert next_dream_at(time(3), dreamed_until, failed_attempt, now) == later_tonight
 
 
-class _EditsMemoryWhileAnswering(ScriptedModel):
+class _EditsMemoryOnce(ScriptedModel):
+    """Edit the memory file the way Cara would while the dream thinks."""
+
     def __init__(self, responses, memory: Path) -> None:
         super().__init__(responses)
         self._memory = memory
+        self._edited = False
 
     def stream(self, request):
-        self._memory.write_text("- Trinkt Tee (said)\n", encoding="utf-8")
+        if not self._edited:
+            self._memory.write_text("- Trinkt Tee (said)\n", encoding="utf-8")
+            self._edited = True
         return super().stream(request)
 
 
-def _change(file: str, entry: str, evidence: list[int], replaces: str | None = None):
-    return {"file": file, "entry": entry, "evidence": evidence, "replaces": replaces}
+def _memory(action: str, file: str, **arguments: str):
+    return call("memory", action=action, file=file, **arguments)
 
 
 def _talk(directory: Path, *prompts: str) -> None:
@@ -126,7 +142,8 @@ def _talk(directory: Path, *prompts: str) -> None:
 def _dream(model: ScriptedModel, directory: Path):
     async def dream():
         async with ThreadStore(directory / "threads.sqlite3") as thread_store:
-            dreamer = Dreamer(thread_store, model, directory)
+            memory_notes = MemoryNotes(directory)
+            dreamer = Dreamer(thread_store, model, memory_notes, directory)
             until = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
             return await dreamer.dream(until - timedelta(hours=1), until)
 

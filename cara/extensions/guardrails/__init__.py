@@ -1,3 +1,3 @@
-from .programs import AllowedPrograms
+from .files import ReadBeforeOverwrite
 
-__all__ = ["AllowedPrograms"]
+__all__ = ["ReadBeforeOverwrite"]
