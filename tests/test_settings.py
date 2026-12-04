@@ -1,4 +1,5 @@
 from datetime import datetime, time
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -7,6 +8,7 @@ from cara.extensions.local_audio import LocalOutputSettings
 from cara.extensions.sonos import SonosSettings
 from cara.settings import AudioSettings, load_settings
 from cara.threads import ThreadSettings
+from cara.voice import EarlyResponse
 
 
 @pytest.mark.parametrize(
@@ -27,6 +29,14 @@ def test_thread_ends_after_idle_hours_or_at_the_start_of_the_day(
     result = settings.starts_new_thread(_local(last_active), _local(now))
 
     assert result is starts_new
+
+
+def test_the_example_configuration_loads_with_a_bare_off():
+    example = Path(__file__).parents[1] / "examples" / "cara.yml"
+
+    settings = load_settings(example)
+
+    assert settings.turn_taking.early_response is EarlyResponse.OFF
 
 
 def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):

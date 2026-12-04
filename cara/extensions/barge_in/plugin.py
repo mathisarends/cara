@@ -14,30 +14,9 @@ from .speech import SpeechBargeIn
 class InterruptOnSpeech(Plugin):
     _microphones = needs(MICROPHONE_BUFFERS)
 
-    def __init__(
-        self,
-        *,
-        min_level_dbfs: float,
-        min_speech_probability: float,
-        min_speech_seconds: float,
-        max_echo_confidence: float,
-    ) -> None:
-        super().__init__()
-        self._min_level_dbfs = min_level_dbfs
-        self._min_speech_probability = min_speech_probability
-        self._min_speech_seconds = min_speech_seconds
-        self._max_echo_confidence = max_echo_confidence
-
     async def setup(self, scope: PluginScope) -> None:
         self._detectors = [
-            SpeechBargeIn(
-                frames,
-                microphone=name,
-                min_level_dbfs=self._min_level_dbfs,
-                min_speech_probability=self._min_speech_probability,
-                min_speech_seconds=self._min_speech_seconds,
-                max_echo_confidence=self._max_echo_confidence,
-            )
+            SpeechBargeIn(frames, microphone=name)
             for name, frames in self._microphones.items()
         ]
 

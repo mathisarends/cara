@@ -31,19 +31,14 @@ class TextChat(Plugin):
 
     _live_thread = needs(LiveThread)
     _proactive_prompts = needs(ProactivePrompts)
+    _thread_store = needs(ThreadStore)
     _acknowledge = observes(ACKNOWLEDGE)
 
     def __init__(
-        self,
-        terminal: ChatTerminal,
-        thread_store: ThreadStore,
-        *,
-        request_path: Path,
-        wait: timedelta,
+        self, terminal: ChatTerminal, *, request_path: Path, wait: timedelta
     ) -> None:
         super().__init__()
         self._terminal = terminal
-        self._thread_store = thread_store
         self._request_path = request_path
         self._wait = wait
 

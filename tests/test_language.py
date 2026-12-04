@@ -1,13 +1,13 @@
 import asyncio
 
 import pytest
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed.kernel import Scope
 from harnessed.models import SystemMessage
 from harnessed.testing import ScriptedModel
 from pydantic import ValidationError
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.language import Language
 from cara.settings import load_settings
@@ -31,13 +31,13 @@ def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction)
     feedback_model = ScriptedModel(["An acknowledgement"])
     prompts = ScriptedPrompts(question)
     language_plugin = Language(language)
-    agent = CaraAgent(
-        conversation_model, plugins=[language_plugin], runtime_plugins=[prompts]
+    host = cara_host(
+        conversation_model, plugins=[language_plugin], host_plugins=[prompts]
     )
     acknowledgements = SpokenAcknowledgements(feedback_model, language=language)
 
     async def run():
-        await agent.run()
+        await run_channels(host)
         async with Scope() as scope:
             await scope.install([acknowledgements], strict=True)
             await scope.get(ACKNOWLEDGE)(question)

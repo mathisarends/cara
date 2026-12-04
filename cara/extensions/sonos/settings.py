@@ -18,3 +18,7 @@ class SonosSettings(AudioOutputSettings):
     # Start with enough synthesized audio to absorb TTS and network jitter
     # without adding noticeable latency before Sonos fetches the stream.
     clip_prebuffer_seconds: float = Field(default=0.25, ge=0.0)
+
+    @property
+    def music_device(self) -> str:
+        return f"Sonos at {self.ip_address}"

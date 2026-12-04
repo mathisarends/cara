@@ -30,7 +30,9 @@ class FinalTranscript:
     text: str
 
 
-type RecognitionEvent = SpeechDetected | LikelyTranscript | SpeechResumed | FinalTranscript
+type RecognitionEvent = (
+    SpeechDetected | LikelyTranscript | SpeechResumed | FinalTranscript
+)
 
 
 @dataclass(frozen=True, slots=True)

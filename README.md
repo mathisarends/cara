@@ -126,13 +126,13 @@ until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
   uv run --extra speakers python -m cara
   ```
 
-The wake word, voice and plugin list are set in [composition.py](cara/composition.py).
+The wake word and voice are set in `cara.yml`; which plugins Cara runs, and where, is wired in [composition.py](cara/composition.py).
 
 ## Folder structure
 
 ```
 cara/
-├── agent.py, composition.py   agent and the wiring of all plugins
+├── agent/, composition.py     agent and the wiring of all plugins
 ├── voice/                     voice loop: listening, turns, barge-in, playback
 ├── audio/, speech/            audio and speech contracts
 ├── llms/, threads/            model switching and conversation storage

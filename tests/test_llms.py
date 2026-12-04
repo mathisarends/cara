@@ -37,6 +37,7 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
     path.write_text(
         "llms:\n"
         "  default: codex-luna\n"
+        "  acknowledgements: codex-luna\n"
         "  models:\n"
         "    - {name: sol, model: openai:gpt-6.2-sol, max_context_window: 1050000, compact_at: 200000}\n"
         "    - {name: codex-luna, model: openai-codex:gpt-6-luna, max_context_window: 272000, compact_at: 150000}\n",
@@ -47,6 +48,7 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
 
     assert settings.default == "codex-luna"
     assert settings.models == (_SOL, _LUNA)
+    assert settings.acknowledgements == "codex-luna"
     with pytest.raises(ValidationError, match="not a listed model"):
         LlmSettings(default="terra", models=(_SOL, _LUNA))
     with pytest.raises(ValidationError, match="must be unique: sol"):
@@ -109,6 +111,25 @@ def test_invalid_reasoning_efforts_stop_cara_at_startup(model, reasoning, error)
             compact_at=200_000,
             **reasoning,
         )
+
+
+def test_acknowledgements_need_a_listed_model_that_can_skip_reasoning():
+    reasoning_sol = LlmOption(
+        name="sol",
+        model="openai:gpt-6.2-sol",
+        max_context_window=1_050_000,
+        compact_at=200_000,
+        reasoning_efforts=("low", "high"),
+        reasoning_effort="low",
+    )
+
+    steering_only = LlmSettings(default="sol", models=(_SOL,), acknowledgements=None)
+
+    assert steering_only.acknowledgements is None
+    with pytest.raises(ValidationError, match="set it to one of sol or null"):
+        LlmSettings(default="sol", models=(_SOL,))
+    with pytest.raises(ValidationError, match="must allow the reasoning effort none"):
+        LlmSettings(default="sol", models=(reasoning_sol,), acknowledgements="sol")
 
 
 def test_a_switch_changes_the_model_its_context_window_and_compaction():

@@ -6,11 +6,11 @@ import wave
 from pathlib import Path
 
 import pytest
-from doubles import CHUNK, FakeAudioDevices, ManualActivationSource
+from doubles import CHUNK, FakeAudioDevices, ManualActivationSource, cara_host
 from harnessed import Plugin, hook
 from harnessed.testing import ScriptedModel
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.audio import AudioFormat, BufferedAudio, Devices
 from cara.extensions.speakers import SpeakerIdentification
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
@@ -118,11 +118,11 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
         VoiceTurns(),
     ]
     model = ScriptedModel(["Hallo."] * len(probes))
-    agent = CaraAgent(model, runtime_plugins=plugins)
+    host = cara_host(model, host_plugins=plugins)
 
     async def run():
         async with asyncio.timeout(30):
-            await agent.run()
+            await run_channels(host)
 
     asyncio.run(run())
     assert [match.name for match in results] == ["Hedda", "Stefan", None] * 2

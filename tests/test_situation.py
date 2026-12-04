@@ -2,11 +2,11 @@ import asyncio
 from datetime import datetime
 from pathlib import Path
 
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.clock import Clock
 from cara.situation import Situation, SituationalAwareness
 from cara.threads import ThreadSettings, ThreadStore
@@ -57,14 +57,14 @@ def _run(
     situational_awareness = SituationalAwareness(situation)
     scripted_prompts = ScriptedPrompts(*prompts)
     plugins = [situational_awareness] if clock is None else [situational_awareness, clock]
-    agent = CaraAgent(
+    host = cara_host(
         model,
         plugins=plugins,
-        runtime_plugins=[scripted_prompts],
+        host_plugins=[scripted_prompts],
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 def _reports(request: ModelRequest) -> list[str]:

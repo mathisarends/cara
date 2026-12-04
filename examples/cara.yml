@@ -18,6 +18,12 @@ llms:
   # minimal, low, medium, high, xhigh and max; reasoning_effort is the one
   # she starts with. Cara refuses to start with an effort the model rejects.
   # Leave both out to let the provider decide.
+  # The listed model that speaks a short acknowledgement while Cara works on
+  # the answer. It runs without reasoning, so it must allow the effort none.
+  # Pick the one on the same account as default, e.g. codex-gpt-6-luna for a
+  # Codex default. null acknowledges only your corrections. Default:
+  # gpt-6-luna.
+  acknowledgements: gpt-6-luna
   models:
     - name: gpt-6.2-sol
       model: openai:gpt-6.2-sol
@@ -106,6 +112,21 @@ turn_taking:
   # The lower confidence, from 0.3 up to end_confidence, at which your turn
   # has likely ended and the early response starts.
   likely_end_confidence: 0.5
+  # Seconds Cara waits for you to start speaking once she listens.
+  speech_start_timeout_seconds: 8
+wake_word:
+  # The phrase that makes Cara listen: alexa_v0.1, hey_jarvis_v0.1,
+  # hey_mycroft_v0.1 or hey_marvin_v0.1.
+  wake_word: hey_mycroft_v0.1
+  # How sure the detector must be, from 0 to 1. Higher misses more often;
+  # lower wakes Cara on similar sounds.
+  sensitivity: 0.5
+deepgram:
+  # The Flux model that recognizes what you say.
+  stt_model: flux-general-multi
+  # The Aura voice Cara speaks with. Pick one in her reply language, e.g.
+  # aura-2-thalia-en for English.
+  tts_model: aura-2-viktoria-de
 # Optional. Omit rooms for the original single-room setup. Output names
 # reference audio.outputs. A room can have lights or speakers without a mic.
 # With rooms enabled, assign each configured microphone exactly once and give

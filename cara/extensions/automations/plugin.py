@@ -92,11 +92,10 @@ _HEARTBEAT_INSTRUCTIONS = (
 class AutomationTools(Plugin):
     """Let Cara schedule reminders and routines and hand off background tasks."""
 
-    def __init__(
-        self, scheduler: Scheduler, room_routing: RoomRouting | None = None
-    ) -> None:
+    _scheduler = needs(Scheduler)
+
+    def __init__(self, room_routing: RoomRouting | None = None) -> None:
         super().__init__()
-        self._scheduler = scheduler
         self._room_routing = room_routing
 
     def instructions(self) -> SystemPrompt:
@@ -222,11 +221,10 @@ class AutomationTools(Plugin):
 class AlarmTools(Plugin):
     """Let Cara wake the user on alarm schedules they can change day by day."""
 
-    def __init__(
-        self, scheduler: Scheduler, room_routing: RoomRouting | None = None
-    ) -> None:
+    _scheduler = needs(Scheduler)
+
+    def __init__(self, room_routing: RoomRouting | None = None) -> None:
         super().__init__()
-        self._scheduler = scheduler
         self._room_routing = room_routing
 
     def instructions(self) -> SystemPrompt:
@@ -333,9 +331,7 @@ class AlarmTools(Plugin):
 class TaskQuestions(Plugin):
     """Let a background task ask the user a question through Cara."""
 
-    def __init__(self, scheduler: Scheduler) -> None:
-        super().__init__()
-        self._scheduler = scheduler
+    _scheduler = needs(Scheduler)
 
     @tool(timeout_seconds=_ASK_USER_TIMEOUT_SECONDS)
     async def ask_user(self, question: str, *, context: Inject[ToolContext]) -> str:
@@ -360,9 +356,7 @@ class TaskQuestions(Plugin):
 class HeartbeatTools(Plugin):
     """Let Cara pause her scheduled checks and hear what they found."""
 
-    def __init__(self, heartbeat: Heartbeat) -> None:
-        super().__init__()
-        self._heartbeat = heartbeat
+    _heartbeat = needs(Heartbeat)
 
     def instructions(self) -> SystemPrompt:
         return SystemPrompt(_HEARTBEAT_INSTRUCTIONS)
@@ -410,7 +404,11 @@ class HeartbeatTools(Plugin):
 
 
 class Automations(Plugin):
-    """Carry out due automations and heartbeat checks for as long as the agent runs."""
+    """Carry out due automations and heartbeat checks for as long as the agent runs.
+
+    It provides the ``Scheduler``, and the ``Heartbeat`` when there is one, to
+    the plugins that schedule and inspect them.
+    """
 
     _proactive_prompts = needs(ProactivePrompts)
     _isolated_turns = needs(IsolatedTurns)
@@ -425,6 +423,9 @@ class Automations(Plugin):
 
     async def setup(self, scope: PluginScope) -> None:
         await scope.enter(self._scheduler)
+        scope.provide(Scheduler, self._scheduler)
+        if self._heartbeat is not None:
+            scope.provide(Heartbeat, self._heartbeat)
         runner = self._scheduler.run(
             self._proactive_prompts, self._isolated_turns, self._background_work
         )

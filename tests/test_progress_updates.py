@@ -2,7 +2,7 @@ import asyncio
 from datetime import timedelta
 from pathlib import Path
 
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed import Plugin, tool
 from harnessed.models import (
     AssistantMessage,
@@ -15,7 +15,7 @@ from harnessed.models import (
 )
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.progress_updates import ProgressUpdates
 from cara.threads import ThreadStore
 
@@ -60,13 +60,13 @@ def _run(model: ScriptedModel, directory: Path, prompt: str) -> None:
     progress_updates = ProgressUpdates(silence=timedelta(seconds=0.2))
     research = Research()
     scripted_prompts = ScriptedPrompts(prompt)
-    agent = CaraAgent(
+    host = cara_host(
         model,
         plugins=[progress_updates, research],
-        runtime_plugins=[scripted_prompts],
+        host_plugins=[scripted_prompts],
         thread_store=thread_store,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 def _nudges(request: ModelRequest) -> list[UserMessage]:
