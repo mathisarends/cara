@@ -1,6 +1,7 @@
 from datetime import date
 
 import httpx2
+from harnessed.tracing import traced
 from pydantic import AliasPath, BaseModel, Field
 
 from cara.extensions.weather.coordinates import Coordinates
@@ -34,6 +35,7 @@ class Wttr:
     def __init__(self, *, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
 
+    @traced
     async def __call__(self, coordinates: Coordinates) -> Forecast:
         point = f"{coordinates.latitude:.3f},{coordinates.longitude:.3f}"
         response = await self._http_client.get(

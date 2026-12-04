@@ -1,12 +1,14 @@
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
 
 import pytest
 from doubles import Calculator, MemoryRecorder, TextSynthesizer, TextTranscriber
-from harnessed import Agent
+from harnessed import Agent, Plugin, hook
+from harnessed.kernel import Emit, Scope
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import LiveThread
@@ -65,7 +67,7 @@ def test_turn_log_redacts_secrets_from_the_environment(tracing, tmp_path):
 def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
     recorder = MemoryRecorder()
 
-    async def run() -> backend.TurnRef:
+    async def converse() -> backend.TurnRef:
         model = ScriptedModel(["Es ist zwölf."])
         agent = Agent(model=model, plugins=[tracing.agent_tracer()])
         live_thread = LiveThread(agent)
@@ -76,9 +78,8 @@ def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
             live_thread,
             1,
             recorder=recorder,
-            tracer=tracing.voice_tracer(),
         )
-        async with asyncio.timeout(_TIMEOUT_SECONDS), AsyncExitStack() as resources:
+        async with AsyncExitStack() as resources:
             resources.push_async_callback(live_thread.close)
             resources.push_async_callback(turns.close)
             audio = turns.output_audio()
@@ -92,7 +93,17 @@ def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
             await turns.playback_completed(turn)
             return turn
 
-    turn = asyncio.run(run())
+    turns: list[backend.TurnRef] = []
+
+    async def run() -> None:
+        # Cara's voice loop runs in a hook of the runtime scope, as here.
+        conversation = _Conversation(converse, turns)
+        async with asyncio.timeout(_TIMEOUT_SECONDS), Scope() as scope:
+            await scope.install([tracing.runtime_tracer(), conversation], strict=True)
+            await scope.dispatch(_Converse())
+
+    asyncio.run(run())
+    (turn,) = turns
 
     (line,) = _logged_lines(tracing, tmp_path)
     voice = line["voice"]
@@ -108,10 +119,30 @@ def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
     question = {"role": "user", "content": "Wie spät ist es?"}
     assert question in model_call["messages"]
     assert model_call["response"] == {"role": "assistant", "content": "Es ist zwölf."}
-    trace_ids = {recording.trace_id for recording in recorder.recordings}
-    assert trace_ids == {line["trace_id"]}
+    assert voice["first_audio_ms"] is not None
     roles = {recording.role for recording in recorder.recordings}
     assert roles == {RecordingRole.USER, RecordingRole.ASSISTANT}
+
+
+class _Converse(Emit):
+    pass
+
+
+class _Conversation(Plugin):
+    def __init__(
+        self,
+        converse: Callable[[], Awaitable[backend.TurnRef]],
+        turns: list[backend.TurnRef],
+    ) -> None:
+        super().__init__()
+        # Passed in, since harnessed activates its own instance from these arguments.
+        self._converse = converse
+        self._turns = turns
+
+    @hook(_Converse)
+    async def _run(self, event: _Converse) -> None:
+        turn = await self._converse()
+        self._turns.append(turn)
 
 
 def _run_agent_turn(model: ScriptedModel, tracing: Tracing, prompt: str) -> None:

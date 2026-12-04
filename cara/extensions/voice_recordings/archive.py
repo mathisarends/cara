@@ -23,8 +23,6 @@ class RecordingMetadata(BaseModel):
     room_id: str | None
     speaker: str | None
     interrupted: bool
-    # The trace of the voice turn, with what the model saw and answered.
-    trace_id: str | None
 
 
 class RecordingArchive:
@@ -100,6 +98,5 @@ def _metadata(recording: VoiceRecording) -> bytes:
         room_id=recording.room_id,
         speaker=recording.speaker,
         interrupted=recording.interrupted,
-        trace_id=recording.trace_id,
     )
     return metadata.model_dump_json(indent=2).encode()

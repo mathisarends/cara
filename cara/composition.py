@@ -183,8 +183,9 @@ def create_agent() -> CaraAgent:
         agent_tracer = tracing.agent_tracer()
         session_plugins.append(agent_tracer)
         task_plugins.append(agent_tracer)
-        voice_tracer = tracing.voice_tracer()
-        runtime_plugins.append(voice_tracer)
+        # Voice turns and functions marked as traced outside the sessions.
+        runtime_tracer = tracing.runtime_tracer()
+        runtime_plugins.append(runtime_tracer)
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
     return CaraAgent(

@@ -13,7 +13,6 @@ from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
 from .recording import VOICE_RECORDER
 from .runtime import VoiceRuntime
 from .spoken import SpokenTurns, VoiceBackend
-from .tracing import VOICE_TRACER
 from .turn_taking import EarlyResponse
 
 
@@ -46,7 +45,6 @@ class SpokenConversation(Plugin):
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
     _recorder = observes(VOICE_RECORDER)
-    _tracer = observes(VOICE_TRACER)
 
     def __init__(
         self,
@@ -69,7 +67,6 @@ class SpokenConversation(Plugin):
             acknowledge=self._acknowledge,
             early_response=self._early_response,
             recorder=self._recorder,
-            tracer=self._tracer,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)

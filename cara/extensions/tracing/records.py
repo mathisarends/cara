@@ -3,17 +3,12 @@ from datetime import datetime
 from typing import Any, Self
 
 from opentelemetry.sdk.trace import ReadableSpan
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from .attributes import (
-    AGENT_TURN_SPAN,
-    INPUT_VALUE,
-    MODEL_SPAN,
-    OUTPUT_VALUE,
-    SESSION_ID,
-    TOOL_SPAN,
+from cara.voice import (
     VOICE_ASSISTANT_AUDIO,
     VOICE_CONVERSATION_ID,
+    VOICE_FIRST_AUDIO_MS,
     VOICE_INITIATED_BY,
     VOICE_ROOM_ID,
     VOICE_SPEAKER,
@@ -23,6 +18,15 @@ from .attributes import (
     VOICE_TURN_SPAN,
     VOICE_USER_AUDIO,
 )
+
+from .attributes import (
+    AGENT_TURN_SPAN,
+    INPUT_VALUE,
+    MODEL_SPAN,
+    OUTPUT_VALUE,
+    SESSION_ID,
+    TOOL_SPAN,
+)
 from .messages import JsonText, LoggedMessage, messages_from_attributes
 
 # Records read span attributes by their exported names and are written with
@@ -30,41 +34,44 @@ from .messages import JsonText, LoggedMessage, messages_from_attributes
 _FROM_ATTRIBUTES = ConfigDict(frozen=True, validate_by_alias=True)
 
 
-class TokenUsage(BaseModel):
-    """Tokens and cost of one model call, or of all model calls in an agent turn."""
+class ModelCallUsage(BaseModel):
+    """Tokens and cost of one model call, as the provider reported them."""
 
     model_config = _FROM_ATTRIBUTES
 
     input_tokens: int | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "llm.token_count.prompt", "harnessed.usage.input_tokens"
-        ),
+        default=None, validation_alias="llm.token_count.prompt"
     )
     output_tokens: int | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "llm.token_count.completion", "harnessed.usage.output_tokens"
-        ),
+        default=None, validation_alias="llm.token_count.completion"
     )
     cache_read_tokens: int | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "llm.token_count.prompt_details.cache_read",
-            "harnessed.usage.cache_read_tokens",
-        ),
+        default=None, validation_alias="llm.token_count.prompt_details.cache_read"
     )
     reasoning_tokens: int | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "llm.token_count.completion_details.reasoning",
-            "harnessed.usage.reasoning_tokens",
-        ),
+        default=None, validation_alias="llm.token_count.completion_details.reasoning"
     )
-    cost: float | None = Field(
-        default=None,
-        validation_alias=AliasChoices("llm.cost.total", "harnessed.usage.cost"),
+    cost: float | None = Field(default=None, validation_alias="llm.cost.total")
+
+
+class TurnUsage(BaseModel):
+    """Tokens and cost of all model calls in an agent turn, summed by harnessed."""
+
+    model_config = _FROM_ATTRIBUTES
+
+    input_tokens: int | None = Field(
+        default=None, validation_alias="harnessed.usage.input_tokens"
     )
+    output_tokens: int | None = Field(
+        default=None, validation_alias="harnessed.usage.output_tokens"
+    )
+    cache_read_tokens: int | None = Field(
+        default=None, validation_alias="harnessed.usage.cache_read_tokens"
+    )
+    reasoning_tokens: int | None = Field(
+        default=None, validation_alias="harnessed.usage.reasoning_tokens"
+    )
+    cost: float | None = Field(default=None, validation_alias="harnessed.usage.cost")
 
 
 class ModelCallRecord(BaseModel):
@@ -84,7 +91,7 @@ class ModelCallRecord(BaseModel):
     )
     response: LoggedMessage | None
     tools: tuple[str, ...]
-    usage: TokenUsage
+    usage: ModelCallUsage
 
     @classmethod
     def from_span(cls, span: ReadableSpan) -> Self:
@@ -92,7 +99,7 @@ class ModelCallRecord(BaseModel):
         messages = messages_from_attributes(attributes, "llm.input_messages")
         responses = messages_from_attributes(attributes, "llm.output_messages")
         tools = _offered_tools(attributes)
-        usage = TokenUsage.model_validate(attributes)
+        usage = ModelCallUsage.model_validate(attributes)
         return cls.model_validate(
             {
                 **attributes,
@@ -139,7 +146,7 @@ class AgentTurnRecord(BaseModel):
     outcome: str | None = Field(default=None, validation_alias="harnessed.outcome")
     input: JsonText = Field(default=None, validation_alias=INPUT_VALUE)
     output: JsonText = Field(default=None, validation_alias=OUTPUT_VALUE)
-    usage: TokenUsage
+    usage: TurnUsage
     model_calls: tuple[ModelCallRecord, ...]
     tool_calls: tuple[ToolCallRecord, ...]
 
@@ -153,7 +160,7 @@ class AgentTurnRecord(BaseModel):
         tool_calls = [
             ToolCallRecord.from_span(span) for span in inner if span.name == TOOL_SPAN
         ]
-        usage = TokenUsage.model_validate(attributes)
+        usage = TurnUsage.model_validate(attributes)
         return cls.model_validate(
             {
                 **attributes,
@@ -185,6 +192,10 @@ class VoiceTurnRecord(BaseModel):
     spoken_text: str | None = Field(default=None, validation_alias=VOICE_SPOKEN_TEXT)
     assistant_audio: str | None = Field(
         default=None, validation_alias=VOICE_ASSISTANT_AUDIO
+    )
+    # From the final transcript to the first synthesized audio.
+    first_audio_ms: int | None = Field(
+        default=None, validation_alias=VOICE_FIRST_AUDIO_MS
     )
 
     @classmethod

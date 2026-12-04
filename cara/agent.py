@@ -31,6 +31,7 @@ from harnessed.kernel import Emit, Scope
 from harnessed.models import Decision, Model, StopReason, UserMessage
 from harnessed.runtime.handles import RunHandle, RunStream
 from harnessed.sessions import SessionStore
+from harnessed.tracing import traced
 
 from .situation import VOICE_ORIGIN
 from .threads import ThreadSettings, ThreadStore
@@ -245,6 +246,7 @@ class LiveThread:
         if self.state is not state:
             raise RuntimeError(f"Cannot {action} while the thread is {self.state}")
 
+    @traced
     async def _session_for_origin(self) -> Session:
         origin = VOICE_ORIGIN.get()
         thread_scope = origin.thread_scope if origin is not None else None

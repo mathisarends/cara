@@ -114,6 +114,8 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
 
 def _bucket_url(settings: VoiceRecordingSettings) -> str:
     """Where a recording's audio can be fetched once it is stored."""
+    if settings.audio_url is not None:
+        return settings.audio_url.rstrip("/")
     scheme = "https" if settings.secure else "http"
     return f"{scheme}://{settings.endpoint}/{settings.bucket}"
 

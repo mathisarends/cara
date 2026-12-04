@@ -10,7 +10,6 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from .settings import TracingSettings
 from .turn_log import TurnLog
-from .voice import VoiceTurnTracing
 
 
 class Tracing:
@@ -18,8 +17,9 @@ class Tracing:
 
     A voice turn is the root of its trace, and the agent turns it starts are
     its children. Background work without a voice turn has the agent turn as
-    its root. Spans are exported at process exit, after the last session
-    closed, so the final turn is not lost.
+    its root. Functions marked with harnessed's ``traced`` add spans of their
+    own wherever a tracer is installed. Spans are exported at process exit,
+    after the last session closed, so the final turn is not lost.
     """
 
     def __init__(self, settings: TracingSettings, traces_directory: Path) -> None:
@@ -57,9 +57,12 @@ class Tracing:
             max_span_attributes=_MAX_SPAN_ATTRIBUTES,
         )
 
-    def voice_tracer(self) -> VoiceTurnTracing:
-        """A runtime plugin that makes each voice turn the root of its trace."""
-        return VoiceTurnTracing(self._tracer_provider)
+    def runtime_tracer(self) -> OpenTelemetryTracer:
+        """A runtime plugin that traces the voice turns and what runs outside sessions."""
+        return OpenTelemetryTracer(
+            tracer_provider=self._tracer_provider,
+            max_span_attributes=_MAX_SPAN_ATTRIBUTES,
+        )
 
     def flush(self) -> None:
         """Export every finished span now."""

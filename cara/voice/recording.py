@@ -41,8 +41,6 @@ class VoiceRecording:
     room_id: str | None = None
     speaker: str | None = None
     interrupted: bool = False
-    # The trace of the voice turn, to find what the model saw and answered.
-    trace_id: str | None = None
 
 
 class VoiceRecorder(Protocol):

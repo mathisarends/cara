@@ -3,7 +3,6 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import (
-    AliasChoices,
     AliasPath,
     BaseModel,
     BeforeValidator,
@@ -56,18 +55,23 @@ class RequestedToolCall(BaseModel):
 
 
 class LoggedMessage(BaseModel):
-    """A message as the model saw it: its text or parts, and the tool calls it carries."""
+    """A message as the model saw it, with the tool calls it carries.
+
+    A message holds either plain ``content`` or a list of ``parts``, such as
+    text beside an image.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     role: str
-    content: str | tuple[ContentPart, ...] | None = Field(
-        default=None, validation_alias=AliasChoices("content", "contents")
+    content: str | None = None
+    parts: tuple[ContentPart, ...] | None = Field(
+        default=None, validation_alias="contents"
     )
     tool_calls: tuple[RequestedToolCall, ...] | None = None
     tool_call_id: str | None = None
 
-    @field_validator("content", mode="before")
+    @field_validator("parts", mode="before")
     @classmethod
     def _content_parts(cls, value: Any) -> Any:
         if isinstance(value, dict):
