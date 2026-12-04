@@ -76,3 +76,29 @@ def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     assert not (skills / "timer").exists()
     (kept_timer,) = (versions / "timer").glob("*.md")
     assert kept_timer.read_text(encoding="utf-8") == _TIMER
+
+
+def test_a_loaded_skill_comes_before_the_users_latest_words(tmp_path):
+    skills = tmp_path / "skills"
+    (skills / "music").mkdir(parents=True)
+    (skills / "music" / "SKILL.md").write_text(_MUSIC, encoding="utf-8")
+    model = ScriptedModel(
+        [call("load_skill", name="music"), reply("Läuft."), reply("Gern.")]
+    )
+    plugins = [
+        LocalWorkspace(root=tmp_path),
+        WorkspaceSkills(SkillFiles(skills, tmp_path / "versions"), tmp_path),
+    ]
+    agent = Agent(model=model, plugins=plugins)
+
+    async def scenario():
+        async with agent.session() as session:
+            await session.run("Spiel Musik.")
+            await session.run("Danke.")
+
+    asyncio.run(scenario())
+
+    # The model would answer whatever comes last, so the user's words do.
+    *_, loaded, thanks = model.requests[-1].messages
+    assert loaded.id == "skill:music"
+    assert thanks.text == "Danke."
