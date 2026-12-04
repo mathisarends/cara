@@ -53,7 +53,7 @@ SILENT = (
     "Erzähl mir einen kurzen Witz.",
     "Was ist die Hauptstadt von Frankreich?",
     "Was ist ein Schwarzes Loch?",
-    "Münster.",
+    "Freiburg.",
     "Hamburg.",
     "Ja, gerne.",
     "Nein, lass mal.",

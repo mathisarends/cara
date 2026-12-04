@@ -6,7 +6,7 @@ from cara.voice import SpeechRule, check_speech
 def test_a_natural_spoken_reply_passes():
     reply = (
         "Es ist 11:39 Uhr. Dein Wecker klingelt am Montag um halb sieben, "
-        "und morgen wird es in Münster neblig bei minus einem bis sechs Grad."
+        "und morgen wird es in Freiburg neblig bei minus einem bis sechs Grad."
     )
 
     assert check_speech(reply) == []

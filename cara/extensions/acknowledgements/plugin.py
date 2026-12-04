@@ -34,7 +34,7 @@ _INSTRUCTIONS = (
     "result, answer the request or ask a question; Cara does that. Return SKIP "
     "for greetings, thanks, goodbyes, small talk, jokes, general knowledge and "
     "opinions. Also return SKIP when the words only make sense as a reply to "
-    "something Cara said before, such as a bare place name like “Münster.”, "
+    "something Cara said before, such as a bare place name like “Freiburg.”, "
     "“Ja, gerne.” or “Und das andere?”. Output only the spoken sentence or SKIP."
 )
 _STEERING_INSTRUCTIONS = (

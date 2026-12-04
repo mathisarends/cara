@@ -84,8 +84,8 @@ def test_find_place_narrows_a_town_by_the_country_after_the_comma(monkeypatch):
     async def respond(transport, request):
         searched.append(dict(request.url.params))
         results = [
-            found("Munster", "Frankreich", "FR", 48.0),
-            found("Münster", "Deutschland", "DE", 51.96),
+            found("Freiburg", "Schweiz", "CH", 46.8),
+            found("Freiburg", "Deutschland", "DE", 47.99),
         ]
         return httpx2.Response(200, json={"results": results})
 
@@ -93,13 +93,13 @@ def test_find_place_narrows_a_town_by_the_country_after_the_comma(monkeypatch):
 
     async def exercise():
         async with mount_plugin(Weather("de")) as plugin:
-            narrowed = await plugin.find_place("Münster, Deutschland")
-            unknown = await plugin.find_place("Münster, Westfalen")
+            narrowed = await plugin.find_place("Freiburg, Deutschland")
+            unknown = await plugin.find_place("Freiburg, Westfalen")
         return narrowed, unknown
 
     narrowed, unknown = asyncio.run(exercise())
 
     assert [place.country_code for place in narrowed] == ["DE"]
     assert len(unknown) == 2
-    assert searched[0]["name"] == "Münster"
+    assert searched[0]["name"] == "Freiburg"
     assert searched[0]["language"] == "de"

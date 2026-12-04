@@ -26,7 +26,7 @@ class Weather(Plugin):
     """Look up places and their weather.
 
     ``language`` is the ISO 639-1 code for place and country names, so a
-    German user finds "Münster, Deutschland".
+    German user finds "Freiburg, Deutschland".
     """
 
     def __init__(self, language: str | None = None) -> None:
