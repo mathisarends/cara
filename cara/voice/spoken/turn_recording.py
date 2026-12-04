@@ -2,6 +2,8 @@ import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
 
+from harnessed.tracing import Span
+
 from cara.audio import AudioFormat
 from cara.voice.recording import (
     RecordedConversation,
@@ -9,6 +11,7 @@ from cara.voice.recording import (
     VoiceRecorder,
     VoiceRecording,
 )
+from cara.voice.tracing import record_audio
 
 from .models import TurnRef
 
@@ -16,7 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 class TurnRecording:
-    """Collects one side of a voice turn and hands it to the recorder once."""
+    """Collects one side of a voice turn and hands it to the recorder once.
+
+    The turn's span learns where the audio is stored.
+    """
 
     def __init__(
         self,
@@ -27,8 +33,10 @@ class TurnRecording:
         role: RecordingRole,
         audio_format: AudioFormat,
         room_id: str | None,
+        turn_span: Span,
     ) -> None:
         self._recorder = recorder
+        self._turn_span = turn_span
         self._conversation = conversation
         self._turn = turn
         self._role = role
@@ -70,7 +78,9 @@ class TurnRecording:
             interrupted=interrupted,
         )
         try:
-            self._recorder.record(recording)
+            location = self._recorder.record(recording)
+            if location is not None:
+                record_audio(self._turn_span, self._role, location, recording.text)
         except Exception:
             # A recorder fault must never end the turn it records.
             logger.exception(

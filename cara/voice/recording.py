@@ -44,8 +44,12 @@ class VoiceRecording:
 
 
 class VoiceRecorder(Protocol):
-    def record(self, recording: VoiceRecording) -> None:
-        """Keep the recording; must return without waiting for storage."""
+    def record(self, recording: VoiceRecording) -> str | None:
+        """Keep the recording and return where its audio will be.
+
+        Must return without waiting for storage. Returns None when the
+        recording is dropped.
+        """
 
 
 VOICE_RECORDER = Key[VoiceRecorder]("cara.voice.recorder")

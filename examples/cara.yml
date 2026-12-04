@@ -177,8 +177,22 @@ voice_recordings:
   # Keep what Cara heard and said, to review recognition and microphone
   # placement: per turn a WAV file and a JSON file with the transcript or the
   # spoken text, grouped by day and conversation. Any S3-compatible store
-  # works, such as MinIO or SeaweedFS. Unset (the default) records nothing.
+  # works, such as SeaweedFS or MinIO. Unset (the default) records nothing.
   # The keys come from RECORDINGS_S3_ACCESS_KEY and RECORDINGS_S3_SECRET_KEY.
-  # endpoint: localhost:9000
+  # endpoint: localhost:8333
   bucket: cara-recordings
   secure: false
+  # Where the audio links in traces point. SeaweedFS's filer serves the files
+  # without signed requests; unset, links point at the S3 endpoint.
+  # audio_url: http://localhost:8888/buckets/cara-recordings
+tracing:
+  # Trace every turn: what was heard and said, with links to the voice
+  # recordings, each model call with the full context the model saw, and
+  # each tool call with its arguments and result. Secrets from environment
+  # variables named like *KEY, *TOKEN, *SECRET or *PASSWORD are redacted.
+  # Send the traces to Arize Phoenix or another OTLP/HTTP collector:
+  # endpoint: http://localhost:6006/v1/traces
+  project: cara
+  # Also write each finished trace as one JSON line to
+  # ~/.cara/traces/turns-<date>.jsonl, for agents and evals to read.
+  turn_log: false

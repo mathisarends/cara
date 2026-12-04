@@ -9,6 +9,7 @@ from harnessed.models import (
     SystemMessage,
     UserMessage,
 )
+from harnessed.tracing import traced
 
 from cara.llms.reasoning import REASONING_EFFORT_SETTING
 from cara.voice import ACKNOWLEDGE, reply_language_instruction
@@ -58,6 +59,7 @@ class SpokenAcknowledgements(Plugin):
             await scope.enter(self._acknowledgement_model)
         scope.provide(ACKNOWLEDGE, self._acknowledge)
 
+    @traced
     async def _acknowledge(
         self, transcript: str, *, steering: bool = False
     ) -> str | None:

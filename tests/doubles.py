@@ -17,6 +17,8 @@ from cara.audio import (
     AudioInput,
     AudioOutput,
 )
+from cara.speech import FinalTranscript, SpeechDetected
+from cara.voice import VoiceRecording
 from cara.voice.activation import Activation, ActivationSource
 from cara.voice.hooks import BargeInSignal
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
@@ -307,3 +309,38 @@ class Calculator(Plugin):
     def add(self, left: int, right: int) -> int:
         """Add two integers."""
         return left + right
+
+
+class TextTranscriber:
+    """Recognizes each audio frame as the text it is encoded from."""
+
+    async def recognize(
+        self, audio: AsyncIterator[bytes]
+    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
+        async for frame in audio:
+            yield SpeechDetected()
+            yield FinalTranscript(frame.decode())
+
+
+class TextSynthesizer:
+    """Synthesizes each phrase as its encoded text."""
+
+    output_format = AudioFormat()
+
+    def warm_up(self) -> None:
+        pass
+
+    async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
+        async for phrase in phrases:
+            yield phrase.encode()
+
+
+class MemoryRecorder:
+    """Keeps recordings in memory, at a location named after turn and role."""
+
+    def __init__(self) -> None:
+        self.recordings: list[VoiceRecording] = []
+
+    def record(self, recording: VoiceRecording) -> str:
+        self.recordings.append(recording)
+        return f"memory://{recording.turn_id}/{recording.role}.wav"

@@ -1,4 +1,5 @@
 import httpx2
+from harnessed.tracing import traced
 from pydantic import BaseModel, Field
 
 from .coordinates import Coordinates
@@ -18,6 +19,7 @@ class OpenMeteoGeocoding:
     def __init__(self, *, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
 
+    @traced
     async def __call__(self, place: str) -> list[Place]:
         response = await self._http_client.get(
             "https://geocoding-api.open-meteo.com/v1/search",

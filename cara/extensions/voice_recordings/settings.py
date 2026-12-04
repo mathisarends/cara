@@ -20,3 +20,7 @@ class VoiceRecordingSettings(BaseModel):
     # Use HTTPS; a store on the local network usually speaks plain HTTP.
     secure: bool = False
     region: str | None = None
+    # Where links in traces fetch a recording's audio, such as SeaweedFS's
+    # filer at http://localhost:8888/buckets/cara-recordings, which serves
+    # files without signed requests. Unset, they point at the S3 endpoint.
+    audio_url: str | None = None
