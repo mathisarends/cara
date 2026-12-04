@@ -23,6 +23,7 @@ class RecordingMetadata(BaseModel):
     room_id: str | None
     speaker: str | None
     interrupted: bool
+    heard_text: str | None
 
 
 class RecordingArchive:
@@ -97,5 +98,6 @@ def _metadata(recording: VoiceRecording) -> bytes:
         room_id=recording.room_id,
         speaker=recording.speaker,
         interrupted=recording.interrupted,
+        heard_text=recording.heard_text,
     )
     return metadata.model_dump_json(indent=2).encode()

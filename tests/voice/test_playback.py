@@ -194,3 +194,36 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
         assert read_level(turn.id) == 0
 
     asyncio.run(run())
+
+
+def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None:
+    class BufferedSpeaker(RecordingAudioOutput):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fetched = asyncio.Event()
+
+        async def wait_for_playout(self) -> None:
+            await self.fetched.wait()
+
+    async def run() -> tuple[float, float]:
+        speaker = BufferedSpeaker()
+        controller, _ = _controller(speaker)
+        turn = TurnRef(UUID(int=19))
+        await controller.select(turn)
+        # A whole second reaches a network speaker before it starts playing.
+        await controller.accept(BackendAudioFrame(turn, bytes(48_000)))
+        await settle()
+        speaker.fetched.set()
+        await asyncio.sleep(0.2)
+        played_while_playing = await controller.interrupt()
+        speaker.fetched = asyncio.Event()
+        second = TurnRef(UUID(int=20))
+        await controller.select(second)
+        await controller.accept(BackendAudioFrame(second, bytes(48_000)))
+        await settle()
+        played_before_playout = await controller.interrupt()
+        return played_while_playing, played_before_playout
+
+    played_while_playing, played_before_playout = asyncio.run(run())
+    assert 0.15 < played_while_playing < 0.5
+    assert played_before_playout == 0

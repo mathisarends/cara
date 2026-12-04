@@ -25,6 +25,16 @@ class StartedTurn:
 
 
 @dataclass(frozen=True, slots=True)
+class Interruption:
+    """The user took the floor while the assistant was responding."""
+
+    # Where the user took the floor in the captured audio.
+    sequence: int
+    # How much of the response's audio had played by then.
+    played_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
 class ConversationStarted:
     pass
 
