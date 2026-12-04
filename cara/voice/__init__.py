@@ -26,6 +26,8 @@ from .recording import (
 from .replies import SpokenReplies
 from .speech_check import SpeechFinding, SpeechRule, check_speech
 from .tracing import (
+    ACKNOWLEDGEMENT_RAW_TEXT,
+    ACKNOWLEDGEMENT_VERDICT,
     VOICE_ACKNOWLEDGEMENT,
     VOICE_ACKNOWLEDGEMENT_MS,
     VOICE_ACKNOWLEDGEMENT_OUTCOME,
@@ -52,6 +54,8 @@ from .turn_taking import EarlyResponse, TurnTakingSettings
 
 __all__ = [
     "ACKNOWLEDGE",
+    "ACKNOWLEDGEMENT_RAW_TEXT",
+    "ACKNOWLEDGEMENT_VERDICT",
     "VOICE_ACKNOWLEDGEMENT",
     "VOICE_ACKNOWLEDGEMENT_MS",
     "VOICE_ACKNOWLEDGEMENT_OUTCOME",

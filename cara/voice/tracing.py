@@ -36,6 +36,10 @@ VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
 VOICE_ACKNOWLEDGEMENT_OUTCOME = "cara.voice.acknowledgement_outcome"
 VOICE_ACKNOWLEDGEMENT = "cara.voice.acknowledgement"
 VOICE_ACKNOWLEDGEMENT_MS = "cara.voice.acknowledgement_ms"
+# On the span of the acknowledgement itself: what its model wrote, and why
+# that was used or not (usable, skip, too long, stopped: <reason>).
+ACKNOWLEDGEMENT_RAW_TEXT = "cara.acknowledgement.raw_text"
+ACKNOWLEDGEMENT_VERDICT = "cara.acknowledgement.verdict"
 
 
 def voice_turn_span(

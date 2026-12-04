@@ -13,7 +13,12 @@ from harnessed.models import (
 from harnessed.tracing import record, traced
 
 from cara.llms.reasoning import REASONING_EFFORT_SETTING
-from cara.voice import ACKNOWLEDGE, reply_language_instruction
+from cara.voice import (
+    ACKNOWLEDGE,
+    ACKNOWLEDGEMENT_RAW_TEXT,
+    ACKNOWLEDGEMENT_VERDICT,
+    reply_language_instruction,
+)
 
 _INSTRUCTIONS = (
     "You are Cara's voice while she works on a request. Cara uses her tools "
@@ -21,7 +26,8 @@ _INSTRUCTIONS = (
     "now or about their own things: the home and its devices, music, weather, "
     "the time, reminders, alarms, their history and data, or her settings. "
     "That takes a moment, so say in one short sentence that you are on it, "
-    "with a detail from the user's words. For example, when replying in "
+    "with a detail from the user's words. Write times and numbers in words, "
+    "the way they are spoken. For example, when replying in "
     "German, answer “Regnet es heute in Köln?” with “Ich schau nach dem Regen "
     "in Köln.”, “Mach das Licht aus.” with “Ich mach das Licht aus.” and "
     "“Spiel was Ruhiges.” with “Ich such dir was Ruhiges raus.” Never give a "
@@ -38,15 +44,11 @@ _STEERING_INSTRUCTIONS = (
     "context, answer the request, or claim it is complete. Output only the sentence."
 )
 _MAX_CHARACTERS = 160
-# On the acknowledgement's span: what the model wrote, and why it was or was not
-# used, so a silent or late acknowledgement can be traced to its cause.
-_RAW_TEXT = "cara.acknowledgement.raw_text"
-_VERDICT = "cara.acknowledgement.verdict"
 # Codex models can say their sentence first as a preamble and then again as
-# their final answer. Both reach Cara as one text, at most a line break apart,
-# so the final answer is the last line, from the last sentence end that a
-# capital letter directly follows.
-_PART_SEAM = re.compile(r"(?<=[.!?…])(?=[A-ZÄÖÜ])")
+# their final answer, or follow it with SKIP or a derailed ramble. All of it
+# reaches Cara as one text, so the first part, up to a line break or a sentence
+# end that a capital letter directly follows, is the acknowledgement.
+_PART_END = re.compile(r"\n|(?<=[.!?…])(?=[A-ZÄÖÜ])")
 
 
 class SpokenAcknowledgements(Plugin):
@@ -90,29 +92,50 @@ class SpokenAcknowledgements(Plugin):
             settings=self._settings,
         )
         async with self._acknowledgement_model.stream(request) as stream:
-            written: list[str] = []
+            written = ""
             async for chunk in stream:
-                written.append(chunk.text)
-                # Room for the sentence twice; see _PART_SEAM.
-                if sum(map(len, written)) > 2 * _MAX_CHARACTERS:
-                    record(**{_RAW_TEXT: "".join(written), _VERDICT: "too long"})
+                written += chunk.text
+                # What follows the first part need not arrive.
+                part = _first_part(written)
+                if part is not None:
+                    return _spoken(part, written)
+                if len(written.strip()) > _MAX_CHARACTERS:
+                    _record_verdict(written, "too long")
                     return None
             response = stream.response()
-        text = response.message.text
         if response.stop_reason != StopReason.END:
-            record(**{_RAW_TEXT: text, _VERDICT: f"stopped: {response.stop_reason}"})
+            _record_verdict(written, f"stopped: {response.stop_reason}")
             return None
-        lines = text.strip().splitlines() or [""]
-        # Luna can append the silence marker to an otherwise complete sentence.
-        # It goes first, or its capital would look like the seam of a second part.
-        last_line = lines[-1].strip().removesuffix("SKIP")
-        sentence = _PART_SEAM.split(last_line)[-1].strip()
-        verdict = "usable"
-        if not sentence or sentence.rstrip(".!?").casefold() == "skip":
-            verdict = "skip"
-        elif len(sentence) > _MAX_CHARACTERS:
-            verdict = "too long"
-        record(**{_RAW_TEXT: text, _VERDICT: verdict})
-        if verdict != "usable":
-            return None
-        return sentence
+        return _spoken(written, written)
+
+
+def _first_part(written: str) -> str | None:
+    """The first part of what the model has written so far, once it is complete."""
+    text = written.lstrip()
+    part_end = _PART_END.search(text)
+    if part_end is None:
+        return None
+    return text[: part_end.start()]
+
+
+def _spoken(part: str, written: str) -> str | None:
+    """The sentence to speak from the first part, or None when there is none."""
+    sentence = part.strip()
+    verdict = "usable"
+    if not sentence or sentence.rstrip(".!?").casefold() == "skip":
+        verdict = "skip"
+    elif len(sentence) > _MAX_CHARACTERS:
+        verdict = "too long"
+    _record_verdict(written, verdict)
+    if verdict != "usable":
+        return None
+    return sentence
+
+
+def _record_verdict(text: str, verdict: str) -> None:
+    """Note on the acknowledgement's span what the model wrote and what became of it.
+
+    ``text`` ends where Cara stopped reading. The turn log copies both into the
+    voice turn, so a silent or missing acknowledgement can be traced to its cause.
+    """
+    record(**{ACKNOWLEDGEMENT_RAW_TEXT: text, ACKNOWLEDGEMENT_VERDICT: verdict})

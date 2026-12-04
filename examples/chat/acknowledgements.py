@@ -7,11 +7,13 @@ Run it after changing the acknowledgement prompt, with the model that
 
 Requests that need a tool should get a short sentence that names their detail;
 greetings, small talk, general knowledge and bare replies should get none. An
-acknowledgement that asks a question also counts as wrong.
+acknowledgement that asks a question, or writes digits for numbers the user
+said in words, also counts as wrong.
 """
 
 import argparse
 import asyncio
+import re
 import statistics
 import time
 from pathlib import Path
@@ -31,6 +33,7 @@ ACKNOWLEDGED = (
     "Dimm das Licht im Schlafzimmer.",
     "Merk dir, dass ich vegetarisch esse.",
     "Welche Lampen sind gerade an?",
+    "Wie wird das Wetter heute?",
     "Wie wird das Wetter morgen?",
     "Was läuft gerade auf dem Sonos?",
     "Wie spät ist es gerade in Tokio?",
@@ -38,6 +41,7 @@ ACKNOWLEDGED = (
     "Erinner mich in 20 Minuten an die Wäsche.",
     "Lösch die Erinnerung mit der Wäsche.",
     "Weck mich morgen um sieben.",
+    "Stell mir einen Wecker für morgen um vier Uhr zwanzig.",
 )
 SILENT = (
     "Guten Morgen, Cara.",
@@ -84,8 +88,9 @@ async def main(samples: int) -> None:
     for utterance, sentence, _ in results:
         by_utterance.setdefault(utterance, []).append(sentence)
         expected = utterance in ACKNOWLEDGED
-        asks = sentence is not None and sentence.endswith("?")
-        correct += (sentence is not None) == expected and not asks
+        correct += (sentence is not None) == expected and not _flawed(
+            utterance, sentence
+        )
     for utterance in utterances:
         label = "ack " if utterance in ACKNOWLEDGED else "skip"
         sentences = " | ".join(s or "-" for s in by_utterance[utterance])
@@ -97,6 +102,17 @@ async def main(samples: int) -> None:
         f"\n{correct}/{len(results)} right · median {median:.2f} s · "
         f"slowest {slowest:.2f} s · {name}"
     )
+
+
+def _flawed(utterance: str, sentence: str | None) -> bool:
+    if sentence is None:
+        return False
+    asks = sentence.endswith("?")
+    digits = _DIGIT.search(sentence) is not None and _DIGIT.search(utterance) is None
+    return asks or digits
+
+
+_DIGIT = re.compile(r"\d")
 
 
 async def _timed(
