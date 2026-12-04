@@ -4,7 +4,7 @@ from pathlib import Path
 
 from harnessed import Plugin
 from harnessed.context import Compaction, Context
-from harnessed.plugins import Filesystem, LocalWorkspace
+from harnessed.plugins import Filesystem, LocalWorkspace, Shell
 
 from .agent import CaraAgent, ProactivePrompts
 from .audio import (
@@ -17,6 +17,7 @@ from .audio import (
 )
 from .extensions.acknowledgements import SpokenAcknowledgements
 from .extensions.automations import (
+    AlarmTools,
     Automations,
     AutomationStore,
     AutomationTools,
@@ -29,11 +30,10 @@ from .extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from .extensions.bundles import BundleLibrary, Bundles
 from .extensions.camera import Camera, CameraRecording, Recorder, Webcam
 from .extensions.clock import Clock
-from .extensions.commands import Commands
 from .extensions.deepgram import Deepgram
 from .extensions.earcons import Earcons
 from .extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from .extensions.guardrails import AllowedPrograms
+from .extensions.guardrails import ReadBeforeOverwrite
 from .extensions.hue import HueActivity
 from .extensions.language import Language
 from .extensions.listening_history import (
@@ -46,12 +46,13 @@ from .extensions.local_audio import (
     LocalOutputFactory,
     LocalOutputSettings,
 )
-from .extensions.memory import Dreamer, Dreaming, Memory
+from .extensions.memory import Dreamer, Dreaming, Memory, MemoryNotes, MemoryTool
 from .extensions.progress_updates import ProgressUpdates
-from .extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
+from .extensions.skills import SkillFiles, SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
+from .extensions.tracing import Tracing
 from .extensions.voice_recordings import VoiceRecordings
 from .extensions.wake_word import WakeWordActivation
 from .extensions.weather import Weather
@@ -108,17 +109,25 @@ def create_agent() -> CaraAgent:
     }
     device_factory = SwitchableOutputDevices(microphone_factories, switchable_output)
     echo_settings = EchoCancellationSettings()
-    dreamer = Dreamer(thread_store, switchable_model, root)
-    skill_reviewer = SkillReviewer(switchable_model, thread_store, root)
-    # Skills are workspace files that Cara can read and edit. Harnessed rejects
-    # a missing skill folder, so an empty workspace starts with an empty one.
+    # Cara and her nightly dream change the memory files through the same notes,
+    # so neither overwrites the other's changes.
+    memory_notes = MemoryNotes(root)
+    dreamer = Dreamer(thread_store, switchable_model, memory_notes, root)
+    # Skills are workspace folders that Cara maintains through skill_manage and
+    # the background review. Harnessed rejects a missing skill folder, so an
+    # empty workspace starts with an empty one.
     skills = root / "skills"
     skills.mkdir(parents=True, exist_ok=True)
-    # Bundles package skills, MCP servers, programs and plugins that Cara can
-    # enable while she runs; the enabled ones return in every conversation.
+    skill_files = SkillFiles(skills, root / "skill-review" / "versions")
+    skill_reviewer = SkillReviewer(switchable_model, thread_store, skill_files)
+    # Bundles package skills, MCP servers and plugins that Cara can enable
+    # while she runs; the enabled ones return in every conversation.
     bundles = root / "bundles"
     bundles.mkdir(exist_ok=True)
     bundle_library = BundleLibrary(bundles, root / "bundles.yaml")
+    tracing = None
+    if settings.tracing.enabled:
+        tracing = Tracing(settings.tracing, root / "traces")
 
     # Plugins that live as long as the process: devices, the voice channel and
     # background jobs.
@@ -156,6 +165,8 @@ def create_agent() -> CaraAgent:
             root / "skill-review" / "positions.json",
         ),
         ListeningHistory(listening_store, settings.listening_history),
+        # Voice turns and functions marked as traced outside the sessions.
+        tracing.runtime_tracer() if tracing is not None else None,
     )
     # Session plugins of the live conversation and of background tasks alike:
     # a task researches and works in the workspace.
@@ -167,11 +178,15 @@ def create_agent() -> CaraAgent:
         SituationalAwareness(situation),
         LocalWorkspace(root=root),
         Filesystem(),
-        Commands(),
-        _allowed_programs(settings),
-        WorkspaceSkills(skills, root / "skill-review" / "versions"),
+        ReadBeforeOverwrite(),
+        # Runs any program, as Hermes Agent's terminal does.
+        Shell(),
+        WorkspaceSkills(skill_files, root),
         Bundles(bundle_library),
         ListeningTools(listening_store),
+        MemoryTool(memory_notes),
+        # Background tasks are traced too, as sessions of their own.
+        tracing.agent_tracer() if tracing is not None else None,
     )
     # Session plugins that act on the conversation the user is in. A task never
     # gets them: it may not switch the model or the speaker, look through the
@@ -185,6 +200,7 @@ def create_agent() -> CaraAgent:
         Camera(webcam, recorder),
         ThreadHistory(thread_store),
         AutomationTools(scheduler, room_routing),
+        AlarmTools(scheduler, room_routing),
         HeartbeatTools(heartbeat) if heartbeat is not None else None,
         (
             RoomAnnouncements(room_routing, proactive_prompts)
@@ -282,15 +298,6 @@ def _voice_recordings(settings: CaraSettings) -> VoiceRecordings | None:
     if settings.voice_recordings.endpoint is None:
         return None
     return VoiceRecordings(settings.voice_recordings)
-
-
-def _allowed_programs(settings: CaraSettings) -> AllowedPrograms | None:
-    # Without a list, run_command may start any program. Enabled bundles add
-    # the programs they declare.
-    allowed_programs = settings.guardrails.allowed_programs
-    if allowed_programs is None:
-        return None
-    return AllowedPrograms(allowed_programs)
 
 
 def _barge_in(strategy: BargeInStrategy) -> Plugin:

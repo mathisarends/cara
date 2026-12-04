@@ -7,12 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from .extensions.automations import AutomationSettings
 from .extensions.camera import CameraSettings
 from .extensions.deepgram import DeepgramSettings
-from .extensions.guardrails import GuardrailSettings
 from .extensions.listening_history import ListeningSettings
 from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
-from .extensions.skill_review import SkillReviewSettings
+from .extensions.skills import SkillReviewSettings
 from .extensions.sonos import SonosSettings
+from .extensions.tracing import TracingSettings
 from .extensions.voice_recordings import VoiceRecordingSettings
 from .extensions.wake_word import WakeWordSettings
 from .llms import LlmSettings
@@ -86,10 +86,10 @@ class CaraSettings(BaseModel):
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)
     listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
-    guardrails: GuardrailSettings = Field(default_factory=GuardrailSettings)
     voice_recordings: VoiceRecordingSettings = Field(
         default_factory=VoiceRecordingSettings
     )
+    tracing: TracingSettings = Field(default_factory=TracingSettings)
 
     @model_validator(mode="after")
     def _check_rooms(self) -> Self:

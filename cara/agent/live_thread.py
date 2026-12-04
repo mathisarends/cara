@@ -9,6 +9,7 @@ from harnessed.events.stream import StreamItem
 from harnessed.hooks import Next, ToolPolicy
 from harnessed.models import Decision, UserMessage
 from harnessed.runtime.handles import RunStream
+from harnessed.tracing import traced
 
 from cara.situation import VOICE_ORIGIN
 from cara.threads import ThreadSettings, ThreadStore
@@ -71,6 +72,13 @@ class LiveThread:
         # Cleared while a tentative turn is unconfirmed; see _ToolGate.
         self._tools_released = asyncio.Event()
         self._tools_released.set()
+
+    @property
+    def thread_id(self) -> str | None:
+        """The open thread's ID, which is also its session's; None before a turn."""
+        if self._session is None:
+            return None
+        return self._session.id
 
     @property
     def state(self) -> ThreadState:
@@ -161,6 +169,7 @@ class LiveThread:
         if self.state is not state:
             raise RuntimeError(f"Cannot {action} while the thread is {self.state}")
 
+    @traced
     async def _session_for_origin(self) -> Session:
         origin = VOICE_ORIGIN.get()
         thread_scope = origin.thread_scope if origin is not None else None

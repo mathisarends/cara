@@ -1,7 +1,8 @@
 import asyncio
 import time
 import uuid
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -9,13 +10,19 @@ from typing import Self
 import aiosqlite
 from harnessed.sessions import SessionCommit, StoredSession
 
+from .alarms import clock_time, local_date, next_ring, weekdays
 from .models import (
+    Alarm,
+    AlarmDay,
+    AlarmSchedule,
     Automation,
     AutomationKind,
     AutomationRun,
     AutomationStatus,
+    DayPlan,
     Notice,
     RunOutcome,
+    Weekday,
 )
 
 _SCHEMA = """
@@ -50,6 +57,22 @@ CREATE TABLE IF NOT EXISTS task_journal (
     document TEXT NOT NULL,
     PRIMARY KEY (session_id, sequence)
 );
+CREATE TABLE IF NOT EXISTS alarms (
+    automation_id TEXT PRIMARY KEY REFERENCES automations (id),
+    label TEXT,
+    wake_up TEXT,
+    time_of_day TEXT NOT NULL,
+    days TEXT NOT NULL,
+    once_on TEXT,
+    enabled INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alarm_days (
+    automation_id TEXT NOT NULL REFERENCES automations (id),
+    day TEXT NOT NULL,
+    plan TEXT NOT NULL,
+    rings_at TEXT,
+    PRIMARY KEY (automation_id, day)
+);
 CREATE TABLE IF NOT EXISTS notices (
     id INTEGER PRIMARY KEY,
     text TEXT NOT NULL,
@@ -67,6 +90,13 @@ _COLUMNS = (
 )
 # Columns added after the first release, with their type.
 _ADDED_COLUMNS = {"room_id": "TEXT", "follow_up": "TEXT"}
+
+_ALARM_COLUMNS = (
+    "a.id, a.timezone, a.room_id, a.next_run_at, s.label, s.wake_up, "
+    "s.time_of_day, s.days, s.once_on, s.enabled"
+)
+# An alarm without a label stands in the automation list as this.
+_UNLABELLED_ALARM = "Wake-up alarm"
 
 
 class AutomationStore:
@@ -247,30 +277,164 @@ class AutomationStore:
         due_at = automation.next_run_at
         if due_at is None:
             raise ValueError(f"Automation {automation.automation_id} is not due")
+        async with self._write_lock:
+            return await self._claim(
+                automation.automation_id, due_at, status, next_run_at
+            )
+
+    async def claim_alarm(self, alarm: Automation, now: datetime) -> int | None:
+        """Move a due alarm on to its next ring and log the ring as started.
+
+        A one-time alarm is done once it has rung. Returns the run's ID, or
+        ``None`` if the alarm is no longer due, for example because the user
+        moved or cancelled it.
+        """
+        due_at = alarm.next_run_at
+        if due_at is None:
+            raise ValueError(f"Alarm {alarm.automation_id} is not due")
+        async with self._write_lock:
+            current = await self._alarms("AND a.id = ?", (alarm.automation_id,))
+            if not current or current[0].next_ring_at != due_at:
+                return None
+            schedule = current[0].schedule
+            following = next_ring(schedule, now)
+            status = AutomationStatus.SCHEDULED
+            if schedule.once_on is not None and following is None:
+                status = AutomationStatus.DONE
+            return await self._claim(alarm.automation_id, due_at, status, following)
+
+    async def add_alarm(
+        self,
+        schedule: AlarmSchedule,
+        *,
+        label: str | None,
+        wake_up: str | None,
+        room_id: str | None,
+        now: datetime,
+    ) -> Alarm:
         connection = self._require_connection()
-        following = None if next_run_at is None else next_run_at.timestamp()
+        automation_id = uuid.uuid4().hex[:8]
         async with self._write_lock:
             try:
-                cursor = await connection.execute(
-                    "UPDATE automations SET status = ?, next_run_at = ? "
-                    "WHERE id = ? AND status = 'scheduled'",
-                    (status, following, automation.automation_id),
+                await connection.execute(
+                    f"INSERT INTO automations ({_COLUMNS}) "
+                    "VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, NULL)",
+                    (
+                        automation_id,
+                        AutomationKind.ALARM,
+                        label or _UNLABELLED_ALARM,
+                        AutomationStatus.SCHEDULED,
+                        time.time(),
+                        schedule.timezone,
+                        room_id,
+                    ),
                 )
-                if cursor.rowcount == 0:
-                    await connection.rollback()
-                    return None
-                cursor = await connection.execute(
-                    "INSERT INTO runs (automation_id, due_at, started_at) "
-                    "VALUES (?, ?, ?)",
-                    (automation.automation_id, due_at.timestamp(), time.time()),
-                )
+                await self._write_alarm(automation_id, schedule, label, wake_up)
+                await self._reschedule_alarm(automation_id, now)
                 await connection.commit()
             except BaseException:
                 await connection.rollback()
                 raise
-        run_id = cursor.lastrowid
-        assert run_id is not None
-        return run_id
+        return await self._open_alarm(automation_id)
+
+    async def update_alarm(
+        self,
+        alarm_id: str,
+        schedule: AlarmSchedule,
+        *,
+        label: str | None,
+        wake_up: str | None,
+        room_id: str | None,
+        now: datetime,
+    ) -> Alarm | None:
+        """Replace an alarm's schedule; its single-day changes stay.
+
+        Returns ``None`` unless ``alarm_id`` is a scheduled alarm.
+        """
+        connection = self._require_connection()
+        async with self._write_lock:
+            try:
+                cursor = await connection.execute(
+                    "UPDATE automations SET instruction = ?, room_id = ? "
+                    "WHERE id = ? AND kind = ? AND status = 'scheduled'",
+                    (
+                        label or _UNLABELLED_ALARM,
+                        room_id,
+                        alarm_id,
+                        AutomationKind.ALARM,
+                    ),
+                )
+                if cursor.rowcount == 0:
+                    await connection.rollback()
+                    return None
+                await self._write_alarm(alarm_id, schedule, label, wake_up)
+                await self._reschedule_alarm(alarm_id, now)
+                await connection.commit()
+            except BaseException:
+                await connection.rollback()
+                raise
+        return await self._open_alarm(alarm_id)
+
+    async def plan_alarm_day(
+        self, alarm_id: str, change: AlarmDay, now: datetime
+    ) -> Alarm | None:
+        """Set how an alarm departs from its schedule on one date.
+
+        A change for the same date replaces the earlier one. Returns ``None``
+        unless ``alarm_id`` is a scheduled alarm.
+        """
+        connection = self._require_connection()
+        rings_at = None
+        if change.rings_at is not None:
+            rings_at = change.rings_at.isoformat(timespec="minutes")
+        async with self._write_lock:
+            if not await self._alarms("AND a.id = ?", (alarm_id,)):
+                return None
+            try:
+                await connection.execute(
+                    "INSERT INTO alarm_days (automation_id, day, plan, rings_at) "
+                    "VALUES (?, ?, ?, ?) ON CONFLICT (automation_id, day) DO UPDATE "
+                    "SET plan = excluded.plan, rings_at = excluded.rings_at",
+                    (alarm_id, change.day.isoformat(), change.plan, rings_at),
+                )
+                await self._reschedule_alarm(alarm_id, now)
+                await connection.commit()
+            except BaseException:
+                await connection.rollback()
+                raise
+        return await self._open_alarm(alarm_id)
+
+    async def clear_alarm_day(
+        self, alarm_id: str, day: date, now: datetime
+    ) -> Alarm | None:
+        """Let an alarm ring on ``day`` as its schedule says again.
+
+        Returns ``None`` unless ``alarm_id`` is a scheduled alarm.
+        """
+        connection = self._require_connection()
+        async with self._write_lock:
+            if not await self._alarms("AND a.id = ?", (alarm_id,)):
+                return None
+            try:
+                await connection.execute(
+                    "DELETE FROM alarm_days WHERE automation_id = ? AND day = ?",
+                    (alarm_id, day.isoformat()),
+                )
+                await self._reschedule_alarm(alarm_id, now)
+                await connection.commit()
+            except BaseException:
+                await connection.rollback()
+                raise
+        return await self._open_alarm(alarm_id)
+
+    async def alarm(self, alarm_id: str) -> Alarm | None:
+        """The scheduled alarm with this ID; ``None`` once it rang or was cancelled."""
+        alarms = await self._alarms("AND a.id = ?", (alarm_id,))
+        return alarms[0] if alarms else None
+
+    async def alarms(self) -> list[Alarm]:
+        """The scheduled alarms, the next to ring first."""
+        return await self._alarms("", ())
 
     async def finish_run(
         self, run_id: int, outcome: RunOutcome, detail: str | None = None
@@ -427,6 +591,117 @@ class AutomationStore:
             for notice_id, text, created_at in rows
         ]
 
+    async def _claim(
+        self,
+        automation_id: str,
+        due_at: datetime,
+        status: AutomationStatus,
+        next_run_at: datetime | None,
+    ) -> int | None:
+        # The caller holds the write lock.
+        connection = self._require_connection()
+        following = None if next_run_at is None else next_run_at.timestamp()
+        try:
+            cursor = await connection.execute(
+                "UPDATE automations SET status = ?, next_run_at = ? "
+                "WHERE id = ? AND status = 'scheduled'",
+                (status, following, automation_id),
+            )
+            if cursor.rowcount == 0:
+                await connection.rollback()
+                return None
+            cursor = await connection.execute(
+                "INSERT INTO runs (automation_id, due_at, started_at) VALUES (?, ?, ?)",
+                (automation_id, due_at.timestamp(), time.time()),
+            )
+            await connection.commit()
+        except BaseException:
+            await connection.rollback()
+            raise
+        run_id = cursor.lastrowid
+        assert run_id is not None
+        return run_id
+
+    async def _write_alarm(
+        self,
+        automation_id: str,
+        schedule: AlarmSchedule,
+        label: str | None,
+        wake_up: str | None,
+    ) -> None:
+        connection = self._require_connection()
+        once_on = None if schedule.once_on is None else schedule.once_on.isoformat()
+        await connection.execute(
+            "INSERT INTO alarms "
+            "(automation_id, label, wake_up, time_of_day, days, once_on, enabled) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (automation_id) DO UPDATE SET "
+            "label = excluded.label, wake_up = excluded.wake_up, "
+            "time_of_day = excluded.time_of_day, "
+            "days = excluded.days, once_on = excluded.once_on, "
+            "enabled = excluded.enabled",
+            (
+                automation_id,
+                label,
+                wake_up,
+                schedule.time_of_day.isoformat(timespec="minutes"),
+                ",".join(schedule.days),
+                once_on,
+                schedule.enabled,
+            ),
+        )
+
+    async def _reschedule_alarm(self, automation_id: str, now: datetime) -> None:
+        # Forgets single-day changes that have passed and sets the next ring.
+        connection = self._require_connection()
+        (alarm,) = await self._alarms("AND a.id = ?", (automation_id,))
+        today = local_date(now, alarm.schedule.timezone)
+        await connection.execute(
+            "DELETE FROM alarm_days WHERE automation_id = ? AND day < ?",
+            (automation_id, today.isoformat()),
+        )
+        coming = tuple(
+            change for change in alarm.schedule.exceptions if change.day >= today
+        )
+        schedule = replace(alarm.schedule, exceptions=coming)
+        following = next_ring(schedule, now)
+        await connection.execute(
+            "UPDATE automations SET next_run_at = ? WHERE id = ?",
+            (None if following is None else following.timestamp(), automation_id),
+        )
+
+    async def _open_alarm(self, alarm_id: str) -> Alarm:
+        alarm = await self.alarm(alarm_id)
+        assert alarm is not None
+        return alarm
+
+    async def _alarms(self, clause: str, parameters: tuple[object, ...]) -> list[Alarm]:
+        connection = self._require_connection()
+        rows = await connection.execute_fetchall(
+            f"SELECT {_ALARM_COLUMNS} FROM automations a "
+            "JOIN alarms s ON s.automation_id = a.id "
+            f"WHERE a.status = 'scheduled' {clause} "
+            "ORDER BY a.next_run_at IS NULL, a.next_run_at, a.created_at",
+            parameters,
+        )
+        day_rows = await connection.execute_fetchall(
+            "SELECT automation_id, day, plan, rings_at FROM alarm_days ORDER BY day"
+        )
+        changes: dict[str, list[AlarmDay]] = {}
+        for automation_id, day, plan, rings_at in day_rows:
+            change = AlarmDay(
+                day=date.fromisoformat(day),
+                plan=DayPlan(plan),
+                rings_at=None if rings_at is None else clock_time(rings_at),
+            )
+            changes.setdefault(automation_id, []).append(change)
+        alarms = []
+        for row in rows:
+            automation_id = row[0]
+            alarm_changes = changes.get(automation_id, [])
+            alarm = _alarm(row, tuple(alarm_changes))
+            alarms.append(alarm)
+        return alarms
+
     async def _runs(
         self, clause: str, parameters: tuple[object, ...]
     ) -> list[AutomationRun]:
@@ -478,6 +753,38 @@ def _automation(row: aiosqlite.Row) -> Automation:
         timezone=row["timezone"],
         room_id=row["room_id"],
         follow_up=row["follow_up"],
+    )
+
+
+def _alarm(row: aiosqlite.Row, changes: tuple[AlarmDay, ...]) -> Alarm:
+    (
+        automation_id,
+        timezone,
+        room_id,
+        next_run_at,
+        label,
+        wake_up,
+        time_of_day,
+        days,
+        once_on,
+        enabled,
+    ) = row
+    alarm_days = weekdays(Weekday(day) for day in days.split(",") if day)
+    schedule = AlarmSchedule(
+        time_of_day=clock_time(time_of_day),
+        days=alarm_days,
+        once_on=None if once_on is None else date.fromisoformat(once_on),
+        timezone=timezone,
+        enabled=bool(enabled),
+        exceptions=changes,
+    )
+    return Alarm(
+        automation_id=automation_id,
+        label=label,
+        wake_up=wake_up,
+        schedule=schedule,
+        room_id=room_id,
+        next_ring_at=None if next_run_at is None else _local_time(next_run_at),
     )
 
 

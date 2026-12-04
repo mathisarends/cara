@@ -15,7 +15,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
 - **See**: take a photo, zoom in on details, or watch you do something
 - **Recognize voices**: local speaker identification for enrolled household members
-- **Grow**: switch between models, load skills she can read and edit herself, and enable bundles that add skills, MCP servers, programs and tools while she runs
+- **Grow**: switch between models, write and maintain her own skills, run programs in a shell, and enable bundles that add skills, MCP servers and tools while she runs
 
 She answers in German or English.
 
@@ -115,7 +115,10 @@ until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
 - **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run python -m cara.extensions.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` in `cara.yml` to turn it off. Then ask “Was lief gestern Abend?” or “Was höre ich abends am liebsten?”
-- **Voice recordings**: to check how well Cara hears you and where the microphones work best, she can keep every turn in an S3-compatible store such as MinIO or SeaweedFS. Per turn she stores what the recognizer received, after echo cancellation, with its transcript, and what she said with its text: a WAV file and a JSON file each, under `<day>/<conversation>/<time>_<turn>_<user|assistant>`. Start a store, for example `docker run -p 9000:9000 -p 9001:9001 minio/minio server /data --console-address :9001`, set `voice_recordings.endpoint` in `cara.yml`, and export `RECORDINGS_S3_ACCESS_KEY` and `RECORDINGS_S3_SECRET_KEY`. The recordings contain everything said to Cara, so keep the store private.
+- **Voice recordings**: to check how well Cara hears you and where the microphones work best, she can keep every turn in an S3-compatible store such as SeaweedFS or MinIO. Per turn she stores what the recognizer received, after echo cancellation, with its transcript, and what she said with its text: a WAV file and a JSON file each, under `<day>/<conversation>/<time>_<turn>_<user|assistant>`. Start a store, for example SeaweedFS with `docker run -d -p 8333:8333 -p 8888:8888 -e AWS_ACCESS_KEY_ID=cara -e AWS_SECRET_ACCESS_KEY=<secret> -e S3_BUCKET=cara-recordings -v seaweed-data:/data chrislusf/seaweedfs`, set `voice_recordings.endpoint: localhost:8333` in `cara.yml`, and export the same keys as `RECORDINGS_S3_ACCESS_KEY` and `RECORDINGS_S3_SECRET_KEY`. With `voice_recordings.audio_url: http://localhost:8888/buckets/cara-recordings`, the audio links in traces open through SeaweedFS's filer without signed requests. The recordings contain everything said to Cara, so keep the store private.
+- **Tracing**: to see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. A voice turn is the root of its trace: what the recognizer understood, who spoke, how long until the first audio, and with voice recordings on, links to the audio you spoke and the audio she answered with. Below it are recognition, speaker identification, opening the thread, synthesis and the agent turns, with each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result. Functions marked with harnessed's `@traced`, such as the web search and weather providers, add spans of their own. A recording's JSON file and its trace share the voice turn's ID. Secrets from environment variables named like `*KEY`, `*TOKEN`, `*SECRET` or `*PASSWORD` are redacted.
+  - **Phoenix**: start [Arize Phoenix](https://arize.com/docs/phoenix), for example `docker run -d -p 6006:6006 -e PHOENIX_WORKING_DIR=/mnt/data -v phoenix-data:/mnt/data arizephoenix/phoenix:latest`, and set `tracing.endpoint: http://localhost:6006/v1/traces` in `cara.yml`. Traces appear in the project `tracing.project` (default `cara`); the Sessions view groups them by thread. Phoenix's REST API returns the same spans, for example `curl 'http://localhost:6006/v1/projects/cara/spans?span_kind=LLM&limit=20'`.
+  - **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished trace as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(.voice.transcript // "" | test("Hamburg"))' ~/.cara/traces/turns-*.jsonl`. A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, speaker, room, thread, `first_audio_ms`, `user_audio`, `spoken_text`, `assistant_audio`; null for background work) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`. An agent turn that ends after its voice turn, such as one you interrupted and continued, follows in a line of its own with the same `trace_id`. [records.py](cara/extensions/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 
   ```sh
@@ -152,21 +155,40 @@ Cara keeps everything she knows in `~/.cara`:
 ├── heartbeat.json             when the last check ran and whether checks are paused
 ├── hue.yaml                   lights that react to voice events
 ├── skills/                    one folder per skill
-├── skill-review/              review positions and original skill versions
+├── skill-review/              review positions and earlier skill versions
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
 ├── listening.sqlite3          tracks you played on Spotify
+├── traces/                    turn log, one JSON line per turn (optional)
 └── automations.sqlite3        reminders, routines and notices from the checks
 ```
 
 Cara can edit these files herself, so most changes work by asking her.
+Following Hermes Agent, each kind of file has its own tool with its own rules:
+
+- **Memory** (`USER.md`, `MEMORY.md`, `TOOLS.md`): the `memory` tool adds,
+  patches or removes one-line entries marked `(said)` or `(inferred)`. Each
+  file has a character budget, and entries that read like instructions to an
+  assistant are refused. The prompt shows the files as they were when the
+  conversation opened, so the cached prompt stays valid. The nightly dream
+  uses the same tool, so it keeps the same rules.
+- **Skills** (`skills/`): `skill_manage` creates, edits, patches and deletes
+  skills and their files. It checks each SKILL.md and keeps every replaced or
+  deleted file under `skill-review/versions/<skill>/`. `skills_list` shows the
+  current skills; a new one loads from the next conversation on.
+- **Other files**: `read_file`, `edit` and `write_file`. `write_file` replaces
+  an existing file only after Cara read all of it, unchanged since.
+
+The file tools refuse the memory files, `DREAMS.md` and `skills/`, so no change
+bypasses those rules. The shell runs any program, as in Hermes Agent, so it is
+no security boundary for them.
 
 After two quiet minutes in a thread, Cara's selected model reviews the completed
 user turns in the background. It sees a short transcript with tool calls and
 results, can read more of the thread, and decides whether to edit an existing
 workspace skill. Later turns can continue while the review runs. Replaced
-instructions are saved under `~/.cara/skill-review/versions/<skill>/`.
+instructions are kept under `~/.cara/skill-review/versions/<skill>/`.
 Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or
 set it to `null` to disable reviews. Tracking starts with turns recorded by
 this version. Pending work resumes after a restart.

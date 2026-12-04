@@ -3,11 +3,10 @@ import sys
 
 from doubles import ScriptedPrompts
 from harnessed.models import SystemMessage, ToolMessage
-from harnessed.plugins import LocalWorkspace, Skills
+from harnessed.plugins import LocalWorkspace, Shell, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import CaraAgent
-from cara.extensions.commands import Commands
 
 
 def _tool_results(model: ScriptedModel) -> list[ToolMessage]:
@@ -18,16 +17,16 @@ def _tool_results(model: ScriptedModel) -> list[ToolMessage]:
     ]
 
 
-def test_commands_run_any_program_without_an_allowlist(tmp_path):
+def test_shell_runs_any_program_without_an_allowlist(tmp_path):
     model = ScriptedModel(
         [
-            call(Commands.run_command, argv=[sys.executable, "-c", "print('hallo')"]),
+            call(Shell.run_command, argv=[sys.executable, "-c", "print('hallo')"]),
             reply("Fertig."),
         ]
     )
     workspace = LocalWorkspace(root=tmp_path)
     prompts = ScriptedPrompts("Sag hallo.")
-    agent = CaraAgent(model, plugins=[workspace, Commands()], runtime_plugins=[prompts])
+    agent = CaraAgent(model, plugins=[workspace, Shell()], runtime_plugins=[prompts])
 
     asyncio.run(agent.run())
 

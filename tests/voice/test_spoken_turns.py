@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import AsyncExitStack, aclosing
 
 import pytest
-from doubles import Calculator
+from doubles import Calculator, MemoryRecorder, TextSynthesizer, TextTranscriber
 from harnessed import Agent, Plugin, hook, tool
 from harnessed.events import InboxAddedEvent, TextDeltaEvent, TurnEndedEvent
 from harnessed.kernel import Scope
@@ -32,27 +32,9 @@ from cara.voice import (
     ActivationKind,
     EarlyResponse,
     RecordingRole,
-    VoiceRecording,
 )
 from cara.voice import spoken as backend
 from cara.voice.spoken import SpokenTurns
-
-
-class _Transcriber:
-    async def recognize(
-        self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
-        async for frame in audio:
-            yield SpeechDetected()
-            yield FinalTranscript(frame.decode())
-
-
-class _Synthesizer:
-    output_format = AudioFormat()
-
-    async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
-        async for phrase in phrases:
-            yield phrase.encode()
 
 
 class _TrainSearch(Plugin):
@@ -109,8 +91,8 @@ def test_spoken_corrections_steer_one_running_search(
         agent = Agent(model=model, plugins=[search])
         live_thread = LiveThread(agent)
         fmt = AudioFormat()
-        recognizer = _Transcriber()
-        synthesizer = _Synthesizer()
+        recognizer = TextTranscriber()
+        synthesizer = TextSynthesizer()
         confirmations = {
             "Direct only.": "I'll look for direct trains.",
             "Before noon.": "Understood, before noon.",
@@ -161,7 +143,7 @@ def test_spoken_corrections_steer_one_running_search(
             else:
                 corrections.append("Before noon.")
             for sequence, correction in enumerate(corrections, start=1):
-                await turns.interrupt(turn, sequence)
+                await turns.interrupt(turn, backend.Interruption(sequence, 0.0))
                 interruption = backend.StartTurn(ActivationKind.BARGE_IN)
                 turn = (await turns.start_turn(interruption)).turn
                 frame = AudioFrame(sequence, correction.encode())
@@ -252,7 +234,7 @@ def test_a_speculative_answer_acts_only_once_the_user_has_finished(
             turns = SpokenTurns(
                 AudioFormat(),
                 recognition,
-                _Synthesizer(),
+                TextSynthesizer(),
                 live_thread,
                 5,
                 early_response=EarlyResponse.SPECULATE,
@@ -389,8 +371,8 @@ def test_acknowledgement_races_the_answer_in_one_voice_turn(outcome: str) -> Non
             await scope.install([plugin], strict=True)
             resources.push_async_callback(live_thread.close)
             audio_format = AudioFormat()
-            transcriber = _Transcriber()
-            synthesizer = _Synthesizer()
+            transcriber = TextTranscriber()
+            synthesizer = TextSynthesizer()
             turns = SpokenTurns(
                 audio_format,
                 transcriber,
@@ -407,7 +389,7 @@ def test_acknowledgement_races_the_answer_in_one_voice_turn(outcome: str) -> Non
             audio = turns.output_audio()
             await asyncio.gather(main_started.wait(), feedback_started.wait())
             if outcome == "interrupt":
-                await turns.interrupt(turn, 1)
+                await turns.interrupt(turn, backend.Interruption(1, 0.0))
                 await turns.close()
             else:
                 if outcome != "answer":
@@ -442,7 +424,7 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
             else:
                 if "pause" in messages:
                     assert any(
-                        "Playback may be incomplete" in text for text in messages
+                        "before hearing any of your reply" in text for text in messages
                     )
                 prefix = "Sitzung 1. " if "pause" in messages else "Sitzung 2. "
                 yield ModelChunk(text=prefix)
@@ -454,8 +436,8 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
         async with AsyncExitStack() as resources:
             resources.push_async_callback(live_thread.close)
             fmt = AudioFormat()
-            transcriber = _Transcriber()
-            synthesizer = _Synthesizer()
+            transcriber = TextTranscriber()
+            synthesizer = TextSynthesizer()
             voice_backend = SpokenTurns(
                 fmt, transcriber, synthesizer, live_thread, 0.25
             )
@@ -472,7 +454,7 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
             assert await anext(audio) == backend.BackendAudioFrame(
                 started.turn, b"Sitzung 1. "
             )
-            await voice_backend.interrupt(started.turn, 1)
+            await voice_backend.interrupt(started.turn, backend.Interruption(1, 0.0))
             replacement = await voice_backend.start_turn(request)
             frame = AudioFrame(1, b"Hallo")
             await voice_backend.send_input(replacement.turn, frame)
@@ -505,15 +487,18 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
     asyncio.run(bounded_run())
 
 
-def test_barge_in_after_model_completion_keeps_tool_result_and_marks_playback() -> None:
+def test_barge_in_after_model_completion_keeps_tool_result_and_notes_what_was_heard() -> (
+    None
+):
     async def run() -> None:
         calculator = Calculator()
-        model = ScriptedModel([call(Calculator.add, left=2, right=3), "Five.", "Yes."])
+        answer = "Five. That is two plus three."
+        model = ScriptedModel([call(Calculator.add, left=2, right=3), answer, "Yes."])
         agent = Agent(model=model, plugins=[calculator])
         live_thread = LiveThread(agent)
         fmt = AudioFormat()
-        recognizer = _Transcriber()
-        synthesizer = _Synthesizer()
+        recognizer = TextTranscriber()
+        synthesizer = TextSynthesizer()
         turns = SpokenTurns(fmt, recognizer, synthesizer, live_thread, 1)
         request = backend.StartTurn(ActivationKind.MANUAL)
         async with AsyncExitStack() as resources:
@@ -523,10 +508,17 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_marks_playback() 
             first = await turns.start_turn(request)
             frame = AudioFrame(0, b"What is two plus three?")
             await turns.send_input(first.turn, frame)
-            assert await anext(audio) == backend.BackendAudioFrame(first.turn, b"Five.")
-            assert await anext(audio) == backend.BackendAudioEnd(first.turn)
-            # All PCM has been generated, but the speaker hasn't acknowledged playback.
-            await turns.interrupt(first.turn, 1)
+            spoken = bytearray()
+            async for chunk in audio:
+                if isinstance(chunk, backend.BackendAudioEnd):
+                    break
+                spoken.extend(chunk.pcm)
+            assert spoken == answer.encode()
+            # All PCM has been generated, but only the start of it has played:
+            # the test synthesizer makes one byte per character, read at 32 kB/s.
+            played_seconds = len("Five. That is tw") / 32_000
+            barge_in = backend.Interruption(1, played_seconds)
+            await turns.interrupt(first.turn, barge_in)
             interruption = backend.StartTurn(ActivationKind.BARGE_IN)
             follow_up = await turns.start_turn(interruption)
             frame = AudioFrame(1, b"Was that five?")
@@ -537,8 +529,11 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_marks_playback() 
             assert await anext(audio) == backend.BackendAudioEnd(follow_up.turn)
             history = model.requests[-1].messages
             assert [m.text for m in history if isinstance(m, ToolMessage)] == ["5"]
+            # The thread keeps the whole answer and learns where the user cut in.
+            assert any(m.text == answer for m in history)
             assert any(
-                isinstance(m, UserMessage) and "Playback may be incomplete" in m.text
+                isinstance(m, UserMessage)
+                and 'heard your reply only up to "Five. That is"' in m.text
                 for m in history
             )
 
@@ -549,6 +544,70 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_marks_playback() 
     asyncio.run(bounded_run())
 
 
+@pytest.mark.parametrize(
+    ("heard_bytes", "notice"),
+    [
+        # The acknowledgement and the start of a word: none of the answer.
+        (len("Ich schau nach. Heu"), "before hearing any of your reply"),
+        (len("Ich schau nach. Heute bleibt e"), 'only up to "Heute bleibt"'),
+    ],
+)
+def test_a_spoken_acknowledgement_is_not_part_of_the_heard_reply(
+    heard_bytes: int, notice: str
+) -> None:
+    async def run() -> None:
+        question = "Regnet es heute?"
+        answer_released = asyncio.Event()
+
+        async def answer(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+            if request.messages[-1].text == question:
+                await answer_released.wait()
+                yield ModelChunk(text="Heute bleibt es trocken.")
+            else:
+                yield ModelChunk(text="Gut.")
+
+        async def acknowledge(transcript: str, *, steering: bool = False) -> str:
+            return "Ich schau nach."
+
+        model = CallbackModel(answer)
+        live_thread = LiveThread(Agent(model=model))
+        turns = SpokenTurns(
+            AudioFormat(),
+            TextTranscriber(),
+            TextSynthesizer(),
+            live_thread,
+            1,
+            acknowledge=acknowledge,
+        )
+        async with asyncio.timeout(5), AsyncExitStack() as resources:
+            resources.push_async_callback(live_thread.close)
+            resources.push_async_callback(turns.close)
+            audio = turns.output_audio()
+            request = backend.StartTurn(ActivationKind.MANUAL)
+            turn = (await turns.start_turn(request)).turn
+            await turns.send_input(turn, AudioFrame(0, question.encode()))
+            assert await anext(audio) == backend.BackendAudioFrame(
+                turn, b"Ich schau nach. "
+            )
+            answer_released.set()
+            while not isinstance(await anext(audio), backend.BackendAudioEnd):
+                pass
+
+            # The test synthesizer makes one byte per character, read at 32 kB/s.
+            barge_in = backend.Interruption(1, heard_bytes / 32_000)
+            await turns.interrupt(turn, barge_in)
+            interruption = backend.StartTurn(ActivationKind.BARGE_IN)
+            follow_up = (await turns.start_turn(interruption)).turn
+            await turns.send_input(follow_up, AudioFrame(1, b"Und morgen?"))
+            while not isinstance(await anext(audio), backend.BackendAudioEnd):
+                pass
+
+            messages = [message.text for message in model.requests[-1].messages]
+            assert sum(notice in text for text in messages) == 1
+
+    asyncio.run(run())
+
+
 def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None:
     async def run() -> None:
         model = ScriptedModel(["Zeit fuer den Tee."])
@@ -557,7 +616,7 @@ def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None
         async with AsyncExitStack() as resources:
             resources.push_async_callback(live_thread.close)
             voice_backend = SpokenTurns(
-                AudioFormat(), _Transcriber(), _Synthesizer(), live_thread, 0.25
+                AudioFormat(), TextTranscriber(), TextSynthesizer(), live_thread, 0.25
             )
             resources.push_async_callback(voice_backend.close)
             audio = voice_backend.output_audio()
@@ -596,8 +655,8 @@ def test_output_only_room_announcement_plays_the_exact_words_then_closes() -> No
         agent = Agent(model=model)
         live_thread = LiveThread(agent)
         audio_format = AudioFormat()
-        transcriber = _Transcriber()
-        synthesizer = _Synthesizer()
+        transcriber = TextTranscriber()
+        synthesizer = TextSynthesizer()
         turns = SpokenTurns(audio_format, transcriber, synthesizer, live_thread, 1)
         async with asyncio.timeout(3), AsyncExitStack() as resources:
             resources.push_async_callback(turns.close)
@@ -618,24 +677,16 @@ def test_output_only_room_announcement_plays_the_exact_words_then_closes() -> No
     asyncio.run(run())
 
 
-class _Recordings:
-    def __init__(self) -> None:
-        self.recordings: list[VoiceRecording] = []
-
-    def record(self, recording: VoiceRecording) -> None:
-        self.recordings.append(recording)
-
-
 def test_a_recorded_turn_keeps_what_was_heard_and_said_side_by_side() -> None:
     async def run() -> None:
         model = ScriptedModel(["Es ist zwölf."])
         agent = Agent(model=model)
         live_thread = LiveThread(agent)
-        recorder = _Recordings()
+        recorder = MemoryRecorder()
         turns = SpokenTurns(
             AudioFormat(),
-            _Transcriber(),
-            _Synthesizer(),
+            TextTranscriber(),
+            TextSynthesizer(),
             live_thread,
             1,
             recorder=recorder,

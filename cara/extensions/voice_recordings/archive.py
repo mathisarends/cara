@@ -23,6 +23,7 @@ class RecordingMetadata(BaseModel):
     room_id: str | None
     speaker: str | None
     interrupted: bool
+    heard_text: str | None
 
 
 class RecordingArchive:
@@ -43,7 +44,7 @@ class RecordingArchive:
 
     def store(self, recording: VoiceRecording) -> str:
         """Upload the recording; return the key both files share, without extension."""
-        key = _key(recording)
+        key = object_key(recording)
         audio = _wav(recording)
         metadata = _metadata(recording)
         self._put(f"{key}.wav", audio, "audio/wav")
@@ -57,7 +58,8 @@ class RecordingArchive:
         )
 
 
-def _key(recording: VoiceRecording) -> str:
+def object_key(recording: VoiceRecording) -> str:
+    """The key the recording's WAV and JSON file share, without extension."""
     conversation = recording.conversation
     folder = (
         f"{conversation.started_at:%Y-%m-%d}/"
@@ -97,5 +99,6 @@ def _metadata(recording: VoiceRecording) -> bytes:
         room_id=recording.room_id,
         speaker=recording.speaker,
         interrupted=recording.interrupted,
+        heard_text=recording.heard_text,
     )
     return metadata.model_dump_json(indent=2).encode()

@@ -295,9 +295,10 @@ class VoiceRuntime:
         logger.info(
             "Barge-in at sequence %d interrupts voice turn %s", signal.sequence, turn.id
         )
-        await self._playback.interrupt()
+        played_seconds = await self._playback.interrupt()
         self._publish(VoiceTurnInterrupted(turn_id=turn.id))
-        await self._backend.interrupt(turn, signal.sequence)
+        interruption = backend.Interruption(signal.sequence, played_seconds)
+        await self._backend.interrupt(turn, interruption)
         await self._end_turn(turn)
         activation = ListenActivation(
             sequence=signal.sequence, kind=ActivationKind.BARGE_IN

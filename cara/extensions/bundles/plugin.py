@@ -14,7 +14,6 @@ from harnessed import (
     SystemPrompt,
     hook,
     needs,
-    observes,
     tool,
 )
 from harnessed.hooks import SessionOpened
@@ -24,8 +23,6 @@ from harnessed.runtime.mounts import SessionMounts
 from harnessed.sessions import SessionContext
 from harnessed.skills import SkillSource
 from harnessed.tools import ToolError
-
-from cara.programs import ProgramAllowlist
 
 from .library import (
     INSTRUCTIONS_FILE,
@@ -44,13 +41,7 @@ logger = logging.getLogger(__name__)
 
 
 class Bundle(Plugin):
-    """One bundle's instructions, skills, MCP servers and programs.
-
-    The programs join the allowlist while the bundle is active, if Cara
-    restricts run_command at all.
-    """
-
-    _allowlist = observes(ProgramAllowlist)
+    """One bundle's instructions, skills and MCP servers."""
 
     def __init__(self, files: BundleFiles) -> None:
         super().__init__(name=f"bundle:{files.name}")
@@ -75,13 +66,6 @@ class Bundle(Plugin):
             _mcp_server(self._files.name, server)
             for server in self._files.manifest.mcp_servers
         ]
-
-    @override
-    async def setup(self, scope: PluginScope) -> None:
-        programs = self._files.manifest.programs
-        if programs and self._allowlist is not None:
-            revoke = self._allowlist.allow(programs)
-            scope.effect(revoke)
 
 
 class BundleAction(StrEnum):
@@ -110,7 +94,7 @@ class Bundles(Plugin, slot="bundles"):
     """Activate the bundles in Cara's workspace while she runs.
 
     A bundle is a folder that packages one capability: instructions, skills,
-    MCP servers, programs and an optional plugin of its own. Enabled bundles are
+    MCP servers and an optional plugin of its own. Enabled bundles are
     activated in every session, so they survive new conversations and restarts.
     A bundle's plugin.py runs in this process with Cara's privileges; gate
     ``BundleAction.ENABLE`` with approvals where that matters.
@@ -135,8 +119,7 @@ class Bundles(Plugin, slot="bundles"):
                     f"{directory}/<name>/, where the name uses lowercase letters, "
                     "digits and hyphens. The folder contains:\n"
                     f"- {MANIFEST_FILE} (required): `description` in one line, "
-                    "optional `version`, `programs` that run_command may start, "
-                    "and `mcp_servers`, each either `{name, command, args, env}` "
+                    "optional `version`, and `mcp_servers`, each either `{name, command, args, env}` "
                     "for a local server, where `env` lists environment variable "
                     "names, or `{name, url}` for a remote one.\n"
                     f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"

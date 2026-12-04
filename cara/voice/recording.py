@@ -28,7 +28,9 @@ class VoiceRecording:
     cancellation, and ``text`` its transcript, empty when it heard nothing.
     The assistant's audio is the synthesized speech and ``text`` the phrases
     it was synthesized from. An interrupted recording ends where synthesis
-    or listening stopped, not where playback did.
+    or listening stopped, not where playback did. When the user spoke over
+    the assistant, ``heard_text`` estimates the part of ``text`` that played
+    before; it is None when nobody spoke over it or the estimate is unknown.
     """
 
     role: RecordingRole
@@ -41,11 +43,16 @@ class VoiceRecording:
     room_id: str | None = None
     speaker: str | None = None
     interrupted: bool = False
+    heard_text: str | None = None
 
 
 class VoiceRecorder(Protocol):
-    def record(self, recording: VoiceRecording) -> None:
-        """Keep the recording; must return without waiting for storage."""
+    def record(self, recording: VoiceRecording) -> str | None:
+        """Keep the recording and return where its audio will be.
+
+        Must return without waiting for storage. Returns None when the
+        recording is dropped.
+        """
 
 
 VOICE_RECORDER = Key[VoiceRecorder]("cara.voice.recorder")
