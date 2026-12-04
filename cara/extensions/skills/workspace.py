@@ -35,7 +35,9 @@ type SkillSource = Literal["workspace", "bundle"]
 
 _INSTRUCTIONS = (
     "Your own skills live in skills/<name>/ in your workspace. Load the skill "
-    "for a program before you run it.\n\n"
+    "for a program before you run it. A loaded skill stays loaded for the rest "
+    "of the conversation, shown as “Loaded skill <name>”, so do not load it "
+    "again.\n\n"
     "Maintain your skills with skill_manage, never with the file tools. "
     "Create a skill when you worked out a procedure that will come up again, "
     "such as how a device, service or program behaves here. Patch a skill as "

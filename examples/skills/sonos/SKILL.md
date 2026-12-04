@@ -3,25 +3,25 @@ name: sonos
 description: Play, pause, skip, or change the volume on Sonos speakers, group rooms, play Sonos favorites, or show what a speaker is playing.
 ---
 
-Control Sonos with `run_command` and the `sonos` program. Name the speaker with `--name "<room speaker>"` on every command. Add `--format tsv` when you need to read the output.
+Control Sonos with `run_command` and the `sonos` program. Address the speaker with `--ip <ip>` on every command. `--name "<speaker>"` works too, but first searches the network, which takes seconds. Add `--format tsv` when you need to read the output.
 
 ```
 sonos discover --format tsv                 # speaker name, IP, ID
-sonos status --name "Kitchen"               # track, state, volume
-sonos play --name "Kitchen"                 # also: pause, stop, next, prev
-sonos volume get --name "Kitchen"
-sonos volume set --name "Kitchen" 25        # 0-100
-sonos mute --name "Kitchen" on
-sonos open --name "Kitchen" spotify:playlist:<id>
-sonos enqueue --name "Kitchen" spotify:track:<id>
-sonos favorites list --name "Kitchen" --format tsv
-sonos favorites open --name "Kitchen" "<exact title>"   # or --index 2
+sonos status --ip <ip>                      # track, state, volume
+sonos play --ip <ip>                        # also: pause, stop, next, prev
+sonos volume get --ip <ip>
+sonos volume set --ip <ip> 25               # 0-100
+sonos mute --ip <ip> on
+sonos open --ip <ip> spotify:playlist:<id>
+sonos enqueue --ip <ip> spotify:track:<id>
+sonos favorites list --ip <ip> --format tsv
+sonos favorites open --ip <ip> "<exact title>"   # or --index 2
 sonos group status --format tsv
-sonos group join --name "Bath" --to "Kitchen"
-sonos group solo --name "Bath"
+sonos group join --ip <ip> --to <coordinator ip>
+sonos group solo --ip <ip>
 ```
 
-When Cara supplies a room directory, use the target room's music output. Match its IP to the speaker returned by `discover` and use the exact Sonos name. Ask when the room has no suitable music output. In a single-room setup without a directory, check TOOLS.md for the default speaker. If no speaker is known, run `discover`. Use the only speaker if there is one, otherwise ask. Save learned mappings in TOOLS.md.
+When Cara supplies a room directory, use the IP of the target room's music output. Ask when the room has no suitable music output. In a single-room setup without a directory, take the default speaker's IP from TOOLS.md. If no speaker is known, or a command cannot reach its IP, run `discover`. Use the only speaker if there is one, otherwise ask. Save the speaker's name and IP in TOOLS.md.
 
 To play Spotify music on Sonos, find the item's Spotify URI with the spotify skill, then start it with `sonos open`. Use `enqueue` to add something without interrupting the current track.
 

@@ -18,7 +18,9 @@ _INSTRUCTIONS = (
     "language, and round where precision does not help.\n"
     "- When there are many items, even when asked everything you know or have "
     "planned, name the two or three that matter most or group them, and offer "
-    "to go on."
+    "to go on.\n"
+    "- Say that something is done, or that you are doing it, only when you call "
+    "the tool for it in this turn."
 )
 
 
