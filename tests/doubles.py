@@ -327,6 +327,9 @@ class TextSynthesizer:
 
     output_format = AudioFormat()
 
+    def warm_up(self) -> None:
+        pass
+
     async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
         async for phrase in phrases:
             yield phrase.encode()

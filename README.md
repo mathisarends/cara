@@ -15,7 +15,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
 - **See**: take a photo, zoom in on details, or watch you do something
 - **Recognize voices**: local speaker identification for enrolled household members
-- **Grow**: switch between models, load skills she can read and edit herself, and enable bundles that add skills, MCP servers, programs and tools while she runs
+- **Grow**: switch between models, write and maintain her own skills, run programs in a shell, and enable bundles that add skills, MCP servers and tools while she runs
 
 She answers in German or English.
 
@@ -155,7 +155,7 @@ Cara keeps everything she knows in `~/.cara`:
 ├── heartbeat.json             when the last check ran and whether checks are paused
 ├── hue.yaml                   lights that react to voice events
 ├── skills/                    one folder per skill
-├── skill-review/              review positions and original skill versions
+├── skill-review/              review positions and earlier skill versions
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
@@ -165,12 +165,30 @@ Cara keeps everything she knows in `~/.cara`:
 ```
 
 Cara can edit these files herself, so most changes work by asking her.
+Following Hermes Agent, each kind of file has its own tool with its own rules:
+
+- **Memory** (`USER.md`, `MEMORY.md`, `TOOLS.md`): the `memory` tool adds,
+  patches or removes one-line entries marked `(said)` or `(inferred)`. Each
+  file has a character budget, and entries that read like instructions to an
+  assistant are refused. The prompt shows the files as they were when the
+  conversation opened, so the cached prompt stays valid. The nightly dream
+  uses the same tool, so it keeps the same rules.
+- **Skills** (`skills/`): `skill_manage` creates, edits, patches and deletes
+  skills and their files. It checks each SKILL.md and keeps every replaced or
+  deleted file under `skill-review/versions/<skill>/`. `skills_list` shows the
+  current skills; a new one loads from the next conversation on.
+- **Other files**: `read_file`, `edit` and `write_file`. `write_file` replaces
+  an existing file only after Cara read all of it, unchanged since.
+
+The file tools refuse the memory files, `DREAMS.md` and `skills/`, so no change
+bypasses those rules. The shell runs any program, as in Hermes Agent, so it is
+no security boundary for them.
 
 After two quiet minutes in a thread, Cara's selected model reviews the completed
 user turns in the background. It sees a short transcript with tool calls and
 results, can read more of the thread, and decides whether to edit an existing
 workspace skill. Later turns can continue while the review runs. Replaced
-instructions are saved under `~/.cara/skill-review/versions/<skill>/`.
+instructions are kept under `~/.cara/skill-review/versions/<skill>/`.
 Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or
 set it to `null` to disable reviews. Tracking starts with turns recorded by
 this version. Pending work resumes after a restart.

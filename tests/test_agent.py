@@ -254,8 +254,11 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     expected_lifecycle = ["client opened"] * client_count
     expected_lifecycle += [
         "synthesis connected",
+        # Every turn warms the connection up while the user speaks.
+        "synthesis connected",
         "recognition stream closed",
         "synthesis stream closed",
+        "synthesis connected",
     ]
     expected_lifecycle += ["client closed"] * client_count
     assert lifecycle == expected_lifecycle

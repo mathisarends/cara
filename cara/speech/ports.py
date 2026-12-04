@@ -53,6 +53,10 @@ class SpeechSynthesis(Protocol):
     @property
     def output_format(self) -> AudioFormat: ...
 
+    def warm_up(self) -> None:
+        """Get ready to synthesize soon, without waiting for it."""
+        ...
+
     def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]: ...
 
 
