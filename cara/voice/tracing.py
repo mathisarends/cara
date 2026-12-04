@@ -4,12 +4,15 @@ The span opens through harnessed's tracer, so it records only while a tracer
 is installed. The agent turns that the voice turn starts become its children.
 """
 
+import json
 from contextlib import AbstractContextManager
+from dataclasses import asdict
 from uuid import UUID
 
 from harnessed.tracing import Span, span
 
 from .recording import RecordingRole
+from .speech_check import SpeechFinding, check_speech
 
 VOICE_TURN_SPAN = "cara.voice_turn"
 VOICE_TURN_ID = "cara.voice.turn_id"
@@ -24,6 +27,10 @@ VOICE_ASSISTANT_AUDIO = "cara.voice.assistant_audio"
 # From the final transcript, or the start of a turn Cara begins herself, to
 # the first synthesized audio: the wait the user hears.
 VOICE_FIRST_AUDIO_MS = "cara.voice.first_audio_ms"
+# From the same start to the first text ready to speak: the model's share of the wait.
+VOICE_FIRST_TEXT_MS = "cara.voice.first_text_ms"
+# What in the spoken text a listener would stumble over, as a JSON list.
+VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
 
 
 def voice_turn_span(
@@ -57,14 +64,21 @@ def record_thread(turn_span: Span, thread_id: str) -> None:
     turn_span.set_attribute("session.id", thread_id)
 
 
-def record_audio(
-    turn_span: Span, role: RecordingRole, location: str, text: str
-) -> None:
+def record_spoken(turn_span: Span, text: str) -> list[SpeechFinding]:
+    """Note what Cara said aloud and what in it a listener would stumble over."""
+    findings = check_speech(text)
+    turn_span.set_attribute(VOICE_SPOKEN_TEXT, text)
+    turn_span.set_attribute("output.value", text)
+    turn_span.set_attribute("output.mime_type", "text/plain")
+    rows = [asdict(finding) for finding in findings]
+    listed = json.dumps(rows, ensure_ascii=False)
+    turn_span.set_attribute(VOICE_SPEECH_FINDINGS, listed)
+    return findings
+
+
+def record_audio(turn_span: Span, role: RecordingRole, location: str) -> None:
     match role:
         case RecordingRole.USER:
             turn_span.set_attribute(VOICE_USER_AUDIO, location)
         case RecordingRole.ASSISTANT:
             turn_span.set_attribute(VOICE_ASSISTANT_AUDIO, location)
-            turn_span.set_attribute(VOICE_SPOKEN_TEXT, text)
-            turn_span.set_attribute("output.value", text)
-            turn_span.set_attribute("output.mime_type", "text/plain")

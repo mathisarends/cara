@@ -1,5 +1,8 @@
 import asyncio
+import io
 import logging
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from harnessed import Plugin
@@ -29,6 +32,15 @@ from .extensions.automations import (
 from .extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from .extensions.bundles import BundleLibrary, Bundles
 from .extensions.camera import Camera, CameraRecording, Recorder, Webcam
+from .extensions.chat import (
+    ChatOptions,
+    ChatTerminal,
+    EffectGate,
+    EffectPolicy,
+    TextChat,
+    parse_chat_options,
+    prepare_sandbox,
+)
 from .extensions.clock import Clock
 from .extensions.deepgram import Deepgram
 from .extensions.earcons import Earcons
@@ -38,6 +50,7 @@ from .extensions.hue import HueActivity
 from .extensions.language import Language
 from .extensions.listening_history import (
     ListeningHistory,
+    ListeningSettings,
     ListeningStore,
     ListeningTools,
 )
@@ -57,13 +70,18 @@ from .extensions.skills import (
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
-from .extensions.tracing import Tracing
+from .extensions.tracing import Tracing, TracingSettings
 from .extensions.voice_recordings import VoiceRecordings, VoiceRecordingSettings
 from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
-from .llms import ModelSwitching, SwitchableModel
-from .settings import AnyAudioOutputSettings, BargeInStrategy, load_settings
+from .llms import LlmSettings, ModelSwitching, SwitchableModel
+from .settings import (
+    AnyAudioOutputSettings,
+    BargeInStrategy,
+    CaraSettings,
+    load_settings,
+)
 from .situation import RoomRouting, Situation, SituationalAwareness
 from .speech import SpeechToText, TextToSpeech
 from .threads import ThreadStore
@@ -71,6 +89,7 @@ from .voice import (
     EarlyResponse,
     RoomAnnouncements,
     SpokenConversation,
+    SpokenReplies,
     TurnTakingSettings,
     VoiceTurns,
 )
@@ -85,9 +104,59 @@ def run_agent() -> None:
         pass
 
 
+def run_chat(argv: Sequence[str]) -> None:
+    """Chat with Cara in the terminal, in a directory seeded from her real one."""
+    options = parse_chat_options(argv)
+    # German text has to survive pipes as well as the console.
+    for stream in (sys.stdin, sys.stdout):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        seeded = prepare_sandbox(options.source, options.home, reset=options.reset)
+    except ValueError as error:
+        sys.exit(str(error))
+    if seeded:
+        print(f"Seeded {options.home} from {options.source}")
+    # Tool failures and warnings go to a log, so the terminal shows the conversation.
+    log_path = options.home / "chat.log"
+    logging.basicConfig(filename=log_path, encoding="utf-8", level=logging.INFO)
+    try:
+        agent = create_chat_agent(options)
+        asyncio.run(agent.run())
+    except KeyboardInterrupt:
+        pass
+
+
 def create_agent() -> CaraAgent:
+    """Cara as she runs at home: listening, speaking and working in the background."""
     cara_directory = Path.home() / ".cara"
     settings = load_settings(cara_directory / "cara.yml")
+    return _create_agent(cara_directory, settings)
+
+
+def create_chat_agent(options: ChatOptions) -> CaraAgent:
+    """Cara with her tools and prompts, talking in the terminal instead of aloud.
+
+    Reminders, routines and background tasks run as at home. The nightly dream,
+    the skill review and the Spotify archive do not.
+    """
+    settings = load_settings(options.home / "cara.yml")
+    llms = settings.llms
+    if options.model is not None:
+        llms = LlmSettings(default=options.model, models=llms.models)
+    # Every chat turn is traced, in a Phoenix project apart from the voice turns.
+    tracing = TracingSettings(
+        endpoint=settings.tracing.endpoint,
+        project=f"{settings.tracing.project}-chat",
+        turn_log=True,
+    )
+    chat_settings = settings.model_copy(update={"llms": llms, "tracing": tracing})
+    return _create_agent(options.home, chat_settings, chat=options)
+
+
+def _create_agent(
+    cara_directory: Path, settings: CaraSettings, *, chat: ChatOptions | None = None
+) -> CaraAgent:
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
     automation_store = AutomationStore(cara_directory / "automations.sqlite3")
     # What the user played on Spotify, for Cara to look back on and learn the
@@ -129,29 +198,12 @@ def create_agent() -> CaraAgent:
     # Cara and her nightly dream change the memory files through the same notes,
     # so neither overwrites the other's changes.
     memory_notes = MemoryNotes(cara_directory)
-    dreamer = Dreamer(thread_store, switchable_model, memory_notes, cara_directory)
-    dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
     # Runtime plugins report into the situation; every conversation is shown it.
     situation = Situation()
     webcam = Webcam(settings.camera)
     # A recording outlives the session that started it, so Cara can watch
     # beyond the end of a voice conversation.
     recorder = Recorder(webcam, settings.camera.max_recording_seconds)
-    runtime_plugins = _runtime_plugins(
-        cara_directory,
-        scheduler,
-        dreaming,
-        switchable_output,
-        switchable_model,
-        recorder=recorder,
-        heartbeat=heartbeat,
-        language=settings.language,
-        microphone_indices=settings.audio.inputs,
-        barge_in=settings.audio.barge_in,
-        room_routing=room_routing,
-        turn_taking=settings.turn_taking,
-        voice_recordings=settings.voice_recordings,
-    )
     # Skills are workspace folders that Cara maintains through skill_manage and
     # the background review. Harnessed rejects a missing skill folder, so an
     # empty workspace starts with an empty one.
@@ -160,16 +212,6 @@ def create_agent() -> CaraAgent:
     skill_files = SkillFiles(
         skills_directory, cara_directory / "skill-review" / "versions"
     )
-    skill_reviewer = SkillReviewer(switchable_model, thread_store, skill_files)
-    skill_review = SkillReview(
-        skill_reviewer,
-        thread_store,
-        settings.skill_review,
-        cara_directory / "skill-review" / "positions.json",
-    )
-    runtime_plugins.append(skill_review)
-    listening_history = ListeningHistory(listening_store, settings.listening_history)
-    runtime_plugins.append(listening_history)
     session_plugins = _session_plugins(
         cara_directory,
         thread_store,
@@ -187,7 +229,6 @@ def create_agent() -> CaraAgent:
     )
     # Room announcements and heartbeat tools join the conversation only.
     task_plugins = _task_plugins(session_plugins, scheduler)
-    # The model Cara currently runs on sets when to compact.
     proactive_prompts = ProactivePrompts()
     if room_routing is not None:
         announcements = RoomAnnouncements(room_routing, proactive_prompts)
@@ -195,6 +236,60 @@ def create_agent() -> CaraAgent:
     if heartbeat is not None:
         heartbeat_tools = HeartbeatTools(heartbeat)
         session_plugins.append(heartbeat_tools)
+    if chat is None:
+        dreamer = Dreamer(thread_store, switchable_model, memory_notes, cara_directory)
+        dreaming = Dreaming(
+            dreamer, settings.dreaming, cara_directory / "dreaming.json"
+        )
+        runtime_plugins = _runtime_plugins(
+            cara_directory,
+            scheduler,
+            dreaming,
+            switchable_output,
+            switchable_model,
+            recorder=recorder,
+            heartbeat=heartbeat,
+            language=settings.language,
+            microphone_indices=settings.audio.inputs,
+            barge_in=settings.audio.barge_in,
+            room_routing=room_routing,
+            turn_taking=settings.turn_taking,
+            voice_recordings=settings.voice_recordings,
+        )
+        skill_reviewer = SkillReviewer(switchable_model, thread_store, skill_files)
+        skill_review = SkillReview(
+            skill_reviewer,
+            thread_store,
+            settings.skill_review,
+            cara_directory / "skill-review" / "positions.json",
+        )
+        runtime_plugins.append(skill_review)
+        listening_history = ListeningHistory(
+            listening_store, settings.listening_history
+        )
+        runtime_plugins.append(listening_history)
+    else:
+        terminal = ChatTerminal(chat.messages, interactive=chat.interactive)
+        runtime_plugins = _chat_plugins(
+            cara_directory,
+            chat,
+            terminal,
+            thread_store,
+            scheduler,
+            listening_store=listening_store,
+            recorder=recorder,
+        )
+        # The same short preamble as in a voice turn, while a lookup runs.
+        acknowledgements = _acknowledgements(switchable_model, settings.language)
+        runtime_plugins.append(acknowledgements)
+        # A background task cannot ask the person at the terminal.
+        task_policy = chat.effects
+        if task_policy is EffectPolicy.ASK:
+            task_policy = EffectPolicy.DENY
+        session_gate = EffectGate(_HOME_EFFECTS, chat.effects, terminal)
+        session_plugins.append(session_gate)
+        task_gate = EffectGate(_HOME_EFFECTS, task_policy, terminal)
+        task_plugins.append(task_gate)
     if settings.tracing.enabled:
         tracing = Tracing(settings.tracing, cara_directory / "traces")
         # Background tasks are traced too, as sessions of their own.
@@ -204,6 +299,7 @@ def create_agent() -> CaraAgent:
         # Voice turns and functions marked as traced outside the sessions.
         runtime_tracer = tracing.runtime_tracer()
         runtime_plugins.append(runtime_tracer)
+    # The model Cara currently runs on sets when to compact.
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
     return CaraAgent(
@@ -217,6 +313,44 @@ def create_agent() -> CaraAgent:
         thread_store=thread_store,
         thread_settings=settings.threads,
     )
+
+
+# Tools whose calls reach beyond Cara's directory into the home: any program,
+# the camera, and the volume of real speakers.
+_HOME_EFFECTS = (
+    Shell.run_command,
+    Camera.take_photo,
+    Camera.start_recording,
+    OutputSwitching.set_output_volume,
+)
+
+
+def _chat_plugins(
+    cara_directory: Path,
+    chat: ChatOptions,
+    terminal: ChatTerminal,
+    thread_store: ThreadStore,
+    scheduler: Scheduler,
+    *,
+    listening_store: ListeningStore,
+    recorder: Recorder,
+) -> list[Plugin]:
+    text_chat = TextChat(
+        terminal,
+        thread_store,
+        request_path=cara_directory / "last-request.md",
+        wait=chat.wait,
+    )
+    # The archive copied into the chat, without fetching new plays from Spotify.
+    listening_settings = ListeningSettings(spotify_poll_minutes=None)
+    return [
+        # Due reminders and finished background tasks start turns in the chat.
+        # The heartbeat's hourly checks stay off.
+        Automations(scheduler),
+        ListeningHistory(listening_store, listening_settings),
+        CameraRecording(recorder),
+        text_chat,
+    ]
 
 
 def _audio_output_factory(
@@ -269,19 +403,7 @@ def _runtime_plugins(
         SpeechToText(),
         TextToSpeech(),
     ]
-    # Keep feedback on the same credentials as the configured startup model.
-    provider = switchable_model.selected.model.partition(":")[0]
-    for option in switchable_model.options:
-        if option.model == f"{provider}:gpt-6-luna" and (
-            not option.reasoning_efforts or "none" in option.reasoning_efforts
-        ):
-            luna = switchable_model.model_for(option.name)
-            acknowledgements = SpokenAcknowledgements(luna, language=language)
-            break
-    else:
-        acknowledgements = SpokenAcknowledgements(
-            switchable_model, language=language, steering_only=True
-        )
+    acknowledgements = _acknowledgements(switchable_model, language)
     plugins.append(acknowledgements)
     speakers = cara_directory / "speakers"
     if (speakers / DATABASE_FILENAME).is_file():
@@ -305,6 +427,22 @@ def _runtime_plugins(
         CameraRecording(recorder),
         VoiceTurns(max_echo_confidence=0.5, room_routing=room_routing),
     ]
+
+
+def _acknowledgements(
+    switchable_model: SwitchableModel, language: str | None
+) -> SpokenAcknowledgements:
+    # Keep feedback on the same credentials as the configured startup model.
+    provider = switchable_model.selected.model.partition(":")[0]
+    for option in switchable_model.options:
+        if option.model == f"{provider}:gpt-6-luna" and (
+            not option.reasoning_efforts or "none" in option.reasoning_efforts
+        ):
+            luna = switchable_model.model_for(option.name)
+            return SpokenAcknowledgements(luna, language=language)
+    return SpokenAcknowledgements(
+        switchable_model, language=language, steering_only=True
+    )
 
 
 def _barge_in_plugin(strategy: BargeInStrategy) -> Plugin:
@@ -342,14 +480,15 @@ def _session_plugins(
     bundles_directory.mkdir(exist_ok=True)
     bundle_library = BundleLibrary(bundles_directory, cara_directory / "bundles.yaml")
     return [
+        SpokenReplies(),
         Language(language),
         ModelSwitching(switchable_model),
         OutputSwitching(
             switchable_output, room_routing_enabled=room_routing is not None
         ),
         WebSearch(),
-        Weather(),
-        Clock(),
+        Weather(language),
+        Clock(situation),
         SituationalAwareness(situation),
         ProgressUpdates(),
         Camera(webcam, recorder),

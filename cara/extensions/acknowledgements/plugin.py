@@ -1,3 +1,4 @@
+import re
 from contextlib import AbstractAsyncContextManager
 
 from harnessed import Plugin, PluginScope
@@ -15,13 +16,19 @@ from cara.llms.reasoning import REASONING_EFFORT_SETTING
 from cara.voice import ACKNOWLEDGE, reply_language_instruction
 
 _INSTRUCTIONS = (
-    "You are Cara's voice while she works on a request. If a lookup, check, "
-    "or action will take time, acknowledge it in one short sentence. "
-    "Mention a specific detail. For example, when replying in German, answer "
-    "“Regnet es heute in Köln?” with “Ich schau nach dem Regen in Köln.” "
-    "Do not give results or claim the work is already done. For small talk, "
-    "questions that can be answered immediately, or an unclear reference, "
-    "return SKIP. Output only the spoken sentence or SKIP."
+    "You are Cara's voice while she works on a request. Cara answers from her "
+    "tools whenever a request is about how things are right now or about the "
+    "user's own things: the home and its devices, music, weather, the time, "
+    "reminders, alarms, the user's history and data, or her own settings. "
+    "That takes a moment, so say in one short sentence that you are on it and "
+    "name a detail from the user's words. For example, when replying in "
+    "German, answer “Regnet es heute in Köln?” with “Ich schau nach dem Regen "
+    "in Köln.” and “Mach das Licht aus.” with “Ich mach das Licht aus.” Never "
+    "give a result, answer the request or ask a question; Cara does that. "
+    "Return SKIP for small talk, jokes, general knowledge and opinions, and "
+    "for words that only make sense after what was said before, such as a "
+    "bare place name or “und das andere?”. Output only the spoken sentence "
+    "or SKIP."
 )
 _STEERING_INSTRUCTIONS = (
     "The user just interrupted Cara with an update. Confirm in one short spoken "
@@ -29,6 +36,12 @@ _STEERING_INSTRUCTIONS = (
     "For an ambiguous reference, simply acknowledge hearing it. Do not invent "
     "context, answer the request, or claim it is complete. Output only the sentence."
 )
+_MAX_CHARACTERS = 160
+# Codex models can say their sentence first as a preamble and then again as
+# their final answer. Both reach Cara as one text, at most a line break apart,
+# so the final answer is the last line, from the last sentence end that a
+# capital letter directly follows.
+_PART_SEAM = re.compile(r"(?<=[.!?…])(?=[A-ZÄÖÜ])")
 
 
 class SpokenAcknowledgements(Plugin):
@@ -75,16 +88,19 @@ class SpokenAcknowledgements(Plugin):
             length = 0
             async for chunk in stream:
                 length += len(chunk.text)
-                if length > 160:
+                # Room for the sentence twice; see _PART_SEAM.
+                if length > 2 * _MAX_CHARACTERS:
                     return None
             response = stream.response()
-        # Luna can append the silence marker to an otherwise complete sentence.
-        sentence = response.message.text.strip().removesuffix("SKIP").rstrip()
         if response.stop_reason != StopReason.END:
             return None
+        lines = response.message.text.strip().splitlines() or [""]
+        final_answer = _PART_SEAM.split(lines[-1])[-1]
+        # Luna can append the silence marker to an otherwise complete sentence.
+        sentence = final_answer.strip().removesuffix("SKIP").rstrip()
         if (
             not sentence
-            or "\n" in sentence
+            or len(sentence) > _MAX_CHARACTERS
             or sentence.rstrip(".!?").casefold() == "skip"
         ):
             return None

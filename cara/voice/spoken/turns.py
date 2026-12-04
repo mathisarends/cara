@@ -40,7 +40,9 @@ from cara.voice.recording import (
 )
 from cara.voice.tracing import (
     VOICE_FIRST_AUDIO_MS,
+    VOICE_FIRST_TEXT_MS,
     record_heard,
+    record_spoken,
     record_thread,
     voice_turn_span,
 )
@@ -498,7 +500,11 @@ class SpokenTurns(VoiceBackend):
                 if acknowledgement is None:
                     await self._synthesize(turn, spoken, started, turn_span, timeline)
                 else:
-                    async with acknowledged_phrases(spoken, acknowledgement) as led:
+                    acknowledged = self._live_thread.acknowledged
+                    led_phrases = acknowledged_phrases(
+                        spoken, acknowledgement, acknowledged
+                    )
+                    async with led_phrases as led:
                         await self._synthesize(turn, led, started, turn_span, timeline)
         audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
@@ -532,8 +538,11 @@ class SpokenTurns(VoiceBackend):
         if first is None:
             return
         self._events.put_nowait(models.AssistantTextStarted(turn))
-        logger.info("First speakable phrase after %.0f ms", _elapsed_ms(started))
-        text = _with_first(first, phrases)
+        first_text_ms = _elapsed_ms(started)
+        logger.info("First speakable phrase after %.0f ms", first_text_ms)
+        turn_span.set_attribute(VOICE_FIRST_TEXT_MS, round(first_text_ms))
+        spoken: list[str] = []
+        text = _collected(_with_first(first, phrases), spoken)
         if timeline is not None:
             text = timeline.spoken(text)
         recording = self._start_recording(
@@ -567,6 +576,7 @@ class SpokenTurns(VoiceBackend):
             if timeline is not None:
                 timeline.finish_synthesis()
         finally:
+            record_spoken(turn_span, " ".join(spoken))
             if recording is not None:
                 heard_text = timeline.heard_text() if timeline is not None else None
                 recording.finish(interrupted=not completed, heard_text=heard_text)
@@ -725,6 +735,16 @@ async def _announcement_text(message: str) -> AsyncGenerator[str]:
 async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncGenerator[str]:
     yield first
     async for phrase in rest:
+        yield phrase
+
+
+async def _collected(
+    phrases: AsyncIterator[str], spoken: list[str]
+) -> AsyncGenerator[str]:
+    """Pass the phrases on and keep each one that synthesis took in ``spoken``."""
+    async for phrase in phrases:
+        if phrase.strip():
+            spoken.append(phrase.strip())
         yield phrase
 
 

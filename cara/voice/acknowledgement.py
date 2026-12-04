@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import aclosing, asynccontextmanager
 from typing import Protocol
 
@@ -22,8 +22,12 @@ ACKNOWLEDGE = Key[Acknowledge]("cara.voice.acknowledge")
 async def acknowledged_phrases(
     answer: AsyncIterator[str],
     acknowledgement: asyncio.Task[str | None],
+    spoken: Callable[[str], None],
 ) -> AsyncGenerator[AsyncIterator[str]]:
-    """Keep consuming the accepted turn while feedback and its answer race."""
+    """Keep consuming the accepted turn while feedback and its answer race.
+
+    ``spoken`` learns the feedback when it goes ahead of the answer.
+    """
     phrases: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
 
     async def forward_answer() -> None:
@@ -45,6 +49,7 @@ async def acknowledged_phrases(
                 logger.warning("Could not generate spoken feedback", exc_info=True)
             else:
                 if feedback:
+                    spoken(feedback)
                     yield feedback + " "
         phrase = await first
         while phrase is not None:

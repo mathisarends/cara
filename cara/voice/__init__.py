@@ -1,4 +1,4 @@
-from .acknowledgement import ACKNOWLEDGE
+from .acknowledgement import ACKNOWLEDGE, Acknowledge
 from .activation import (
     Activation,
     ActivationKind,
@@ -23,18 +23,26 @@ from .recording import (
     VoiceRecorder,
     VoiceRecording,
 )
+from .replies import SpokenReplies
+from .speech_check import SpeechFinding, SpeechRule, check_speech
 from .tracing import (
     VOICE_ASSISTANT_AUDIO,
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_AUDIO_MS,
+    VOICE_FIRST_TEXT_MS,
     VOICE_INITIATED_BY,
     VOICE_ROOM_ID,
     VOICE_SPEAKER,
+    VOICE_SPEECH_FINDINGS,
     VOICE_SPOKEN_TEXT,
     VOICE_TRANSCRIPT,
     VOICE_TURN_ID,
     VOICE_TURN_SPAN,
     VOICE_USER_AUDIO,
+    record_heard,
+    record_spoken,
+    record_thread,
+    voice_turn_span,
 )
 from .turn_taking import EarlyResponse, TurnTakingSettings
 
@@ -43,15 +51,18 @@ __all__ = [
     "VOICE_ASSISTANT_AUDIO",
     "VOICE_CONVERSATION_ID",
     "VOICE_FIRST_AUDIO_MS",
+    "VOICE_FIRST_TEXT_MS",
     "VOICE_INITIATED_BY",
     "VOICE_RECORDER",
     "VOICE_ROOM_ID",
     "VOICE_SPEAKER",
+    "VOICE_SPEECH_FINDINGS",
     "VOICE_SPOKEN_TEXT",
     "VOICE_TRANSCRIPT",
     "VOICE_TURN_ID",
     "VOICE_TURN_SPAN",
     "VOICE_USER_AUDIO",
+    "Acknowledge",
     "Activation",
     "ActivationKind",
     "ActivationSource",
@@ -64,13 +75,21 @@ __all__ = [
     "RecordingRole",
     "RespondingActivation",
     "RoomAnnouncements",
+    "SpeechFinding",
+    "SpeechRule",
     "SpokenConversation",
+    "SpokenReplies",
     "SpokenReply",
     "TurnTakingSettings",
     "VoiceRecorder",
     "VoiceRecording",
     "VoiceTurns",
     "WakeWordDetection",
+    "check_speech",
     "interruption_notice",
+    "record_heard",
+    "record_spoken",
+    "record_thread",
     "reply_language_instruction",
+    "voice_turn_span",
 ]

@@ -9,9 +9,11 @@ from cara.voice import (
     VOICE_ASSISTANT_AUDIO,
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_AUDIO_MS,
+    VOICE_FIRST_TEXT_MS,
     VOICE_INITIATED_BY,
     VOICE_ROOM_ID,
     VOICE_SPEAKER,
+    VOICE_SPEECH_FINDINGS,
     VOICE_SPOKEN_TEXT,
     VOICE_TRANSCRIPT,
     VOICE_TURN_ID,
@@ -192,6 +194,14 @@ class VoiceTurnRecord(BaseModel):
     spoken_text: str | None = Field(default=None, validation_alias=VOICE_SPOKEN_TEXT)
     assistant_audio: str | None = Field(
         default=None, validation_alias=VOICE_ASSISTANT_AUDIO
+    )
+    # What in spoken_text would trip up a listener, such as a file path.
+    speech_findings: JsonText = Field(
+        default=None, validation_alias=VOICE_SPEECH_FINDINGS
+    )
+    # From the final transcript to the first text ready to speak.
+    first_text_ms: int | None = Field(
+        default=None, validation_alias=VOICE_FIRST_TEXT_MS
     )
     # From the final transcript to the first synthesized audio.
     first_audio_ms: int | None = Field(
