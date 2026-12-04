@@ -8,7 +8,6 @@ from types import TracebackType
 from typing import Self
 
 import aiosqlite
-from harnessed.sessions import SessionCommit, StoredSession
 
 from .alarms import clock_time, local_date, next_ring, weekdays
 from .models import (
@@ -45,18 +44,9 @@ CREATE TABLE IF NOT EXISTS runs (
     outcome TEXT,
     detail TEXT
 );
-CREATE TABLE IF NOT EXISTS task_snapshots (
-    session_id TEXT PRIMARY KEY,
-    sequence INTEGER NOT NULL,
-    document TEXT NOT NULL,
-    updated_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS task_journal (
-    session_id TEXT NOT NULL,
-    sequence INTEGER NOT NULL,
-    document TEXT NOT NULL,
-    PRIMARY KEY (session_id, sequence)
-);
+-- Background tasks once kept their sessions here; their workers keep them now.
+DROP TABLE IF EXISTS task_snapshots;
+DROP TABLE IF EXISTS task_journal;
 CREATE TABLE IF NOT EXISTS alarms (
     automation_id TEXT PRIMARY KEY REFERENCES automations (id),
     label TEXT,
@@ -86,10 +76,10 @@ _UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 
 _COLUMNS = (
     "id, kind, instruction, status, next_run_at, created_at, cron, timezone, "
-    "room_id, follow_up"
+    "room_id, follow_up, workspace"
 )
 # Columns added after the first release, with their type.
-_ADDED_COLUMNS = {"room_id": "TEXT", "follow_up": "TEXT"}
+_ADDED_COLUMNS = {"room_id": "TEXT", "follow_up": "TEXT", "workspace": "TEXT"}
 
 _ALARM_COLUMNS = (
     "a.id, a.timezone, a.room_id, a.next_run_at, s.label, s.wake_up, "
@@ -100,13 +90,11 @@ _UNLABELLED_ALARM = "Wake-up alarm"
 
 
 class AutomationStore:
-    """Persist automations, a log of their runs and the sessions of background tasks.
+    """Persist automations and a log of their runs.
 
     Claiming a run commits the automation's next state before the run starts,
-    so a run that Cara does not finish is never repeated. ``read`` and
-    ``write`` make the store the session store of task workers, so a follow-up
-    continues where the task left off. Enter the store before use; it holds
-    one connection.
+    so a run that Cara does not finish is never repeated. Enter the store
+    before use; it holds one connection.
     """
 
     def __init__(self, path: Path) -> None:
@@ -158,13 +146,14 @@ class AutomationStore:
         cron: str | None = None,
         timezone: str | None = None,
         room_id: str | None = None,
+        workspace: str | None = None,
     ) -> Automation:
         connection = self._require_connection()
         automation_id = uuid.uuid4().hex[:8]
         async with self._write_lock:
             await connection.execute(
                 f"INSERT INTO automations ({_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
                 (
                     automation_id,
                     kind,
@@ -175,6 +164,7 @@ class AutomationStore:
                     cron,
                     timezone,
                     room_id,
+                    workspace,
                 ),
             )
             await connection.commit()
@@ -318,7 +308,7 @@ class AutomationStore:
             try:
                 await connection.execute(
                     f"INSERT INTO automations ({_COLUMNS}) "
-                    "VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, NULL)",
+                    "VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, NULL, NULL)",
                     (
                         automation_id,
                         AutomationKind.ALARM,
@@ -476,80 +466,17 @@ class AutomationStore:
             (since.timestamp(), *_UNSUCCESSFUL),
         )
 
-    async def read(self, session_id: str) -> StoredSession | None:
+    async def last_run_at(self, automation_id: str) -> datetime | None:
+        """When the latest run of the automation started, or ``None`` before its first."""
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
-            "SELECT sequence, document FROM task_snapshots WHERE session_id = ?",
-            (session_id,),
+            "SELECT MAX(started_at) FROM runs WHERE automation_id = ?",
+            (automation_id,),
         )
-        if not rows:
-            return None
-        ((sequence, document),) = rows
-        journal = await connection.execute_fetchall(
-            "SELECT document FROM task_journal WHERE session_id = ? AND sequence >= ? "
-            "ORDER BY sequence",
-            (session_id, sequence),
-        )
-        documents = [row[0] for row in journal]
-        return StoredSession(document, documents)
-
-    async def write(self, commit: SessionCommit) -> None:
-        connection = self._require_connection()
-        session_id = commit.session_id
-        now = time.time()
-        entries = [
-            (session_id, entry.sequence, entry.to_json()) for entry in commit.journal
-        ]
-        async with self._write_lock:
-            try:
-                await connection.executemany(
-                    "INSERT OR IGNORE INTO task_journal (session_id, sequence, document) "
-                    "VALUES (?, ?, ?)",
-                    entries,
-                )
-                snapshot = commit.snapshot
-                if snapshot is not None:
-                    await connection.execute(
-                        "INSERT INTO task_snapshots "
-                        "(session_id, sequence, document, updated_at) "
-                        "VALUES (?, ?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET "
-                        "sequence = excluded.sequence, document = excluded.document",
-                        (session_id, snapshot.sequence, snapshot.to_json(), now),
-                    )
-                await connection.execute(
-                    "UPDATE task_snapshots SET updated_at = ? WHERE session_id = ?",
-                    (now, session_id),
-                )
-                await connection.commit()
-            except BaseException:
-                await connection.rollback()
-                raise
-
-    async def last_task_activity(self, session_id: str) -> datetime | None:
-        """When the task session last changed, or ``None`` if none is stored."""
-        connection = self._require_connection()
-        rows = await connection.execute_fetchall(
-            "SELECT updated_at FROM task_snapshots WHERE session_id = ?",
-            (session_id,),
-        )
-        for (updated_at,) in rows:
-            return _local_time(updated_at)
+        for (started_at,) in rows:
+            if started_at is not None:
+                return _local_time(started_at)
         return None
-
-    async def prune_task_sessions(self, before: datetime) -> None:
-        """Forget the task sessions that have not changed since ``before``."""
-        connection = self._require_connection()
-        async with self._write_lock:
-            await connection.execute(
-                "DELETE FROM task_journal WHERE session_id IN (SELECT session_id "
-                "FROM task_snapshots WHERE updated_at < ?)",
-                (before.timestamp(),),
-            )
-            await connection.execute(
-                "DELETE FROM task_snapshots WHERE updated_at < ?",
-                (before.timestamp(),),
-            )
-            await connection.commit()
 
     async def add_notice(self, text: str) -> None:
         """Keep ``text`` for the user; a notice already waiting is not added again."""
@@ -753,6 +680,7 @@ def _automation(row: aiosqlite.Row) -> Automation:
         timezone=row["timezone"],
         room_id=row["room_id"],
         follow_up=row["follow_up"],
+        workspace=row["workspace"],
     )
 
 

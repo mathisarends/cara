@@ -21,7 +21,6 @@ from .plugin import (
     Automations,
     AutomationTools,
     HeartbeatTools,
-    TaskQuestions,
 )
 from .scheduler import Scheduler
 from .settings import AutomationSettings
@@ -50,6 +49,5 @@ __all__ = [
     "RunOutcome",
     "Scheduler",
     "TaskProgress",
-    "TaskQuestions",
     "Weekday",
 ]
