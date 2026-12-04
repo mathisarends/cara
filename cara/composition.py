@@ -17,6 +17,7 @@ from .audio import (
 )
 from .extensions.acknowledgements import SpokenAcknowledgements
 from .extensions.automations import (
+    AlarmTools,
     Automations,
     AutomationStore,
     AutomationTools,
@@ -361,6 +362,7 @@ def _session_plugins(
         Bundles(bundle_library),
         ThreadHistory(thread_store),
         AutomationTools(scheduler, room_routing),
+        AlarmTools(scheduler, room_routing),
         ListeningTools(listening_store),
         MemoryTool(memory_notes),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
@@ -380,6 +382,7 @@ def _task_plugins(session_plugins: list[Plugin], scheduler: Scheduler) -> list[P
         Camera,
         ThreadHistory,
         AutomationTools,
+        AlarmTools,
     )
     task_plugins = [
         plugin

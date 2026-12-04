@@ -2,7 +2,7 @@ from datetime import datetime
 
 from cara.agent import TaskResult
 
-from .models import Automation
+from .models import Alarm, Automation
 
 _WORKING_ALONE = (
     "Nobody is listening during this run. If the result depends on a decision "
@@ -24,6 +24,33 @@ def reminder_prompt(reminder: Automation, late_since: datetime | None) -> str:
     if late_since is not None:
         due_at = late_since.strftime("%H:%M on %A")
         lines.append(f"It was due at {due_at}; say briefly that it comes late.")
+    return "\n".join(lines)
+
+
+def alarm_prompt(alarm: Alarm, due_at: datetime, late_since: datetime | None) -> str:
+    """The prompt of a ringing alarm; ``late_since`` is when a late one was due."""
+    label = f" '{alarm.label}'" if alarm.label else ""
+    ringing = (
+        f"[Automation] The user's alarm{label} for {due_at:%H:%M} is ringing now "
+        f"(alarm ID {alarm.automation_id})."
+    )
+    lines = [ringing]
+    if late_since is not None:
+        lines.append("It rings late because Cara was not running; say so briefly.")
+    if alarm.wake_up is None:
+        lines.append(
+            "Wake the user now in one or two short, friendly spoken sentences "
+            "and tell them the time."
+        )
+    else:
+        lines.append(f"How the user wants to be woken: {alarm.wake_up}")
+        lines.append(
+            "Start waking them that way now and keep what you say short and "
+            "gentle. Leave anything that runs on, such as lights that brighten "
+            "over several minutes, running in the background. When the user "
+            "says it is enough or that they do not need it, stop what you "
+            "started."
+        )
     return "\n".join(lines)
 
 
