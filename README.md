@@ -116,6 +116,9 @@ until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run python -m cara.extensions.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` in `cara.yml` to turn it off. Then ask “Was lief gestern Abend?” or “Was höre ich abends am liebsten?”
 - **Voice recordings**: to check how well Cara hears you and where the microphones work best, she can keep every turn in an S3-compatible store such as MinIO or SeaweedFS. Per turn she stores what the recognizer received, after echo cancellation, with its transcript, and what she said with its text: a WAV file and a JSON file each, under `<day>/<conversation>/<time>_<turn>_<user|assistant>`. Start a store, for example `docker run -p 9000:9000 -p 9001:9001 minio/minio server /data --console-address :9001`, set `voice_recordings.endpoint` in `cara.yml`, and export `RECORDINGS_S3_ACCESS_KEY` and `RECORDINGS_S3_SECRET_KEY`. The recordings contain everything said to Cara, so keep the store private.
+- **Tracing**: to see which context Cara had in each turn and to collect cases for evals, she can trace every turn: each model call with the full context the model saw (instructions, history, tool results), each tool call with its arguments and result. Secrets from environment variables named like `*KEY`, `*TOKEN`, `*SECRET` or `*PASSWORD` are redacted.
+  - **Phoenix**: start [Arize Phoenix](https://arize.com/docs/phoenix), for example `docker run -d -p 6006:6006 -e PHOENIX_WORKING_DIR=/mnt/data -v phoenix-data:/mnt/data arizephoenix/phoenix:latest`, and set `tracing.endpoint: http://localhost:6006/v1/traces` in `cara.yml`. Traces appear in the project `tracing.project` (default `cara`); the Sessions view groups them by thread. Phoenix's REST API returns the same spans, for example `curl 'http://localhost:6006/v1/projects/cara/spans?span_kind=LLM&limit=20'`.
+  - **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished turn as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(.output | tostring | test("Hamburg"))' ~/.cara/traces/turns-*.jsonl`. A line has `session_id` (the thread), `turn_id`, `trace_id` (the same as in Phoenix), `started_at`, `outcome`, `input`, `output`, `usage`, `model_calls` (each with `messages`, the complete context, and the model's `response`) and `tool_calls`. [records.py](cara/extensions/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 
   ```sh
@@ -157,6 +160,7 @@ Cara keeps everything she knows in `~/.cara`:
 ├── bundles.yaml               which bundles are enabled
 ├── threads.sqlite3            conversations
 ├── listening.sqlite3          tracks you played on Spotify
+├── traces/                    turn log, one JSON line per turn (optional)
 └── automations.sqlite3        reminders, routines and notices from the checks
 ```
 

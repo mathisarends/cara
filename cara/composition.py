@@ -52,6 +52,7 @@ from .extensions.skill_review import SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
+from .extensions.tracing import create_tracer
 from .extensions.voice_recordings import VoiceRecordings, VoiceRecordingSettings
 from .extensions.wake_word import WakeWord, WakeWordActivation, WakeWordSettings
 from .extensions.weather import Weather
@@ -176,6 +177,11 @@ def create_agent() -> CaraAgent:
     if heartbeat is not None:
         heartbeat_tools = HeartbeatTools(heartbeat)
         session_plugins.append(heartbeat_tools)
+    if settings.tracing.enabled:
+        # Background tasks are traced too, as sessions of their own.
+        tracer = create_tracer(settings.tracing, cara_directory / "traces")
+        session_plugins.append(tracer)
+        task_plugins.append(tracer)
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
     return CaraAgent(

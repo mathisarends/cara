@@ -182,3 +182,13 @@ voice_recordings:
   # endpoint: localhost:9000
   bucket: cara-recordings
   secure: false
+tracing:
+  # Trace every turn: each model call with the full context the model saw,
+  # each tool call with its arguments and result. Secrets from environment
+  # variables named like *KEY, *TOKEN, *SECRET or *PASSWORD are redacted.
+  # Send the traces to Arize Phoenix or another OTLP/HTTP collector:
+  # endpoint: http://localhost:6006/v1/traces
+  project: cara
+  # Also write each finished turn as one JSON line to
+  # ~/.cara/traces/turns-<date>.jsonl, for agents and evals to read.
+  turn_log: false
