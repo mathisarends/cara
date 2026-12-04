@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Cara voice agent with configurable plugins."
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "harnessed[mcp,openai,otel,skills]==0.31.0",
+    "harnessed[mcp,openai,otel,skills]==0.33.0",
     "vocalbin[deepgram]==0.9.0",
     "numpy>=2.4.6",
     "onnxruntime>=1.24.3",
@@ -51,3 +51,7 @@ pythonpath = ["tests"]
 
 [tool.ruff]
 target-version = "py313"
+
+# Harnessed 0.33.0 is not on PyPI yet. Remove this source once it is released.
+[tool.uv.sources]
+harnessed = { git = "https://github.com/mathisarends/harnessed", rev = "b81d0f0193de63ec52b925128cd8d5c73476fd1d" }
