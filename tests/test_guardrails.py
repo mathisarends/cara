@@ -1,45 +1,11 @@
 import asyncio
-import sys
 
-from doubles import ScriptedPrompts
 from harnessed import Agent
 from harnessed.models import ToolMessage, ToolStatus
-from harnessed.plugins import Filesystem, LocalWorkspace, Shell
+from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
-from cara.extensions.guardrails import AllowedPrograms, ReadBeforeOverwrite
-
-
-def test_allowed_programs_reject_every_other_program(tmp_path):
-    python = sys.executable
-    model = ScriptedModel(
-        [
-            call(Shell.run_command, argv=[python, "-c", "print('hallo')"]),
-            call(Shell.run_command, argv=["cmd", "/c", "echo nope"]),
-            reply("Fertig."),
-        ]
-    )
-    workspace = LocalWorkspace(root=tmp_path)
-    allowed_programs = AllowedPrograms([python])
-    prompts = ScriptedPrompts("Sag hallo.")
-    agent = CaraAgent(
-        model,
-        plugins=[workspace, Shell(), allowed_programs],
-        runtime_plugins=[prompts],
-    )
-
-    asyncio.run(agent.run())
-
-    allowed, rejected = [
-        message
-        for message in model.requests[-1].messages
-        if isinstance(message, ToolMessage)
-    ]
-    assert not allowed.is_error
-    assert "hallo" in allowed.text
-    assert rejected.is_error
-    assert "not an allowed program" in rejected.text
+from cara.extensions.guardrails import ReadBeforeOverwrite
 
 
 def test_write_file_replaces_only_a_file_read_completely(tmp_path):

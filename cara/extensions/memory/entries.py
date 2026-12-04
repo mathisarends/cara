@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 
 from harnessed.tools import ToolError
 
@@ -24,6 +25,14 @@ _INJECTION = re.compile(
 )
 
 
+@dataclass(frozen=True, slots=True)
+class EntryChange:
+    # The entry replaced or removed, or ``None`` for an added one.
+    before: str | None
+    # The entry added or patched in, or ``None`` for a removed one.
+    after: str | None
+
+
 class MemoryEntries:
     """The entries of one memory file, each one marked line within a budget.
 
@@ -37,34 +46,34 @@ class MemoryEntries:
         self._limit = CHARACTER_LIMITS[file]
         self._lines = text.splitlines()
 
-    def add(self, entry: str) -> str:
-        """Append an entry and return a confirmation for the model."""
+    def add(self, entry: str) -> EntryChange | None:
+        """Append an entry; ``None`` when the file already holds it."""
         line = _entry_line(entry)
-        key = _comparable(line)
-        if any(_comparable(existing) == key for existing in self._entries()):
-            return f"{self._file} already holds this entry."
+        key = comparable_entry(line)
+        if any(comparable_entry(existing) == key for existing in self._entries()):
+            return None
         updated = [*self._lines, line]
         self._check_budget(updated)
         self._lines = updated
-        return f"Added to {self._file}."
+        return EntryChange(None, line)
 
-    def patch(self, old_text: str, new_text: str) -> str:
+    def patch(self, old_text: str, new_text: str) -> EntryChange:
         """Replace ``old_text`` within the one entry that contains it."""
         index = self._index_of(old_text)
-        changed = self._lines[index].replace(old_text, new_text, 1)
-        line = _entry_line(changed)
+        before = self._lines[index]
+        line = _entry_line(before.replace(old_text, new_text, 1))
         updated = self._lines.copy()
         updated[index] = line
-        if len(line) > len(self._lines[index]):
+        if len(line) > len(before):
             self._check_budget(updated)
         self._lines = updated
-        return f"Patched an entry in {self._file}."
+        return EntryChange(before, line)
 
-    def remove(self, old_text: str) -> str:
+    def remove(self, old_text: str) -> EntryChange:
         """Remove the one entry that contains ``old_text``."""
         index = self._index_of(old_text)
-        del self._lines[index]
-        return f"Removed an entry from {self._file}."
+        before = self._lines.pop(index)
+        return EntryChange(before, None)
 
     def usage(self) -> str:
         return f"{len(self.text()):,} of {self._limit:,} characters"
@@ -99,6 +108,11 @@ class MemoryEntries:
             )
 
 
+def comparable_entry(line: str) -> str:
+    """An entry reduced to what tells it apart: no bullet, no case."""
+    return line.strip().removeprefix(_BULLET).strip().casefold()
+
+
 def _entry_line(entry: str) -> str:
     text = entry.strip().removeprefix(_BULLET).strip()
     if not text:
@@ -128,7 +142,3 @@ def _entry_line(entry: str) -> str:
 def _is_entry(line: str) -> bool:
     stripped = line.strip()
     return bool(stripped) and not stripped.startswith("#")
-
-
-def _comparable(line: str) -> str:
-    return line.strip().removeprefix(_BULLET).strip().casefold()

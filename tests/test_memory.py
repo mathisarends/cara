@@ -5,12 +5,18 @@ from harnessed.models import ToolMessage, ToolStatus
 from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.extensions.memory import Memory
+from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
 
 
 def _run(tmp_path, steps) -> list[ToolMessage]:
     model = ScriptedModel([*steps, reply("Done.")])
-    plugins = [LocalWorkspace(root=tmp_path), Filesystem(), Memory(tmp_path)]
+    memory_tool = MemoryTool(MemoryNotes(tmp_path))
+    plugins = [
+        LocalWorkspace(root=tmp_path),
+        Filesystem(),
+        memory_tool,
+        Memory(tmp_path),
+    ]
     agent = Agent(model=model, plugins=plugins)
 
     async def scenario():

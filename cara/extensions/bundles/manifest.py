@@ -38,5 +38,4 @@ class BundleManifest(BaseModel):
 
     description: Annotated[str, Field(min_length=1, max_length=200)]
     version: _Text | None = None
-    programs: tuple[_Text, ...] = ()
     mcp_servers: tuple[StdioServer | HttpServer, ...] = ()

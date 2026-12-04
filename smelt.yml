@@ -30,7 +30,6 @@ architecture:
     - cara.audio
     - cara.file_changes
     - cara.llms
-    - cara.programs
     - cara.provider_ring
     - cara.situation
     - cara.speech

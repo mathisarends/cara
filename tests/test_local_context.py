@@ -13,7 +13,7 @@ from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 from cara import CaraAgent
 from cara.extensions.clock import Clock
 from cara.extensions.clock import plugin as clock_plugin
-from cara.extensions.memory import Memory
+from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
 from cara.threads import ThreadStore
 
 
@@ -44,7 +44,7 @@ def test_saved_location_reaches_the_system_prompt_after_restart(tmp_path):
         [
             reply("In welchem Ort steht das Geraet?"),
             call(
-                Memory.memory,
+                MemoryTool.memory,
                 action="add",
                 file="USER.md",
                 content="Device location: 10178 Berlin (said)",
@@ -78,7 +78,7 @@ def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path)
     model = ScriptedModel(
         [
             call(
-                Memory.memory,
+                MemoryTool.memory,
                 action="patch",
                 file="MEMORY.md",
                 old_text="The Hobbit",
@@ -109,11 +109,12 @@ def _workspace_agent(
 ) -> CaraAgent:
     local_workspace = LocalWorkspace(root=workspace)
     filesystem = Filesystem()
+    memory_tool = MemoryTool(MemoryNotes(workspace))
     memory = Memory(workspace)
     store = ThreadStore(workspace / "threads.sqlite3")
     return CaraAgent(
         model,
-        plugins=[local_workspace, filesystem, memory],
+        plugins=[local_workspace, filesystem, memory_tool, memory],
         runtime_plugins=[prompts],
         thread_store=store,
     )

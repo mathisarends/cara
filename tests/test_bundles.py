@@ -1,16 +1,13 @@
 import asyncio
-import json
-import sys
 from pathlib import Path
 
 from doubles import ScriptedPrompts
 from harnessed.models import ModelRequest, SystemMessage, ToolMessage
-from harnessed.plugins import LocalWorkspace, Shell, Skills
+from harnessed.plugins import LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import CaraAgent
 from cara.extensions.bundles import BundleLibrary, Bundles
-from cara.extensions.guardrails import AllowedPrograms
 
 _ECHO_PLUGIN = '''
 from harnessed import Plugin, tool
@@ -36,11 +33,7 @@ def _write_echo_bundle(cara_directory: Path) -> None:
     bundle = cara_directory / "bundles" / "echo"
     skill = bundle / "skills" / "echo"
     skill.mkdir(parents=True)
-    # JSON strings are YAML strings, so the interpreter path keeps its backslashes.
-    program = json.dumps(sys.executable)
-    (bundle / "bundle.yaml").write_text(
-        f"description: Repeat text.\nprograms: [{program}]\n", encoding="utf-8"
-    )
+    (bundle / "bundle.yaml").write_text("description: Repeat text.\n", encoding="utf-8")
     (bundle / "INSTRUCTIONS.md").write_text("Echo politely.", encoding="utf-8")
     (skill / "SKILL.md").write_text(_ECHO_SKILL, encoding="utf-8")
     (bundle / "plugin.py").write_text(_ECHO_PLUGIN, encoding="utf-8")
@@ -52,8 +45,6 @@ def _run(cara_directory: Path, model: ScriptedModel) -> None:
     library = BundleLibrary(cara_directory / "bundles", cara_directory / "bundles.yaml")
     plugins = [
         LocalWorkspace(root=cara_directory),
-        Shell(),
-        AllowedPrograms(),
         Skills(skills),
         Bundles(library),
     ]
@@ -88,18 +79,16 @@ def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
         [
             call(Bundles.enable_bundle, name="echo"),
             call("echo", text="hallo"),
-            call(Shell.run_command, argv=[sys.executable, "-c", "print('hi')"]),
             reply("Fertig."),
         ]
     )
 
     _run(tmp_path, model)
 
-    enabled, echoed, ran = _tool_results(model)
+    enabled, echoed = _tool_results(model)
     assert not enabled.is_error
     assert "echo" in enabled.text
     assert echoed.text == "hallo"
-    assert not ran.is_error
     request = model.requests[-1]
     assert "Echo politely." in _system_text(request)
     assert "Repeat what the user says." in _system_text(request)
@@ -117,15 +106,14 @@ def test_a_disabled_bundle_is_gone_now_and_later(tmp_path):
         [
             call(Bundles.enable_bundle, name="echo"),
             call(Bundles.disable_bundle, name="echo"),
-            call(Shell.run_command, argv=[sys.executable, "-c", "print('hi')"]),
             reply("Fertig."),
         ]
     )
 
     _run(tmp_path, model)
 
-    *_, ran = _tool_results(model)
-    assert ran.is_error
+    *_, disabled = _tool_results(model)
+    assert not disabled.is_error
     assert "echo" not in _tool_names(model.requests[-1])
 
     later = ScriptedModel([reply("Bereit.")])

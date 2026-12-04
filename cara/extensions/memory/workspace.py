@@ -1,4 +1,8 @@
 from enum import StrEnum
+from pathlib import Path
+
+# Where each dream lists the entries it changed and the messages behind them.
+DIARY = Path("DREAMS.md")
 
 
 class WorkspaceFile(StrEnum):

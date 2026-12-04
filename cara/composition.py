@@ -45,7 +45,7 @@ from .extensions.local_audio import (
     LocalOutputFactory,
     LocalOutputSettings,
 )
-from .extensions.memory import Dreamer, Dreaming, Memory
+from .extensions.memory import Dreamer, Dreaming, Memory, MemoryNotes, MemoryTool
 from .extensions.progress_updates import ProgressUpdates
 from .extensions.skills import (
     SkillFiles,
@@ -124,7 +124,10 @@ def create_agent() -> CaraAgent:
                     f"Spotify Connect device named {output.name}"
                 )
         instructions = room_routing.instructions(music_devices)
-    dreamer = Dreamer(thread_store, switchable_model, cara_directory)
+    # Cara and her nightly dream change the memory files through the same notes,
+    # so neither overwrites the other's changes.
+    memory_notes = MemoryNotes(cara_directory)
+    dreamer = Dreamer(thread_store, switchable_model, memory_notes, cara_directory)
     dreaming = Dreaming(dreamer, settings.dreaming, cara_directory / "dreaming.json")
     # Runtime plugins report into the situation; every conversation is shown it.
     situation = Situation()
@@ -172,6 +175,7 @@ def create_agent() -> CaraAgent:
         switchable_model,
         switchable_output,
         skill_files=skill_files,
+        memory_notes=memory_notes,
         listening_store=listening_store,
         webcam=webcam,
         recorder=recorder,
@@ -313,6 +317,7 @@ def _session_plugins(
     switchable_output: SwitchableOutput,
     *,
     skill_files: SkillFiles,
+    memory_notes: MemoryNotes,
     listening_store: ListeningStore,
     webcam: Webcam,
     recorder: Recorder,
@@ -320,8 +325,8 @@ def _session_plugins(
     situation: Situation,
     room_routing: RoomRouting | None,
 ) -> list[Plugin]:
-    # Bundles package skills, MCP servers, programs and plugins that Cara can
-    # enable while she runs; the enabled ones return in every conversation.
+    # Bundles package skills, MCP servers and plugins that Cara can enable
+    # while she runs; the enabled ones return in every conversation.
     bundles_directory = cara_directory / "bundles"
     bundles_directory.mkdir(exist_ok=True)
     bundle_library = BundleLibrary(bundles_directory, cara_directory / "bundles.yaml")
@@ -340,15 +345,14 @@ def _session_plugins(
         LocalWorkspace(root=cara_directory),
         Filesystem(),
         ReadBeforeOverwrite(),
-        # Runs any program, as Hermes Agent's terminal does. Add
-        # AllowedPrograms((...)) to restrict it; enabled bundles then add the
-        # programs they declare.
+        # Runs any program, as Hermes Agent's terminal does.
         Shell(),
         WorkspaceSkills(skill_files, cara_directory),
         Bundles(bundle_library),
         ThreadHistory(thread_store),
         AutomationTools(scheduler, room_routing),
         ListeningTools(listening_store),
+        MemoryTool(memory_notes),
         # Keep the stable prompt prefix cacheable when a workspace file changes.
         Memory(cara_directory),
     ]
