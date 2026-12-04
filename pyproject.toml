@@ -51,7 +51,3 @@ pythonpath = ["tests"]
 
 [tool.ruff]
 target-version = "py313"
-
-# Harnessed 0.33.0 is not on PyPI yet. Remove this source once it is released.
-[tool.uv.sources]
-harnessed = { git = "https://github.com/mathisarends/harnessed", rev = "b81d0f0193de63ec52b925128cd8d5c73476fd1d" }
