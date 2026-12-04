@@ -1,14 +1,15 @@
 """In-memory test doubles for agent plugins and voice ports."""
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from contextlib import AsyncExitStack, aclosing, asynccontextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
-from harnessed import Plugin, events, hook, needs, tool
+from harnessed import Agent, Host, Plugin, events, hook, needs, tool
+from harnessed.models import Model
 
-from cara.agent import AgentStarted, LiveThread, ProactivePrompts
+from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
 from cara.audio import (
     AudioDeviceFactory,
     AudioDevices,
@@ -18,6 +19,7 @@ from cara.audio import (
     AudioOutput,
 )
 from cara.speech import FinalTranscript, SpeechDetected
+from cara.threads import ThreadSettings, ThreadStore
 from cara.voice import VoiceRecording
 from cara.voice.activation import Activation, ActivationSource
 from cara.voice.hooks import BargeInSignal
@@ -346,3 +348,19 @@ class MemoryRecorder:
     def record(self, recording: VoiceRecording) -> str:
         self.recordings.append(recording)
         return f"memory://{recording.turn_id}/{recording.role}.wav"
+
+
+def cara_host(
+    model: Model | str,
+    *,
+    plugins: Iterable[Plugin] = (),
+    host_plugins: Iterable[Plugin] = (),
+    thread_store: ThreadStore | None = None,
+    thread_settings: ThreadSettings | None = None,
+) -> Host:
+    """A host whose conversation runs ``plugins`` beside ``host_plugins``."""
+    conversation = Agent(model=model, plugins=plugins)
+    conversations = Conversations(
+        conversation, thread_store=thread_store, thread_settings=thread_settings
+    )
+    return Host(conversations, *host_plugins)

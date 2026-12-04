@@ -4,7 +4,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack, aclosing
 from datetime import datetime
 from enum import StrEnum
 
-from harnessed import Agent, Plugin, Session, events, hook
+from harnessed import Plugin, Session, events, hook
 from harnessed.events.stream import StreamItem
 from harnessed.hooks import Next, ToolPolicy
 from harnessed.models import Decision, UserMessage
@@ -14,7 +14,7 @@ from harnessed.tracing import traced
 from cara.situation import VOICE_ORIGIN
 from cara.threads import ThreadSettings, ThreadStore
 
-from .runs import run_updates, steer_running_turn
+from .runs import SessionOpener, run_updates, steer_running_turn
 
 _STEERING_NOTICE = (
     "The user spoke during the last response. Apply their latest input "
@@ -54,7 +54,7 @@ class LiveThread:
 
     def __init__(
         self,
-        agent: Agent,
+        agent: SessionOpener,
         thread_store: ThreadStore | None = None,
         thread_settings: ThreadSettings | None = None,
     ) -> None:

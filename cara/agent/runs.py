@@ -1,9 +1,20 @@
 from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import AbstractAsyncContextManager
+from typing import Protocol
 
 from harnessed import Session, events
 from harnessed.errors import SessionStateError
 from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.runtime.handles import RunHandle
+from harnessed.sessions import SessionStore
+
+
+class SessionOpener(Protocol):
+    """Opens the sessions of one agent: standalone, or bound to a host."""
+
+    def session(
+        self, *, id: str | None = None, store: SessionStore | None = None
+    ) -> AbstractAsyncContextManager[Session]: ...
 
 
 async def steer_running_turn(

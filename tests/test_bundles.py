@@ -1,12 +1,12 @@
 import asyncio
 from pathlib import Path
 
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed.models import ModelRequest, SystemMessage, ToolMessage
 from harnessed.plugins import LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.bundles import BundleLibrary, Bundles
 
 _ECHO_PLUGIN = '''
@@ -49,8 +49,8 @@ def _run(cara_directory: Path, model: ScriptedModel) -> None:
         Bundles(library),
     ]
     prompts = ScriptedPrompts("Los.")
-    agent = CaraAgent(model, plugins=plugins, runtime_plugins=[prompts])
-    asyncio.run(agent.run())
+    host = cara_host(model, plugins=plugins, host_plugins=[prompts])
+    asyncio.run(run_channels(host))
 
 
 def _tool_names(request: ModelRequest) -> set[str]:

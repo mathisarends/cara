@@ -2,11 +2,11 @@ import asyncio
 import logging
 from pathlib import Path
 
-from harnessed import Plugin
+from harnessed import Agent, Host, Plugin
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace, Shell
 
-from .agent import CaraAgent, ProactivePrompts
+from .agent import Conversations, run_channels
 from .audio import (
     AudioOutputFactory,
     BufferedAudio,
@@ -73,13 +73,13 @@ from .voice import RoomAnnouncements, SpokenConversation, VoiceTurns
 def run_agent() -> None:
     logging.basicConfig(level=logging.INFO)
     try:
-        agent = create_agent()
-        asyncio.run(agent.run())
+        host = create_host()
+        asyncio.run(run_channels(host))
     except KeyboardInterrupt:
         pass
 
 
-def create_agent() -> CaraAgent:
+def create_host() -> Host:
     root = Path.home() / ".cara"
     settings = load_settings(root / "cara.yml")
     turn_taking = settings.turn_taking
@@ -93,7 +93,6 @@ def create_agent() -> CaraAgent:
     ]
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
     room_routing = _room_routing(settings, switchable_output)
-    proactive_prompts = ProactivePrompts()
     automation_store = AutomationStore(root / "automations.sqlite3")
     scheduler = Scheduler(automation_store, settings.automations)
     heartbeat = _heartbeat(settings, automation_store, root)
@@ -129,9 +128,71 @@ def create_agent() -> CaraAgent:
     if settings.tracing.enabled:
         tracing = Tracing(settings.tracing, root / "traces")
 
-    # Plugins that live as long as the process: devices, the voice channel and
-    # background jobs.
-    runtime_plugins = _present(
+    instructions = None
+    if room_routing is not None:
+        instructions = room_routing.instructions(settings.audio.music_devices)
+    # The model Cara currently runs on sets when to compact.
+    compaction = Compaction(trigger=switchable_model.reaches_compaction)
+    context = Context(compaction=compaction)
+
+    # What Cara can do in any session: in the conversation and in a task alike.
+    workspace = _present(
+        Language(settings.language),
+        WebSearch(),
+        Weather(),
+        Clock(),
+        SituationalAwareness(situation),
+        LocalWorkspace(root=root),
+        Filesystem(),
+        ReadBeforeOverwrite(),
+        # Runs any program, as Hermes Agent's terminal does.
+        Shell(),
+        WorkspaceSkills(skill_files, root),
+        Bundles(bundle_library),
+        ListeningTools(listening_store),
+        MemoryTool(memory_notes),
+        # Background tasks are traced too, as sessions of their own.
+        tracing.agent_tracer() if tracing is not None else None,
+    )
+    # The memory files change, so they come last and keep the prompt before
+    # them cacheable.
+    memory = Memory(root)
+    conversation_plugins = _present(
+        *workspace,
+        ModelSwitching(switchable_model),
+        OutputSwitching(
+            switchable_output, room_routing_enabled=room_routing is not None
+        ),
+        ProgressUpdates(),
+        Camera(webcam, recorder),
+        ThreadHistory(thread_store),
+        AutomationTools(scheduler, room_routing),
+        AlarmTools(scheduler, room_routing),
+        HeartbeatTools(heartbeat) if heartbeat is not None else None,
+        RoomAnnouncements(room_routing) if room_routing is not None else None,
+        memory,
+    )
+    conversation = Agent(
+        model=switchable_model,
+        instructions=instructions,
+        context=context,
+        plugins=conversation_plugins,
+    )
+    # A task works in the workspace but never acts for the conversation it
+    # left, and it reaches the user only with a question.
+    task_plugins = [*workspace, TaskQuestions(scheduler), memory]
+    task = Agent(model=switchable_model, context=context, plugins=task_plugins)
+    conversations = Conversations(
+        conversation,
+        task,
+        thread_store=thread_store,
+        thread_settings=settings.threads,
+    )
+
+    # The host runs as long as Cara does: her conversations, devices, voice
+    # and background jobs. Every session above opens on it.
+    host_plugins = _present(
+        conversations,
         Devices(device_factory),
         EchoCancellation(echo_settings),
         BufferedAudio(),
@@ -168,69 +229,7 @@ def create_agent() -> CaraAgent:
         # Voice turns and functions marked as traced outside the sessions.
         tracing.runtime_tracer() if tracing is not None else None,
     )
-    # Session plugins of the live conversation and of background tasks alike:
-    # a task researches and works in the workspace.
-    shared_plugins = _present(
-        Language(settings.language),
-        WebSearch(),
-        Weather(),
-        Clock(),
-        SituationalAwareness(situation),
-        LocalWorkspace(root=root),
-        Filesystem(),
-        ReadBeforeOverwrite(),
-        # Runs any program, as Hermes Agent's terminal does.
-        Shell(),
-        WorkspaceSkills(skill_files, root),
-        Bundles(bundle_library),
-        ListeningTools(listening_store),
-        MemoryTool(memory_notes),
-        # Background tasks are traced too, as sessions of their own.
-        tracing.agent_tracer() if tracing is not None else None,
-    )
-    # Session plugins that act on the conversation the user is in. A task never
-    # gets them: it may not switch the model or the speaker, look through the
-    # camera, start a thread or schedule further work.
-    conversation_plugins = _present(
-        ModelSwitching(switchable_model),
-        OutputSwitching(
-            switchable_output, room_routing_enabled=room_routing is not None
-        ),
-        ProgressUpdates(),
-        Camera(webcam, recorder),
-        ThreadHistory(thread_store),
-        AutomationTools(scheduler, room_routing),
-        AlarmTools(scheduler, room_routing),
-        HeartbeatTools(heartbeat) if heartbeat is not None else None,
-        (
-            RoomAnnouncements(room_routing, proactive_prompts)
-            if room_routing is not None
-            else None
-        ),
-    )
-    # A task reaches the user only with a question.
-    task_plugins = [TaskQuestions(scheduler)]
-    # The memory files change, so they come last and keep the prompt before
-    # them cacheable.
-    memory = Memory(root)
-
-    instructions = None
-    if room_routing is not None:
-        instructions = room_routing.instructions(settings.audio.music_devices)
-    # The model Cara currently runs on sets when to compact.
-    compaction = Compaction(trigger=switchable_model.reaches_compaction)
-    context = Context(compaction=compaction)
-    return CaraAgent(
-        switchable_model,
-        plugins=[*shared_plugins, *conversation_plugins, memory],
-        task_plugins=[*shared_plugins, *task_plugins, memory],
-        instructions=instructions,
-        runtime_plugins=runtime_plugins,
-        proactive_prompts=proactive_prompts,
-        context=context,
-        thread_store=thread_store,
-        thread_settings=settings.threads,
-    )
+    return Host(host_plugins)
 
 
 def _present(*plugins: Plugin | None) -> list[Plugin]:

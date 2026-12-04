@@ -5,7 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed import Agent
 from harnessed.models import (
     AssistantMessage,
@@ -17,7 +17,7 @@ from harnessed.models import (
 from harnessed.testing import CallbackModel, ScriptedModel, call, mount_plugin, reply
 from harnessed.tools import ToolError
 
-from cara.agent import BackgroundWork, CaraAgent, IsolatedTurns, ProactivePrompts
+from cara.agent import BackgroundWork, IsolatedTurns, ProactivePrompts, run_channels
 from cara.extensions.automations import (
     AutomationKind,
     Automations,
@@ -371,14 +371,14 @@ def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
 def _run(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> None:
     thread_store = ThreadStore(directory / "threads.sqlite3")
     scheduler = _scheduler(directory)
-    agent = CaraAgent(
+    host = cara_host(
         model,
         plugins=[AutomationTools(scheduler)],
-        runtime_plugins=[Automations(scheduler), prompts],
+        host_plugins=[Automations(scheduler), prompts],
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 async def _add_due_routine(directory: Path, instruction: str):

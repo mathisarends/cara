@@ -3,13 +3,13 @@ import json
 from contextlib import aclosing
 from pathlib import Path
 
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed import Agent
 from harnessed.events import TextDeltaEvent
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent, LiveThread
+from cara import LiveThread, run_channels
 from cara.extensions.thread_history import ThreadHistory
 from cara.threads import ThreadSettings, ThreadStore
 
@@ -133,14 +133,14 @@ def _run(
     thread_store = ThreadStore(directory / "threads.sqlite3")
     thread_history = ThreadHistory(thread_store)
     scripted_prompts = ScriptedPrompts(*prompts)
-    agent = CaraAgent(
+    host = cara_host(
         model,
         plugins=[thread_history],
-        runtime_plugins=[scripted_prompts],
+        host_plugins=[scripted_prompts],
         thread_store=thread_store,
         thread_settings=settings,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 def _dialogue(request: ModelRequest) -> list[str]:

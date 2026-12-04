@@ -5,14 +5,14 @@ from uuid import UUID
 import httpx
 import pytest
 import yaml
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed import SkillTools
 from harnessed.kernel import Scope
 from harnessed.models import ToolMessage
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
@@ -76,12 +76,12 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
             hue_skills = Skills(example_skills)
             workspace = LocalWorkspace(root=rules_path.parent)
             filesystem = Filesystem()
-            agent = CaraAgent(
+            host = cara_host(
                 model,
                 plugins=[workspace, filesystem, hue_skills],
-                runtime_plugins=[prompts],
+                host_plugins=[prompts],
             )
-            await agent.run()
+            await run_channels(host)
             results = [
                 m.text
                 for m in model.requests[-1].messages

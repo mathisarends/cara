@@ -5,13 +5,13 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 
-from harnessed import Agent, RunResult, Session, events
+from harnessed import RunResult, Session, events
 from harnessed.events.stream import TurnResultEvent
 from harnessed.models import StopReason
 from harnessed.runtime.handles import RunHandle, RunStream
 from harnessed.sessions import SessionStore
 
-from .runs import steer_running_turn
+from .runs import SessionOpener, steer_running_turn
 
 # How many of a task's latest tool calls its progress names.
 _RECENT_TOOLS = 5
@@ -50,7 +50,7 @@ class BackgroundWork:
     none that act on the thread it left.
     """
 
-    def __init__(self, agent: Agent) -> None:
+    def __init__(self, agent: SessionOpener) -> None:
         self._agent = agent
 
     def worker(
@@ -71,7 +71,7 @@ class TaskWorker:
 
     def __init__(
         self,
-        agent: Agent,
+        agent: SessionOpener,
         session_id: str | None,
         session_store: SessionStore | None,
     ) -> None:

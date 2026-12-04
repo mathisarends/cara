@@ -5,12 +5,13 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
+from harnessed import Host
 from harnessed.models import ModelRequest, SystemMessage
 from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.clock import Clock
 from cara.extensions.clock import plugin as clock_plugin
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
@@ -58,8 +59,8 @@ def test_saved_location_reaches_the_system_prompt_after_restart(tmp_path):
         (returning, ["In welchem Ort steht das Geraet?"]),
     ]:
         scripted_prompts = ScriptedPrompts(*prompts)
-        agent = _workspace_agent(model, tmp_path, scripted_prompts)
-        asyncio.run(agent.run())
+        host = _workspace_host(model, tmp_path, scripted_prompts)
+        asyncio.run(run_channels(host))
 
     assert (tmp_path / "USER.md").read_text(encoding="utf-8") == profile
     assert "10178 Berlin" not in _system_text(first.requests[0])
@@ -89,9 +90,9 @@ def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path)
         ]
     )
     prompts = ScriptedPrompts("Der Buchclub liest doch Dune.", "Wie antwortest du?")
-    agent = _workspace_agent(model, tmp_path, prompts)
+    host = _workspace_host(model, tmp_path, prompts)
 
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
     system_texts = {_system_text(request) for request in model.requests}
     (system_text,) = system_texts
@@ -104,18 +105,18 @@ def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path)
     assert "Dune" in (tmp_path / "MEMORY.md").read_text(encoding="utf-8")
 
 
-def _workspace_agent(
+def _workspace_host(
     model: ScriptedModel, workspace: Path, prompts: ScriptedPrompts
-) -> CaraAgent:
+) -> Host:
     local_workspace = LocalWorkspace(root=workspace)
     filesystem = Filesystem()
     memory_tool = MemoryTool(MemoryNotes(workspace))
     memory = Memory(workspace)
     store = ThreadStore(workspace / "threads.sqlite3")
-    return CaraAgent(
+    return cara_host(
         model,
         plugins=[local_workspace, filesystem, memory_tool, memory],
-        runtime_plugins=[prompts],
+        host_plugins=[prompts],
         thread_store=store,
     )
 

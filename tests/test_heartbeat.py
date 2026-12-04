@@ -3,13 +3,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed import Agent
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 from harnessed.tools import ToolError
 
-from cara.agent import CaraAgent, IsolatedTurns
+from cara.agent import IsolatedTurns, run_channels
 from cara.extensions.automations import (
     AutomationKind,
     Automations,
@@ -117,14 +117,14 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path):
 
 def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> None:
     scheduler, heartbeat = _automations(directory)
-    agent = CaraAgent(
+    host = cara_host(
         model,
         plugins=[HeartbeatTools(heartbeat)],
-        runtime_plugins=[Automations(scheduler), prompts],
+        host_plugins=[Automations(scheduler), prompts],
         thread_store=ThreadStore(directory / "threads.sqlite3"),
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 async def _check_once(directory: Path, model: ScriptedModel) -> None:
