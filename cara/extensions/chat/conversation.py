@@ -16,7 +16,9 @@ from cara.threads import ThreadStore
 from cara.voice import (
     VOICE_FIRST_TEXT_MS,
     Acknowledge,
+    AcknowledgementOutcome,
     RecordingRole,
+    record_acknowledgement,
     record_heard,
     record_spoken,
     record_thread,
@@ -28,6 +30,8 @@ from .terminal import ChatTerminal
 
 logger = logging.getLogger(__name__)
 
+# How long a turn's end waits for an acknowledgement the answer overtook.
+_LATE_ACKNOWLEDGEMENT_SECONDS = 5.0
 _HELP = (
     "/new starts a new thread, /prompt saves what the model saw in its latest "
     "request, /quit ends the chat."
@@ -223,6 +227,10 @@ class _ChatTurn:
         self._first_text: float | None = None
         self._acknowledgement: asyncio.Task[str | None] | None = None
         self._acknowledged: str | None = None
+        # What became of the acknowledgement, its text and when it settled.
+        self._acknowledgement_outcome: AcknowledgementOutcome | None = None
+        self._acknowledgement_text: str | None = None
+        self._acknowledgement_ms = 0.0
         self._answering = False
         # The text of each model step, which voice reads out one after another.
         self._steps: list[list[str]] = []
@@ -245,10 +253,16 @@ class _ChatTurn:
                     self._show(update)
         finally:
             if acknowledgement is not None:
-                acknowledgement.cancel()
-                await asyncio.gather(acknowledgement, return_exceptions=True)
+                await _settled(acknowledgement)
+                # Still unfinished when the turn ended.
+                self._settle(AcknowledgementOutcome.LATE, None)
 
     def finish(self, turn_span: Span) -> None:
+        outcome = self._acknowledgement_outcome
+        if outcome is not None:
+            record_acknowledgement(
+                turn_span, outcome, self._acknowledgement_text, self._acknowledgement_ms
+            )
         texts = [self._acknowledged or ""]
         texts.extend("".join(step) for step in self._steps)
         spoken = " ".join(text.strip() for text in texts if text.strip())
@@ -265,6 +279,10 @@ class _ChatTurn:
             self._clock() - self._started,
             first_text_ms,
         )
+        if outcome is not None:
+            summary += " · " + _acknowledgement_note(
+                outcome, self._acknowledgement_text, self._acknowledgement_ms
+            )
         if self._model is not None:
             summary += f" · {self._model}"
         self._terminal.note(summary)
@@ -288,28 +306,56 @@ class _ChatTurn:
                 self._terminal.tool_finished(call.name, result.status, result.text)
 
     def _begin_answer(self) -> None:
+        # An acknowledgement that comes after this is late: voice would drop it.
+        # Unlike voice, the chat lets it finish to show what it would have said.
         self._answering = True
         if self._first_text is None:
             self._first_text = self._clock()
-        acknowledgement = self._acknowledgement
-        if acknowledgement is not None and not acknowledgement.done():
-            # The answer was first; voice would not speak the acknowledgement.
-            acknowledgement.cancel()
 
     def _speak_acknowledgement(self, acknowledgement: asyncio.Task[str | None]) -> None:
-        if self._answering or acknowledgement.cancelled():
+        if acknowledgement.cancelled():
             return
         error = acknowledgement.exception()
         if error is not None:
             logger.warning("Could not generate spoken feedback", exc_info=error)
+            self._settle(AcknowledgementOutcome.FAILED, None)
             return
         feedback = acknowledgement.result()
         if not feedback:
+            self._settle(AcknowledgementOutcome.SILENT, None)
             return
+        if self._answering:
+            self._settle(AcknowledgementOutcome.LATE, feedback)
+            return
+        self._settle(AcknowledgementOutcome.SPOKEN, feedback)
         self._acknowledged = feedback
         self._live_thread.acknowledged(feedback)
         self._first_text = self._clock()
         self._terminal.spoken(feedback + " ")
+
+    def _settle(self, outcome: AcknowledgementOutcome, text: str | None) -> None:
+        if self._acknowledgement_outcome is not None:
+            return
+        self._acknowledgement_outcome = outcome
+        self._acknowledgement_text = text
+        self._acknowledgement_ms = (self._clock() - self._started) * 1000
+
+
+async def _settled(acknowledgement: asyncio.Task[str | None]) -> None:
+    """Give a late acknowledgement a moment to finish, then cancel it."""
+    await asyncio.wait({acknowledgement}, timeout=_LATE_ACKNOWLEDGEMENT_SECONDS)
+    acknowledgement.cancel()
+    await asyncio.gather(acknowledgement, return_exceptions=True)
+
+
+def _acknowledgement_note(
+    outcome: AcknowledgementOutcome, text: str | None, settled_ms: float
+) -> str:
+    note = f"ack {outcome.value} {settled_ms / 1000:.1f} s"
+    if outcome is AcknowledgementOutcome.LATE and text:
+        # What the answer beat, to judge whether it would have helped.
+        note += f": {text}"
+    return note
 
 
 def _summary(

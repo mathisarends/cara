@@ -11,6 +11,7 @@ from uuid import UUID
 
 from harnessed.tracing import Span, span
 
+from .acknowledgement import AcknowledgementOutcome
 from .recording import RecordingRole
 from .speech_check import SpeechFinding, check_speech
 
@@ -31,6 +32,10 @@ VOICE_FIRST_AUDIO_MS = "cara.voice.first_audio_ms"
 VOICE_FIRST_TEXT_MS = "cara.voice.first_text_ms"
 # What in the spoken text a listener would stumble over, as a JSON list.
 VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
+# What became of the acknowledgement, its text when known, and when it settled.
+VOICE_ACKNOWLEDGEMENT_OUTCOME = "cara.voice.acknowledgement_outcome"
+VOICE_ACKNOWLEDGEMENT = "cara.voice.acknowledgement"
+VOICE_ACKNOWLEDGEMENT_MS = "cara.voice.acknowledgement_ms"
 
 
 def voice_turn_span(
@@ -74,6 +79,19 @@ def record_spoken(turn_span: Span, text: str) -> list[SpeechFinding]:
     listed = json.dumps(rows, ensure_ascii=False)
     turn_span.set_attribute(VOICE_SPEECH_FINDINGS, listed)
     return findings
+
+
+def record_acknowledgement(
+    turn_span: Span,
+    outcome: AcknowledgementOutcome,
+    text: str | None,
+    settled_ms: float,
+) -> None:
+    """Note what became of the turn's acknowledgement, ``settled_ms`` after it began."""
+    turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_OUTCOME, outcome.value)
+    turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_MS, round(settled_ms))
+    if text is not None:
+        turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT, text)
 
 
 def record_audio(turn_span: Span, role: RecordingRole, location: str) -> None:

@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import aclosing, asynccontextmanager
+from enum import StrEnum
 from typing import Protocol
 
 from harnessed.kernel import Key
@@ -18,15 +19,30 @@ class Acknowledge(Protocol):
 ACKNOWLEDGE = Key[Acknowledge]("cara.voice.acknowledge")
 
 
+class AcknowledgementOutcome(StrEnum):
+    """What became of a turn's acknowledgement."""
+
+    # Played ahead of the answer.
+    SPOKEN = "spoken"
+    # The acknowledgement model chose to say nothing.
+    SILENT = "silent"
+    # The answer began first, so it was dropped.
+    LATE = "late"
+    FAILED = "failed"
+
+
+type AcknowledgementSettled = Callable[[AcknowledgementOutcome, str | None], None]
+
+
 @asynccontextmanager
 async def acknowledged_phrases(
     answer: AsyncIterator[str],
     acknowledgement: asyncio.Task[str | None],
-    spoken: Callable[[str], None],
+    settled: AcknowledgementSettled,
 ) -> AsyncGenerator[AsyncIterator[str]]:
     """Keep consuming the accepted turn while feedback and its answer race.
 
-    ``spoken`` learns the feedback when it goes ahead of the answer.
+    ``settled`` learns what became of the feedback, with its text when known.
     """
     phrases: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
 
@@ -41,16 +57,23 @@ async def acknowledged_phrases(
             (first, acknowledgement), return_when=asyncio.FIRST_COMPLETED
         )
         if first.done():
+            late = None
+            if acknowledgement.done() and not acknowledgement.cancelled():
+                late = acknowledgement.result()
             acknowledgement.cancel()
+            settled(AcknowledgementOutcome.LATE, late)
         else:
             try:
                 feedback = acknowledgement.result()
             except Exception:
                 logger.warning("Could not generate spoken feedback", exc_info=True)
+                settled(AcknowledgementOutcome.FAILED, None)
             else:
                 if feedback:
-                    spoken(feedback)
+                    settled(AcknowledgementOutcome.SPOKEN, feedback)
                     yield feedback + " "
+                else:
+                    settled(AcknowledgementOutcome.SILENT, None)
         phrase = await first
         while phrase is not None:
             yield phrase

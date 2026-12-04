@@ -1,4 +1,4 @@
-from .acknowledgement import ACKNOWLEDGE, Acknowledge
+from .acknowledgement import ACKNOWLEDGE, Acknowledge, AcknowledgementOutcome
 from .activation import (
     Activation,
     ActivationKind,
@@ -26,6 +26,9 @@ from .recording import (
 from .replies import SpokenReplies
 from .speech_check import SpeechFinding, SpeechRule, check_speech
 from .tracing import (
+    VOICE_ACKNOWLEDGEMENT,
+    VOICE_ACKNOWLEDGEMENT_MS,
+    VOICE_ACKNOWLEDGEMENT_OUTCOME,
     VOICE_ASSISTANT_AUDIO,
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_AUDIO_MS,
@@ -39,6 +42,7 @@ from .tracing import (
     VOICE_TURN_ID,
     VOICE_TURN_SPAN,
     VOICE_USER_AUDIO,
+    record_acknowledgement,
     record_heard,
     record_spoken,
     record_thread,
@@ -48,6 +52,9 @@ from .turn_taking import EarlyResponse, TurnTakingSettings
 
 __all__ = [
     "ACKNOWLEDGE",
+    "VOICE_ACKNOWLEDGEMENT",
+    "VOICE_ACKNOWLEDGEMENT_MS",
+    "VOICE_ACKNOWLEDGEMENT_OUTCOME",
     "VOICE_ASSISTANT_AUDIO",
     "VOICE_CONVERSATION_ID",
     "VOICE_FIRST_AUDIO_MS",
@@ -63,6 +70,7 @@ __all__ = [
     "VOICE_TURN_SPAN",
     "VOICE_USER_AUDIO",
     "Acknowledge",
+    "AcknowledgementOutcome",
     "Activation",
     "ActivationKind",
     "ActivationSource",
@@ -87,6 +95,7 @@ __all__ = [
     "WakeWordDetection",
     "check_speech",
     "interruption_notice",
+    "record_acknowledgement",
     "record_heard",
     "record_spoken",
     "record_thread",

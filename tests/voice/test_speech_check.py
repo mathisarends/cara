@@ -25,6 +25,7 @@ def test_a_natural_spoken_reply_passes():
         ("Ich habe list_automations gefragt.", SpeechRule.IDENTIFIER),
         ("Er klingelt am 2026-12-07T06:30:00+01:00.", SpeechRule.TIMESTAMP),
         ("Gute Nacht 🌙", SpeechRule.EMOJI),
+        ("વરસાદ ist laut Vorhersage nicht zu erwarten.", SpeechRule.SCRIPT),
         (" ".join(["Wort"] * 80), SpeechRule.LENGTH),
     ],
 )

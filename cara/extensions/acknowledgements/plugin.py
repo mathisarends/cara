@@ -10,25 +10,26 @@ from harnessed.models import (
     SystemMessage,
     UserMessage,
 )
-from harnessed.tracing import traced
+from harnessed.tracing import record, traced
 
 from cara.llms.reasoning import REASONING_EFFORT_SETTING
 from cara.voice import ACKNOWLEDGE, reply_language_instruction
 
 _INSTRUCTIONS = (
-    "You are Cara's voice while she works on a request. Cara answers from her "
-    "tools whenever a request is about how things are right now or about the "
-    "user's own things: the home and its devices, music, weather, the time, "
-    "reminders, alarms, the user's history and data, or her own settings. "
-    "That takes a moment, so say in one short sentence that you are on it and "
-    "name a detail from the user's words. For example, when replying in "
+    "You are Cara's voice while she works on a request. Cara uses her tools "
+    "whenever the user asks her to do something, or asks how things are right "
+    "now or about their own things: the home and its devices, music, weather, "
+    "the time, reminders, alarms, their history and data, or her settings. "
+    "That takes a moment, so say in one short sentence that you are on it, "
+    "with a detail from the user's words. For example, when replying in "
     "German, answer “Regnet es heute in Köln?” with “Ich schau nach dem Regen "
-    "in Köln.” and “Mach das Licht aus.” with “Ich mach das Licht aus.” Never "
-    "give a result, answer the request or ask a question; Cara does that. "
-    "Return SKIP for small talk, jokes, general knowledge and opinions, and "
-    "for words that only make sense after what was said before, such as a "
-    "bare place name or “und das andere?”. Output only the spoken sentence "
-    "or SKIP."
+    "in Köln.”, “Mach das Licht aus.” with “Ich mach das Licht aus.” and "
+    "“Spiel was Ruhiges.” with “Ich such dir was Ruhiges raus.” Never give a "
+    "result, answer the request or ask a question; Cara does that. Return SKIP "
+    "for greetings, thanks, goodbyes, small talk, jokes, general knowledge and "
+    "opinions. Also return SKIP when the words only make sense as a reply to "
+    "something Cara said before, such as a bare place name like “Münster.”, "
+    "“Ja, gerne.” or “Und das andere?”. Output only the spoken sentence or SKIP."
 )
 _STEERING_INSTRUCTIONS = (
     "The user just interrupted Cara with an update. Confirm in one short spoken "
@@ -37,6 +38,10 @@ _STEERING_INSTRUCTIONS = (
     "context, answer the request, or claim it is complete. Output only the sentence."
 )
 _MAX_CHARACTERS = 160
+# On the acknowledgement's span: what the model wrote, and why it was or was not
+# used, so a silent or late acknowledgement can be traced to its cause.
+_RAW_TEXT = "cara.acknowledgement.raw_text"
+_VERDICT = "cara.acknowledgement.verdict"
 # Codex models can say their sentence first as a preamble and then again as
 # their final answer. Both reach Cara as one text, at most a line break apart,
 # so the final answer is the last line, from the last sentence end that a
@@ -85,23 +90,29 @@ class SpokenAcknowledgements(Plugin):
             settings=self._settings,
         )
         async with self._acknowledgement_model.stream(request) as stream:
-            length = 0
+            written: list[str] = []
             async for chunk in stream:
-                length += len(chunk.text)
+                written.append(chunk.text)
                 # Room for the sentence twice; see _PART_SEAM.
-                if length > 2 * _MAX_CHARACTERS:
+                if sum(map(len, written)) > 2 * _MAX_CHARACTERS:
+                    record(**{_RAW_TEXT: "".join(written), _VERDICT: "too long"})
                     return None
             response = stream.response()
+        text = response.message.text
         if response.stop_reason != StopReason.END:
+            record(**{_RAW_TEXT: text, _VERDICT: f"stopped: {response.stop_reason}"})
             return None
-        lines = response.message.text.strip().splitlines() or [""]
-        final_answer = _PART_SEAM.split(lines[-1])[-1]
+        lines = text.strip().splitlines() or [""]
         # Luna can append the silence marker to an otherwise complete sentence.
-        sentence = final_answer.strip().removesuffix("SKIP").rstrip()
-        if (
-            not sentence
-            or len(sentence) > _MAX_CHARACTERS
-            or sentence.rstrip(".!?").casefold() == "skip"
-        ):
+        # It goes first, or its capital would look like the seam of a second part.
+        last_line = lines[-1].strip().removesuffix("SKIP")
+        sentence = _PART_SEAM.split(last_line)[-1].strip()
+        verdict = "usable"
+        if not sentence or sentence.rstrip(".!?").casefold() == "skip":
+            verdict = "skip"
+        elif len(sentence) > _MAX_CHARACTERS:
+            verdict = "too long"
+        record(**{_RAW_TEXT: text, _VERDICT: verdict})
+        if verdict != "usable":
             return None
         return sentence

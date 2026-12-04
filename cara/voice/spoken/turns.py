@@ -10,6 +10,7 @@ from collections.abc import (
 from contextlib import AbstractContextManager, aclosing
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from uuid import uuid4
 
 from harnessed import events as agent_events
@@ -30,7 +31,11 @@ from cara.speech import (
     SpeechResumed,
     SpeechSynthesis,
 )
-from cara.voice.acknowledgement import Acknowledge, acknowledged_phrases
+from cara.voice.acknowledgement import (
+    Acknowledge,
+    AcknowledgementOutcome,
+    acknowledged_phrases,
+)
 from cara.voice.activation import ActivationKind
 from cara.voice.hooks import SpokenReply, interruption_notice
 from cara.voice.recording import (
@@ -41,6 +46,7 @@ from cara.voice.recording import (
 from cara.voice.tracing import (
     VOICE_FIRST_AUDIO_MS,
     VOICE_FIRST_TEXT_MS,
+    record_acknowledgement,
     record_heard,
     record_spoken,
     record_thread,
@@ -500,14 +506,28 @@ class SpokenTurns(VoiceBackend):
                 if acknowledgement is None:
                     await self._synthesize(turn, spoken, started, turn_span, timeline)
                 else:
-                    acknowledged = self._live_thread.acknowledged
+                    settled = partial(
+                        self._acknowledgement_settled, turn_span, started
+                    )
                     led_phrases = acknowledged_phrases(
-                        spoken, acknowledgement, acknowledged
+                        spoken, acknowledgement, settled
                     )
                     async with led_phrases as led:
                         await self._synthesize(turn, led, started, turn_span, timeline)
         audio_end = models.BackendAudioEnd(turn)
         await self._audio.put(audio_end)
+
+    def _acknowledgement_settled(
+        self,
+        turn_span: Span,
+        started: float,
+        outcome: AcknowledgementOutcome,
+        text: str | None,
+    ) -> None:
+        record_acknowledgement(turn_span, outcome, text, _elapsed_ms(started))
+        if outcome is AcknowledgementOutcome.SPOKEN and text:
+            # The answer's next step learns what the user already heard.
+            self._live_thread.acknowledged(text)
 
     async def _text_deltas(
         self, turn: TurnRef, stream: AsyncIterator[StreamItem[None]]

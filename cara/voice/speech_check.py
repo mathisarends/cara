@@ -15,6 +15,8 @@ class SpeechRule(StrEnum):
     IDENTIFIER = "identifier"
     TIMESTAMP = "timestamp"
     EMOJI = "emoji"
+    # Letters of another script, such as a stray word a model slipped in.
+    SCRIPT = "script"
     LENGTH = "length"
 
 
@@ -110,4 +112,12 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
         ),
     ),
     (SpeechRule.EMOJI, re.compile("[\U0001f300-\U0001faff☀-➿⭐]")),
+    (
+        SpeechRule.SCRIPT,
+        # A letter outside the Latin script, with the marks and letters after it.
+        re.compile(
+            r"[^\W\d_\x00-ɏḀ-ỿ]"
+            r"[^\s\x00-˿Ḁ-ỿ -⁯]*"
+        ),
+    ),
 )
