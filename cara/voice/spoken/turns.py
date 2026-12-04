@@ -143,6 +143,7 @@ class SpokenTurns(VoiceBackend):
         verbatim: bool = False,
     ) -> models.StartedTurn:
         self._enter_turn()
+        self._synthesizer.warm_up()
         self._room_id = room_id
         self._last_request_origin = None
         self._follow_up = follow_up
@@ -182,6 +183,8 @@ class SpokenTurns(VoiceBackend):
             self._events.put_nowait(models.ConversationStarted())
 
     def _listen(self, *, barge_in: bool = False) -> TurnRef:
+        # The user is still speaking, so the speech connection can reopen unnoticed.
+        self._synthesizer.warm_up()
         turn = TurnRef(uuid4())
         microphone: asyncio.Queue[bytes] = asyncio.Queue(maxsize=16)
         self._turn = turn

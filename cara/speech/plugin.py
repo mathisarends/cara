@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 
 from harnessed import Plugin, PluginScope, needs
@@ -16,6 +18,8 @@ from .ports import (
     SpeechDetected,
     SpeechResumed,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
@@ -60,9 +64,30 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
 
     async def setup(self, scope: PluginScope) -> None:
         incremental_tts = self._incremental_tts_factory(self._output_format.sample_rate)
+        self._connection: Connectable | None = None
+        self._connecting: asyncio.Task[None] | None = None
         if isinstance(incremental_tts, Connectable):
             await incremental_tts.connect()
+            self._connection = incremental_tts
+            scope.effect(self._stop_connecting)
         self._incremental_tts = incremental_tts
+
+    def warm_up(self) -> None:
+        """Reopen the provider connection in the background if it has closed.
+
+        A cancelled response and the provider's idle timeout both close it, and
+        reopening it only once the answer is ready would delay the first audio.
+        """
+        if self._connection is None or (
+            self._connecting is not None and not self._connecting.done()
+        ):
+            return
+        self._connecting = asyncio.create_task(_reconnect(self._connection))
+
+    async def _stop_connecting(self) -> None:
+        if self._connecting is not None:
+            self._connecting.cancel()
+            await asyncio.gather(self._connecting, return_exceptions=True)
 
     async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
         async with self._incremental_tts.stream(phrases) as speech:
@@ -79,3 +104,12 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
                 )
             async for chunk in speech:
                 yield chunk
+
+
+async def _reconnect(connection: Connectable) -> None:
+    try:
+        # Returns at once while the connection is open.
+        await connection.connect()
+    except Exception:
+        # The next response opens the connection itself and reports the failure.
+        logger.warning("Could not reconnect text-to-speech", exc_info=True)
