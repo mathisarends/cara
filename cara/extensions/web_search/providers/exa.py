@@ -1,6 +1,7 @@
 import re
 
 import httpx2
+from harnessed.tracing import traced
 from pydantic import BaseModel, Field
 
 from cara.provider_ring import ProviderError
@@ -34,6 +35,7 @@ class Exa:
     def __init__(self, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
 
+    @traced
     async def __call__(self, query: str, limit: int) -> list[SearchHit]:
         arguments = _ExaArguments(query=query, num_results=limit)
         text = await call_tool_for_text(

@@ -44,7 +44,7 @@ class RecordingArchive:
 
     def store(self, recording: VoiceRecording) -> str:
         """Upload the recording; return the key both files share, without extension."""
-        key = _key(recording)
+        key = object_key(recording)
         audio = _wav(recording)
         metadata = _metadata(recording)
         self._put(f"{key}.wav", audio, "audio/wav")
@@ -58,7 +58,8 @@ class RecordingArchive:
         )
 
 
-def _key(recording: VoiceRecording) -> str:
+def object_key(recording: VoiceRecording) -> str:
+    """The key the recording's WAV and JSON file share, without extension."""
     conversation = recording.conversation
     folder = (
         f"{conversation.started_at:%Y-%m-%d}/"

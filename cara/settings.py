@@ -11,6 +11,7 @@ from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
 from .extensions.skills import SkillReviewSettings
 from .extensions.sonos import SonosSettings
+from .extensions.tracing import TracingSettings
 from .extensions.voice_recordings import VoiceRecordingSettings
 from .llms import LlmSettings
 from .situation import RoomLabel, RoomSettings
@@ -79,6 +80,7 @@ class CaraSettings(BaseModel):
     voice_recordings: VoiceRecordingSettings = Field(
         default_factory=VoiceRecordingSettings
     )
+    tracing: TracingSettings = Field(default_factory=TracingSettings)
 
     @model_validator(mode="after")
     def _check_rooms(self) -> Self:

@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import AsyncExitStack, aclosing
 
 import pytest
-from doubles import Calculator
+from doubles import Calculator, MemoryRecorder, TextSynthesizer, TextTranscriber
 from harnessed import Agent, Plugin, hook, tool
 from harnessed.events import InboxAddedEvent, TextDeltaEvent, TurnEndedEvent
 from harnessed.kernel import Scope
@@ -32,30 +32,9 @@ from cara.voice import (
     ActivationKind,
     EarlyResponse,
     RecordingRole,
-    VoiceRecording,
 )
 from cara.voice import spoken as backend
 from cara.voice.spoken import SpokenTurns
-
-
-class _Transcriber:
-    async def recognize(
-        self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
-        async for frame in audio:
-            yield SpeechDetected()
-            yield FinalTranscript(frame.decode())
-
-
-class _Synthesizer:
-    output_format = AudioFormat()
-
-    def warm_up(self) -> None:
-        pass
-
-    async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
-        async for phrase in phrases:
-            yield phrase.encode()
 
 
 class _TrainSearch(Plugin):
@@ -112,8 +91,8 @@ def test_spoken_corrections_steer_one_running_search(
         agent = Agent(model=model, plugins=[search])
         live_thread = LiveThread(agent)
         fmt = AudioFormat()
-        recognizer = _Transcriber()
-        synthesizer = _Synthesizer()
+        recognizer = TextTranscriber()
+        synthesizer = TextSynthesizer()
         confirmations = {
             "Direct only.": "I'll look for direct trains.",
             "Before noon.": "Understood, before noon.",
@@ -255,7 +234,7 @@ def test_a_speculative_answer_acts_only_once_the_user_has_finished(
             turns = SpokenTurns(
                 AudioFormat(),
                 recognition,
-                _Synthesizer(),
+                TextSynthesizer(),
                 live_thread,
                 5,
                 early_response=EarlyResponse.SPECULATE,
@@ -392,8 +371,8 @@ def test_acknowledgement_races_the_answer_in_one_voice_turn(outcome: str) -> Non
             await scope.install([plugin], strict=True)
             resources.push_async_callback(live_thread.close)
             audio_format = AudioFormat()
-            transcriber = _Transcriber()
-            synthesizer = _Synthesizer()
+            transcriber = TextTranscriber()
+            synthesizer = TextSynthesizer()
             turns = SpokenTurns(
                 audio_format,
                 transcriber,
@@ -457,8 +436,8 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
         async with AsyncExitStack() as resources:
             resources.push_async_callback(live_thread.close)
             fmt = AudioFormat()
-            transcriber = _Transcriber()
-            synthesizer = _Synthesizer()
+            transcriber = TextTranscriber()
+            synthesizer = TextSynthesizer()
             voice_backend = SpokenTurns(
                 fmt, transcriber, synthesizer, live_thread, 0.25
             )
@@ -518,8 +497,8 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_notes_what_was_he
         agent = Agent(model=model, plugins=[calculator])
         live_thread = LiveThread(agent)
         fmt = AudioFormat()
-        recognizer = _Transcriber()
-        synthesizer = _Synthesizer()
+        recognizer = TextTranscriber()
+        synthesizer = TextSynthesizer()
         turns = SpokenTurns(fmt, recognizer, synthesizer, live_thread, 1)
         request = backend.StartTurn(ActivationKind.MANUAL)
         async with AsyncExitStack() as resources:
@@ -594,8 +573,8 @@ def test_a_spoken_acknowledgement_is_not_part_of_the_heard_reply(
         live_thread = LiveThread(Agent(model=model))
         turns = SpokenTurns(
             AudioFormat(),
-            _Transcriber(),
-            _Synthesizer(),
+            TextTranscriber(),
+            TextSynthesizer(),
             live_thread,
             1,
             acknowledge=acknowledge,
@@ -637,7 +616,7 @@ def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None
         async with AsyncExitStack() as resources:
             resources.push_async_callback(live_thread.close)
             voice_backend = SpokenTurns(
-                AudioFormat(), _Transcriber(), _Synthesizer(), live_thread, 0.25
+                AudioFormat(), TextTranscriber(), TextSynthesizer(), live_thread, 0.25
             )
             resources.push_async_callback(voice_backend.close)
             audio = voice_backend.output_audio()
@@ -676,8 +655,8 @@ def test_output_only_room_announcement_plays_the_exact_words_then_closes() -> No
         agent = Agent(model=model)
         live_thread = LiveThread(agent)
         audio_format = AudioFormat()
-        transcriber = _Transcriber()
-        synthesizer = _Synthesizer()
+        transcriber = TextTranscriber()
+        synthesizer = TextSynthesizer()
         turns = SpokenTurns(audio_format, transcriber, synthesizer, live_thread, 1)
         async with asyncio.timeout(3), AsyncExitStack() as resources:
             resources.push_async_callback(turns.close)
@@ -698,24 +677,16 @@ def test_output_only_room_announcement_plays_the_exact_words_then_closes() -> No
     asyncio.run(run())
 
 
-class _Recordings:
-    def __init__(self) -> None:
-        self.recordings: list[VoiceRecording] = []
-
-    def record(self, recording: VoiceRecording) -> None:
-        self.recordings.append(recording)
-
-
 def test_a_recorded_turn_keeps_what_was_heard_and_said_side_by_side() -> None:
     async def run() -> None:
         model = ScriptedModel(["Es ist zwölf."])
         agent = Agent(model=model)
         live_thread = LiveThread(agent)
-        recorder = _Recordings()
+        recorder = MemoryRecorder()
         turns = SpokenTurns(
             AudioFormat(),
-            _Transcriber(),
-            _Synthesizer(),
+            TextTranscriber(),
+            TextSynthesizer(),
             live_thread,
             1,
             recorder=recorder,
