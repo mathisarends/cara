@@ -60,7 +60,10 @@ class Weather(Plugin):
     async def weather_forecast(
         self, latitude: Latitude, longitude: Longitude
     ) -> WeatherReport:
-        """Get current weather and a three-day forecast in Celsius. Use find_place for named locations."""
+        """Get current weather and a three-day forecast in Celsius.
+
+        Use find_place for a named location whose coordinates you do not know yet.
+        """
         coordinates = Coordinates(latitude=latitude, longitude=longitude)
         provider, forecast = await self._forecast(coordinates)
         return WeatherReport(provider=provider, forecast=forecast)
