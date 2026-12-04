@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Annotated
 
-from harnessed import Plugin, PluginScope
+from harnessed import Plugin, PluginScope, needs
 from pydantic import BaseModel, ConfigDict, Field
 
 from cara.threads import ThreadStore
@@ -28,16 +28,16 @@ class SkillReviewSettings(BaseModel):
 class SkillReview(Plugin):
     """Review completed turns after a pause, independently of the live session."""
 
+    _thread_store = needs(ThreadStore)
+
     def __init__(
         self,
         reviewer: SkillReviewer,
-        thread_store: ThreadStore,
         settings: SkillReviewSettings,
         checkpoint_path: Path,
     ) -> None:
         super().__init__()
         self._reviewer = reviewer
-        self._thread_store = thread_store
         self._settings = settings
         self._checkpoint_path = checkpoint_path
 

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from doubles import ScriptedPrompts, cara_host
-from harnessed import Agent
+from harnessed import Agent, Service
 from harnessed.models import (
     AssistantMessage,
     ModelChunk,
@@ -215,9 +215,15 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path):
         settings = AutomationSettings(task_time_limit_minutes=0.005)
         scheduler = Scheduler(automation_store, settings)
         worker_agent = Agent(
-            model=CallbackModel(answers), plugins=[TaskQuestions(scheduler)]
+            model=CallbackModel(answers),
+            plugins=[Service(Scheduler, scheduler), TaskQuestions()],
         )
-        async with scheduler, mount_plugin(AutomationTools(scheduler)) as tools:
+        async with (
+            scheduler,
+            mount_plugin(
+                AutomationTools(), services=[Service(Scheduler, scheduler)]
+            ) as tools,
+        ):
             proactive_prompts = ProactivePrompts()
             prompts = aiter(proactive_prompts.prompts())
             runner = asyncio.create_task(
@@ -270,7 +276,12 @@ def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
         automation_store = AutomationStore(tmp_path / "automations.sqlite3")
         settings = AutomationSettings(max_background_tasks=1)
         scheduler = Scheduler(automation_store, settings)
-        async with scheduler, mount_plugin(AutomationTools(scheduler)) as tools:
+        async with (
+            scheduler,
+            mount_plugin(
+                AutomationTools(), services=[Service(Scheduler, scheduler)]
+            ) as tools,
+        ):
             proactive_prompts = ProactivePrompts()
             agent = Agent(model=CallbackModel(never_answers))
             runner = asyncio.create_task(
@@ -328,7 +339,12 @@ def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
     async def exercise():
         automation_store = AutomationStore(tmp_path / "automations.sqlite3")
         scheduler = Scheduler(automation_store)
-        async with scheduler, mount_plugin(AutomationTools(scheduler)) as tools:
+        async with (
+            scheduler,
+            mount_plugin(
+                AutomationTools(), services=[Service(Scheduler, scheduler)]
+            ) as tools,
+        ):
             before = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
             reminder = await tools.remind("Anrufen", in_minutes=30)
             assert reminder.next_run_at is not None
@@ -373,7 +389,7 @@ def _run(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> Non
     scheduler = _scheduler(directory)
     host = cara_host(
         model,
-        plugins=[AutomationTools(scheduler)],
+        plugins=[AutomationTools()],
         host_plugins=[Automations(scheduler), prompts],
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,

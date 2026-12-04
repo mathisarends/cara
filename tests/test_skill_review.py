@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from harnessed import Agent
+from harnessed import Agent, Service
 from harnessed.kernel import Scope
 from harnessed.models import ModelStream, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
@@ -57,11 +57,12 @@ def test_idle_review_edits_a_loaded_skill_and_keeps_followup_pending(tmp_path):
             thread_id = await store.start_thread()
             settings = SkillReviewSettings(idle_delay_seconds=0.15)
             reviewer = SkillReviewer(reviewer_model, store, skill_files)
-            plugin = SkillReview(reviewer, store, settings, checkpoint)
+            plugin = SkillReview(reviewer, settings, checkpoint)
+            thread_store_service = Service(ThreadStore, store)
             async with agent.session(id=thread_id, store=store) as session:
                 await session.run("Play music.")
                 async with Scope() as scope:
-                    await scope.install([plugin], strict=True)
+                    await scope.install([thread_store_service, plugin], strict=True)
                     await session.run("I meant the kitchen.")
                     await asyncio.wait_for(reviewer_model.started.wait(), timeout=5)
                     await session.run("A new request during the review.")
@@ -113,8 +114,9 @@ def test_restart_catches_up_and_no_edit_advances_the_cursor(tmp_path):
                     tmp_path / "skills", tmp_path / "skill-review" / "versions"
                 )
                 reviewer = SkillReviewer(model, store, skill_files)
-                plugin = SkillReview(reviewer, store, settings, checkpoint)
-                await scope.install([plugin], strict=True)
+                plugin = SkillReview(reviewer, settings, checkpoint)
+                thread_store_service = Service(ThreadStore, store)
+                await scope.install([thread_store_service, plugin], strict=True)
                 await _wait_until_reviewed(store, checkpoint)
             prompt = _prompt(model.requests[0])
             assert ("First request." in prompt) == (not followup)

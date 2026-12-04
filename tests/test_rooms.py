@@ -10,7 +10,7 @@ from doubles import (
     StreamingAudioInput,
     settle,
 )
-from harnessed import Agent
+from harnessed import Agent, Service
 from harnessed.kernel import Scope
 from harnessed.testing import ScriptedModel, mount_plugin, reply
 from pydantic import ValidationError
@@ -183,11 +183,15 @@ def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house):
         routing = RoomRouting(
             house.rooms, default_output="local", select_output=outputs.select
         )
-        tools = AutomationTools(scheduler, routing)
+        tools = AutomationTools(routing)
+        scheduler_service = Service(Scheduler, scheduler)
         origin = VoiceOrigin("kitchen")
         token = VOICE_ORIGIN.set(origin)
         try:
-            async with scheduler, mount_plugin(tools) as plugin:
+            async with (
+                scheduler,
+                mount_plugin(tools, services=[scheduler_service]) as plugin,
+            ):
                 await plugin.remind("Check oven", in_minutes=5)
                 await plugin.remind("Get keys", in_minutes=6, room_id="hall")
         finally:

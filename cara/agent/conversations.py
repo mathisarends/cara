@@ -53,6 +53,7 @@ class Conversations(Plugin):
     async def setup(self, scope: PluginScope) -> None:
         if self._thread_store is not None:
             await scope.enter(self._thread_store)
+            scope.provide(ThreadStore, self._thread_store)
         conversation = self._agent_binder.bind(self._conversation)
         task = conversation
         if self._task is not None:

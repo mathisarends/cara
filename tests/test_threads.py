@@ -131,7 +131,7 @@ def _run(
     *prompts: str,
 ) -> None:
     thread_store = ThreadStore(directory / "threads.sqlite3")
-    thread_history = ThreadHistory(thread_store)
+    thread_history = ThreadHistory()
     scripted_prompts = ScriptedPrompts(*prompts)
     host = cara_host(
         model,

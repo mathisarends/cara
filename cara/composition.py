@@ -28,7 +28,7 @@ from .extensions.automations import (
 )
 from .extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from .extensions.bundles import BundleLibrary, Bundles
-from .extensions.camera import Camera, CameraRecording, Recorder, Webcam
+from .extensions.camera import Camera, CameraRecording
 from .extensions.clock import Clock
 from .extensions.deepgram import Deepgram
 from .extensions.earcons import Earcons
@@ -97,10 +97,6 @@ def create_host() -> Host:
     scheduler = Scheduler(automation_store, settings.automations)
     heartbeat = _heartbeat(settings, automation_store, root)
     listening_store = ListeningStore(root / "listening.sqlite3")
-    webcam = Webcam(settings.camera)
-    # A recording outlives the session that started it, so Cara can watch
-    # beyond the end of a voice conversation.
-    recorder = Recorder(webcam, settings.camera.max_recording_seconds)
     # Runtime plugins report into the situation; every conversation is shown it.
     situation = Situation()
     microphone_factories = {
@@ -149,7 +145,7 @@ def create_host() -> Host:
         Shell(),
         WorkspaceSkills(skill_files, root),
         Bundles(bundle_library),
-        ListeningTools(listening_store),
+        ListeningTools(),
         MemoryTool(memory_notes),
         # Background tasks are traced too, as sessions of their own.
         tracing.agent_tracer() if tracing is not None else None,
@@ -164,11 +160,11 @@ def create_host() -> Host:
             switchable_output, room_routing_enabled=room_routing is not None
         ),
         ProgressUpdates(),
-        Camera(webcam, recorder),
-        ThreadHistory(thread_store),
-        AutomationTools(scheduler, room_routing),
-        AlarmTools(scheduler, room_routing),
-        HeartbeatTools(heartbeat) if heartbeat is not None else None,
+        Camera(),
+        ThreadHistory(),
+        AutomationTools(room_routing),
+        AlarmTools(room_routing),
+        HeartbeatTools() if heartbeat is not None else None,
         RoomAnnouncements(room_routing) if room_routing is not None else None,
         memory,
     )
@@ -180,7 +176,7 @@ def create_host() -> Host:
     )
     # A task works in the workspace but never acts for the conversation it
     # left, and it reaches the user only with a question.
-    task_plugins = [*workspace, TaskQuestions(scheduler), memory]
+    task_plugins = [*workspace, TaskQuestions(), memory]
     task = Agent(model=switchable_model, context=context, plugins=task_plugins)
     conversations = Conversations(
         conversation,
@@ -217,11 +213,10 @@ def create_host() -> Host:
         _barge_in(settings.audio.barge_in),
         Automations(scheduler, heartbeat),
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
-        CameraRecording(recorder),
+        CameraRecording(settings.camera),
         VoiceTurns(room_routing=room_routing),
         SkillReview(
             skill_reviewer,
-            thread_store,
             settings.skill_review,
             root / "skill-review" / "positions.json",
         ),
