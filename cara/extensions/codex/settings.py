@@ -1,7 +1,8 @@
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .protocol import ApprovalPolicy, ApprovalsReviewer, SandboxMode
 
 
 class CodexSettings(BaseModel):
@@ -22,11 +23,9 @@ class CodexSettings(BaseModel):
     command: str = "codex"
     model: str | None = None
     workspaces: dict[str, Path] = Field(default_factory=dict)
-    sandbox: Literal["read-only", "workspace-write", "danger-full-access"] = (
-        "workspace-write"
-    )
-    approval_policy: Literal["untrusted", "on-request", "never"] = "on-request"
-    approvals_reviewer: Literal["auto_review", "user"] = "auto_review"
+    sandbox: SandboxMode = "workspace-write"
+    approval_policy: ApprovalPolicy = "on-request"
+    approvals_reviewer: ApprovalsReviewer = "auto_review"
 
     @field_validator("workspaces")
     @classmethod
