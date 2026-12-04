@@ -5,12 +5,11 @@ from pathlib import Path
 
 from doubles import ScriptedPrompts
 from harnessed.models import ModelRequest, SystemMessage, ToolMessage
-from harnessed.plugins import LocalWorkspace, Skills
+from harnessed.plugins import LocalWorkspace, Shell, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import CaraAgent
 from cara.extensions.bundles import BundleLibrary, Bundles
-from cara.extensions.commands import Commands
 from cara.extensions.guardrails import AllowedPrograms
 
 _ECHO_PLUGIN = '''
@@ -53,7 +52,7 @@ def _run(cara_directory: Path, model: ScriptedModel) -> None:
     library = BundleLibrary(cara_directory / "bundles", cara_directory / "bundles.yaml")
     plugins = [
         LocalWorkspace(root=cara_directory),
-        Commands(),
+        Shell(),
         AllowedPrograms(),
         Skills(skills),
         Bundles(library),
@@ -89,7 +88,7 @@ def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
         [
             call(Bundles.enable_bundle, name="echo"),
             call("echo", text="hallo"),
-            call(Commands.run_command, argv=[sys.executable, "-c", "print('hi')"]),
+            call(Shell.run_command, argv=[sys.executable, "-c", "print('hi')"]),
             reply("Fertig."),
         ]
     )
@@ -118,7 +117,7 @@ def test_a_disabled_bundle_is_gone_now_and_later(tmp_path):
         [
             call(Bundles.enable_bundle, name="echo"),
             call(Bundles.disable_bundle, name="echo"),
-            call(Commands.run_command, argv=[sys.executable, "-c", "print('hi')"]),
+            call(Shell.run_command, argv=[sys.executable, "-c", "print('hi')"]),
             reply("Fertig."),
         ]
     )

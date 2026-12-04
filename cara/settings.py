@@ -9,7 +9,7 @@ from .extensions.camera import CameraSettings
 from .extensions.listening_history import ListeningSettings
 from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
-from .extensions.skill_review import SkillReviewSettings
+from .extensions.skills import SkillReviewSettings
 from .extensions.sonos import SonosSettings
 from .extensions.voice_recordings import VoiceRecordingSettings
 from .llms import LlmSettings

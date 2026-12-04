@@ -43,7 +43,12 @@ def test_saved_location_reaches_the_system_prompt_after_restart(tmp_path):
     first = ScriptedModel(
         [
             reply("In welchem Ort steht das Geraet?"),
-            call(Filesystem.write_file, path="USER.md", text=profile),
+            call(
+                Memory.memory,
+                action="add",
+                file="USER.md",
+                content="Device location: 10178 Berlin (said)",
+            ),
             reply("Standort gespeichert."),
         ]
     )
@@ -73,10 +78,11 @@ def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path)
     model = ScriptedModel(
         [
             call(
-                Filesystem.edit,
-                path="MEMORY.md",
-                old="The Hobbit",
-                new="Dune",
+                Memory.memory,
+                action="patch",
+                file="MEMORY.md",
+                old_text="The Hobbit",
+                content="Dune",
             ),
             reply("Gespeichert."),
             reply("Kurz und knapp."),

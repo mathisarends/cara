@@ -9,13 +9,14 @@ from harnessed.kernel import Scope
 from harnessed.models import ModelStream, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.extensions.skill_review import (
+from cara.extensions.skills import (
+    SkillFiles,
     SkillReview,
     SkillReviewer,
     SkillReviewSettings,
     WorkspaceSkills,
 )
-from cara.extensions.skill_review.edits import SkillEdits
+from cara.extensions.skills.edits import SkillEdits
 from cara.threads import ThreadStore
 
 
@@ -27,7 +28,8 @@ def test_idle_review_edits_a_loaded_skill_and_keeps_followup_pending(tmp_path):
         original = "---\nname: music\ndescription: Play music.\n---\nFind a speaker.\n"
         skill.write_bytes(original.encode())
         versions = tmp_path / "skill-review" / "versions"
-        skills = WorkspaceSkills(directory, versions)
+        skill_files = SkillFiles(directory, versions)
+        skills = WorkspaceSkills(skill_files, tmp_path)
         replies = [
             call("load_skill", name="music"),
             reply("Playing."),
@@ -54,7 +56,7 @@ def test_idle_review_edits_a_loaded_skill_and_keeps_followup_pending(tmp_path):
         async with ThreadStore(tmp_path / "threads.db") as store:
             thread_id = await store.start_thread()
             settings = SkillReviewSettings(idle_delay_seconds=0.15)
-            reviewer = SkillReviewer(reviewer_model, store, tmp_path)
+            reviewer = SkillReviewer(reviewer_model, store, skill_files)
             plugin = SkillReview(reviewer, store, settings, checkpoint)
             async with agent.session(id=thread_id, store=store) as session:
                 await session.run("Play music.")
@@ -107,7 +109,10 @@ def test_restart_catches_up_and_no_edit_advances_the_cursor(tmp_path):
                 if followup:
                     async with agent.session(id=thread_id, store=store) as session:
                         await session.run("Second request.")
-                reviewer = SkillReviewer(model, store, tmp_path)
+                skill_files = SkillFiles(
+                    tmp_path / "skills", tmp_path / "skill-review" / "versions"
+                )
+                reviewer = SkillReviewer(model, store, skill_files)
                 plugin = SkillReview(reviewer, store, settings, checkpoint)
                 await scope.install([plugin], strict=True)
                 await _wait_until_reviewed(store, checkpoint)
@@ -143,7 +148,7 @@ def test_review_preserves_a_concurrent_skill_edit_and_validates_frontmatter(tmp_
                 reply("Finished."),
             ]
         )
-        editor = SkillEdits(skills, tmp_path / "versions")
+        editor = SkillEdits(SkillFiles(skills, tmp_path / "versions"))
         agent = Agent(model=model, plugins=[editor])
         async with agent.session() as session:
             await session.run("Read the skill.")

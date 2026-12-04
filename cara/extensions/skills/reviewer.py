@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from typing import Annotated
 
 from harnessed import Agent, Plugin, tool
@@ -17,16 +16,16 @@ from pydantic import Field
 from cara.threads import CompletedThread, ThreadStore
 
 from .edits import SkillEdits
+from .files import SkillFiles
 
 
 class SkillReviewer:
     def __init__(
-        self, model: Model, thread_store: ThreadStore, workspace: Path
+        self, model: Model, thread_store: ThreadStore, skill_files: SkillFiles
     ) -> None:
         self._model = model
         self._thread_store = thread_store
-        self._skills_directory = workspace / "skills"
-        self._versions_directory = workspace / "skill-review" / "versions"
+        self._skill_files = skill_files
 
     async def review(self, thread: CompletedThread, *, after: int) -> None:
         entries = await self._thread_store.turn_evidence(
@@ -35,13 +34,11 @@ class SkillReviewer:
         lines = _transcript(entries)
         if not lines:
             return
-        names = sorted(
-            path.parent.name for path in self._skills_directory.glob("*/SKILL.md")
-        )
+        names = self._skill_files.names()
         if not names:
             return
         evidence = _Evidence(self._thread_store, thread, lines)
-        edits = SkillEdits(self._skills_directory, self._versions_directory)
+        edits = SkillEdits(self._skill_files)
         reviewer = Agent(
             model=self._model, instructions=_INSTRUCTIONS, plugins=[edits, evidence]
         )

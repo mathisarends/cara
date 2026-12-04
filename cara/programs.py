@@ -1,16 +1,9 @@
 from collections import Counter
 from collections.abc import Callable, Iterable
-from enum import StrEnum
-
-
-class CommandAction(StrEnum):
-    """Stable keys that approvals and hooks use to select the command tools."""
-
-    RUN = "run_command"
 
 
 class ProgramAllowlist:
-    """The programs that run_command may start.
+    """The programs that the shell tools may start.
 
     Plugins such as bundles add the programs they declare while they are
     active. Two plugins may allow the same program; it stays allowed until
