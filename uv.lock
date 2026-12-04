@@ -209,7 +209,7 @@ dev = [
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "croniter", specifier = ">=6.0.0" },
-    { name = "harnessed", extras = ["mcp", "openai", "otel", "skills"], specifier = "==0.31.0" },
+    { name = "harnessed", extras = ["mcp", "openai", "otel", "skills"], specifier = "==0.33.0" },
     { name = "httpx2", specifier = ">=2.16.2,<3" },
     { name = "hueify", extras = ["cli", "entertainment"], specifier = ">=0.9.0" },
     { name = "minio", specifier = ">=7.2" },
@@ -622,14 +622,14 @@ wheels = [
 
 [[package]]
 name = "harnessed"
-version = "0.31.0"
+version = "0.33.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/34/b5/7d239fa5bfe79d853d61edc5596ea0099c797fba503329785b9ba32c46e7/harnessed-0.31.0.tar.gz", hash = "sha256:d720c116f40ed48b4ecbc3eec707fcd3b917ce61f4df762b9f53741a7c4e265f", size = 286149, upload-time = "2026-11-29T14:19:15.443Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/06/eb/3f0678f3d4d554975e3cd1e98ad37b93a921173c706461a89c9540c76eb7/harnessed-0.33.0.tar.gz", hash = "sha256:cf054601b3454d49bd3c11bcf137416b3fb284c90930a7a94fcceaea6c7da1c1", size = 291406, upload-time = "2026-12-04T10:30:34.324Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/ab/36386e305e4172b84e9a9250f00d91a3731568964bea45fe28ee72f80772/harnessed-0.31.0-py3-none-any.whl", hash = "sha256:db852af10af23f16be3f35fd44e38c5a3649443eed29ecec9930cb574f7b987c", size = 350487, upload-time = "2026-11-29T14:19:14.006Z" },
+    { url = "https://files.pythonhosted.org/packages/12/37/67c3663326e06c9cbd9111964e949e217c6e7a2596d9a8d0f574159af8e4/harnessed-0.33.0-py3-none-any.whl", hash = "sha256:a107eb38f1f301bbf27ae9c487b5019b017a1886c770631f3839e85dc440fae0", size = 359039, upload-time = "2026-12-04T10:30:32.982Z" },
 ]
 
 [package.optional-dependencies]

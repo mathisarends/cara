@@ -3,11 +3,11 @@ import json
 
 import httpx2
 import pytest
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent, provider_ring
+from cara import provider_ring, run_channels
 from cara.extensions.web_search import WebSearch
 from cara.extensions.web_search.ring import SearchProvider, SearchRing
 from cara.provider_ring import ProviderError
@@ -32,8 +32,8 @@ def test_web_search_returns_sources_through_the_agent(monkeypatch):
         [call(WebSearch.web_search, query="Python", limit=2), reply("Done.")]
     )
     web_search = WebSearch()
-    agent = CaraAgent(model, plugins=[web_search], runtime_plugins=[prompts])
-    asyncio.run(agent.run())
+    host = cara_host(model, plugins=[web_search], host_plugins=[prompts])
+    asyncio.run(run_channels(host))
     (message,) = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
     assert json.loads(message.text) == {
         "provider": "exa",

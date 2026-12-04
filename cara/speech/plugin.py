@@ -41,7 +41,9 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
                     case events.TurnEnd(transcript=transcript):
                         yield FinalTranscript(transcript.strip())
                         return
-                    case events.TurnEagerEnd(transcript=transcript) if transcript.strip():
+                    case events.TurnEagerEnd(transcript=transcript) if (
+                        transcript.strip()
+                    ):
                         yield LikelyTranscript(transcript.strip())
                     case events.TurnResume():
                         yield SpeechResumed()

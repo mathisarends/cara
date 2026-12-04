@@ -2,11 +2,11 @@ import asyncio
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.memory import Dreamer, MemoryNotes
 from cara.extensions.memory.dreaming import next_dream_at
 from cara.threads import ThreadSettings, ThreadStore
@@ -130,13 +130,13 @@ def _talk(directory: Path, *prompts: str) -> None:
     model = ScriptedModel(replies)
     thread_store = ThreadStore(directory / "threads.sqlite3")
     scripted_prompts = ScriptedPrompts(*prompts)
-    agent = CaraAgent(
+    host = cara_host(
         model,
-        runtime_plugins=[scripted_prompts],
+        host_plugins=[scripted_prompts],
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 def _dream(model: ScriptedModel, directory: Path):

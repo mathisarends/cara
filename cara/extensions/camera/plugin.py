@@ -1,7 +1,7 @@
 import asyncio
 from typing import Annotated
 
-from harnessed import Plugin, PluginScope, ToolError, tool
+from harnessed import Plugin, PluginScope, ToolError, needs, tool
 from harnessed.models import ImageDetail, ImagePart, TextPart, ToolResult
 from pydantic import Field
 
@@ -13,6 +13,7 @@ from .recorder import (
     Recording,
     RecordingActiveError,
 )
+from .settings import CameraSettings
 from .sheets import contact_sheet
 from .webcam import CameraUnavailableError, Webcam
 
@@ -25,26 +26,33 @@ type Extent = Annotated[float, Field(gt=0, le=1)]
 
 
 class CameraRecording(Plugin):
-    """Turn the camera off when Cara stops while a recording still runs."""
+    """Own the camera and its recorder for as long as Cara runs.
 
-    def __init__(self, recorder: Recorder) -> None:
+    A recording outlives the session that started it, so Cara can watch beyond
+    the end of a voice conversation. The camera turns off when Cara stops while
+    a recording still runs.
+    """
+
+    def __init__(self, settings: CameraSettings) -> None:
         super().__init__()
-        self._recorder = recorder
+        self._settings = settings
 
     async def setup(self, scope: PluginScope) -> None:
-        scope.effect(self._close)
-
-    async def _close(self) -> None:
-        await asyncio.to_thread(self._recorder.close)
+        webcam = Webcam(self._settings)
+        recorder = Recorder(webcam, self._settings.max_recording_seconds)
+        scope.effect(lambda: asyncio.to_thread(recorder.close))
+        scope.provide(Webcam, webcam)
+        scope.provide(Recorder, recorder)
 
 
 class Camera(Plugin):
     """Let Cara look through the device camera, take photos and watch recordings."""
 
-    def __init__(self, webcam: Webcam, recorder: Recorder) -> None:
+    _webcam = needs(Webcam)
+    _recorder = needs(Recorder)
+
+    def __init__(self) -> None:
         super().__init__()
-        self._webcam = webcam
-        self._recorder = recorder
         self._photo: Frame | None = None
         self._moments: tuple[Moment, ...] = ()
 

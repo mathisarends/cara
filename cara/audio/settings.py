@@ -15,3 +15,8 @@ class AudioOutputSettings(BaseModel):
     # How the user and Cara refer to the output, such as "wohnzimmer".
     name: Annotated[str, Field(min_length=1)]
     description: str = ""
+
+    @property
+    def music_device(self) -> str:
+        """How Cara finds this output when she plays music on it."""
+        return f"Spotify Connect device named {self.name}"

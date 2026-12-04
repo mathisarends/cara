@@ -3,13 +3,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from doubles import ScriptedPrompts
-from harnessed import Agent
+from doubles import ScriptedPrompts, cara_host
+from harnessed import Agent, Service
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 from harnessed.tools import ToolError
 
-from cara.agent import CaraAgent, IsolatedTurns
+from cara.agent import IsolatedTurns, run_channels
 from cara.extensions.automations import (
     AutomationKind,
     Automations,
@@ -88,8 +88,12 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path):
 
     async def exercise():
         scheduler, heartbeat = _automations(tmp_path)
-        heartbeat_tools = HeartbeatTools(heartbeat)
-        async with scheduler, mount_plugin(heartbeat_tools) as tools:
+        heartbeat_tools = HeartbeatTools()
+        heartbeat_service = Service(Heartbeat, heartbeat)
+        async with (
+            scheduler,
+            mount_plugin(heartbeat_tools, services=[heartbeat_service]) as tools,
+        ):
             with pytest.raises(ToolError, match="exactly one of for_minutes"):
                 await tools.pause_heartbeat()
             paused = await tools.pause_heartbeat(for_minutes=120)
@@ -117,21 +121,24 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path):
 
 def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> None:
     scheduler, heartbeat = _automations(directory)
-    agent = CaraAgent(
+    # The heartbeat only delivers the notice here; its checks don't run.
+    heartbeat_service = Service(Heartbeat, heartbeat)
+    host = cara_host(
         model,
-        plugins=[HeartbeatTools(heartbeat)],
-        runtime_plugins=[Automations(scheduler), prompts],
+        plugins=[HeartbeatTools()],
+        host_plugins=[Automations(scheduler), heartbeat_service, prompts],
         thread_store=ThreadStore(directory / "threads.sqlite3"),
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
 
 async def _check_once(directory: Path, model: ScriptedModel) -> None:
     scheduler, heartbeat = _automations(directory)
     async with scheduler:
         # The check runs with the same tools as a conversation.
-        agent = Agent(model=model, plugins=[HeartbeatTools(heartbeat)])
+        heartbeat_service = Service(Heartbeat, heartbeat)
+        agent = Agent(model=model, plugins=[heartbeat_service, HeartbeatTools()])
         isolated_turns = IsolatedTurns(agent)
         runner = asyncio.create_task(heartbeat.run(isolated_turns))
         try:

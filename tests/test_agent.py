@@ -8,6 +8,7 @@ from doubles import (
     FakeAudioDevices,
     ManualActivationSource,
     ScriptedPrompts,
+    cara_host,
 )
 from harnessed import Plugin, Skill, SkillSource, SkillTools, hook
 from harnessed.models import ToolMessage
@@ -15,7 +16,7 @@ from harnessed.testing import ScriptedModel, call, reply
 from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
 from vocalbin.deepgram import events as deepgram_events
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.audio import BufferedAudio, Devices
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.deepgram import plugin as deepgram_plugin
@@ -40,9 +41,9 @@ def test_agent_uses_the_supplied_model_and_tool():
     prompts = ScriptedPrompts("What is two plus three?", on_reply=replies.append)
     model = ScriptedModel([call(Calculator.add, left=2, right=3), reply("Five.")])
     calculator = Calculator()
-    agent = CaraAgent(model, plugins=[calculator], runtime_plugins=[prompts])
+    host = cara_host(model, plugins=[calculator], host_plugins=[prompts])
 
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
     assert replies == ["Five."]
     (result,) = [m for m in model.requests[1].messages if isinstance(m, ToolMessage)]
@@ -74,9 +75,9 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
         ]
     )
     greetings = Greetings()
-    agent = CaraAgent(model, plugins=[greetings], runtime_plugins=[prompts])
+    host = cara_host(model, plugins=[greetings], host_plugins=[prompts])
 
-    asyncio.run(agent.run())
+    asyncio.run(run_channels(host))
 
     assert replies == ["Moin!"]
     loaded, resource = [
@@ -223,10 +224,10 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         speech_providers = [deepgram_stt, deepgram_tts]
     conversation = SpokenConversation(speech_start_timeout_seconds=8.0)
     turns = VoiceTurns()
-    agent = CaraAgent(
+    host = cara_host(
         model,
         plugins=[calculator],
-        runtime_plugins=[
+        host_plugins=[
             audio_devices,
             buffered_audio,
             speech_to_text,
@@ -240,7 +241,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
 
     async def run():
         async with asyncio.timeout(5):
-            await agent.run()
+            await run_channels(host)
 
     asyncio.run(run())
 

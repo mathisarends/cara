@@ -23,12 +23,11 @@ from .turn_taking import EarlyResponse
 
 
 class RoomAnnouncements(Plugin):
-    def __init__(
-        self, room_routing: RoomRouting, proactive_prompts: ProactivePrompts
-    ) -> None:
+    _proactive_prompts = needs(ProactivePrompts)
+
+    def __init__(self, room_routing: RoomRouting) -> None:
         super().__init__()
         self._room_routing = room_routing
-        self._proactive_prompts = proactive_prompts
 
     @tool
     async def announce_in_room(self, room_id: str, message: str) -> str:

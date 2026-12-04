@@ -135,6 +135,11 @@ class LlmSettings(BaseModel):
 
     default: str = "gpt-6-luna"
     models: Annotated[tuple[LlmOption, ...], Field(min_length=1)] = _DEFAULT_MODELS
+    # The listed model that speaks a short acknowledgement while Cara works on
+    # the answer. It runs without reasoning, so it must accept the effort none
+    # or list no efforts. None acknowledges only corrections, with the model
+    # Cara currently runs on.
+    acknowledgements: str | None = "gpt-6-luna"
 
     @model_validator(mode="after")
     def _check_names(self) -> Self:
@@ -142,8 +147,22 @@ class LlmSettings(BaseModel):
         duplicates = _duplicates(names)
         if duplicates:
             raise ValueError(f"model names must be unique: {duplicates}")
+        listed = ", ".join(names)
         if self.default not in names:
             raise ValueError(
-                f"default {self.default!r} is not a listed model: {', '.join(names)}"
+                f"default {self.default!r} is not a listed model: {listed}"
+            )
+        if self.acknowledgements is None:
+            return self
+        if self.acknowledgements not in names:
+            raise ValueError(
+                f"acknowledgements {self.acknowledgements!r} is not a listed model; "
+                f"set it to one of {listed} or null"
+            )
+        option = self.models[names.index(self.acknowledgements)]
+        if option.reasoning_efforts and "none" not in option.reasoning_efforts:
+            raise ValueError(
+                f"acknowledgements model {option.name!r} must allow the reasoning "
+                "effort none"
             )
         return self
