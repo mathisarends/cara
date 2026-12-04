@@ -27,7 +27,13 @@ from cara.speech import (
     SpeechDetected,
     SpeechResumed,
 )
-from cara.voice import ACKNOWLEDGE, ActivationKind, EarlyResponse
+from cara.voice import (
+    ACKNOWLEDGE,
+    ActivationKind,
+    EarlyResponse,
+    RecordingRole,
+    VoiceRecording,
+)
 from cara.voice import spoken as backend
 from cara.voice.spoken import SpokenTurns
 
@@ -608,5 +614,62 @@ def test_output_only_room_announcement_plays_the_exact_words_then_closes() -> No
             lifecycle = [await anext(events) for _ in range(4)]
             assert lifecycle[-1] == backend.ConversationEnded("completed")
             assert model.requests == []
+
+    asyncio.run(run())
+
+
+class _Recordings:
+    def __init__(self) -> None:
+        self.recordings: list[VoiceRecording] = []
+
+    def record(self, recording: VoiceRecording) -> None:
+        self.recordings.append(recording)
+
+
+def test_a_recorded_turn_keeps_what_was_heard_and_said_side_by_side() -> None:
+    async def run() -> None:
+        model = ScriptedModel(["Es ist zwölf."])
+        agent = Agent(model=model)
+        live_thread = LiveThread(agent)
+        recorder = _Recordings()
+        turns = SpokenTurns(
+            AudioFormat(),
+            _Transcriber(),
+            _Synthesizer(),
+            live_thread,
+            1,
+            recorder=recorder,
+        )
+        async with asyncio.timeout(3), AsyncExitStack() as resources:
+            resources.push_async_callback(live_thread.close)
+            resources.push_async_callback(turns.close)
+            audio = turns.output_audio()
+            request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="office")
+            turn = (await turns.start_turn(request)).turn
+            question = AudioFrame(0, "Wie spät ist es?".encode())
+            await turns.send_input(turn, question)
+            assert await anext(audio) == backend.BackendAudioFrame(
+                turn, "Es ist zwölf.".encode()
+            )
+            assert await anext(audio) == backend.BackendAudioEnd(turn)
+            await turns.playback_completed(turn)
+
+        sides = {recording.role: recording for recording in recorder.recordings}
+        assert len(recorder.recordings) == len(sides) == 2
+        heard, said = sides[RecordingRole.USER], sides[RecordingRole.ASSISTANT]
+        assert (heard.role, heard.pcm, heard.text) == (
+            RecordingRole.USER,
+            "Wie spät ist es?".encode(),
+            "Wie spät ist es?",
+        )
+        assert (said.role, said.pcm, said.text) == (
+            RecordingRole.ASSISTANT,
+            "Es ist zwölf.".encode(),
+            "Es ist zwölf.",
+        )
+        assert heard.turn_id == said.turn_id == turn.id
+        assert heard.conversation == said.conversation
+        assert heard.room_id == said.room_id == "office"
+        assert not heard.interrupted and not said.interrupted
 
     asyncio.run(run())

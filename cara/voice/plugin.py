@@ -10,6 +10,7 @@ from .acknowledgement import ACKNOWLEDGE
 from .activation import ProactivePromptActivations
 from .hooks import CollectVoiceInputs
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
+from .recording import VOICE_RECORDER
 from .runtime import VoiceRuntime
 from .spoken import SpokenTurns, VoiceBackend
 from .turn_taking import EarlyResponse
@@ -43,6 +44,7 @@ class SpokenConversation(Plugin):
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
+    _recorder = observes(VOICE_RECORDER)
 
     def __init__(
         self,
@@ -64,6 +66,7 @@ class SpokenConversation(Plugin):
             speaker_recognizer=self._speaker_recognizer,
             acknowledge=self._acknowledge,
             early_response=self._early_response,
+            recorder=self._recorder,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)
