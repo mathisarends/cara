@@ -3,12 +3,12 @@ from pathlib import Path
 from harnessed import Host, Plugin
 
 from cara.audio import BufferedAudio, Devices
-from cara.extensions.acknowledgement_clips import (
+from cara.extensions.acknowledgements import (
     AcknowledgementClips,
+    SpokenAcknowledgements,
     packaged_phrases,
     voice_name,
 )
-from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.extensions.camera import CameraRecording
 from cara.extensions.chat import ChatOptions, ChatTerminal, TextChat
@@ -98,7 +98,7 @@ def create_host() -> Host:
         # Applies changes to cara.yml made outside Cara, such as in an editor.
         SettingsReload(devices.settings_file),
         _barge_in(settings.audio.barge_in),
-        automations.host_plugin,
+        *automations.host_plugins,
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
         CameraRecording(settings.camera),
         VoiceTurns(room_routing=devices.rooms),
@@ -152,7 +152,7 @@ def create_chat_host(options: ChatOptions) -> Host:
         conversations,
         _acknowledgements(chat_settings, workspace.model, root),
         # Due reminders and finished background tasks start turns in the chat.
-        automations.host_plugin,
+        *automations.host_plugins,
         CameraRecording(chat_settings.camera),
         ListeningHistory(listening_store, listening_settings),
         text_chat,

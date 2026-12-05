@@ -8,8 +8,8 @@ from harnessed.testing import ScriptedModel
 
 from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
-from cara.extensions.automations import Heartbeat, HeartbeatTools
 from cara.extensions.chat import parse_chat_options
+from cara.extensions.heartbeat import Heartbeat, HeartbeatTools
 from cara.settings import CaraSettings
 
 
@@ -43,7 +43,7 @@ def test_channel_and_session_plugins(
     root = tmp_path / ".cara"
     root.mkdir()
     (root / "cara.yml").write_text(
-        f"automations:\n  heartbeat_schedule: {heartbeat_schedule}\n", encoding="utf-8"
+        f"heartbeat:\n  schedule: {heartbeat_schedule}\n", encoding="utf-8"
     )
 
     # Host.describe() covers host plugins. Capture the real agent's description
@@ -75,7 +75,7 @@ def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
         tmp_path, settings, None, enable_heartbeat=enabled
     )
     model = ScriptedModel([])
-    host = cara_host(model, host_plugins=[plugins.host_plugin])
+    host = cara_host(model, host_plugins=list(plugins.host_plugins))
 
     async def inspect():
         async with host:

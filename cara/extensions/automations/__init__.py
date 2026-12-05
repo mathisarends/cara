@@ -1,8 +1,6 @@
 from .alarm_planner import AlarmPlanner
 from .alarm_tools import AlarmTools
 from .background_tasks import BackgroundTasks
-from .heartbeat import Heartbeat
-from .heartbeat_tools import HeartbeatTools
 from .models import (
     Alarm,
     AlarmDay,
@@ -13,8 +11,6 @@ from .models import (
     AutomationRun,
     AutomationStatus,
     DayPlan,
-    HeartbeatStatus,
-    Notice,
     PlannedRing,
     RunOutcome,
     TaskProgress,
@@ -43,10 +39,6 @@ __all__ = [
     "Automations",
     "BackgroundTasks",
     "DayPlan",
-    "Heartbeat",
-    "HeartbeatStatus",
-    "HeartbeatTools",
-    "Notice",
     "PlannedRing",
     "RunOutcome",
     "Scheduler",

@@ -202,11 +202,6 @@ automations:
   # Deliver a reminder that fell due while Cara was not running up to this
   # many hours late; older ones count as missed.
   catch_up_hours: 12
-  # When Cara silently works through HEARTBEAT.md and looks at failed
-  # reminders and routines, as a cron expression in the device's time zone.
-  # The check never speaks; she mentions what she found the next time you
-  # talk to her. Quote the expression. null disables the heartbeat.
-  heartbeat_schedule: "0 7-22 * * *"
   # Minutes a background task may work, for example thorough research that
   # Cara hands off while you keep talking. After that she reports what the
   # task has found so far.
@@ -220,6 +215,12 @@ automations:
   # How many hours after its last work you can follow up on a background task,
   # which then continues with what it found.
   task_follow_up_hours: 24
+heartbeat:
+  # When Cara silently works through HEARTBEAT.md and looks at failed
+  # reminders and routines, as a cron expression in the device's time zone.
+  # The check never speaks; she mentions what she found the next time you
+  # talk to her. Quote the expression. null disables the heartbeat.
+  schedule: "0 7-22 * * *"
 codex:
   # Background tasks run on the Codex CLI, which must be installed and logged
   # in (`codex login`). Cara starts `codex app-server` with the first task.

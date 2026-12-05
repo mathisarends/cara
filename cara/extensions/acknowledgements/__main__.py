@@ -1,6 +1,6 @@
 """Record the stock phrases that ship with Cara in one voice, into the repository.
 
-    uv run --env-file .env python -m cara.extensions.acknowledgement_clips \\
+    uv run --env-file .env python -m cara.extensions.acknowledgements \\
         --tts-model flux-warren-en --voice-effect metallic --language en
 
 Phrases already recorded in that voice are kept, unless ``--again`` records
@@ -17,7 +17,7 @@ from harnessed.kernel import Scope
 from cara.extensions.deepgram import Deepgram
 from cara.speech import SPEECH_SYNTHESIS, TextToSpeech, VoiceEffect
 
-from .clips import RECORDINGS_DIR, ClipLibrary, voice_name
+from .clip_library import RECORDINGS_DIR, ClipLibrary, voice_name
 from .phrases import packaged_phrases
 
 

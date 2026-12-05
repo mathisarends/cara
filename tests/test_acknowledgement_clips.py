@@ -10,13 +10,13 @@ from harnessed.testing import CallbackModel
 from pydantic import ValidationError
 
 from cara.audio import AudioFormat
-from cara.extensions.acknowledgement_clips import (
+from cara.extensions.acknowledgements import (
     AcknowledgementClips,
     ClipPhrases,
     packaged_phrases,
     voice_name,
 )
-from cara.extensions.acknowledgement_clips.clips import RECORDINGS_DIR, ClipLibrary
+from cara.extensions.acknowledgements.clip_library import RECORDINGS_DIR, ClipLibrary
 from cara.settings import CaraSettings
 from cara.speech import (
     SPEECH_SYNTHESIS,

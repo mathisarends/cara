@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -15,11 +16,10 @@ from cara.extensions.automations import (
     Automations,
     AutomationStatus,
     AutomationStore,
-    Heartbeat,
-    HeartbeatTools,
     RunOutcome,
     Scheduler,
 )
+from cara.extensions.heartbeat import Heartbeat, HeartbeatTools
 from cara.threads import ThreadSettings, ThreadStore
 
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
@@ -42,7 +42,7 @@ def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
         "- Sag Bescheid, wenn das Paket versendet wurde (bis 10.12.)\n",
         encoding="utf-8",
     )
-    asyncio.run(_add_notice(tmp_path, "Der Waschgang ist fertig."))
+    _add_notice(tmp_path, "Der Waschgang ist fertig.")
     check = ScriptedModel([call("final_answer", notice="Dein Paket ist unterwegs.")])
 
     asyncio.run(_check_once(tmp_path, check))
@@ -64,7 +64,7 @@ def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
     )
     repeated = [text for text in _texts(second) if "<heartbeat_notice" in text]
     assert repeated == notices
-    assert asyncio.run(_pending_notices(tmp_path)) == []
+    assert _pending_notices(tmp_path) == []
 
 
 def test_a_check_looks_at_reminders_that_could_not_be_delivered(tmp_path):
@@ -78,7 +78,7 @@ def test_a_check_looks_at_reminders_that_could_not_be_delivered(tmp_path):
     check_prompt = _texts(check.requests[0])[0]
     assert "'Tee abgiessen'" in check_prompt
     assert "Could not deliver speech to room 'kitchen'" in check_prompt
-    pending = asyncio.run(_pending_notices(tmp_path))
+    pending = _pending_notices(tmp_path)
     assert pending == ["Die Tee-Erinnerung kam nicht an."]
 
 
@@ -150,15 +150,21 @@ async def _check_once(directory: Path, model: ScriptedModel) -> None:
             await asyncio.gather(runner, return_exceptions=True)
 
 
-async def _add_notice(directory: Path, text: str) -> None:
-    async with AutomationStore(directory / "automations.sqlite3") as store:
-        await store.add_notice(text)
+def _add_notice(directory: Path, text: str) -> None:
+    # A notice an earlier check left in the heartbeat's state.
+    state = {
+        "checked_at": None,
+        "paused_until": None,
+        "notices": [{"text": text, "created_at": "2026-12-01T08:00:00+01:00"}],
+    }
+    content = json.dumps(state)
+    (directory / "heartbeat.json").write_text(content, encoding="utf-8")
 
 
-async def _pending_notices(directory: Path) -> list[str]:
-    async with AutomationStore(directory / "automations.sqlite3") as store:
-        notices = await store.pending_notices()
-    return [notice.text for notice in notices]
+def _pending_notices(directory: Path) -> list[str]:
+    content = (directory / "heartbeat.json").read_text(encoding="utf-8")
+    state = json.loads(content)
+    return [notice["text"] for notice in state["notices"]]
 
 
 async def _fail_reminder(directory: Path, message: str) -> None:

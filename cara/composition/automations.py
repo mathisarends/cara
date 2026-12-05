@@ -8,18 +8,18 @@ from cara.extensions.automations import (
     Automations,
     AutomationStore,
     AutomationTools,
-    Heartbeat,
-    HeartbeatTools,
     Scheduler,
 )
 from cara.extensions.codex import CodexTasks
+from cara.extensions.heartbeat import Heartbeat, HeartbeatChecks, HeartbeatTools
 from cara.settings import CaraSettings
 from cara.situation import RoomRouting
 
 
 @dataclass(frozen=True, slots=True)
 class AutomationPlugins:
-    host_plugin: Automations
+    # The heartbeat follows the automations, whose store it reads.
+    host_plugins: tuple[Plugin, ...]
     tools: tuple[Plugin, ...]
 
 
@@ -36,30 +36,32 @@ def build_automation_plugins(
     scheduler = Scheduler(
         automation_store, settings.automations, task_workers=codex_tasks
     )
+    automations = Automations(scheduler)
+    automation_tools = AutomationTools(rooms, workspaces=codex_tasks.workspaces)
+    alarm_tools = AlarmTools(rooms)
+    host_plugins: list[Plugin] = [automations]
+    tools: list[Plugin] = [automation_tools, alarm_tools]
     # A chat leaves the hourly heartbeat checks to Cara at home.
     heartbeat = (
         _heartbeat(settings, automation_store, root) if enable_heartbeat else None
     )
-    automation_tools = AutomationTools(rooms, workspaces=codex_tasks.workspaces)
-    alarm_tools = AlarmTools(rooms)
-    tools: list[Plugin] = [automation_tools, alarm_tools]
     if heartbeat is not None:
+        heartbeat_checks = HeartbeatChecks(heartbeat)
         heartbeat_tools = HeartbeatTools()
+        host_plugins.append(heartbeat_checks)
         tools.append(heartbeat_tools)
-    host_plugin = Automations(scheduler, heartbeat)
-    session_tools = tuple(tools)
-    return AutomationPlugins(host_plugin, session_tools)
+    return AutomationPlugins(tuple(host_plugins), tuple(tools))
 
 
 def _heartbeat(
     settings: CaraSettings, automation_store: AutomationStore, root: Path
 ) -> Heartbeat | None:
-    heartbeat_schedule = settings.automations.heartbeat_schedule
-    if heartbeat_schedule is None:
+    schedule = settings.heartbeat.schedule
+    if schedule is None:
         return None
     return Heartbeat(
         automation_store,
-        heartbeat_schedule,
+        schedule,
         root / "HEARTBEAT.md",
         root / "heartbeat.json",
     )

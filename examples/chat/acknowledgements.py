@@ -24,13 +24,14 @@ from pathlib import Path
 from harnessed import Plugin
 from harnessed.kernel import Scope
 
-from cara.extensions.acknowledgement_clips import (
+from cara.extensions.acknowledgements import (
     AcknowledgementClips,
+    AcknowledgementStyle,
+    SpokenAcknowledgements,
     packaged_phrases,
 )
-from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.llms import SwitchableModel
-from cara.settings import AcknowledgementStyle, CaraSettings, load_settings
+from cara.settings import CaraSettings, load_settings
 from cara.voice import ACKNOWLEDGE, Acknowledge
 
 ACKNOWLEDGED = (

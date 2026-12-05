@@ -1,4 +1,3 @@
-from .acknowledgements import AcknowledgementSettings, AcknowledgementStyle
 from .audio import (
     AnyAudioOutputSettings,
     AudioSettings,
@@ -10,8 +9,6 @@ from .plugins import SettingsGuard, SettingsReload
 from .schema import CaraSettings, load_settings
 
 __all__ = [
-    "AcknowledgementSettings",
-    "AcknowledgementStyle",
     "AnyAudioOutputSettings",
     "AudioSettings",
     "BargeInStrategy",

@@ -20,7 +20,6 @@ from .models import (
     AutomationRun,
     AutomationStatus,
     DayPlan,
-    Notice,
     RunOutcome,
 )
 
@@ -63,12 +62,8 @@ CREATE TABLE IF NOT EXISTS alarm_days (
     rings_at TEXT,
     PRIMARY KEY (automation_id, day)
 );
-CREATE TABLE IF NOT EXISTS notices (
-    id INTEGER PRIMARY KEY,
-    text TEXT NOT NULL,
-    created_at REAL NOT NULL,
-    delivered_at REAL
-);
+-- Heartbeat notices were once kept here; the heartbeat keeps them now.
+DROP TABLE IF EXISTS notices;
 """
 
 _COLUMNS = (
@@ -456,53 +451,28 @@ class AutomationStore:
         connection = self._require_connection()
         return await queries.runs(connection, automation_id)
 
-    async def unsuccessful_runs(self, since: datetime) -> list[AutomationRun]:
+    async def describe_unsuccessful_runs(self, since: datetime) -> list[str]:
+        """One line per run started since ``since`` that failed, was missed or
+        was interrupted, naming the automation and what went wrong."""
         connection = self._require_connection()
-        return await queries.unsuccessful_runs(connection, since)
+        lines = []
+        for run in await queries.unsuccessful_runs(connection, since):
+            automation = await self.automation(run.automation_id)
+            if automation is None:
+                continue
+            due_at = run.due_at.strftime("%H:%M on %A")
+            line = (
+                f"- The {automation.kind} '{automation.instruction}' due at "
+                f"{due_at}: {run.outcome}"
+            )
+            if run.detail:
+                line += f" ({run.detail})"
+            lines.append(line)
+        return lines
 
     async def last_run_at(self, automation_id: str) -> datetime | None:
         connection = self._require_connection()
         return await queries.last_run_at(connection, automation_id)
-
-    async def add_notice(self, text: str) -> None:
-        """Keep ``text`` for the user; a notice already waiting is not added again."""
-        connection = self._require_connection()
-        async with self._write_lock:
-            await connection.execute(
-                "INSERT INTO notices (text, created_at) SELECT ?, ? WHERE NOT EXISTS "
-                "(SELECT 1 FROM notices WHERE text = ? AND delivered_at IS NULL)",
-                (text, time.time(), text),
-            )
-            await connection.commit()
-
-    async def pending_notices(self) -> list[Notice]:
-        notices = await self._notices()
-        return [notice for _, notice in notices]
-
-    async def take_notices(self) -> list[Notice]:
-        """Return the notices waiting for the user and mark them as delivered."""
-        connection = self._require_connection()
-        async with self._write_lock:
-            notices = await self._notices()
-            delivered_at = time.time()
-            rows = [(delivered_at, notice_id) for notice_id, _ in notices]
-            await connection.executemany(
-                "UPDATE notices SET delivered_at = ? WHERE id = ?", rows
-            )
-            await connection.commit()
-        return [notice for _, notice in notices]
-
-    async def _notices(self) -> list[tuple[int, Notice]]:
-        connection = self._require_connection()
-        async with connection.execute(
-            "SELECT id, text, created_at FROM notices "
-            "WHERE delivered_at IS NULL ORDER BY id"
-        ) as cursor:
-            rows = await cursor.fetchall()
-        return [
-            (notice_id, Notice(text, queries.local_datetime(created_at)))
-            for notice_id, text, created_at in rows
-        ]
 
     async def _claim(
         self,

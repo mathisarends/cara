@@ -2,7 +2,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from cara.extensions.acknowledgement_clips import ClipPhrases, packaged_phrases
+from .phrases import ClipPhrases, packaged_phrases
 
 # How Cara acknowledges a request: phrased has a model write a sentence for it,
 # clips has a model sort it and plays a stock phrase synthesized ahead of time.

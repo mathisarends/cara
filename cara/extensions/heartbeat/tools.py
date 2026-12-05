@@ -1,18 +1,16 @@
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from harnessed import Plugin, hook, needs, tool
 from harnessed.hooks import Next, PreStep, StepDecision
 from harnessed.models import UserMessage
+from harnessed.tools import ToolError
 from pydantic import Field
 
 from cara.agent import ISOLATED_TURN
 
 from .heartbeat import Heartbeat
-from .models import (
-    HeartbeatStatus,
-    Notice,
-)
-from .tool_arguments import resolve_time
+from .models import HeartbeatStatus, Notice
 
 _HEARTBEAT_INSTRUCTIONS = (
     "On a regular schedule you run a silent check in the background that "
@@ -43,7 +41,7 @@ class HeartbeatTools(Plugin):
     ) -> StepDecision:
         # A background turn would take the notices before the user hears them.
         if not ISOLATED_TURN.get():
-            notices = await self._heartbeat.take_notices()
+            notices = self._heartbeat.take_notices()
             if notices:
                 # One message per step: a newer observation from the same
                 # source replaces one the model has not seen yet.
@@ -68,15 +66,32 @@ class HeartbeatTools(Plugin):
         and time such as 2026-12-03T07:30; without an offset it is the
         device's local time.
         """
-        paused_until = resolve_time(
-            for_minutes, until, parameters="for_minutes and until"
-        )
+        paused_until = _pause_end(for_minutes, until)
         return self._heartbeat.pause(paused_until)
 
     @tool
     async def resume_heartbeat(self) -> HeartbeatStatus:
         """Run your scheduled checks again after a pause."""
         return self._heartbeat.resume()
+
+
+def _pause_end(for_minutes: float | None, until: str | None) -> datetime:
+    now = datetime.now().astimezone()
+    match for_minutes, until:
+        case float() | int() as minutes, None:
+            return now + timedelta(minutes=minutes)
+        case None, str() as moment:
+            try:
+                end = datetime.fromisoformat(moment).astimezone()
+            except ValueError as error:
+                raise ToolError(
+                    f"{moment!r} is not an ISO 8601 date and time"
+                ) from error
+            if end <= now:
+                raise ToolError(f"{end.isoformat()} has already passed")
+            return end
+        case _:
+            raise ToolError("Give exactly one of for_minutes and until")
 
 
 def _notices_message(notices: list[Notice]) -> UserMessage:

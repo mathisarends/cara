@@ -4,11 +4,16 @@ from typing import Annotated, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from cara.extensions.acknowledgement_clips import packaged_languages, packaged_phrases
+from cara.extensions.acknowledgements import (
+    AcknowledgementSettings,
+    packaged_languages,
+    packaged_phrases,
+)
 from cara.extensions.automations import AutomationSettings
 from cara.extensions.camera import CameraSettings
 from cara.extensions.codex import CodexSettings
 from cara.extensions.deepgram import DeepgramSettings
+from cara.extensions.heartbeat import HeartbeatSettings
 from cara.extensions.listening_history import ListeningSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.nodes import NodeSettings
@@ -22,7 +27,6 @@ from cara.speech import VoiceEffect
 from cara.threads import ThreadSettings
 from cara.voice import TurnTakingSettings
 
-from .acknowledgements import AcknowledgementSettings
 from .audio import AudioSettings
 
 
@@ -50,6 +54,7 @@ class CaraSettings(BaseModel):
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
+    heartbeat: HeartbeatSettings = Field(default_factory=HeartbeatSettings)
     codex: CodexSettings = Field(default_factory=CodexSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)

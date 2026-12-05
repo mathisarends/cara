@@ -15,7 +15,7 @@ from .models import (
     Weekday,
 )
 
-# Runs the heartbeat looks at again because they did not do what was asked.
+# Runs that did not do what was asked.
 _UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 
 

@@ -13,8 +13,7 @@ from tzlocal import get_localzone_name
 
 from cara.agent import IsolatedTurns
 
-from .models import HeartbeatStatus, Notice
-from .store import AutomationStore
+from .models import HeartbeatStatus, Notice, RunHistory
 
 logger = logging.getLogger(__name__)
 
@@ -37,19 +36,19 @@ class Heartbeat:
     becomes a notice that Cara sees the next time the user talks to her. With
     neither checklist entries nor unsuccessful runs, a check is skipped without
     calling the model. A check missed while Cara was not running is caught up
-    once at startup. The store must be entered while the heartbeat runs.
+    once at startup. ``run_history`` must be readable while the heartbeat runs.
     """
 
     def __init__(
         self,
-        automation_store: AutomationStore,
+        run_history: RunHistory,
         schedule: str,
         checklist_path: Path,
         state_path: Path,
     ) -> None:
         if not croniter.is_valid(schedule):
             raise ValueError(f"{schedule!r} is not a valid cron expression")
-        self._automation_store = automation_store
+        self._run_history = run_history
         self._schedule = schedule
         self._timezone = get_localzone_name()
         self._checklist_path = checklist_path
@@ -103,43 +102,40 @@ class Heartbeat:
             paused_until=paused_until,
         )
 
-    async def take_notices(self) -> list[Notice]:
+    def take_notices(self) -> list[Notice]:
         """Return what the user has not heard yet and count it as delivered."""
-        return await self._automation_store.take_notices()
+        notices = list(self._current_state().notices)
+        if notices:
+            state = replace(self._current_state(), notices=())
+            self._save(state)
+        return notices
 
     async def _check(self, isolated_turns: IsolatedTurns, now: datetime) -> None:
         checked_at = self._current_state().checked_at
         since = now - _FIRST_LOOKBACK if checked_at is None else checked_at
         checklist = await asyncio.to_thread(_read_checklist, self._checklist_path)
-        problems = await self._unsuccessful_runs(since)
+        problems = await self._run_history.describe_unsuccessful_runs(since)
         if _has_entries(checklist) or problems:
-            pending = await self._automation_store.pending_notices()
+            pending = self._current_state().notices
             prompt = _check_prompt(now, checklist, problems, pending)
             report = await isolated_turns.answer(prompt, _CheckReport)
             notice = (report.notice or "").strip()
             if notice:
-                await self._automation_store.add_notice(notice)
+                self._add_notice(notice, now)
                 logger.info("The heartbeat check left a notice for the user")
         else:
             logger.debug("Skipping the heartbeat check: nothing to check")
         state = replace(self._current_state(), checked_at=now)
         self._save(state)
 
-    async def _unsuccessful_runs(self, since: datetime) -> list[str]:
-        lines = []
-        for run in await self._automation_store.unsuccessful_runs(since):
-            automation = await self._automation_store.automation(run.automation_id)
-            if automation is None:
-                continue
-            due_at = run.due_at.strftime("%H:%M on %A")
-            line = (
-                f"- The {automation.kind} '{automation.instruction}' due at "
-                f"{due_at}: {run.outcome}"
-            )
-            if run.detail:
-                line += f" ({run.detail})"
-            lines.append(line)
-        return lines
+    def _add_notice(self, text: str, created_at: datetime) -> None:
+        # A notice already waiting for the user is not added again.
+        state = self._current_state()
+        if any(notice.text == text for notice in state.notices):
+            return
+        notice = Notice(text, created_at)
+        state = replace(state, notices=(*state.notices, notice))
+        self._save(state)
 
     def _due_at(self, last_attempt: datetime | None) -> datetime:
         """The first scheduled check after the last one; never checked is due now."""
@@ -170,6 +166,8 @@ class Heartbeat:
 class _State:
     checked_at: datetime | None = None
     paused_until: datetime | None = None
+    # What checks found that the user has not heard yet, oldest first.
+    notices: tuple[Notice, ...] = ()
 
 
 class _CheckReport(BaseModel):
@@ -195,7 +193,10 @@ def _read_checklist(path: Path) -> str:
 
 
 def _check_prompt(
-    now: datetime, checklist: str, problems: list[str], pending: list[Notice]
+    now: datetime,
+    checklist: str,
+    problems: list[str],
+    pending: tuple[Notice, ...],
 ) -> str:
     introduction = (
         f"[Heartbeat] It is {now:%H:%M on %A, %Y-%m-%d}. This is your scheduled "
@@ -243,9 +244,14 @@ def _read_state(path: Path) -> _State:
     except FileNotFoundError:
         return _State()
     data = json.loads(content)
+    notices = tuple(
+        Notice(entry["text"], datetime.fromisoformat(entry["created_at"]))
+        for entry in data.get("notices", [])
+    )
     return _State(
         checked_at=_parse_moment(data.get("checked_at")),
         paused_until=_parse_moment(data.get("paused_until")),
+        notices=notices,
     )
 
 
@@ -253,6 +259,10 @@ def _write_state(path: Path, state: _State) -> None:
     data = {
         "checked_at": _format_moment(state.checked_at),
         "paused_until": _format_moment(state.paused_until),
+        "notices": [
+            {"text": notice.text, "created_at": notice.created_at.isoformat()}
+            for notice in state.notices
+        ],
     }
     content = json.dumps(data)
     path.write_text(content, encoding="utf-8")

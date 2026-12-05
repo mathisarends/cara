@@ -12,7 +12,7 @@ from cara.llms import classify
 from cara.speech import SPEECH_SYNTHESIS, PrerenderedPhrase
 from cara.voice import ACKNOWLEDGE, ACKNOWLEDGEMENT_RAW_TEXT, ACKNOWLEDGEMENT_VERDICT
 
-from .clips import RECORDINGS_DIR, ClipLibrary
+from .clip_library import RECORDINGS_DIR, ClipLibrary
 from .phrases import ClipKind, ClipPhrases
 
 _INSTRUCTIONS = (

@@ -1,8 +1,7 @@
 from datetime import timedelta
 from typing import Annotated
 
-from croniter import croniter
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AutomationSettings(BaseModel):
@@ -11,9 +10,6 @@ class AutomationSettings(BaseModel):
     # A reminder that fell due while Cara was not running is still delivered
     # this many hours late; after that it counts as missed.
     catch_up_hours: Annotated[float, Field(ge=0)] = 12.0
-    # When Cara silently works through HEARTBEAT.md, as a cron expression in the
-    # device's time zone. ``None`` disables the heartbeat.
-    heartbeat_schedule: str | None = "0 7-22 * * *"
     # After this many minutes a background task is told to report what it has
     # found so far.
     task_time_limit_minutes: Annotated[float, Field(gt=0)] = 15.0
@@ -26,13 +22,6 @@ class AutomationSettings(BaseModel):
     # How long after its last work the user can follow up on a background
     # task, which then continues in its session.
     task_follow_up_hours: Annotated[float, Field(gt=0)] = 24.0
-
-    @field_validator("heartbeat_schedule")
-    @classmethod
-    def _check_schedule(cls, value: str | None) -> str | None:
-        if value is not None and not croniter.is_valid(value):
-            raise ValueError(f"{value!r} is not a valid cron expression")
-        return value
 
     @property
     def catch_up(self) -> timedelta:
