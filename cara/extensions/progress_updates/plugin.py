@@ -17,7 +17,7 @@ _NUDGE = (
     "<nudge>The user has been waiting for {seconds} seconds without hearing from "
     "you. Together with your next tool calls, tell them in one short sentence in "
     "the language you reply in what you are doing right now. Mention a specific detail, for "
-    "example “Ich vergleiche gerade noch die Öffnungszeiten der zweiten Filiale.” "
+    "example “I'm still comparing the opening hours of the second branch.” "
     "Do not give results yet and do not apologize.</nudge>"
 )
 
