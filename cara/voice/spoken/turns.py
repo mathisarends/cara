@@ -18,7 +18,7 @@ from harnessed.events.stream import StreamItem
 from harnessed.models import UserMessage
 from harnessed.tracing import Span, traced
 
-from cara.agent import LiveThread, ThreadState
+from cara.agent import LiveThread, StreamedText, ThreadState
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
 from cara.speech import (
@@ -532,10 +532,11 @@ class SpokenTurns(VoiceBackend):
     async def _text_deltas(
         self, turn: TurnRef, stream: AsyncIterator[StreamItem[None]]
     ) -> AsyncGenerator[str]:
+        streamed_text = StreamedText()
         async for event in stream:
             match event:
-                case agent_events.TextDeltaEvent(text=text):
-                    yield text
+                case agent_events.TextDeltaEvent():
+                    yield streamed_text.format_delta(event)
                 case agent_events.ToolCallRequestedEvent(call=call):
                     self._events.put_nowait(
                         models.AssistantToolStarted(turn, call.name)

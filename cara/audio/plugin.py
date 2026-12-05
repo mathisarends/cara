@@ -1,6 +1,6 @@
 from contextlib import AsyncExitStack
 
-from harnessed import Plugin, PluginScope, SystemPrompt, needs, observes, tool
+from harnessed import Plugin, PluginScope, needs, observes, tool
 from harnessed.tools import ToolError
 from pydantic import BaseModel
 
@@ -85,8 +85,8 @@ class OutputSwitching(Plugin):
         self._switchable_output = switchable_output
         self._room_routing_enabled = room_routing_enabled
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @tool(readonly=True)
     async def list_audio_outputs(self) -> list[AudioOutputChoice]:

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from harnessed import Agent, Host, Plugin
+from harnessed import Agent, Host, Plugin, StepLimit
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace, Shell
 
@@ -308,7 +308,9 @@ def _core(
     # The memory files change, so they come last and keep the prompt before
     # them cacheable.
     memory = Memory(root)
+    step_limit = StepLimit(max_steps=32)
     conversation_plugins = _present(
+        step_limit,
         # Everything the conversation says is read out.
         SpokenReplies(),
         *workspace,

@@ -45,10 +45,7 @@ _STEERING_INSTRUCTIONS = (
     "context, answer the request, or claim it is complete. Output only the sentence."
 )
 _MAX_CHARACTERS = 160
-# Codex models can say their sentence first as a preamble and then again as
-# their final answer, or follow it with SKIP or a derailed ramble. All of it
-# reaches Cara as one text, so the first part, up to a line break or a sentence
-# end that a capital letter directly follows, is the acknowledgement.
+# Some models run two replies together in unclassified text.
 _PART_END = re.compile(r"\n|(?<=[.!?…])(?=[A-ZÄÖÜ])")
 
 
@@ -94,12 +91,26 @@ class SpokenAcknowledgements(Plugin):
         )
         async with self._acknowledgement_model.stream(request) as stream:
             written = ""
+            part_index = None
             async for chunk in stream:
-                written += chunk.text
-                # What follows the first part need not arrive.
-                part = _first_part(written)
-                if part is not None:
-                    return _spoken(part, written)
+                text = chunk.text
+                if not text:
+                    continue
+                text_part = chunk.text_part
+                index = text_part.index if text_part is not None else None
+                if (
+                    part_index is not None
+                    and index is not None
+                    and index != part_index
+                    and written.strip()
+                ):
+                    return _spoken(written, f"{written}\n{text}")
+                part_index = index
+                written += text
+                if text_part is None or text_part.purpose is None:
+                    part = _first_part(written)
+                    if part is not None:
+                        return _spoken(part, written)
                 if len(written.strip()) > _MAX_CHARACTERS:
                     _record_verdict(written, "too long")
                     return None

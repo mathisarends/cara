@@ -4,17 +4,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Literal
 
-from harnessed import SystemPrompt, hook, needs, tool
+from harnessed import hook, needs, tool
 from harnessed.errors import ConfigError
 from harnessed.hooks import ExecuteTool, Next, PrepareRequest
-from harnessed.models import (
-    AssistantMessage,
-    Message,
-    ModelRequest,
-    SystemMessage,
-    ToolResult,
-    UserMessage,
-)
+from harnessed.models import ModelRequest, SystemMessage, ToolResult, UserMessage
 from harnessed.plugins import Skills
 from harnessed.skills import SkillCatalog, SkillEntry
 from harnessed.skills.files import read_skill
@@ -85,8 +78,8 @@ class WorkspaceSkills(Skills):
         self._workspace = workspace
         self._lock = asyncio.Lock()
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @tool(readonly=True)
     async def skills_list(self) -> list[SkillListing]:
@@ -282,40 +275,25 @@ class WorkspaceSkills(Skills):
                 )
             if info.description != entry.info.description:
                 descriptions.append(f"{name}: {info.description}")
-        notes = [
-            message
-            for message in messages
-            if isinstance(message, UserMessage) and message.id.startswith("skill:")
-        ]
         if descriptions:
             update = UserMessage(
-                "Updated skill descriptions:\n" + "\n".join(descriptions)
+                "Updated skill descriptions:\n" + "\n".join(descriptions),
+                id="skills:updated-descriptions",
             )
-            notes.append(update)
-        # Harnessed appends the loaded skills after the user's latest words, where
-        # the model takes them for the last thing said and answers them. They go
-        # before the running turn instead.
-        moved = {id(note) for note in notes}
-        conversation = [message for message in messages if id(message) not in moved]
-        start = _turn_start(conversation)
-        reordered = [*conversation[:start], *notes, *conversation[start:]]
-        return replace(request, messages=tuple(reordered))
+            prefix_end = next(
+                (
+                    i
+                    for i, message in enumerate(messages)
+                    if not isinstance(message, SystemMessage)
+                ),
+                len(messages),
+            )
+            messages.insert(prefix_end, update)
+        return replace(request, messages=tuple(messages))
 
     def _is_workspace_entry(self, entry: SkillEntry) -> bool:
         directory = self._skill_files.skills_directory / entry.info.name
         return entry.directory == directory
-
-
-def _turn_start(messages: list[Message]) -> int:
-    """Where the running turn begins: after the last finished answer or the system prompt."""
-    for index in range(len(messages) - 1, -1, -1):
-        message = messages[index]
-        if isinstance(message, AssistantMessage) and not message.tool_calls:
-            return index + 1
-    for index, message in enumerate(messages):
-        if not isinstance(message, SystemMessage):
-            return index
-    return len(messages)
 
 
 def _required(value: str | None, field: str) -> str:

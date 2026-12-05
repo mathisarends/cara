@@ -1,4 +1,4 @@
-from harnessed import Plugin, SystemPrompt, tool
+from harnessed import Plugin, tool
 from harnessed.errors import ConfigError
 from harnessed.tools import ToolError
 from pydantic import BaseModel
@@ -34,8 +34,8 @@ class ModelSwitching(Plugin):
         super().__init__()
         self._switchable_model = switchable_model
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @tool(readonly=True)
     async def list_models(self) -> list[LlmChoice]:

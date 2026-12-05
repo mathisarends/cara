@@ -2,7 +2,7 @@ import asyncio
 import json
 
 from harnessed import Agent
-from harnessed.models import ToolMessage, ToolStatus
+from harnessed.models import ToolMessage, ToolStatus, UserMessage
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
@@ -78,12 +78,20 @@ def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     assert kept_timer.read_text(encoding="utf-8") == _TIMER
 
 
-def test_a_loaded_skill_comes_before_the_users_latest_words(tmp_path):
+def test_edited_skill_context_stays_before_the_conversation(tmp_path):
     skills = tmp_path / "skills"
     (skills / "music").mkdir(parents=True)
     (skills / "music" / "SKILL.md").write_text(_MUSIC, encoding="utf-8")
+    updated = _MUSIC.replace("Play music.", "Play music by room.").replace(
+        "Find a speaker.", "Use the requested room."
+    )
     model = ScriptedModel(
-        [call("load_skill", name="music"), reply("Läuft."), reply("Gern.")]
+        [
+            call("load_skill", name="music"),
+            call("skill_manage", action="edit", name="music", content=updated),
+            reply("Läuft."),
+            reply("Gern."),
+        ]
     )
     plugins = [
         LocalWorkspace(root=tmp_path),
@@ -98,7 +106,14 @@ def test_a_loaded_skill_comes_before_the_users_latest_words(tmp_path):
 
     asyncio.run(scenario())
 
-    # The model would answer whatever comes last, so the user's words do.
-    *_, loaded, thanks = model.requests[-1].messages
+    after_edit, follow_up = model.requests[-2:]
+    assert isinstance(after_edit.messages[-1], ToolMessage)
+    descriptions, loaded, opening, thanks = [
+        message for message in follow_up.messages if isinstance(message, UserMessage)
+    ]
+    assert descriptions.text == "Updated skill descriptions:\nmusic: Play music by room."
     assert loaded.id == "skill:music"
+    assert "Use the requested room." in loaded.text
+    assert opening.text == "Spiel Musik."
+    assert follow_up.messages[-1] == thanks
     assert thanks.text == "Danke."

@@ -11,7 +11,7 @@ from harnessed.events.stream import StreamItem
 from harnessed.models import ModelInfo, ModelRequest
 from harnessed.tracing import Span
 
-from cara.agent import LiveThread, ProactivePrompts, PromptActivation
+from cara.agent import LiveThread, ProactivePrompts, PromptActivation, StreamedText
 from cara.threads import ThreadStore
 from cara.voice import (
     VOICE_FIRST_TEXT_MS,
@@ -232,6 +232,7 @@ class _ChatTurn:
         self._acknowledgement_text: str | None = None
         self._acknowledgement_ms = 0.0
         self._answering = False
+        self._streamed_text = StreamedText()
         # The text of each model step, which voice reads out one after another.
         self._steps: list[list[str]] = []
         self._tool_calls = 0
@@ -293,7 +294,8 @@ class _ChatTurn:
                 self.last_request = request
                 self._model = _model_name(model)
                 self._steps.append([])
-            case events.TextDeltaEvent(text=text):
+            case events.TextDeltaEvent():
+                text = self._streamed_text.format_delta(update)
                 if text.strip() and not self._answering:
                     self._begin_answer()
                 if self._steps:

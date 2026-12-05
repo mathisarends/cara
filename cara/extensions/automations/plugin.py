@@ -3,14 +3,7 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 
-from harnessed import (
-    Plugin,
-    PluginScope,
-    SystemPrompt,
-    hook,
-    needs,
-    tool,
-)
+from harnessed import Plugin, PluginScope, hook, needs, tool
 from harnessed.hooks import Next, PreStep, StepDecision
 from harnessed.models import UserMessage
 from harnessed.tools import ToolError
@@ -103,12 +96,12 @@ class AutomationTools(Plugin):
         self._room_routing = room_routing
         self._workspaces = workspaces
 
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> str:
         workspaces = self._workspaces
         if not workspaces:
-            return SystemPrompt(_INSTRUCTIONS)
+            return _INSTRUCTIONS
         listed = ", ".join(workspaces)
-        return SystemPrompt(f"{_INSTRUCTIONS} {_WORKSPACES.format(workspaces=listed)}")
+        return f"{_INSTRUCTIONS} {_WORKSPACES.format(workspaces=listed)}"
 
     @tool
     async def remind(
@@ -239,8 +232,8 @@ class AlarmTools(Plugin):
         super().__init__()
         self._room_routing = room_routing
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_ALARM_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _ALARM_INSTRUCTIONS
 
     @tool
     async def set_alarm(
@@ -345,8 +338,8 @@ class HeartbeatTools(Plugin):
 
     _heartbeat = needs(Heartbeat)
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_HEARTBEAT_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _HEARTBEAT_INSTRUCTIONS
 
     @hook(PreStep)
     async def _show_notices(

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
 
-from harnessed import Plugin, SystemPrompt, needs, tool
+from harnessed import Plugin, needs, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
@@ -37,8 +37,8 @@ class ThreadHistory(Plugin):
 
     _thread_store = needs(ThreadStore)
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @tool
     async def new_thread(self) -> str:

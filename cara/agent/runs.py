@@ -17,6 +17,26 @@ class SessionOpener(Protocol):
     ) -> AbstractAsyncContextManager[Session]: ...
 
 
+class StreamedText:
+    """Keep distinct parts of an assistant message separate as they arrive."""
+
+    def __init__(self) -> None:
+        self._previous: events.TextDeltaEvent | None = None
+
+    def format_delta(self, event: events.TextDeltaEvent) -> str:
+        previous = self._previous
+        self._previous = event
+        if (
+            previous is not None
+            and previous.message_id == event.message_id
+            and previous.text_part is not None
+            and event.text_part is not None
+            and previous.text_part.index != event.text_part.index
+        ):
+            return "\n" + event.text
+        return event.text
+
+
 async def steer_running_turn(
     session: Session, run: RunHandle[None], prompt: str
 ) -> str | None:

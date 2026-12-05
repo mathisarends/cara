@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable
 
 import pytest
 from harnessed.kernel import Scope
-from harnessed.models import ModelChunk, ModelRequest
+from harnessed.models import ModelChunk, ModelRequest, TextPartRef, TextPurpose
 from harnessed.testing import CallbackModel
 
 from cara.extensions.acknowledgements import SpokenAcknowledgements
@@ -49,6 +49,21 @@ def test_the_acknowledgement_does_not_wait_for_what_follows_its_first_part():
         return await asyncio.wait_for(_acknowledge(write), timeout=5)
 
     assert asyncio.run(acknowledge_in_time()) == "Ich prüfe die Lampen."
+
+
+def test_the_acknowledgement_stops_at_the_next_streamed_text_part():
+    async def write(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
+        progress = TextPartRef(0, TextPurpose.PROGRESS)
+        answer = TextPartRef(1, TextPurpose.ANSWER)
+        yield ModelChunk(text="Ich prüfe ", text_part=progress)
+        yield ModelChunk(text="die Lampen", text_part=progress)
+        yield ModelChunk(text="ich prüfe die Lampen", text_part=answer)
+        await asyncio.Event().wait()
+
+    async def acknowledge_in_time() -> str | None:
+        return await asyncio.wait_for(_acknowledge(write), timeout=5)
+
+    assert asyncio.run(acknowledge_in_time()) == "Ich prüfe die Lampen"
 
 
 async def _acknowledge(
