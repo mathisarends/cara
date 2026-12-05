@@ -1,15 +1,13 @@
 from datetime import datetime
 
-from cara.agent import TaskResult
-
-from .models import Alarm, Automation
+from .models import Alarm, Automation, TaskResult
 
 _WORKING_ALONE = (
     "Nobody is listening during this run. If the result depends on a decision "
-    "only the user can make, ask it with ask_user; decide everything else "
-    "yourself and name the assumptions you made. Work thoroughly with your "
-    "tools. Your final answer is passed on to the user by voice: give the "
-    "result and what it rests on in plain sentences."
+    "only the user can make, ask the user; decide everything else yourself and "
+    "name the assumptions you made. Work thoroughly with your tools. Your final "
+    "answer is passed on to the user by voice: give the result and what it "
+    "rests on in plain sentences."
 )
 
 
@@ -112,8 +110,10 @@ def question_prompt(task: Automation, question: str) -> str:
         f"[Automation] {_task_subject(task)} (ID {task.automation_id}) asks the "
         f"user: {question}\n"
         "Ask the user this in one short spoken sentence and pass their answer "
-        "on with message_background_task. If they do not answer, the task goes "
-        "on with its own assumption."
+        "on with message_background_task. When the question asks for yes or "
+        'no, pass on just yes or no, as the user meant it: "mach ruhig" is '
+        'yes, "lieber nicht" is no. If they do not answer, the task goes on '
+        "with its own assumption."
     )
 
 

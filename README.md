@@ -11,7 +11,7 @@ Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the 
 - **Remember**: long-term memory that she consolidates every night, and searchable conversation history
 - **Know your taste**: an archive of what you played on Spotify, which she can search and summarize into a profile of your music and listening times
 - **Follow through**: one-time reminders and recurring routines that survive restarts, plus an hourly silent check of what she promised to keep an eye on
-- **Work in the background**: she hands off longer work such as thorough research, stays available while it runs and reports back when it is done
+- **Work in the background**: she hands off longer work such as thorough research or a change to one of your repositories to [Codex](https://developers.openai.com/codex), stays available while it runs and reports back when it is done
 - **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
 - **See**: take a photo, zoom in on details, or watch you do something
 - **Recognize voices**: local speaker identification for enrolled household members
@@ -44,9 +44,17 @@ reports what it has found so far; time spent waiting for your answer does not
 count. A task that a restart interrupts is not repeated; the heartbeat check
 picks it up.
 
+Background tasks run on the Codex CLI through `codex app-server`. Name the git
+repositories a task may work in under `codex.workspaces`; “Bau in Cara einen
+Timer-Befehl ein” then works in a worktree of its own on the branch
+`cara/task-<ID>` and commits there, so your checkout stays as it is. When Codex
+asks for an approval, such as running a command outside its sandbox, a Codex
+reviewer decides by risk; with `codex.approvals_reviewer: user`, Cara asks you
+aloud instead.
+
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker, a [Deepgram](https://deepgram.com/) API key, and either an OpenAI API key or a Codex subscription.
+You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker, a [Deepgram](https://deepgram.com/) API key, and either an OpenAI API key or a Codex subscription. Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
 
 1. Set the API keys:
 

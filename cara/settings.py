@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .extensions.automations import AutomationSettings
 from .extensions.camera import CameraSettings
+from .extensions.codex import CodexSettings
 from .extensions.deepgram import DeepgramSettings
 from .extensions.listening_history import ListeningSettings
 from .extensions.local_audio import LocalOutputSettings
@@ -82,6 +83,7 @@ class CaraSettings(BaseModel):
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
+    codex: CodexSettings = Field(default_factory=CodexSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings = Field(default_factory=CameraSettings)

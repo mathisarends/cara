@@ -10,13 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from croniter import croniter
 from tzlocal import get_localzone_name
 
-from cara.agent import (
-    BackgroundWork,
-    IsolatedTurns,
-    ProactivePrompts,
-    PromptActivation,
-    TaskWorker,
-)
+from cara.agent import IsolatedTurns, ProactivePrompts, PromptActivation
+from cara.tasks import TaskAssignment, TaskWorker, TaskWorkers
 
 from .alarms import (
     alarm_moment,
@@ -26,6 +21,7 @@ from .alarms import (
     rings_regularly,
     weekdays,
 )
+from .deadline import TaskDeadline
 from .models import (
     Alarm,
     AlarmDay,
@@ -78,19 +74,23 @@ class Scheduler:
     runs apart from the conversation that handed it off, and Cara reports the
     result in the current thread when it is done. While it works, the user can
     change it, answer its questions and ask how far it is; afterwards they can
-    follow up, and the task continues in the session it worked in. Enter the
-    scheduler before use; it opens its store.
+    follow up, and the task continues in the session it worked in. Tasks run
+    on ``task_workers``; without them, no task can be handed off. Enter the
+    scheduler before use; it opens its store and the workers.
     """
 
     def __init__(
         self,
         automation_store: AutomationStore,
         settings: AutomationSettings | None = None,
+        *,
+        task_workers: TaskWorkers | None = None,
     ) -> None:
         self._automation_store = automation_store
         if settings is None:
             settings = AutomationSettings()
         self._settings = settings
+        self._task_workers = task_workers
         self._changed = asyncio.Event()
         self._resources = AsyncExitStack()
         self._working: dict[str, _TaskWork] = {}
@@ -98,6 +98,8 @@ class Scheduler:
 
     async def __aenter__(self) -> Self:
         await self._resources.enter_async_context(self._automation_store)
+        if self._task_workers is not None:
+            await self._resources.enter_async_context(self._task_workers)
         return self
 
     async def __aexit__(
@@ -140,19 +142,37 @@ class Scheduler:
         self._changed.set()
         return routine
 
+    @property
+    def workspaces(self) -> tuple[str, ...]:
+        """The named workspaces a background task can work in."""
+        if self._task_workers is None:
+            return ()
+        return self._task_workers.workspaces
+
     async def start_task(
-        self, instruction: str, *, room_id: str | None = None
+        self,
+        instruction: str,
+        *,
+        workspace: str | None = None,
+        room_id: str | None = None,
     ) -> Automation:
         """Hand off a background task that starts at once.
 
-        Raises ``ValueError`` while too many tasks are waiting or running.
+        Raises ``ValueError`` without task workers, for an unknown workspace
+        and while too many tasks are waiting or running.
         """
+        if self._task_workers is None:
+            raise ValueError("No background worker is configured")
+        if workspace is not None and workspace not in self.workspaces:
+            known = ", ".join(self.workspaces) or "none"
+            raise ValueError(f"No workspace is named {workspace!r}; known: {known}")
         await self._require_capacity()
-        await self._automation_store.prune_task_sessions(
-            _now() - self._settings.task_follow_up
-        )
         task = await self._automation_store.add(
-            AutomationKind.TASK, instruction, _now(), room_id=room_id
+            AutomationKind.TASK,
+            instruction,
+            _now(),
+            room_id=room_id,
+            workspace=workspace,
         )
         self._changed.set()
         return task
@@ -318,15 +338,14 @@ class Scheduler:
         assert automation is not None
         return automation
 
-    async def ask_user(self, session_id: str, question: str) -> str | None:
-        """Ask the user ``question`` for the task that works in ``session_id``.
+    async def _ask_user(self, automation_id: str, question: str) -> str | None:
+        """Ask the user ``question`` for the running task ``automation_id``.
 
         Returns the answer, or ``None`` when none came in time. The wait does
         not count towards the task's time limit.
         """
-        automation_id = session_id.removeprefix(_TASK_SESSION_PREFIX)
         working = self._working.get(automation_id)
-        if working is None or session_id == automation_id:
+        if working is None:
             raise ValueError("Only a running background task can ask the user")
         if automation_id in self._questions:
             raise ValueError("You are already waiting for an answer")
@@ -337,7 +356,7 @@ class Scheduler:
         scheduled = working.proactive_prompts.submit(prompt, room_id=task.room_id)
         wait = self._settings.task_question_wait.total_seconds()
         try:
-            async with working.worker.waiting(), asyncio.timeout(wait):
+            async with working.deadline.waiting(), asyncio.timeout(wait):
                 if scheduled.delivery is not None and not await asyncio.shield(
                     scheduled.delivery
                 ):
@@ -390,16 +409,10 @@ class Scheduler:
         return automation
 
     async def run(
-        self,
-        proactive_prompts: ProactivePrompts,
-        isolated_turns: IsolatedTurns,
-        background_work: BackgroundWork,
+        self, proactive_prompts: ProactivePrompts, isolated_turns: IsolatedTurns
     ) -> None:
         """Carry out due automations until cancelled."""
         await self._automation_store.interrupt_unfinished_runs()
-        await self._automation_store.prune_task_sessions(
-            _now() - self._settings.task_follow_up
-        )
         async with asyncio.TaskGroup() as running:
             while True:
                 self._changed.clear()
@@ -420,7 +433,7 @@ class Scheduler:
                             )
                         case AutomationKind.TASK:
                             await self._start_task(
-                                automation, running, proactive_prompts, background_work
+                                automation, running, proactive_prompts
                             )
                         case AutomationKind.ALARM:
                             await self._ring(
@@ -555,12 +568,8 @@ class Scheduler:
             raise ValueError(
                 f"The task is {automation.status} and cannot take a message yet"
             )
-        session_id = _session_id(automation_id)
-        last_activity = await self._automation_store.last_task_activity(session_id)
-        if (
-            last_activity is None
-            or _now() - last_activity > self._settings.task_follow_up
-        ):
+        last_run_at = await self._automation_store.last_run_at(automation_id)
+        if last_run_at is None or _now() - last_run_at > self._settings.task_follow_up:
             raise ValueError(
                 "This task is too long ago to continue; start a new background task"
             )
@@ -591,21 +600,34 @@ class Scheduler:
         task: Automation,
         running: asyncio.TaskGroup,
         proactive_prompts: ProactivePrompts,
-        background_work: BackgroundWork,
     ) -> None:
         run_id = await self._automation_store.claim(
             task, status=AutomationStatus.RUNNING, next_run_at=None
         )
         if run_id is None:
             return
-        session_id = _session_id(task.automation_id)
-        worker = background_work.worker(session_id, self._automation_store)
+        automation_id = task.automation_id
+        if self._task_workers is None:
+            # A task handed off while workers were configured cannot run now.
+            await self._automation_store.finish(automation_id, AutomationStatus.FAILED)
+            await self._automation_store.finish_run(
+                run_id, RunOutcome.FAILED, "No background worker is configured"
+            )
+            return
+        session_id = _session_id(automation_id)
+
+        async def ask_user(question: str) -> str | None:
+            return await self._ask_user(automation_id, question)
+
+        assignment = TaskAssignment(session_id, task.workspace, ask_user)
+        worker = self._task_workers.worker(assignment)
+        deadline = TaskDeadline(self._settings.task_time_limit)
         work = running.create_task(
-            self._run_task(task, run_id, proactive_prompts, worker),
+            self._run_task(task, run_id, proactive_prompts, worker, deadline),
             name=session_id,
         )
-        self._working[task.automation_id] = _TaskWork(
-            task, run_id, work, worker, proactive_prompts, _now()
+        self._working[automation_id] = _TaskWork(
+            task, run_id, work, worker, deadline, proactive_prompts, _now()
         )
 
     async def _run_task(
@@ -614,9 +636,10 @@ class Scheduler:
         run_id: int,
         proactive_prompts: ProactivePrompts,
         worker: TaskWorker,
+        deadline: TaskDeadline,
     ) -> None:
         try:
-            report = await self._work_on(task, worker)
+            report = await self._work_on(task, worker, deadline)
         finally:
             # The work has ended, so cancelling can no longer stop the report.
             self._working.pop(task.automation_id, None)
@@ -635,10 +658,12 @@ class Scheduler:
             )
         await self._automation_store.finish_run(run_id, outcome, detail)
 
-    async def _work_on(self, task: Automation, worker: TaskWorker) -> "_TaskReport":
+    async def _work_on(
+        self, task: Automation, worker: TaskWorker, deadline: TaskDeadline
+    ) -> "_TaskReport":
         prompt = task_prompt(task) if task.follow_up is None else follow_up_prompt(task)
         try:
-            result = await worker.run(prompt, self._settings.task_time_limit)
+            result = await deadline.run(worker, prompt)
         except TimeoutError:
             logger.warning("Background task %s ran out of time", task.automation_id)
             failure = task_failure(task, "ran out of time")
@@ -679,6 +704,7 @@ class _TaskWork:
     run_id: int
     work: asyncio.Task[None]
     worker: TaskWorker
+    deadline: TaskDeadline
     # Where the task's questions go.
     proactive_prompts: ProactivePrompts
     started_at: datetime

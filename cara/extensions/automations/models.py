@@ -127,6 +127,16 @@ class Automation:
     room_id: str | None = None
     # What the user asked a finished background task next, until it has run.
     follow_up: str | None = None
+    # The named workspace a background task works in.
+    workspace: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TaskResult:
+    text: str
+    # False when the time limit cut the work short; the text then holds what
+    # the task had found until then.
+    finished: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,7 +149,7 @@ class TaskProgress:
     # How long the current run has been working; ``None`` unless it is running.
     working_for_minutes: float | None = None
     steps: int = 0
-    # The tools of the latest calls, oldest first.
+    # The latest actions, oldest first.
     recent_tools: tuple[str, ...] = ()
     # The latest thing the worker wrote, often what it is about to do next.
     latest_note: str | None = None

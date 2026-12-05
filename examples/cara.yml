@@ -172,6 +172,24 @@ automations:
   # How many hours after its last work you can follow up on a background task,
   # which then continues with what it found.
   task_follow_up_hours: 24
+codex:
+  # Background tasks run on the Codex CLI, which must be installed and logged
+  # in (`codex login`). Cara starts `codex app-server` with the first task.
+  command: codex
+  # The Codex model; null uses the one in ~/.codex/config.toml.
+  model: null
+  # Git repositories a task may work in, by name. Each task works in a git
+  # worktree of its own below ~/.cara/codex/worktrees on the branch
+  # cara/task-<ID>, so your checkout stays as it is. A task without a
+  # workspace works in an empty folder.
+  workspaces: {}
+  #   cara: ~/code/cara
+  # Codex's sandbox and when it asks for approval.
+  sandbox: workspace-write
+  approval_policy: on-request
+  # Who answers Codex's approval requests: auto_review lets a Codex reviewer
+  # decide by risk; user has Cara ask you aloud and pass your yes or no on.
+  approvals_reviewer: auto_review
 skill_review:
   # Seconds of quiet in a thread before Cara reviews its completed interactions
   # and may edit workspace skills. null disables review.

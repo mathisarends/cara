@@ -3,7 +3,6 @@ from harnessed.kernel import Emit
 
 from cara.threads import ThreadSettings, ThreadStore
 
-from .background import BackgroundWork
 from .isolated import IsolatedTurns
 from .live_thread import LiveThread
 from .proactive import ProactivePrompts
@@ -26,12 +25,10 @@ class Channels:
 
 
 class Conversations(Plugin):
-    """Keep Cara's conversations on the host: the live thread, isolated turns and tasks.
+    """Keep Cara's conversations on the host: the live thread and isolated turns.
 
     ``conversation`` answers the user and runs the turns no thread records.
-    ``task`` works on the tasks the live thread hands off; without one, tasks
-    run on ``conversation``. Every session of either opens on the host, so its
-    plugins find the host's services.
+    Every session opens on the host, so its plugins find the host's services.
     """
 
     _agent_binder = needs(AgentBinder)
@@ -39,14 +36,12 @@ class Conversations(Plugin):
     def __init__(
         self,
         conversation: Agent,
-        task: Agent | None = None,
         *,
         thread_store: ThreadStore | None = None,
         thread_settings: ThreadSettings | None = None,
     ) -> None:
         super().__init__()
         self._conversation = conversation
-        self._task = task
         self._thread_store = thread_store
         self._thread_settings = thread_settings
 
@@ -55,9 +50,6 @@ class Conversations(Plugin):
             await scope.enter(self._thread_store)
             scope.provide(ThreadStore, self._thread_store)
         conversation = self._agent_binder.bind(self._conversation)
-        task = conversation
-        if self._task is not None:
-            task = self._agent_binder.bind(self._task)
         live_thread = LiveThread(
             conversation, self._thread_store, self._thread_settings
         )
@@ -65,8 +57,6 @@ class Conversations(Plugin):
         scope.provide(LiveThread, live_thread)
         isolated_turns = IsolatedTurns(conversation)
         scope.provide(IsolatedTurns, isolated_turns)
-        background_work = BackgroundWork(task)
-        scope.provide(BackgroundWork, background_work)
         proactive_prompts = ProactivePrompts()
         scope.provide(ProactivePrompts, proactive_prompts)
         channels = Channels(scope)
