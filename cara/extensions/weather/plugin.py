@@ -23,12 +23,24 @@ class WeatherReport(BaseModel):
 
 
 class Weather(Plugin):
+    """Look up places and their weather.
+
+    ``language`` is the ISO 639-1 code for place and country names, so a
+    German user finds "Freiburg, Deutschland".
+    """
+
+    def __init__(self, language: str | None = None) -> None:
+        super().__init__()
+        self._language = language
+
     async def setup(self, scope: PluginScope) -> None:
         http_client = httpx2.AsyncClient(
             headers={"User-Agent": "Cara (https://github.com/mathisarends/cara)"}
         )
         await scope.enter(http_client)
-        self._place_lookup = OpenMeteoGeocoding(http_client=http_client)
+        self._place_lookup = OpenMeteoGeocoding(
+            http_client=http_client, language=self._language
+        )
         providers: tuple[
             tuple[WeatherProvider, Callable[[Coordinates], Awaitable[Forecast]]], ...
         ] = (
@@ -48,7 +60,10 @@ class Weather(Plugin):
     async def weather_forecast(
         self, latitude: Latitude, longitude: Longitude
     ) -> WeatherReport:
-        """Get current weather and a three-day forecast in Celsius. Use find_place for named locations."""
+        """Get current weather and a three-day forecast in Celsius.
+
+        Use find_place for a named location whose coordinates you do not know yet.
+        """
         coordinates = Coordinates(latitude=latitude, longitude=longitude)
         provider, forecast = await self._forecast(coordinates)
         return WeatherReport(provider=provider, forecast=forecast)

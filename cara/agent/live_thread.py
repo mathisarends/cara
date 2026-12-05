@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from harnessed import Plugin, Session, events, hook
 from harnessed.events.stream import StreamItem
-from harnessed.hooks import Next, ToolPolicy
+from harnessed.hooks import Next, PreStep, StepDecision, ToolPolicy
 from harnessed.models import Decision, UserMessage
 from harnessed.runtime.handles import RunStream
 from harnessed.tracing import traced
@@ -22,6 +22,11 @@ _STEERING_NOTICE = (
     "and tool results. Briefly reflect the changed detail in your answer "
     "so the user can hear what you understood. The voice layer handles "
     "standalone acknowledgements."
+)
+_ACKNOWLEDGED_NOTICE = (
+    "While you worked on this request, the user already heard you say: "
+    "“{text}” That only told them you are on it; it was not your answer. "
+    "Finish the request and answer, without repeating what they heard."
 )
 _WITHDRAWN_NOTICE = (
     "The user had not finished speaking when you began on their last message. "
@@ -72,6 +77,8 @@ class LiveThread:
         # Cleared while a tentative turn is unconfirmed; see _ToolGate.
         self._tools_released = asyncio.Event()
         self._tools_released.set()
+        # What the voice layer said for the running turn; see _AcknowledgementNote.
+        self._acknowledged: list[str] = []
 
     @property
     def thread_id(self) -> str | None:
@@ -104,6 +111,15 @@ class LiveThread:
         except BaseException:
             self._tools_released.set()
             raise
+
+    def acknowledged(self, text: str) -> None:
+        """Note that the user heard ``text`` while the running turn works.
+
+        Its next step learns of it, so the answer goes on from there instead
+        of saying the same again.
+        """
+        if self.state is ThreadState.RUNNING:
+            self._acknowledged.append(text)
 
     def confirm(self) -> None:
         """Let the tentative turn run its tools; the user has finished speaking."""
@@ -183,6 +199,8 @@ class LiveThread:
             await session.resume()
             tool_gate = _ToolGate(self._tools_released)
             await self._resources.enter_async_context(session.mount(tool_gate))
+            note = _AcknowledgementNote(self._acknowledged)
+            await self._resources.enter_async_context(session.mount(note))
             self._session = session
         return self._session
 
@@ -201,6 +219,8 @@ class LiveThread:
         if origin is not None:
             notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
             session.observe(notice, source="voice_room")
+        # Said for an earlier turn, it must not reach this one.
+        self._acknowledged.clear()
         turn = _Turn(session, prompt)
         self._turn = turn
         await turn.admitted()
@@ -249,6 +269,26 @@ class _ToolGate(Plugin):
         self, event: ToolPolicy, next_: Next[Decision]
     ) -> Decision:
         await self._released.wait()
+        return await next_()
+
+
+class _AcknowledgementNote(Plugin):
+    """Tell the next step of the live thread what the user already heard for its turn."""
+
+    def __init__(self, acknowledged: list[str]) -> None:
+        super().__init__()
+        # Passed in, since harnessed activates its own instance from these arguments.
+        self._acknowledged = acknowledged
+
+    @hook(PreStep)
+    async def _note_acknowledged(
+        self, event: PreStep, next_: Next[StepDecision]
+    ) -> StepDecision:
+        if self._acknowledged:
+            text = " ".join(self._acknowledged)
+            self._acknowledged.clear()
+            notice = UserMessage(_ACKNOWLEDGED_NOTICE.format(text=text))
+            event.session.observe(notice, source="voice_acknowledgement")
         return await next_()
 
 

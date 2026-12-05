@@ -15,6 +15,7 @@ from cara import run_channels
 from cara.extensions.clock import Clock
 from cara.extensions.clock import plugin as clock_plugin
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
+from cara.situation import Situation
 from cara.threads import ThreadStore
 
 
@@ -22,7 +23,7 @@ def test_clock_resolves_date_and_weekday_across_the_date_line():
     instant = datetime.fromisoformat("2026-11-30T02:00:00+00:00")
 
     async def exercise():
-        clock = Clock()
+        clock = Clock(Situation())
         async with mount_plugin(clock) as plugin:
             with patch.object(clock_plugin, "datetime") as clock_time:
                 clock_time.now.side_effect = instant.astimezone

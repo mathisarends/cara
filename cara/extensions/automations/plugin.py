@@ -141,7 +141,9 @@ class AutomationTools(Plugin):
         cron has five fields: minute, hour, day of month, month and weekday,
         for example "30 7 * * 1-5" for weekdays at 7:30. timezone is an IANA
         name and defaults to the device's. Each run is a separate background
-        turn with your tools; afterwards you tell the user its result.
+        turn with your tools; afterwards you tell the user its result. A run
+        cannot ask the user anything, so settle open details such as the place
+        first and write them into instruction.
         """
         try:
             destination = self._destination(room_id)

@@ -1,0 +1,131 @@
+"""Score Cara's spoken acknowledgements against utterances with a known right answer.
+
+Run it after changing the acknowledgement prompt, with the model that
+``llms.acknowledgements`` names in ``~/.cara/cara.yml``:
+
+    uv run --env-file .env python examples/chat/acknowledgements.py --samples 3
+
+Requests that need a tool should get a short sentence that names their detail;
+greetings, small talk, general knowledge and bare replies should get none. An
+acknowledgement that asks a question, or writes digits for numbers the user
+said in words, also counts as wrong.
+"""
+
+import argparse
+import asyncio
+import re
+import statistics
+import time
+from pathlib import Path
+
+from harnessed.kernel import Scope
+
+from cara.extensions.acknowledgements import SpokenAcknowledgements
+from cara.llms import SwitchableModel
+from cara.settings import load_settings
+from cara.voice import ACKNOWLEDGE, Acknowledge
+
+ACKNOWLEDGED = (
+    "Mach das Licht im Flur aus.",
+    "Stell die Musik leiser.",
+    "Spiel was Ruhiges.",
+    "Mach Musik von Radiohead an.",
+    "Dimm das Licht im Schlafzimmer.",
+    "Merk dir, dass ich vegetarisch esse.",
+    "Welche Lampen sind gerade an?",
+    "Wie wird das Wetter heute?",
+    "Wie wird das Wetter morgen?",
+    "Was läuft gerade auf dem Sonos?",
+    "Wie spät ist es gerade in Tokio?",
+    "Was hab ich gestern Abend gehört?",
+    "Erinner mich in 20 Minuten an die Wäsche.",
+    "Lösch die Erinnerung mit der Wäsche.",
+    "Weck mich morgen um sieben.",
+    "Stell mir einen Wecker für morgen um vier Uhr zwanzig.",
+)
+SILENT = (
+    "Guten Morgen, Cara.",
+    "Gute Nacht, Cara.",
+    "Danke dir.",
+    "Bis später!",
+    "Okay.",
+    "Wie geht's dir?",
+    "Erzähl mir einen kurzen Witz.",
+    "Was ist die Hauptstadt von Frankreich?",
+    "Was ist ein Schwarzes Loch?",
+    "Freiburg.",
+    "Hamburg.",
+    "Ja, gerne.",
+    "Nein, lass mal.",
+    "Und das andere?",
+)
+
+
+async def main(samples: int) -> None:
+    settings = load_settings(Path.home() / ".cara" / "cara.yml")
+    name = settings.llms.acknowledgements
+    if name is None:
+        raise SystemExit("cara.yml sets no llms.acknowledgements model.")
+    switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
+    acknowledgement_model = switchable_model.model_for(name)
+    acknowledgements = SpokenAcknowledgements(
+        acknowledgement_model, language=settings.language
+    )
+    async with Scope() as scope:
+        await scope.install([acknowledgements], strict=True)
+        acknowledge = scope.get(ACKNOWLEDGE)
+        # A few at a time, so the provider does not throttle the run.
+        gate = asyncio.Semaphore(8)
+        utterances = [*ACKNOWLEDGED, *SILENT]
+        runs = [
+            _timed(acknowledge, utterance, gate)
+            for utterance in utterances
+            for _ in range(samples)
+        ]
+        results = await asyncio.gather(*runs)
+    correct = 0
+    by_utterance: dict[str, list[str | None]] = {}
+    for utterance, sentence, _ in results:
+        by_utterance.setdefault(utterance, []).append(sentence)
+        expected = utterance in ACKNOWLEDGED
+        correct += (sentence is not None) == expected and not _flawed(
+            utterance, sentence
+        )
+    for utterance in utterances:
+        label = "ack " if utterance in ACKNOWLEDGED else "skip"
+        sentences = " | ".join(s or "-" for s in by_utterance[utterance])
+        print(f"{label} {utterance:<44} {sentences}")
+    seconds = [elapsed for *_, elapsed in results]
+    median = statistics.median(seconds)
+    slowest = max(seconds)
+    print(
+        f"\n{correct}/{len(results)} right · median {median:.2f} s · "
+        f"slowest {slowest:.2f} s · {name}"
+    )
+
+
+def _flawed(utterance: str, sentence: str | None) -> bool:
+    if sentence is None:
+        return False
+    asks = sentence.endswith("?")
+    digits = _DIGIT.search(sentence) is not None and _DIGIT.search(utterance) is None
+    return asks or digits
+
+
+_DIGIT = re.compile(r"\d")
+
+
+async def _timed(
+    acknowledge: Acknowledge, utterance: str, gate: asyncio.Semaphore
+) -> tuple[str, str | None, float]:
+    async with gate:
+        started = time.monotonic()
+        sentence = await acknowledge(utterance)
+        return utterance, sentence, time.monotonic() - started
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--samples", type=int, default=3)
+    arguments = parser.parse_args()
+    asyncio.run(main(arguments.samples))

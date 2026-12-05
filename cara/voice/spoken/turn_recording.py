@@ -87,7 +87,7 @@ class TurnRecording:
         try:
             location = self._recorder.record(recording)
             if location is not None:
-                record_audio(self._turn_span, self._role, location, recording.text)
+                record_audio(self._turn_span, self._role, location)
         except Exception:
             # A recorder fault must never end the turn it records.
             logger.exception(

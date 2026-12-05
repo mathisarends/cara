@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host
@@ -6,6 +7,7 @@ from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, reply
 
 from cara import run_channels
+from cara.extensions.clock import Clock
 from cara.situation import Situation, SituationalAwareness
 from cara.threads import ThreadSettings, ThreadStore
 
@@ -32,15 +34,32 @@ def test_the_model_sees_each_situation_change_once_across_conversations(tmp_path
     assert len(returning.requests) == 1
 
 
+def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
+    situation = Situation()
+    model = ScriptedModel([reply("Gestern war Donnerstag.")])
+    clock = Clock(situation)
+
+    # The clock reports first although it is mounted after the situation.
+    _run(model, tmp_path, situation, "Welcher Tag war gestern?", clock=clock)
+
+    today = datetime.now().astimezone()  # smelt: ignore[TST011] -- tests the clock adapter itself
+    assert _reports(model.requests[0]) == [f"Today is {today:%A, %d %B %Y}."]
+
+
 def _run(
-    model: ScriptedModel, directory: Path, situation: Situation, *prompts: str
+    model: ScriptedModel,
+    directory: Path,
+    situation: Situation,
+    *prompts: str,
+    clock: Clock | None = None,
 ) -> None:
     thread_store = ThreadStore(directory / "threads.sqlite3")
     situational_awareness = SituationalAwareness(situation)
     scripted_prompts = ScriptedPrompts(*prompts)
+    plugins = [situational_awareness] if clock is None else [situational_awareness, clock]
     host = cara_host(
         model,
-        plugins=[situational_awareness],
+        plugins=plugins,
         host_plugins=[scripted_prompts],
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,

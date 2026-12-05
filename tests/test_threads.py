@@ -4,7 +4,7 @@ from contextlib import aclosing
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host
-from harnessed import Agent
+from harnessed import Agent, Plugin, tool
 from harnessed.events import TextDeltaEvent
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
@@ -153,3 +153,52 @@ def _dialogue(request: ModelRequest) -> list[str]:
 
 def _tool_results(request: ModelRequest) -> list[ToolMessage]:
     return [message for message in request.messages if isinstance(message, ToolMessage)]
+
+
+class Lookup(Plugin):
+    """A slow lookup, during which the voice layer speaks an acknowledgement."""
+
+    def __init__(self, while_looking) -> None:
+        super().__init__()
+        self._while_looking = while_looking
+
+    @tool(readonly=True)
+    def look_up(self) -> str:
+        """Look up the weather."""
+        self._while_looking()
+        return "trocken"
+
+
+def test_the_answer_after_a_tool_knows_what_the_user_already_heard():
+    model = ScriptedModel(
+        [call(Lookup.look_up), reply("Es bleibt trocken."), reply("Gern.")]
+    )
+
+    async def run() -> None:
+        lookup = Lookup(lambda: live_thread.acknowledged("Ich schau nach dem Regen."))
+        agent = Agent(model=model, plugins=[lookup])
+        live_thread = LiveThread(agent)
+        try:
+            for prompt in ("Regnet es heute?", "Danke."):
+                answer = await live_thread.start(prompt)
+                async with aclosing(answer) as stream:
+                    async for _ in stream:
+                        pass
+                # Spoken too late for its turn; it must not reach the next one.
+                live_thread.acknowledged("Ich schau nach.")
+        finally:
+            await live_thread.close()
+
+    asyncio.run(asyncio.wait_for(run(), 5))
+
+    def heard(request: ModelRequest) -> list[str]:
+        return [
+            message.text
+            for message in request.messages
+            if isinstance(message, UserMessage) and "already heard" in message.text
+        ]
+
+    assert heard(model.requests[0]) == []
+    (notice,) = heard(model.requests[1])
+    assert "“Ich schau nach dem Regen.”" in notice
+    assert heard(model.requests[2]) == [notice]

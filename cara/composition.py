@@ -1,5 +1,9 @@
 import asyncio
+import io
 import logging
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from harnessed import Agent, Host, Plugin
@@ -28,6 +32,13 @@ from .extensions.automations import (
 from .extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from .extensions.bundles import BundleLibrary, Bundles
 from .extensions.camera import Camera, CameraRecording
+from .extensions.chat import (
+    ChatOptions,
+    ChatTerminal,
+    TextChat,
+    parse_chat_options,
+    prepare_sandbox,
+)
 from .extensions.clock import Clock
 from .extensions.codex import CodexTasks
 from .extensions.deepgram import Deepgram
@@ -38,6 +49,7 @@ from .extensions.hue import HueActivity
 from .extensions.language import Language
 from .extensions.listening_history import (
     ListeningHistory,
+    ListeningSettings,
     ListeningStore,
     ListeningTools,
 )
@@ -52,12 +64,12 @@ from .extensions.skills import SkillFiles, SkillReview, SkillReviewer, Workspace
 from .extensions.sonos import SonosOutputFactory, SonosSettings
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
-from .extensions.tracing import Tracing
+from .extensions.tracing import Tracing, TracingSettings
 from .extensions.voice_recordings import VoiceRecordings
 from .extensions.wake_word import WakeWordActivation
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
-from .llms import ModelSwitching, SwitchableModel
+from .llms import LlmSettings, ModelSwitching, SwitchableModel
 from .settings import (
     AnyAudioOutputSettings,
     BargeInStrategy,
@@ -67,7 +79,7 @@ from .settings import (
 from .situation import RoomRouting, Situation, SituationalAwareness
 from .speech import SpeechToText, TextToSpeech
 from .threads import ThreadStore
-from .voice import RoomAnnouncements, SpokenConversation, VoiceTurns
+from .voice import RoomAnnouncements, SpokenConversation, SpokenReplies, VoiceTurns
 
 
 def run_agent() -> None:
@@ -79,11 +91,157 @@ def run_agent() -> None:
         pass
 
 
+def run_chat(argv: Sequence[str]) -> None:
+    """Chat with Cara in the terminal, in a directory seeded from her real one."""
+    options = parse_chat_options(argv)
+    # German text has to survive pipes as well as the console.
+    for stream in (sys.stdin, sys.stdout):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        seeded = prepare_sandbox(options.source, options.home, reset=options.reset)
+    except ValueError as error:
+        sys.exit(str(error))
+    if seeded:
+        print(f"Seeded {options.home} from {options.source}")
+    # Tool failures and warnings go to a log, so the terminal shows the conversation.
+    log_path = options.home / "chat.log"
+    logging.basicConfig(filename=log_path, encoding="utf-8", level=logging.INFO)
+    try:
+        host = create_chat_host(options)
+        asyncio.run(run_channels(host))
+    except KeyboardInterrupt:
+        pass
+
+
 def create_host() -> Host:
+    """Cara as she runs at home: listening, speaking and working in the background."""
     root = Path.home() / ".cara"
     settings = load_settings(root / "cara.yml")
+    core = _core(root, settings)
     turn_taking = settings.turn_taking
 
+    microphone_factories = {
+        name: LocalMicrophone(index) for name, index in settings.audio.inputs.items()
+    }
+    device_factory = SwitchableOutputDevices(
+        microphone_factories, core.switchable_output
+    )
+    echo_settings = EchoCancellationSettings()
+    dreamer = Dreamer(
+        core.thread_store, core.switchable_model, core.memory_notes, root
+    )
+    skill_reviewer = SkillReviewer(
+        core.switchable_model, core.thread_store, core.skill_files
+    )
+
+    # The host runs as long as Cara does: her conversations, devices, voice
+    # and background jobs. Every session opens on it.
+    host_plugins = _present(
+        core.conversations,
+        Devices(device_factory),
+        EchoCancellation(echo_settings),
+        BufferedAudio(),
+        Earcons(),
+        HueActivity(root / "hue.yaml"),
+        Deepgram(
+            stt_model=settings.deepgram.stt_model,
+            tts_model=settings.deepgram.tts_model,
+            eot_threshold=turn_taking.end_confidence,
+            eager_eot_threshold=turn_taking.likely_end_threshold,
+        ),
+        SpeechToText(),
+        TextToSpeech(),
+        _acknowledgements(settings, core.switchable_model),
+        _speaker_identification(root / "speakers"),
+        _voice_recordings(settings),
+        SpokenConversation(
+            turn_taking.speech_start_timeout_seconds,
+            early_response=turn_taking.early_response,
+        ),
+        WakeWordActivation(settings.wake_word),
+        _barge_in(settings.audio.barge_in),
+        Automations(core.scheduler, core.heartbeat),
+        Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
+        CameraRecording(settings.camera),
+        VoiceTurns(room_routing=core.room_routing),
+        SkillReview(
+            skill_reviewer,
+            settings.skill_review,
+            root / "skill-review" / "positions.json",
+        ),
+        ListeningHistory(core.listening_store, settings.listening_history),
+        # Voice turns and functions marked as traced outside the sessions.
+        core.runtime_tracer,
+    )
+    return Host(host_plugins)
+
+
+def create_chat_host(options: ChatOptions) -> Host:
+    """Cara with her tools and prompts, talking in the terminal instead of aloud.
+
+    Reminders, routines and background tasks run as at home. The heartbeat,
+    the nightly dream, the skill review and the Spotify archive do not.
+    """
+    root = options.home
+    settings = load_settings(root / "cara.yml")
+    llms = settings.llms
+    if options.model is not None:
+        llms = LlmSettings(
+            default=options.model,
+            models=llms.models,
+            acknowledgements=llms.acknowledgements,
+        )
+    # Every chat turn is traced, in a Phoenix project apart from the voice turns.
+    tracing = TracingSettings(
+        endpoint=settings.tracing.endpoint,
+        project=f"{settings.tracing.project}-chat",
+        turn_log=True,
+    )
+    chat_settings = settings.model_copy(update={"llms": llms, "tracing": tracing})
+    terminal = ChatTerminal(options.messages, interactive=options.interactive)
+    core = _core(root, chat_settings, chat=options)
+    text_chat = TextChat(
+        terminal, request_path=root / "last-request.md", wait=options.wait
+    )
+    # The archive copied into the chat, without fetching new plays from Spotify.
+    listening_settings = ListeningSettings(spotify_poll_minutes=None)
+    host_plugins = _present(
+        core.conversations,
+        _acknowledgements(chat_settings, core.switchable_model),
+        # Due reminders and finished background tasks start turns in the chat.
+        Automations(core.scheduler),
+        CameraRecording(chat_settings.camera),
+        ListeningHistory(core.listening_store, listening_settings),
+        text_chat,
+        core.runtime_tracer,
+    )
+    return Host(host_plugins)
+
+
+@dataclass(frozen=True, slots=True)
+class _Core:
+    """What every channel shares: the conversations and their collaborators."""
+
+    conversations: Conversations
+    switchable_model: SwitchableModel
+    switchable_output: SwitchableOutput
+    room_routing: RoomRouting | None
+    thread_store: ThreadStore
+    scheduler: Scheduler
+    heartbeat: Heartbeat | None
+    listening_store: ListeningStore
+    memory_notes: MemoryNotes
+    skill_files: SkillFiles
+    runtime_tracer: Plugin | None
+
+
+def _core(
+    root: Path,
+    settings: CaraSettings,
+    *,
+    chat: ChatOptions | None = None,
+) -> _Core:
     # Collaborators that several plugins share.
     thread_store = ThreadStore(root / "threads.sqlite3")
     switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
@@ -99,26 +257,20 @@ def create_host() -> Host:
     scheduler = Scheduler(
         automation_store, settings.automations, task_workers=codex_tasks
     )
-    heartbeat = _heartbeat(settings, automation_store, root)
+    # A chat leaves the hourly heartbeat checks to Cara at home.
+    heartbeat = None if chat is not None else _heartbeat(settings, automation_store, root)
     listening_store = ListeningStore(root / "listening.sqlite3")
     # Runtime plugins report into the situation; every conversation is shown it.
     situation = Situation()
-    microphone_factories = {
-        name: LocalMicrophone(index) for name, index in settings.audio.inputs.items()
-    }
-    device_factory = SwitchableOutputDevices(microphone_factories, switchable_output)
-    echo_settings = EchoCancellationSettings()
     # Cara and her nightly dream change the memory files through the same notes,
     # so neither overwrites the other's changes.
     memory_notes = MemoryNotes(root)
-    dreamer = Dreamer(thread_store, switchable_model, memory_notes, root)
     # Skills are workspace folders that Cara maintains through skill_manage and
     # the background review. Harnessed rejects a missing skill folder, so an
     # empty workspace starts with an empty one.
     skills = root / "skills"
     skills.mkdir(parents=True, exist_ok=True)
     skill_files = SkillFiles(skills, root / "skill-review" / "versions")
-    skill_reviewer = SkillReviewer(switchable_model, thread_store, skill_files)
     # Bundles package skills, MCP servers and plugins that Cara can enable
     # while she runs; the enabled ones return in every conversation.
     bundles = root / "bundles"
@@ -139,8 +291,8 @@ def create_host() -> Host:
     workspace = _present(
         Language(settings.language),
         WebSearch(),
-        Weather(),
-        Clock(),
+        Weather(settings.language),
+        Clock(situation),
         SituationalAwareness(situation),
         LocalWorkspace(root=root),
         Filesystem(),
@@ -157,6 +309,8 @@ def create_host() -> Host:
     # them cacheable.
     memory = Memory(root)
     conversation_plugins = _present(
+        # Everything the conversation says is read out.
+        SpokenReplies(),
         *workspace,
         ModelSwitching(switchable_model),
         OutputSwitching(
@@ -182,47 +336,19 @@ def create_host() -> Host:
         thread_store=thread_store,
         thread_settings=settings.threads,
     )
-
-    # The host runs as long as Cara does: her conversations, devices, voice
-    # and background jobs. Every session above opens on it.
-    host_plugins = _present(
-        conversations,
-        Devices(device_factory),
-        EchoCancellation(echo_settings),
-        BufferedAudio(),
-        Earcons(),
-        HueActivity(root / "hue.yaml"),
-        Deepgram(
-            stt_model=settings.deepgram.stt_model,
-            tts_model=settings.deepgram.tts_model,
-            eot_threshold=turn_taking.end_confidence,
-            eager_eot_threshold=turn_taking.likely_end_threshold,
-        ),
-        SpeechToText(),
-        TextToSpeech(),
-        _acknowledgements(settings, switchable_model),
-        _speaker_identification(root / "speakers"),
-        _voice_recordings(settings),
-        SpokenConversation(
-            turn_taking.speech_start_timeout_seconds,
-            early_response=turn_taking.early_response,
-        ),
-        WakeWordActivation(settings.wake_word),
-        _barge_in(settings.audio.barge_in),
-        Automations(scheduler, heartbeat),
-        Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
-        CameraRecording(settings.camera),
-        VoiceTurns(room_routing=room_routing),
-        SkillReview(
-            skill_reviewer,
-            settings.skill_review,
-            root / "skill-review" / "positions.json",
-        ),
-        ListeningHistory(listening_store, settings.listening_history),
-        # Voice turns and functions marked as traced outside the sessions.
-        tracing.runtime_tracer() if tracing is not None else None,
+    return _Core(
+        conversations=conversations,
+        switchable_model=switchable_model,
+        switchable_output=switchable_output,
+        room_routing=room_routing,
+        thread_store=thread_store,
+        scheduler=scheduler,
+        heartbeat=heartbeat,
+        listening_store=listening_store,
+        memory_notes=memory_notes,
+        skill_files=skill_files,
+        runtime_tracer=tracing.runtime_tracer() if tracing is not None else None,
     )
-    return Host(host_plugins)
 
 
 def _present(*plugins: Plugin | None) -> list[Plugin]:
