@@ -6,7 +6,7 @@ from cara.speech import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
 
 
 class Deepgram(Plugin):
-    """Provide Deepgram Flux recognition and Aura synthesis.
+    """Provide Deepgram Flux recognition and Aura or Flux synthesis.
 
     ``eot_threshold`` is how confident Flux must be that the user finished
     speaking before it ends the turn. With ``eager_eot_threshold``, Flux also
@@ -51,12 +51,14 @@ class Deepgram(Plugin):
             scope.provide(STREAMING_STT_FACTORY, create_stt)
 
         if (tts_model := self._tts_model) is not None:
+            # Flux streams as text arrives. Each flush ends a synthesis turn.
+            flush_on = "end" if tts_model.startswith("flux-") else "chunk"
 
             def create_tts(sample_rate: int) -> IncrementalTextToSpeech:
                 return deepgram_client.tts(
                     model=tts_model,
                     sample_rate=sample_rate,
-                    flush_on="chunk",
+                    flush_on=flush_on,
                 )
 
             scope.provide(INCREMENTAL_TTS_FACTORY, create_tts)

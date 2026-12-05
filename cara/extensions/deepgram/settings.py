@@ -8,5 +8,5 @@ class DeepgramSettings(BaseModel):
 
     # The Flux model that recognizes what the user says.
     stt_model: str = Field(default="flux-general-multi", min_length=1)
-    # The Aura voice Cara speaks with. Pick one in her reply language.
+    # The Aura or Flux voice Cara speaks with. Pick one in her reply language.
     tts_model: str = Field(default="aura-2-viktoria-de", min_length=1)
