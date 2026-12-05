@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Self
+from uuid import UUID
 
 import pytest
 from doubles import (
@@ -259,6 +260,28 @@ def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
             assert harness.output.ducked
 
         assert not harness.output.ducked
+
+    _run(scenario)
+
+
+def test_a_follow_up_turn_ducks_only_once_the_user_speaks() -> None:
+    async def scenario() -> None:
+        async with _Harness() as harness:
+            turn = await harness.activate(sequence=0)
+            await harness.respond(turn)
+            harness.backend.emit(TurnCompleted(turn))
+            follow_up = TurnRef(UUID(int=1))
+            harness.backend.emit(TurnStarted(follow_up))
+            await settle()
+            assert not harness.output.ducked
+
+            harness.backend.emit(TranscriptUpdated(follow_up))
+            await settle()
+            assert harness.output.ducked
+
+            harness.backend.emit(TranscriptCompleted(follow_up))
+            await settle()
+            assert not harness.output.ducked
 
     _run(scenario)
 

@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 
 from cara.audio import AudioOutput, BufferedAudioInput
 
@@ -29,6 +30,7 @@ class CaptureController:
         self._notify = notify
         self._max_echo_confidence = max_echo_confidence
         self._upload: asyncio.Task[None] | None = None
+        self._user_speaking: asyncio.Event | None = None
 
     async def start(
         self,
@@ -37,6 +39,7 @@ class CaptureController:
         *,
         from_sequence: int | None = None,
         end_after: float | None = None,
+        follow_up: bool = False,
     ) -> None:
         reader = await microphone.open_reader(
             from_sequence=from_sequence,
@@ -49,23 +52,61 @@ class CaptureController:
             max_echo_confidence=self._max_echo_confidence,
             end_after=end_after,
         )
+        # A follow-up turn opens the microphone before anyone speaks: keep the
+        # music up until the user does.
+        user_speaking = asyncio.Event()
+        if not follow_up:
+            user_speaking.set()
+        self._user_speaking = user_speaking
         self._upload = asyncio.create_task(
-            self._upload_input(turn, uploader),
+            self._upload_input(turn, uploader, user_speaking),
             name=f"voice-input-{turn.id}",
         )
 
+    def speech_detected(self) -> None:
+        if self._user_speaking is not None:
+            self._user_speaking.set()
+
     async def stop(self) -> None:
+        self._user_speaking = None
         task, self._upload = self._upload, None
         if task is None:
             return
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
-    async def _upload_input(self, turn: TurnRef, uploader: TurnInputUploader) -> None:
+    async def _upload_input(
+        self,
+        turn: TurnRef,
+        uploader: TurnInputUploader,
+        user_speaking: asyncio.Event,
+    ) -> None:
         try:
-            async with self._audio_output.duck_while_listening():
+            async with self._duck_once_speaking(user_speaking):
                 await uploader.run()
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - report the upload failure to the turn owner
             self._notify(InputUploadFailed(turn, error))
+
+    @asynccontextmanager
+    async def _duck_once_speaking(
+        self, user_speaking: asyncio.Event
+    ) -> AsyncGenerator[None]:
+        released = asyncio.Event()
+        ducking = asyncio.create_task(self._duck_until(user_speaking, released))
+        try:
+            yield
+        finally:
+            released.set()
+            user_speaking.set()
+            await ducking
+
+    async def _duck_until(
+        self, user_speaking: asyncio.Event, released: asyncio.Event
+    ) -> None:
+        await user_speaking.wait()
+        if released.is_set():
+            return
+        async with self._audio_output.duck_while_listening():
+            await released.wait()

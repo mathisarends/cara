@@ -401,6 +401,7 @@ class VoiceRuntime:
             microphone,
             from_sequence=from_sequence,
             end_after=end_after,
+            follow_up=follow_up,
         )
 
     async def _on_transcript_completed(
@@ -430,6 +431,7 @@ class VoiceRuntime:
                 capturing.turn == turn
             ):
                 self._state = replace(capturing, speech_detected=True)
+                self._capture.speech_detected()
                 self._publish(UserSpeechStarted(turn_id=turn.id))
 
     async def _on_upload_failed(self, turn: TurnRef, error: Exception) -> None:
