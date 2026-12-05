@@ -27,6 +27,7 @@ dependencies = [
     "urllib3>=2.0",
     "rich>=15.0.0",
     "websockets>=17.0",
+    "ruamel-yaml>=0.19.1",
 ]
 
 [project.optional-dependencies]

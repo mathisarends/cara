@@ -73,7 +73,11 @@ from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
 from .extensions.tracing import Tracing, TracingSettings
 from .extensions.voice_recordings import VoiceRecordings
-from .extensions.wake_word import WakeWordActivation
+from .extensions.wake_word import (
+    SwitchableWakeWord,
+    WakeWordActivation,
+    WakeWordSwitching,
+)
 from .extensions.weather import Weather
 from .extensions.web_search import WebSearch
 from .llms import LlmSettings, ModelSwitching, SwitchableModel
@@ -84,6 +88,7 @@ from .settings import (
     MicrophoneSource,
     load_settings,
 )
+from .settings_file import SettingsFile, SettingsGuard, SettingsReload
 from .situation import RoomRouting, Situation, SituationalAwareness
 from .speech import SpeechToText, TextToSpeech
 from .threads import ThreadStore
@@ -167,7 +172,9 @@ def create_host() -> Host:
             turn_taking.speech_start_timeout_seconds,
             early_response=turn_taking.early_response,
         ),
-        WakeWordActivation(settings.wake_word),
+        WakeWordActivation(core.switchable_wake_word),
+        # Applies changes to cara.yml made outside Cara, such as in an editor.
+        SettingsReload(core.settings_file),
         _barge_in(settings.audio.barge_in),
         Automations(core.scheduler, core.heartbeat),
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
@@ -234,6 +241,8 @@ class _Core:
     conversations: Conversations
     switchable_model: SwitchableModel
     switchable_output: SwitchableOutput
+    switchable_wake_word: SwitchableWakeWord
+    settings_file: SettingsFile
     node_hub: NodeHub
     room_routing: RoomRouting | None
     thread_store: ThreadStore
@@ -261,6 +270,12 @@ def _core(
         for output_settings in settings.audio.outputs
     ]
     switchable_output = SwitchableOutput(speakers, settings.audio.default)
+    # The wake word changes while Cara runs, through her tool or cara.yml.
+    switchable_wake_word = SwitchableWakeWord(settings.wake_word)
+    settings_file = SettingsFile(
+        root / "cara.yml",
+        listeners=[lambda changed: switchable_wake_word.apply(changed.wake_word)],
+    )
     room_routing = _room_routing(settings, switchable_output)
     automation_store = AutomationStore(root / "automations.sqlite3")
     # Background tasks run on Codex, in folders and worktrees of their own.
@@ -314,6 +329,7 @@ def _core(
         Bundles(bundle_library),
         ListeningTools(),
         MemoryTool(memory_notes),
+        SettingsGuard(settings_file, root),
         tracing.agent_tracer() if tracing is not None else None,
     )
     # The memory files change, so they come last and keep the prompt before
@@ -326,6 +342,7 @@ def _core(
         SpokenReplies(),
         *workspace,
         ModelSwitching(switchable_model),
+        WakeWordSwitching(switchable_wake_word, settings_file),
         OutputSwitching(
             switchable_output, room_routing_enabled=room_routing is not None
         ),
@@ -353,6 +370,8 @@ def _core(
         conversations=conversations,
         switchable_model=switchable_model,
         switchable_output=switchable_output,
+        switchable_wake_word=switchable_wake_word,
+        settings_file=settings_file,
         node_hub=node_hub,
         room_routing=room_routing,
         thread_store=thread_store,
