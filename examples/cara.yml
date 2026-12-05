@@ -144,6 +144,10 @@ deepgram:
   # Pick a Flux or Aura voice in Cara's reply language. Use flux-haley-en for
   # English. If omitted, Cara uses aura-2-viktoria-de.
   tts_model: flux-janine-de
+# Optional. metallic lays a thin metallic layer under Cara's voice, so she
+# sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
+# for the plain voice.
+# voice_effect: metallic
 # Optional. Omit rooms for the original single-room setup. Output names
 # reference audio.outputs. A room can have lights or speakers without a mic.
 # With rooms enabled, assign each configured microphone exactly once and give

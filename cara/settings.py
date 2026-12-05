@@ -19,6 +19,7 @@ from .extensions.voice_recordings import VoiceRecordingSettings
 from .extensions.wake_word import WakeWordSettings
 from .llms import LlmSettings
 from .situation import RoomLabel, RoomSettings
+from .speech import VoiceEffect
 from .threads import ThreadSettings
 from .voice import TurnTakingSettings
 
@@ -96,6 +97,8 @@ class CaraSettings(BaseModel):
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
+    # A sound laid over the synthesized voice; None leaves the voice plain.
+    voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)

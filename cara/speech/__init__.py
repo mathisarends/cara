@@ -16,6 +16,7 @@ from .ports import (
     SpeechSynthesis,
 )
 from .vad import VoiceActivityDetector
+from .voice_effect import VoiceEffect
 
 __all__ = [
     "INCREMENTAL_TTS_FACTORY",
@@ -35,4 +36,5 @@ __all__ = [
     "SpeechToText",
     "TextToSpeech",
     "VoiceActivityDetector",
+    "VoiceEffect",
 ]

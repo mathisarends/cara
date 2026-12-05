@@ -82,6 +82,7 @@ You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker,
 Set `deepgram.tts_model` in `~/.cara/cara.yml` to choose a voice. The example uses
 `flux-janine-de` for German. Use `flux-haley-en` for English or keep an Aura voice.
 See the [Deepgram Flux voice catalog](https://developers.deepgram.com/docs/flux-tts/voices).
+Set `voice_effect: metallic` to give the voice a slightly synthetic, metallic tint.
 
 ### Rooms
 

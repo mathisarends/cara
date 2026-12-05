@@ -18,6 +18,7 @@ from .ports import (
     SpeechDetected,
     SpeechResumed,
 )
+from .voice_effect import MetallicVoice, VoiceEffect
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +57,15 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
 class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
     _incremental_tts_factory = needs(INCREMENTAL_TTS_FACTORY)
 
-    def __init__(self, sample_rate: int = 24_000) -> None:
+    def __init__(
+        self,
+        sample_rate: int = 24_000,
+        *,
+        voice_effect: VoiceEffect | None = None,
+    ) -> None:
         super().__init__()
         self._output_format = AudioFormat(sample_rate=sample_rate)
+        self._voice_effect = voice_effect
 
     @property
     def output_format(self) -> AudioFormat:
@@ -104,8 +111,13 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
                     "Text-to-speech requires raw mono PCM16 output at "
                     f"{self._output_format.sample_rate} Hz"
                 )
+            # Every stream gets its own layer, which remembers how the speech
+            # went on.
+            metallic_voice: MetallicVoice | None = None
+            if self._voice_effect is VoiceEffect.METALLIC:
+                metallic_voice = MetallicVoice(self._output_format.sample_rate)
             async for chunk in speech:
-                yield chunk
+                yield chunk if metallic_voice is None else metallic_voice.apply(chunk)
 
 
 async def _reconnect(connection: Connectable) -> None:

@@ -159,7 +159,7 @@ def create_host() -> Host:
             eager_eot_threshold=turn_taking.likely_end_threshold,
         ),
         SpeechToText(),
-        TextToSpeech(),
+        TextToSpeech(voice_effect=settings.voice_effect),
         _acknowledgements(settings, core.switchable_model),
         _speaker_identification(root / "speakers"),
         _voice_recordings(settings),
