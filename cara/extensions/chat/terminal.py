@@ -12,7 +12,6 @@ from cara.voice import SpeechFinding
 
 # Tool arguments and results are cut to this many characters on their line.
 _MAX_DETAIL_CHARACTERS = 220
-_YES = ("y", "yes", "j", "ja")
 
 
 class ChatTerminal:
@@ -48,16 +47,6 @@ class ChatTerminal:
         line = await lines.get()
         self._mid_line = False
         return line
-
-    async def confirm(self, question: str) -> bool:
-        """Ask the person at the terminal a yes-or-no question."""
-        self._end_line()
-        self._console.print(Text(f"  ? {question} [y/N] ", style="bold yellow"), end="")
-        lines = self._lines
-        if lines is None:
-            lines = self._open_lines()
-        answer = await lines.get()
-        return answer is not None and answer.strip().lower() in _YES
 
     def user(self, text: str) -> None:
         self._end_line()

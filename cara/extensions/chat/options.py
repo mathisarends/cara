@@ -3,16 +3,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from enum import StrEnum
 from pathlib import Path
-
-
-class EffectPolicy(StrEnum):
-    """What the chat does with a tool call that would act on the real home."""
-
-    ASK = "ask"
-    ALLOW = "allow"
-    DENY = "deny"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +20,6 @@ class ChatOptions:
     messages: tuple[str, ...]
     # How long to stay for reminders and background results after the last message.
     wait: timedelta
-    effects: EffectPolicy
     # Whether a person answers at the terminal, so the chat can ask them.
     interactive: bool
 
@@ -76,22 +66,8 @@ def parse_chat_options(argv: Sequence[str]) -> ChatOptions:
         metavar="SECONDS",
         help="stay this long after the last message for reminders and task results",
     )
-    parser.add_argument(
-        "--effects",
-        type=EffectPolicy,
-        choices=list(EffectPolicy),
-        help=(
-            "shell commands, camera and speaker volume act on the real home: "
-            "ask (default at a terminal), allow, or deny (default otherwise)"
-        ),
-    )
     args = parser.parse_args(argv)
     interactive = not args.messages and sys.stdin.isatty()
-    effects = args.effects
-    if effects is None:
-        effects = EffectPolicy.ASK if interactive else EffectPolicy.DENY
-    if effects is EffectPolicy.ASK and not interactive:
-        parser.error("--effects ask needs a terminal; use allow or deny")
     return ChatOptions(
         home=args.home.expanduser(),
         source=args.source.expanduser(),
@@ -99,6 +75,5 @@ def parse_chat_options(argv: Sequence[str]) -> ChatOptions:
         model=args.model,
         messages=tuple(args.messages),
         wait=timedelta(seconds=args.wait),
-        effects=effects,
         interactive=interactive,
     )

@@ -207,10 +207,9 @@ To try Cara without a microphone, or to let an agent dogfood her, chat with her 
 uv run --env-file .env python -m cara chat
 ```
 
-The chat runs the same model, tools, memory and acknowledgements as a voice turn, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. It never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`), along with a snapshot of the listening history. Threads and automations start empty there, so a copied reminder never fires twice. `--reset` seeds the directory again.
+The chat runs the same model, tools, memory and acknowledgements as a voice turn, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. Its tools act on the real home, but it never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`), along with a snapshot of the listening history. Threads and automations start empty there, so a copied reminder never fires twice. `--reset` seeds the directory again.
 
-- `-m TEXT` (repeatable) or piped lines script a conversation; Cara answers each in turn and the chat ends after them. `--wait SECONDS` keeps it open for reminders and background tasks that finish later. [examples/chat](examples/chat) holds conversations to compare after a prompt change, for example `uv run --env-file .env python -m cara chat --effects allow < examples/chat/lookups.txt`.
-- `--effects ask|allow|deny` decides whether the shell, the camera and the speaker volume act on the real home. Typing asks each time; a script denies them unless told otherwise.
+- `-m TEXT` (repeatable) or piped lines script a conversation; Cara answers each in turn and the chat ends after them. `--wait SECONDS` keeps it open for reminders and background tasks that finish later. [examples/chat](examples/chat) holds conversations to compare after a prompt change, for example `uv run --env-file .env python -m cara chat < examples/chat/lookups.txt`.
 - `--model` picks another model from `cara.yml`.
 - `/new` starts a new thread, `/prompt` writes the complete latest model request to `~/.cara-chat/last-request.md`, `/quit` ends the chat.
 

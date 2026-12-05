@@ -36,8 +36,6 @@ from .extensions.camera import Camera, CameraRecording
 from .extensions.chat import (
     ChatOptions,
     ChatTerminal,
-    EffectGate,
-    EffectPolicy,
     TextChat,
     parse_chat_options,
     prepare_sandbox,
@@ -202,7 +200,7 @@ def create_chat_host(options: ChatOptions) -> Host:
     )
     chat_settings = settings.model_copy(update={"llms": llms, "tracing": tracing})
     terminal = ChatTerminal(options.messages, interactive=options.interactive)
-    core = _core(root, chat_settings, chat=options, terminal=terminal)
+    core = _core(root, chat_settings, chat=options)
     text_chat = TextChat(
         terminal, request_path=root / "last-request.md", wait=options.wait
     )
@@ -238,21 +236,11 @@ class _Core:
     runtime_tracer: Plugin | None
 
 
-# What acts on the real home; a chat runs these only as its options allow.
-_HOME_EFFECTS = (
-    Shell.run_command,
-    Camera.take_photo,
-    Camera.start_recording,
-    OutputSwitching.set_output_volume,
-)
-
-
 def _core(
     root: Path,
     settings: CaraSettings,
     *,
     chat: ChatOptions | None = None,
-    terminal: ChatTerminal | None = None,
 ) -> _Core:
     # Collaborators that several plugins share.
     thread_store = ThreadStore(root / "threads.sqlite3")
@@ -287,15 +275,6 @@ def _core(
     tracing = None
     if settings.tracing.enabled:
         tracing = Tracing(settings.tracing, root / "traces")
-    conversation_gate = None
-    task_gate = None
-    if chat is not None and terminal is not None:
-        conversation_gate = EffectGate(_HOME_EFFECTS, chat.effects, terminal)
-        # Nobody is asked about a background task's tool calls.
-        task_policy = chat.effects
-        if task_policy is EffectPolicy.ASK:
-            task_policy = EffectPolicy.DENY
-        task_gate = EffectGate(_HOME_EFFECTS, task_policy, terminal)
 
     instructions = None
     if room_routing is not None:
@@ -341,7 +320,6 @@ def _core(
         AlarmTools(room_routing),
         HeartbeatTools() if heartbeat is not None else None,
         RoomAnnouncements(room_routing) if room_routing is not None else None,
-        conversation_gate,
         memory,
     )
     conversation = Agent(
@@ -352,7 +330,7 @@ def _core(
     )
     # A task works in the workspace but never acts for the conversation it
     # left, and it reaches the user only with a question.
-    task_plugins = _present(*workspace, TaskQuestions(), task_gate, memory)
+    task_plugins = _present(*workspace, TaskQuestions(), memory)
     task = Agent(model=switchable_model, context=context, plugins=task_plugins)
     conversations = Conversations(
         conversation,
