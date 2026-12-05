@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
-from wakewordkit import WakeWord
+
+from .catalog import WakeWord
 
 
 class WakeWordSettings(BaseModel):
