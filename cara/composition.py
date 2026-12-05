@@ -452,7 +452,7 @@ def _acknowledgements(
             switchable_model, language=language, steering_only=True
         )
     model = switchable_model.model_for(acknowledgements.model)
-    match acknowledgements.style:
+    match acknowledgements.style_for(language):
         case "phrased":
             return SpokenAcknowledgements(model, language=language)
         case "clips":

@@ -187,7 +187,12 @@ def test_clips_need_stock_phrases_in_the_reply_language() -> None:
         CaraSettings.model_validate({"language": "fr", "acknowledgements": clips})
     with pytest.raises(ValidationError, match="phrases need the clips style"):
         CaraSettings.model_validate(
-            {"acknowledgements": {"phrases": _PHRASES.model_dump()}}
+            {
+                "acknowledgements": {
+                    "style": "phrased",
+                    "phrases": _PHRASES.model_dump(),
+                }
+            }
         )
     own_phrases = clips | {"phrases": _PHRASES.model_dump()}
     settings = CaraSettings.model_validate(
@@ -196,6 +201,17 @@ def test_clips_need_stock_phrases_in_the_reply_language() -> None:
 
     assert settings.acknowledgements is not None
     assert settings.acknowledgements.phrases == _PHRASES
+
+
+def test_acknowledgements_play_clips_by_default_where_cara_has_stock_phrases() -> None:
+    def default_style(language: str | None) -> str:
+        settings = CaraSettings.model_validate({"language": language})
+        assert settings.acknowledgements is not None
+        return settings.acknowledgements.style_for(settings.language)
+
+    assert default_style("en") == "clips"
+    assert default_style("fr") == "phrased"
+    assert default_style(None) == "phrased"
 
 
 async def _recorded_correction(

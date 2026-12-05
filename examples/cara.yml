@@ -70,8 +70,9 @@ acknowledgements:
   # as "Let me check." at once. The English phrases ship recorded in
   # flux-warren-en with the metallic effect; other speech is synthesized once
   # and kept in ~/.cara/acknowledgement-clips, one folder per voice.
-  # Default: phrased.
-  style: phrased
+  # Default: clips where Cara has stock phrases for language (de, en) or you
+  # list your own, phrased otherwise.
+  style: clips
   # The listed model that decides. It runs without reasoning, so it must allow
   # the effort none. Pick the one on the same account as llms.default, e.g.
   # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.

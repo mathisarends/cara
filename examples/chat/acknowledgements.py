@@ -74,7 +74,7 @@ async def main(samples: int, style: AcknowledgementStyle | None) -> None:
     if settings.acknowledgements is None:
         raise SystemExit("cara.yml turns acknowledgements off.")
     name = settings.acknowledgements.model
-    style = style or settings.acknowledgements.style
+    style = style or settings.acknowledgements.style_for(settings.language)
     # Nothing synthesizes speech here, so the clips stay text and nothing is saved.
     with tempfile.TemporaryDirectory() as clips_dir:
         acknowledgements = _acknowledgements(settings, style, Path(clips_dir))

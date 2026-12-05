@@ -29,17 +29,19 @@ from .speech import VoiceEffect
 from .threads import ThreadSettings
 from .voice import TurnTakingSettings
 
-AnyAudioOutputSettings = Annotated[
+type AnyAudioOutputSettings = Annotated[
     LocalOutputSettings | SonosSettings | NodeSpeakerSettings,
     Field(discriminator="type"),
 ]
-BargeInStrategy = Literal["speech", "wake_word"]
+type BargeInStrategy = Literal["speech", "wake_word"]
 # How Cara acknowledges a request: phrased has a model write a sentence for it,
 # clips has a model sort it and plays a stock phrase synthesized ahead of time.
-AcknowledgementStyle = Literal["phrased", "clips"]
+type AcknowledgementStyle = Literal["phrased", "clips"]
 # A microphone of this host by PortAudio input device index, null for the
 # host default, or "node" for the microphone of the node with the same name.
-MicrophoneSource = Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | None
+type MicrophoneSource = (
+    Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | None
+)
 
 
 class AcknowledgementSettings(BaseModel):
@@ -47,18 +49,27 @@ class AcknowledgementSettings(BaseModel):
 
     ``model`` is a listed model that accepts the reasoning effort none.
     ``phrases`` replaces the stock phrases of the clips style, which otherwise
-    come with Cara for her reply language.
+    come with Cara for her reply language. Without a ``style``, Cara plays
+    clips wherever she has phrases and phrases a sentence elsewhere.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    style: AcknowledgementStyle = "phrased"
+    style: AcknowledgementStyle | None = None
     model: str = "gpt-6-luna"
     phrases: ClipPhrases | None = None
 
+    def style_for(self, language: str | None) -> AcknowledgementStyle:
+        """The style Cara acknowledges with when she replies in ``language``."""
+        if self.style is not None:
+            return self.style
+        if self.phrases is not None or packaged_phrases(language) is not None:
+            return "clips"
+        return "phrased"
+
     @model_validator(mode="after")
     def _check_phrases(self) -> Self:
-        if self.phrases is not None and self.style != "clips":
+        if self.phrases is not None and self.style == "phrased":
             raise ValueError("acknowledgement phrases need the clips style")
         return self
 
