@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from harnessed import Plugin, PluginScope
 from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
 from vocalbin.deepgram import Client, Credentials
@@ -19,7 +21,7 @@ class Deepgram(Plugin):
         *,
         stt_model: str | None = None,
         tts_model: str | None = None,
-        language_hints: list[str] | None = None,
+        language_hints: Sequence[str] | None = None,
         eot_threshold: float | None = None,
         eager_eot_threshold: float | None = None,
     ) -> None:
@@ -28,7 +30,7 @@ class Deepgram(Plugin):
             raise ValueError("Configure a Deepgram STT or TTS model")
         self._stt_model = stt_model
         self._tts_model = tts_model
-        self._language_hints = None if language_hints is None else language_hints.copy()
+        self._language_hints = None if language_hints is None else list(language_hints)
         self._eot_threshold = eot_threshold
         self._eager_eot_threshold = eager_eot_threshold
 

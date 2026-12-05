@@ -160,6 +160,7 @@ def create_host() -> Host:
         Deepgram(
             stt_model=settings.deepgram.stt_model,
             tts_model=settings.deepgram.tts_model,
+            language_hints=settings.deepgram.stt_languages,
             eot_threshold=turn_taking.end_confidence,
             eager_eot_threshold=turn_taking.likely_end_threshold,
         ),

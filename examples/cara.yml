@@ -143,6 +143,11 @@ wake_word:
 deepgram:
   # The Flux model that recognizes what you say.
   stt_model: flux-general-multi
+  # Optional. The languages you speak, as two-letter codes. They steer the
+  # multilingual model toward them; omit to let it detect the language.
+  # They are independent of language above: speak German with stt_languages
+  # [de] while Cara still answers in English with language: en.
+  # stt_languages: [de]
   # Pick a Flux or Aura voice in Cara's reply language. Use flux-haley-en for
   # English. If omitted, Cara uses aura-2-viktoria-de.
   tts_model: flux-janine-de

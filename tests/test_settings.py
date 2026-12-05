@@ -104,3 +104,15 @@ def test_a_node_device_requires_a_token_for_its_node():
 
 def _local(value: str) -> datetime:
     return datetime.fromisoformat(value).astimezone()
+
+
+def test_stt_languages_are_independent_of_the_reply_language():
+    settings = CaraSettings.model_validate(
+        {"language": "en", "deepgram": {"stt_languages": ["de"]}}
+    )
+
+    assert (settings.language, settings.deepgram.stt_languages) == ("en", ("de",))
+    with pytest.raises(ValidationError, match="need a multilingual stt_model"):
+        CaraSettings.model_validate(
+            {"deepgram": {"stt_model": "flux-general-en", "stt_languages": ["de"]}}
+        )
