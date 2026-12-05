@@ -90,6 +90,12 @@ Set `wake_word.wake_word` to choose the wake word: `hey_jarvis` (default),
 runs, and she switches it herself when you ask her, for example “use Hey
 Friday as your wake word”.
 
+After the wake word, Cara plays the Alexa wake tone while the microphone is
+already listening. To use your own cue, save a short 16-bit PCM WAV as
+`~/.cara/sounds/wake.wav` and restart Cara. The bundled recording comes from
+[Amazon’s Alexa Voice Service SDK](https://github.com/alexa/avs-device-sdk/blob/84aabe99d0205610dfd30fbd5be134c92fd332e9/ApplicationUtilities/Resources/Audio/include/Audio/Data/med_ui_wakesound.wav.h)
+(copyright 2019–2022 Amazon.com, Inc. or its affiliates).
+
 ### Rooms
 
 The default setup uses one microphone and the selected speech output. To enable
