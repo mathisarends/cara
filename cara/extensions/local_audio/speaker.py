@@ -2,10 +2,12 @@ import array
 import asyncio
 import logging
 import sys
+from types import TracebackType
 
-from cara.audio import AudioOutput, VolumeControl, clamp_volume
+from cara.audio import Speaker, VolumeControl, clamp_volume
 
-from .session import PortAudioSession, pyaudio
+from .portaudio import PortAudio, pyaudio
+from .settings import LocalOutputSettings
 
 logger = logging.getLogger(__name__)
 
@@ -14,27 +16,39 @@ _FULL_VOLUME = 100
 _BYTES_PER_SAMPLE = 2
 
 
-class LocalAudioOutput(AudioOutput, VolumeControl):
-    """Streams raw PCM chunks through a local PortAudio output."""
+class LocalSpeaker(Speaker, VolumeControl):
+    """A sound device of this host, played through PortAudio as raw PCM."""
 
     def __init__(
         self,
+        settings: LocalOutputSettings,
         *,
         trailing_silence_seconds: float = _DEFAULT_TRAILING_SILENCE_SECONDS,
-        session: PortAudioSession | None = None,
-        device_index: int | None = None,
+        port_audio: PortAudio | None = None,
     ) -> None:
         if trailing_silence_seconds < 0:
             raise ValueError("trailing_silence_seconds must not be negative.")
+        self._settings = settings
         self._trailing_silence_seconds = trailing_silence_seconds
-        self._device_index = device_index
-        self._session = PortAudioSession() if session is None else session
-        self._owns_session = session is None
+        self._port_audio = PortAudio() if port_audio is None else port_audio
         self._stream: pyaudio.Stream | None = None
         self._sample_rate: int | None = None
         self._channels: int | None = None
         self._volume = _FULL_VOLUME
         self._writing = False
+
+    async def __aexit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        await self.stop()
+        self._port_audio.close()
+
+    @property
+    def settings(self) -> LocalOutputSettings:
+        return self._settings
 
     @property
     def is_playing(self) -> bool:
@@ -52,12 +66,12 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
         ):
             return
         self._close_stream()
-        self._stream = self._session.open_stream(
+        self._stream = self._port_audio.open_stream(
             format=pyaudio.paInt16,
             channels=channels,
             rate=sample_rate,
             output=True,
-            output_device_index=self._device_index,
+            output_device_index=self._settings.device_index,
         )
         self._sample_rate = sample_rate
         self._channels = channels
@@ -65,8 +79,6 @@ class LocalAudioOutput(AudioOutput, VolumeControl):
     async def stop(self) -> None:
         await self.clear_buffer()
         self._close_stream()
-        if self._owns_session:
-            self._session.close()
 
     async def play_chunk(self, chunk: bytes) -> None:
         if self._stream is None or self._sample_rate is None or self._channels is None:

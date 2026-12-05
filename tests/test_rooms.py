@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import AsyncExitStack, aclosing
+from contextlib import aclosing
 
 import pytest
 from doubles import (
@@ -16,12 +16,7 @@ from harnessed.testing import ScriptedModel, mount_plugin, reply
 from pydantic import ValidationError
 
 from cara.agent import LiveThread, PromptActivation
-from cara.audio import (
-    AudioOutputFactory,
-    AudioOutputSettings,
-    BufferedAudioInput,
-    SwitchableOutput,
-)
+from cara.audio import BufferedAudioInput, SwitchableOutput
 from cara.extensions.automations import AutomationStore, AutomationTools, Scheduler
 from cara.settings import CaraSettings, load_settings
 from cara.situation import VOICE_ORIGIN, RoomRouting, VoiceOrigin
@@ -47,19 +42,6 @@ rooms:
             music_output: kitchen, hue_room: Cuisine}
   hall: {name: Hall, speech_output: local}
 """
-
-
-class _SpeakerFactory(AudioOutputFactory):
-    def __init__(self, settings: AudioOutputSettings) -> None:
-        self._settings = settings
-        self.speaker = RecordingAudioOutput()
-
-    @property
-    def settings(self) -> AudioOutputSettings:
-        return self._settings
-
-    async def open(self, resources: AsyncExitStack) -> RecordingAudioOutput:
-        return self.speaker
 
 
 @pytest.fixture
@@ -92,7 +74,9 @@ def test_invalid_room_wiring_fails_on_load(tmp_path, before, after, problem):
 
 def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
     async def scenario():
-        office, kitchen = [_SpeakerFactory(output) for output in house.audio.outputs]
+        office, kitchen = [
+            RecordingAudioOutput(output.name) for output in house.audio.outputs
+        ]
         outputs = SwitchableOutput([office, kitchen], "local")
         routing = RoomRouting(
             house.rooms, default_output="local", select_output=outputs.select
@@ -135,8 +119,8 @@ def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
                 backend.emit_audio(BackendAudioFrame(turn, CHUNK))
                 backend.emit_audio(BackendAudioEnd(turn))
                 await settle()
-                assert kitchen.speaker.chunks == [CHUNK]
-                assert office.speaker.chunks == []
+                assert kitchen.chunks == [CHUNK]
+                assert office.chunks == []
                 backend.emit(TurnCompleted(turn))
                 await settle()
                 unavailable = asyncio.get_running_loop().create_future()
@@ -154,7 +138,7 @@ def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
                 backend.emit_audio(BackendAudioFrame(announced, CHUNK))
                 backend.emit_audio(BackendAudioEnd(announced))
                 assert await delivery
-                assert office.speaker.chunks == [CHUNK]
+                assert office.chunks == [CHUNK]
                 backend.emit(TurnCompleted(announced))
                 await settle()
                 # The output-only announcement does not move the kitchen microphone.
@@ -177,9 +161,8 @@ def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house):
         path = tmp_path / "automations.sqlite3"
         store = AutomationStore(path)
         scheduler = Scheduler(store)
-        outputs = SwitchableOutput(
-            [_SpeakerFactory(option) for option in house.audio.outputs], "local"
-        )
+        speakers = [RecordingAudioOutput(option.name) for option in house.audio.outputs]
+        outputs = SwitchableOutput(speakers, "local")
         routing = RoomRouting(
             house.rooms, default_output="local", select_output=outputs.select
         )

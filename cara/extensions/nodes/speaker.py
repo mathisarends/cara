@@ -1,7 +1,9 @@
 import asyncio
-from contextlib import AsyncExitStack, suppress
+from contextlib import suppress
+from types import TracebackType
+from typing import Self
 
-from cara.audio import AudioOutput, AudioOutputFactory, VolumeControl, clamp_volume
+from cara.audio import Speaker, VolumeControl, clamp_volume
 
 from .errors import NodeCapabilityError, NodeOfflineError
 from .link import NodeLink, NodeListener
@@ -20,39 +22,38 @@ from .settings import NodeSpeakerSettings
 _FULL_VOLUME = 100
 
 
-class RemoteSpeaker(AudioOutputFactory):
-    """The speaker of a node, as one of the outputs Cara speaks through."""
+class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
+    """The speaker of a node, which buffers speech and plays it in real time.
+
+    The node reports when a response becomes audible and when it has played to
+    its end, so Cara knows what the room heard although the audio left her
+    earlier. Entering needs no connection: the node may come later, and
+    speaking through it while it is away fails that one playback.
+    """
 
     def __init__(self, settings: NodeSpeakerSettings, node_link: NodeLink) -> None:
         self._settings = settings
         self._node_link = node_link
+        self._stream = 0
+        self._playout: _Playout | None = None
+        self._volume = _FULL_VOLUME
+
+    async def __aenter__(self) -> Self:
+        self._node_link.listen(self)
+        return self
+
+    async def __aexit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        await self.stop()
+        self._node_link.unlisten(self)
 
     @property
     def settings(self) -> NodeSpeakerSettings:
         return self._settings
-
-    async def open(self, resources: AsyncExitStack) -> AudioOutput:
-        # Opening needs no connection: the node may come later, and speaking
-        # through it while it is away fails that one playback.
-        output = RemoteSpeakerOutput(self._node_link)
-        self._node_link.listen(output)
-        resources.callback(self._node_link.unlisten, output)
-        return output
-
-
-class RemoteSpeakerOutput(AudioOutput, VolumeControl, NodeListener):
-    """Sends speech to a node, which buffers it and plays it in real time.
-
-    The node reports when a response becomes audible and when it has played to
-    its end, so Cara knows what the room heard although the audio left her
-    earlier.
-    """
-
-    def __init__(self, node_link: NodeLink) -> None:
-        self._node_link = node_link
-        self._stream = 0
-        self._playout: _Playout | None = None
-        self._volume = _FULL_VOLUME
 
     @property
     def is_playing(self) -> bool:

@@ -1,9 +1,8 @@
 import asyncio
 from collections import deque
 from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack
 
-from cara.audio import AudioInput, AudioInputFactory, EchoPresence
+from cara.audio import AudioInput, EchoPresence
 
 from .link import NodeLink, NodeListener
 from .protocol import MICROPHONE_FORMAT, MicrophoneFrame, NodeCapability
@@ -15,21 +14,8 @@ _FRAMES_PER_CHUNK = 1_280
 _MAX_BUFFERED_SECONDS = 2.0
 
 
-class RemoteMicrophone(AudioInputFactory):
-    """The microphone of a node, as one of Cara's microphones."""
-
-    def __init__(self, node_link: NodeLink) -> None:
-        self._node_link = node_link
-
-    async def open(self, resources: AsyncExitStack) -> AudioInput:
-        audio_input = RemoteAudioInput(self._node_link)
-        self._node_link.listen(audio_input)
-        resources.callback(self._node_link.unlisten, audio_input)
-        return audio_input
-
-
-class RemoteAudioInput(AudioInput, EchoPresence, NodeListener):
-    """Delivers the audio a node captures, and silence while the node is away.
+class RemoteMicrophone(AudioInput, EchoPresence, NodeListener):
+    """The microphone of a node, which is silent while the node is away.
 
     The node cancels the echo of its own speaker before it sends, because only
     it hears that speaker. Each frame carries how much echo remained.
@@ -69,10 +55,16 @@ class RemoteAudioInput(AudioInput, EchoPresence, NodeListener):
         return self._active
 
     async def start(self) -> None:
+        if self._active:
+            return
         self._active = True
+        self._node_link.listen(self)
 
     async def stop(self) -> None:
+        if not self._active:
+            return
         self._active = False
+        self._node_link.unlisten(self)
         self._chunks.clear()
         self._partial.clear()
         self._changed.set()
@@ -94,8 +86,6 @@ class RemoteAudioInput(AudioInput, EchoPresence, NodeListener):
         self._changed.set()
 
     def microphone_frame(self, frame: MicrophoneFrame) -> None:
-        if not self._active:
-            return
         # Nodes may send chunks of any length; Cara reads fixed ones.
         self._partial.extend(frame.pcm)
         self._partial_echo_confidence = max(

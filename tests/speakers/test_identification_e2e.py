@@ -11,7 +11,7 @@ from harnessed import Plugin, hook
 from harnessed.testing import ScriptedModel
 
 from cara import run_channels
-from cara.audio import AudioFormat, BufferedAudio, Devices
+from cara.audio import AudioFormat, BufferedAudio
 from cara.extensions.speakers import SpeakerIdentification
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
 from cara.voice import (
@@ -110,7 +110,7 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
                 activation.end()
 
     plugins = [
-        Devices(devices),
+        devices.plugin(),
         BufferedAudio(),
         OfflineSpeech(),
         SpeakerIdentification(tmp_path),

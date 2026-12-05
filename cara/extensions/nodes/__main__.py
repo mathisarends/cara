@@ -11,17 +11,16 @@ import asyncio
 import logging
 import os
 import sys
-from contextlib import AsyncExitStack
 
-from cara.audio import AudioDevices, VolumeControl
+from cara.audio import AudioDevices
 from cara.extensions.echo_cancellation import (
     EchoCancellation,
     EchoCancellationSettings,
 )
 from cara.extensions.local_audio import (
     LocalMicrophone,
-    LocalOutputFactory,
     LocalOutputSettings,
+    LocalSpeaker,
 )
 
 from .client import NodeClient, NodeDevices
@@ -58,12 +57,9 @@ def _main() -> None:
 
 
 async def _run(arguments: argparse.Namespace, token: str) -> None:
-    async with AsyncExitStack() as resources:
-        microphone_factory = LocalMicrophone(arguments.input_device)
-        microphone = await microphone_factory.open(resources)
-        output_settings = LocalOutputSettings(device_index=arguments.output_device)
-        output_factory = LocalOutputFactory(output_settings)
-        speaker = await output_factory.open(resources)
+    microphone = LocalMicrophone(arguments.input_device)
+    output_settings = LocalOutputSettings(device_index=arguments.output_device)
+    async with LocalSpeaker(output_settings) as speaker:
         # Only this device hears its own speaker, so the echo is cancelled
         # here before the audio leaves for Cara.
         echo_cancellation = EchoCancellation(EchoCancellationSettings())
@@ -73,7 +69,7 @@ async def _run(arguments: argparse.Namespace, token: str) -> None:
             microphone=cancelled.input,
             speaker=cancelled.output,
             echo_presence=cancelled.echo_presence,
-            volume_control=speaker if isinstance(speaker, VolumeControl) else None,
+            volume_control=speaker,
         )
         node_client = NodeClient(
             arguments.url, node_id=arguments.name, token=token, devices=devices

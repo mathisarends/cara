@@ -1,11 +1,14 @@
 import pytest
 
-import cara.extensions.local_audio.session as session_module
-from cara.extensions.local_audio.session import PortAudioSession
+import cara.extensions.local_audio.portaudio as portaudio_module
+from cara.extensions.local_audio.portaudio import PortAudio
 
 
 class _PyAudio:
+    started = 0
+
     def __init__(self) -> None:
+        type(self).started += 1
         self.terminated = False
 
     def open(self, **options: object) -> object:
@@ -15,16 +18,25 @@ class _PyAudio:
         self.terminated = True
 
 
-def test_context_manager_terminates_backend_and_cannot_be_reused(
+def test_the_library_runs_from_the_first_stream_until_closed_and_starts_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    backend = _PyAudio()
-    monkeypatch.setattr(session_module.pyaudio, "PyAudio", lambda: backend)
+    backends: list[_PyAudio] = []
 
-    with PortAudioSession() as session:
-        assert session.open_stream(output=True) == {"output": True}
-        assert not backend.terminated
+    def start() -> _PyAudio:
+        backend = _PyAudio()
+        backends.append(backend)
+        return backend
 
-    assert backend.terminated
-    with pytest.raises(RuntimeError, match="PortAudio session is closed"):
-        session.open_stream(output=True)
+    monkeypatch.setattr(portaudio_module.pyaudio, "PyAudio", start)
+    port_audio = PortAudio()
+    assert backends == []
+
+    assert port_audio.open_stream(output=True) == {"output": True}
+    assert port_audio.open_stream(input=True) == {"input": True}
+    port_audio.close()
+    port_audio.close()
+
+    assert [backend.terminated for backend in backends] == [True]
+    assert port_audio.open_stream(output=True) == {"output": True}
+    assert [backend.terminated for backend in backends] == [True, False]

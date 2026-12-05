@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 
 import pytest
 from doubles import RecordingAudioOutput, StreamingAudioInput
@@ -46,6 +46,11 @@ def _hub() -> NodeHub:
     return NodeHub(settings)
 
 
+def _speaker(hub: NodeHub) -> RemoteSpeaker:
+    settings = NodeSpeakerSettings(name="desk")
+    return RemoteSpeaker(settings, hub.link("desk"))
+
+
 def _client(hub: NodeHub, devices: NodeDevices, token: str = _TOKEN) -> NodeClient:
     return NodeClient(
         f"ws://127.0.0.1:{hub.port}", node_id="desk", token=token, devices=devices
@@ -75,9 +80,8 @@ def test_cara_hears_what_a_node_captures_and_how_much_of_it_is_echo():
     devices = NodeDevices(microphone=node_microphone, echo_presence=_HalfEcho())
 
     async def run() -> None:
-        async with _hub() as hub, AsyncExitStack() as resources:
-            microphone_factory = RemoteMicrophone(hub.link("desk"))
-            microphone = await microphone_factory.open(resources)
+        async with _hub() as hub:
+            microphone = RemoteMicrophone(hub.link("desk"))
             await microphone.start()
             async with _joined(hub, devices):
                 node_microphone.emit(_SPOKEN)
@@ -85,7 +89,6 @@ def test_cara_hears_what_a_node_captures_and_how_much_of_it_is_echo():
                     heard = await anext(microphone.stream_chunks())
 
             assert heard == _SPOKEN
-            assert isinstance(microphone, EchoPresence)
             assert microphone.echo_confidence == pytest.approx(0.6, abs=0.01)
 
     asyncio.run(run())
@@ -93,9 +96,8 @@ def test_cara_hears_what_a_node_captures_and_how_much_of_it_is_echo():
 
 def test_a_node_that_is_away_sounds_like_a_silent_room():
     async def run() -> None:
-        async with _hub() as hub, AsyncExitStack() as resources:
-            microphone_factory = RemoteMicrophone(hub.link("desk"))
-            microphone = await microphone_factory.open(resources)
+        async with _hub() as hub:
+            microphone = RemoteMicrophone(hub.link("desk"))
             await microphone.start()
             async with asyncio.timeout(_WAIT_SECONDS):
                 heard = await anext(microphone.stream_chunks())
@@ -110,11 +112,7 @@ def test_speech_plays_on_the_node_and_ends_once_the_node_has_played_it():
     devices = NodeDevices(speaker=node_speaker)
 
     async def run() -> None:
-        async with _hub() as hub, AsyncExitStack() as resources:
-            speaker_factory = RemoteSpeaker(
-                NodeSpeakerSettings(name="desk"), hub.link("desk")
-            )
-            speaker = await speaker_factory.open(resources)
+        async with _hub() as hub, _speaker(hub) as speaker:
             async with _joined(hub, devices):
                 await speaker.start(sample_rate=24_000, channels=1)
                 await speaker.play_chunk(b"speech")
@@ -134,11 +132,7 @@ def test_an_interruption_stops_the_speech_on_the_node():
     devices = NodeDevices(speaker=node_speaker)
 
     async def run() -> None:
-        async with _hub() as hub, AsyncExitStack() as resources:
-            speaker_factory = RemoteSpeaker(
-                NodeSpeakerSettings(name="desk"), hub.link("desk")
-            )
-            speaker = await speaker_factory.open(resources)
+        async with _hub() as hub, _speaker(hub) as speaker:
             async with _joined(hub, devices):
                 await speaker.start(sample_rate=24_000, channels=1)
                 await speaker.play_chunk(b"speech")
@@ -155,10 +149,8 @@ def test_speech_fails_when_the_node_goes_away_before_it_has_played():
     devices = NodeDevices(speaker=_StuckSpeaker())
 
     async def run() -> None:
-        async with _hub() as hub, AsyncExitStack() as resources:
+        async with _hub() as hub, _speaker(hub) as speaker:
             link = hub.link("desk")
-            speaker_factory = RemoteSpeaker(NodeSpeakerSettings(name="desk"), link)
-            speaker = await speaker_factory.open(resources)
             async with _joined(hub, devices):
                 await speaker.start(sample_rate=24_000, channels=1)
                 await speaker.play_chunk(b"speech")
@@ -179,10 +171,8 @@ def test_a_node_that_returns_after_an_outage_plays_speech_again():
     returned_speaker = RecordingAudioOutput()
 
     async def run() -> None:
-        async with _hub() as hub, AsyncExitStack() as resources:
+        async with _hub() as hub, _speaker(hub) as speaker:
             link = hub.link("desk")
-            speaker_factory = RemoteSpeaker(NodeSpeakerSettings(name="desk"), link)
-            speaker = await speaker_factory.open(resources)
             async with _joined(hub, NodeDevices(speaker=RecordingAudioOutput())):
                 pass
             await _until(lambda: not link.is_connected)
