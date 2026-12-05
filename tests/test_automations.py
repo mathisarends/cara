@@ -89,7 +89,8 @@ def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
     assert by_instruction["Muell rausbringen"].status is AutomationStatus.DONE
     routine = by_instruction["Wetterbericht"]
     assert routine.status is AutomationStatus.SCHEDULED
-    assert routine.next_run_at is not None and routine.next_run_at > now
+    assert routine.next_run_at is not None
+    assert routine.next_run_at > now
     assert routine.next_run_at.astimezone(ZoneInfo("Europe/Berlin")).hour == 7
     assert [run.outcome for run in runs] == [RunOutcome.MISSED]
 

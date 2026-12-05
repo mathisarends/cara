@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
+from types import TracebackType
 from typing import Self
 from uuid import uuid4
 
@@ -221,7 +222,12 @@ class RecordingAudioOutput(Speaker):
         self.connect_calls += 1
         return self
 
-    async def __aexit__(self, *_exc_info: object) -> None:
+    async def __aexit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
         self.disconnect_calls += 1
 
     @property
@@ -338,9 +344,13 @@ class ScriptedPrompts(Plugin):
         deltas: list[str] = []
         answer = await self._live_thread.start(prompt)
         async with aclosing(answer) as stream:
-            async for update in stream:
-                if isinstance(update, events.TextDeltaEvent):
-                    deltas.append(update.text)
+            deltas.extend(
+                [
+                    update.text
+                    async for update in stream
+                    if isinstance(update, events.TextDeltaEvent)
+                ]
+            )
         if self._on_reply is not None:
             self._on_reply("".join(deltas))
 

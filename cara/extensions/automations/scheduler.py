@@ -66,7 +66,9 @@ class Scheduler:
     async def __aenter__(self) -> Self:
         await self._resources.enter_async_context(self._automation_store)
         if self._task_workers is not None:
-            await self._resources.enter_async_context(self._task_workers)
+            await self._resources.enter_async_context(
+                self._task_workers  # ty: ignore[invalid-argument-type] -- ty cannot match a protocol whose __aenter__ returns Self
+            )
         return self
 
     async def __aexit__(
@@ -221,7 +223,8 @@ class Scheduler:
         proactive_prompts: ProactivePrompts,
         isolated_turns: IsolatedTurns,
     ) -> None:
-        assert routine.cron is not None and routine.timezone is not None
+        assert routine.cron is not None
+        assert routine.timezone is not None
         following = _next_occurrence(routine.cron, routine.timezone, now)
         run_id = await self._automation_store.claim(
             routine, status=AutomationStatus.SCHEDULED, next_run_at=following

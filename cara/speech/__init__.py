@@ -1,3 +1,4 @@
+from .phrases import starting_with
 from .plugin import SpeechToText, TextToSpeech
 from .ports import (
     INCREMENTAL_TTS_FACTORY,
@@ -15,7 +16,6 @@ from .ports import (
     SpeechResumed,
     SpeechSynthesis,
 )
-from .phrases import starting_with
 from .prerendered import PrerenderedAudio, PrerenderedPhrase
 from .vad import VoiceActivityDetector
 from .voice_effect import VoiceEffect

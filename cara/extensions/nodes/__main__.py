@@ -8,6 +8,7 @@ The name and the token are the ones listed under ``nodes.tokens`` in Cara's
 
 import argparse
 import asyncio
+import contextlib
 import logging
 import os
 import sys
@@ -50,10 +51,8 @@ def _main() -> None:
     if not token:
         sys.exit(f"Set {_TOKEN_VARIABLE} to this node's token from cara.yml.")
     logging.basicConfig(level=logging.INFO)
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(_run(arguments, token))
-    except KeyboardInterrupt:
-        pass
 
 
 async def _run(arguments: argparse.Namespace, token: str) -> None:

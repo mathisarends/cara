@@ -58,7 +58,8 @@ def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() ->
         await controller.select(long_turn)
         await controller.accept(BackendAudioFrame(long_turn, CHUNK))
         await settle()
-        assert signals == [] and output.chunks == []
+        assert signals == []
+        assert output.chunks == []
         await controller.accept(BackendAudioFrame(long_turn, CHUNK))
         await settle()
         assert signals == [PlaybackStarted(long_turn)]

@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
 
@@ -35,6 +35,6 @@ class ProactivePrompts:
         self._prompts.put_nowait(scheduled)
         return scheduled
 
-    async def prompts(self) -> AsyncIterator[PromptActivation]:
+    async def prompts(self) -> AsyncGenerator[PromptActivation]:
         while True:
             yield await self._prompts.get()

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -84,10 +85,8 @@ class SkillReview(Plugin):
             due, thread = min(pending, key=lambda item: item[0])
             wait_seconds = due - time.time()
             if wait_seconds > 0:
-                try:
+                with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(activity.wait(), timeout=wait_seconds)
-                except TimeoutError:
-                    pass
                 continue
             try:
                 await self._reviewer.review(

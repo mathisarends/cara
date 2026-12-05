@@ -170,10 +170,9 @@ class BackgroundTasks:
         working.work.cancel()
         await asyncio.gather(working.work, return_exceptions=True)
         await self._automation_store.finish_run(working.run_id, RunOutcome.CANCELLED)
-        automation = await self._automation_store.finish(
+        return await self._automation_store.finish(
             automation_id, AutomationStatus.CANCELLED
         )
-        return automation
 
     async def _follow_up(self, automation_id: str, message: str) -> Automation:
         automation = await self._automation_store.automation(automation_id)

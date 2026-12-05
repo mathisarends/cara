@@ -67,7 +67,7 @@ def test_only_microphones_that_did_not_cancel_their_own_echo_are_filtered() -> N
     async def run() -> None:
         async with Scope() as scope:
             await scope.install([devices], strict=True)
-            opened = scope.get(AudioDevices)
+            opened = scope[AudioDevices]
 
             filtered = cancellation(opened)
 
@@ -167,7 +167,8 @@ def test_large_tts_burst_keeps_audible_samples_in_history(monkeypatch, clock) ->
         await tap.play_chunk(data.tobytes())
 
     asyncio.run(run())
-    assert checked and checked[-1] >= 4 * _SAMPLE_RATE
+    assert checked
+    assert checked[-1] >= 4 * _SAMPLE_RATE
     assert b"".join(output.chunks) == data.tobytes()
 
 

@@ -35,6 +35,7 @@ def prepare_sandbox(source: Path, home: Path, *, reset: bool = False) -> bool:
     marker.write_text(f"Seeded from {source} at {seeded_at}\n", encoding="utf-8")
     return True
 
+
 # Settings, persona, memory and skills: what makes the chat answer like Cara.
 _SEEDED_FILES = (
     "cara.yml",

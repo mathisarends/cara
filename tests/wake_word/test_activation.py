@@ -5,6 +5,7 @@ from typing import cast
 from cara.extensions.wake_word.activation import WakeWordActivationSource
 from cara.extensions.wake_word.listener import WakeWordListener
 from cara.voice import (
+    Activation,
     ActivationKind,
     ListenActivation,
     WakeWordDetection,
@@ -23,7 +24,7 @@ class _WakeWords:
 
 
 def test_activates_on_every_detection() -> None:
-    async def run() -> list[ListenActivation]:
+    async def run() -> list[Activation]:
         source = WakeWordActivationSource(cast(WakeWordListener, _WakeWords()))
         return [activation async for activation in source.activations()]
 

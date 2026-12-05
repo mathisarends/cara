@@ -89,13 +89,21 @@ def test_a_node_device_requires_a_token_for_its_node():
             "outputs": [{"type": "local"}, {"type": "node", "name": "buero"}],
         },
         "rooms": {
-            "flur": {"name": "Flur", "microphones": ["local"], "speech_output": "local"},
-            "buero": {"name": "Büro", "microphones": ["buero"], "speech_output": "buero"},
+            "flur": {
+                "name": "Flur",
+                "microphones": ["local"],
+                "speech_output": "local",
+            },
+            "buero": {
+                "name": "Büro",
+                "microphones": ["buero"],
+                "speech_output": "buero",
+            },
         },
     }
     tokens = {"nodes": {"tokens": {"buero": "a-token-of-sixteen-characters"}}}
 
-    with pytest.raises(ValidationError, match="without a token.*buero"):
+    with pytest.raises(ValidationError, match=r"without a token.*buero"):
         CaraSettings.model_validate(devices)
     settings = CaraSettings.model_validate(devices | tokens)
 

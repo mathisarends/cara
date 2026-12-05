@@ -1,6 +1,7 @@
 import asyncio
 import json
 import struct
+from typing import Any
 from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import httpx
@@ -34,7 +35,7 @@ class _Events(httpx.AsyncByteStream):
 class _Bridge:
     def __init__(self, monkeypatch):
         self.room_id, self.area_id = str(UUID(int=1)), str(UUID(int=2))
-        self.lights = []
+        self.lights: list[dict[str, Any]] = []
         self.services = []
         self.channels = []
         self.events = _Events()
@@ -126,7 +127,8 @@ class _Bridge:
 
     def send(self, packet):
         # Decode the actual HueStream v2 RGB datagram produced by Hueify.
-        assert packet[:9] == b"HueStream" and packet[16:52].decode() == self.area_id
+        assert packet[:9] == b"HueStream"
+        assert packet[16:52].decode() == self.area_id
         self.frames.append(
             {
                 channel: (r, g, b)

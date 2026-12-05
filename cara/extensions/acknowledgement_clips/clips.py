@@ -73,7 +73,7 @@ class ClipLibrary:
                     pcm = await _synthesized(synthesizer, phrase)
                     path = self._store / name
                     await asyncio.to_thread(_write_clip, path, audio_format, pcm)
-            except Exception:  # noqa: BLE001 -- any failure leaves just this clip out
+            except Exception:  # any failure leaves just this clip out
                 logger.warning("Could not prepare the clip %r", phrase, exc_info=True)
                 continue
             self._audio[phrase] = pcm

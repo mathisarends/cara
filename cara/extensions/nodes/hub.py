@@ -36,9 +36,7 @@ class NodeHub:
             self._settings.port,
             process_request=self._authorize,
         )
-        logger.info(
-            "Listening for nodes on %s:%d", self._settings.host, self.port
-        )
+        logger.info("Listening for nodes on %s:%d", self._settings.host, self.port)
         return self
 
     async def __aexit__(

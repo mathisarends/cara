@@ -81,7 +81,7 @@ def test_the_model_only_sorts_the_request_into_a_kind_of_stock_phrase(
         ]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
-            return await scope.get(ACKNOWLEDGE)("Wie wird das Wetter morgen?")
+            return await scope[ACKNOWLEDGE]("Wie wird das Wetter morgen?")
 
     assert asyncio.run(run()) == acknowledgement
 
@@ -98,7 +98,7 @@ def test_a_label_written_twice_in_two_text_parts_counts_once(tmp_path: Path) -> 
         ]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
-            return await scope.get(ACKNOWLEDGE)("Wie wird das Wetter morgen?")
+            return await scope[ACKNOWLEDGE]("Wie wird das Wetter morgen?")
 
     assert asyncio.run(run()) == "Let me check."
 
@@ -116,7 +116,7 @@ def test_a_correction_is_acknowledged_without_asking_the_model(tmp_path: Path) -
         ]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
-            return await scope.get(ACKNOWLEDGE)("Nur direkte.", steering=True)
+            return await scope[ACKNOWLEDGE]("Nur direkte.", steering=True)
 
     assert asyncio.run(run()) == "Got it."
 
@@ -224,7 +224,7 @@ async def _recorded_correction(
     ]
     async with asyncio.timeout(5), Scope() as scope:
         await scope.install(plugins, strict=True)
-        acknowledge = scope.get(ACKNOWLEDGE)
+        acknowledge = scope[ACKNOWLEDGE]
         while True:
             acknowledgement = await acknowledge("Nur direkte.", steering=True)
             if isinstance(acknowledgement, PrerenderedPhrase):

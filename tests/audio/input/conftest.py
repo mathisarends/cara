@@ -1,4 +1,3 @@
-from collections.abc import Iterator
 from unittest.mock import Mock
 
 import pytest
@@ -36,8 +35,8 @@ class _Session:
 
 
 @pytest.fixture
-def stream_factory() -> Iterator[type[_Stream]]:
-    yield _Stream
+def stream_factory() -> type[_Stream]:
+    return _Stream
 
 
 @pytest.fixture

@@ -134,6 +134,6 @@ class AcknowledgementClips(Plugin):
         """One of the kind's phrases, never the one said last when there is another."""
         phrases = self._phrases.of(kind)
         fresh = [phrase for phrase in phrases if phrase != self._last_phrase]
-        phrase = random.choice(fresh or phrases)  # noqa: S311 -- variety, not security
+        phrase = random.choice(fresh or phrases)
         self._last_phrase = phrase
         return phrase

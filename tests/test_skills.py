@@ -111,7 +111,9 @@ def test_edited_skill_context_stays_before_the_conversation(tmp_path):
     descriptions, loaded, opening, thanks = [
         message for message in follow_up.messages if isinstance(message, UserMessage)
     ]
-    assert descriptions.text == "Updated skill descriptions:\nmusic: Play music by room."
+    assert (
+        descriptions.text == "Updated skill descriptions:\nmusic: Play music by room."
+    )
     assert loaded.id == "skill:music"
     assert "Use the requested room." in loaded.text
     assert opening.text == "Spiel Musik."

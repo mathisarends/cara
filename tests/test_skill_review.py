@@ -70,8 +70,10 @@ def test_idle_review_edits_a_loaded_skill_and_keeps_followup_pending(tmp_path):
                     await _wait_until_reviewed(store, checkpoint)
                     await session.run("Pause.")
         prompts = [_prompt(r) for r in reviewer_model.requests]
-        assert "Play music." in prompts[0] and "I meant the kitchen." in prompts[0]
-        assert "load_skill" in prompts[0] and "Find a speaker." in prompts[0]
+        assert "Play music." in prompts[0]
+        assert "I meant the kitchen." in prompts[0]
+        assert "load_skill" in prompts[0]
+        assert "Find a speaker." in prompts[0]
         assert "A new request during the review." not in prompts[0]
         assert "A new request during the review." in prompts[-1]
         assert "I meant the kitchen." not in prompts[-1]
@@ -177,7 +179,9 @@ class _PausedModel(ScriptedModel):
         self.release = asyncio.Event()
 
     @asynccontextmanager
-    async def stream(self, request) -> AsyncGenerator[ModelStream]:
+    async def stream(  # pyright: ignore[reportIncompatibleMethodOverride] -- harnessed leaves ScriptedModel.stream unannotated
+        self, request
+    ) -> AsyncGenerator[ModelStream]:
         self.started.set()
         await asyncio.wait_for(self.release.wait(), timeout=5)
         async with super().stream(request) as stream:

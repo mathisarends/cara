@@ -64,7 +64,7 @@ def test_a_prerendered_phrase_plays_its_recording_ahead_of_synthesis(
         plugins = [_SpeechProvider(lambda _: echo_speech), TextToSpeech()]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
-            synthesizer = scope.get(SPEECH_SYNTHESIS)
+            synthesizer = scope[SPEECH_SYNTHESIS]
             return [chunk async for chunk in synthesizer.synthesize(text())]
 
     assert asyncio.run(spoken()) == audio

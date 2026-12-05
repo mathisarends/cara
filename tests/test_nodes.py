@@ -112,17 +112,16 @@ def test_speech_plays_on_the_node_and_ends_once_the_node_has_played_it():
     devices = NodeDevices(speaker=node_speaker)
 
     async def run() -> None:
-        async with _hub() as hub, _speaker(hub) as speaker:
-            async with _joined(hub, devices):
-                await speaker.start(sample_rate=24_000, channels=1)
-                await speaker.play_chunk(b"speech")
-                async with asyncio.timeout(_WAIT_SECONDS):
-                    await speaker.wait_for_playout()
-                    await speaker.finish_response()
+        async with _hub() as hub, _speaker(hub) as speaker, _joined(hub, devices):
+            await speaker.start(sample_rate=24_000, channels=1)
+            await speaker.play_chunk(b"speech")
+            async with asyncio.timeout(_WAIT_SECONDS):
+                await speaker.wait_for_playout()
+                await speaker.finish_response()
 
-                assert node_speaker.start_formats == [(24_000, 1)]
-                assert node_speaker.chunks == [b"speech"]
-                assert node_speaker.finish_calls == 1
+            assert node_speaker.start_formats == [(24_000, 1)]
+            assert node_speaker.chunks == [b"speech"]
+            assert node_speaker.finish_calls == 1
 
     asyncio.run(run())
 
@@ -132,15 +131,14 @@ def test_an_interruption_stops_the_speech_on_the_node():
     devices = NodeDevices(speaker=node_speaker)
 
     async def run() -> None:
-        async with _hub() as hub, _speaker(hub) as speaker:
-            async with _joined(hub, devices):
-                await speaker.start(sample_rate=24_000, channels=1)
-                await speaker.play_chunk(b"speech")
-                await _until(lambda: node_speaker.chunks == [b"speech"])
+        async with _hub() as hub, _speaker(hub) as speaker, _joined(hub, devices):
+            await speaker.start(sample_rate=24_000, channels=1)
+            await speaker.play_chunk(b"speech")
+            await _until(lambda: node_speaker.chunks == [b"speech"])
 
-                await speaker.clear_buffer()
+            await speaker.clear_buffer()
 
-                await _until(lambda: node_speaker.clear_calls == 1)
+            await _until(lambda: node_speaker.clear_calls == 1)
 
     asyncio.run(run())
 

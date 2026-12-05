@@ -1,7 +1,7 @@
 import asyncio
 import struct
 
-from pytest import MonkeyPatch
+import pytest
 
 import cara.extensions.local_audio.portaudio as portaudio_module
 from cara.extensions.local_audio import LocalOutputSettings, LocalSpeaker
@@ -38,7 +38,7 @@ class _PyAudio:
 
 
 def test_local_speaker_plays_volume_adjusted_pcm_and_releases_the_device(
-    monkeypatch: MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     backend = _PyAudio()
     monkeypatch.setattr(portaudio_module.pyaudio, "PyAudio", lambda: backend)

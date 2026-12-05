@@ -22,6 +22,4 @@ class LoggingObserver(VoiceLifecycleObserver):
         match event:
             case SessionStarted() | VoiceConversationEnded():
                 phrase = self._wake_word_phrase()
-                logger.info(
-                    'Listening for "%s". Press Ctrl+C to quit.', phrase.title()
-                )
+                logger.info('Listening for "%s". Press Ctrl+C to quit.', phrase.title())

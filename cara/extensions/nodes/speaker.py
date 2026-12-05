@@ -67,9 +67,7 @@ class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
         if self._node_link.is_connected and not self._node_link.has(
             NodeCapability.SPEAKER
         ):
-            raise NodeCapabilityError(
-                f"Node {self._node_link.node_id} has no speaker"
-            )
+            raise NodeCapabilityError(f"Node {self._node_link.node_id} has no speaker")
         self._stream += 1
         self._playout = _Playout(self._stream)
         start = SpeakerStart(

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable
 from math import cos, exp, tau
@@ -164,10 +165,8 @@ class AmbientLighting:
             await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
     async def _wait(self, seconds: float) -> None:
-        try:
+        with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._changed.wait(), seconds)
-        except TimeoutError:
-            pass
 
     def _palette(
         self, channels: dict[int, UUID]
@@ -265,7 +264,7 @@ def _stream_color(lamp: Light) -> RGB | None:
         return None
     temperature = lamp.color_temperature
     if temperature and temperature.mirek_valid and temperature.mirek:
-        # Planckian locus in CIE xy for the Hue white range (2000–6536 K).
+        # Planckian locus in CIE xy for the Hue white range (2000-6536 K).
         k = 1_000_000 / temperature.mirek
         if k <= 4000:
             x = -0.2661239e9 / k**3 - 0.2343580e6 / k**2 + 0.8776956e3 / k + 0.179910

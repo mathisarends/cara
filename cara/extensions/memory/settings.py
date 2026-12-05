@@ -21,5 +21,5 @@ class DreamingSettings(BaseModel):
         # YAML 1.1 reads an unquoted 3:00 as the base-60 integer 180.
         if isinstance(value, int):
             # Pydantic reports ValueError, not TypeError, as a validation error.
-            raise ValueError('quote the time, for example "03:00"')  # noqa: TRY004
+            raise ValueError('quote the time, for example "03:00"')
         return value

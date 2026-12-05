@@ -13,7 +13,10 @@ class SessionOpener(Protocol):
     """Opens the sessions of one agent: standalone, or bound to a host."""
 
     def session(
-        self, *, id: str | None = None, store: SessionStore | None = None
+        self,
+        *,
+        id: str | None = None,  # noqa: A002 -- the keyword harnessed sessions take
+        store: SessionStore | None = None,
     ) -> AbstractAsyncContextManager[Session]: ...
 
 

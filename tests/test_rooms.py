@@ -179,7 +179,9 @@ def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house):
         try:
             async with (
                 scheduler,
-                mount_plugin(tools, services=[scheduler_service, tasks_service]) as plugin,
+                mount_plugin(
+                    tools, services=[scheduler_service, tasks_service]
+                ) as plugin,
             ):
                 await plugin.remind("Check oven", in_minutes=5)
                 await plugin.remind("Get keys", in_minutes=6, room_id="hall")

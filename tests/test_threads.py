@@ -169,9 +169,7 @@ def _dialogue(request: ModelRequest) -> list[str]:
 
 def _conversation_notices(request: ModelRequest) -> list[str]:
     return [
-        message.text
-        for message in request.messages
-        if is_conversation_notice(message)
+        message.text for message in request.messages if is_conversation_notice(message)
     ]
 
 

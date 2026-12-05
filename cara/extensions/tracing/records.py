@@ -273,7 +273,9 @@ class TraceRecord(BaseModel):
                 inner = _inside_turn(span, ordered)
                 agent_turn = AgentTurnRecord.from_spans(span, inner)
                 agent_turns.append(agent_turn)
-            elif acknowledgement is None and ACKNOWLEDGEMENT_VERDICT in _attributes(span):
+            elif acknowledgement is None and ACKNOWLEDGEMENT_VERDICT in _attributes(
+                span
+            ):
                 acknowledgement = span
         voice = None
         if voice_turn is not None:

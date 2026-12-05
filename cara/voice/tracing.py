@@ -7,6 +7,7 @@ is installed. The agent turns that the voice turn starts become its children.
 import json
 from contextlib import AbstractContextManager
 from dataclasses import asdict
+from typing import Any
 from uuid import UUID
 
 from harnessed.tracing import Span, span
@@ -50,7 +51,7 @@ def voice_turn_span(
     initiated_by: RecordingRole,
 ) -> AbstractContextManager[Span]:
     """Open the span that the voice turn and the agent turns it starts run in."""
-    attributes = {
+    attributes: dict[str, Any] = {
         "openinference.span.kind": "CHAIN",
         VOICE_TURN_ID: str(turn_id),
         VOICE_INITIATED_BY: initiated_by.value,

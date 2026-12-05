@@ -35,7 +35,7 @@ class Deepgram(Plugin):
         self._eager_eot_threshold = eager_eot_threshold
 
     async def setup(self, scope: PluginScope) -> None:
-        credentials = Credentials(_env_file=".env")
+        credentials = Credentials(_env_file=".env")  # pyright: ignore[reportCallIssue] -- pydantic-settings fills api_key from the environment
         deepgram_client = Client(api_key=credentials.api_key.get_secret_value())
         await scope.enter(deepgram_client)
 

@@ -7,6 +7,7 @@ from vocalbin import Connectable, Encoding, events
 
 from cara.audio import AudioFormat, BufferedAudioInput
 
+from .phrases import starting_with
 from .ports import (
     INCREMENTAL_TTS_FACTORY,
     SPEECH_RECOGNITION,
@@ -18,7 +19,6 @@ from .ports import (
     SpeechDetected,
     SpeechResumed,
 )
-from .phrases import starting_with
 from .prerendered import PrerenderedAudio, PrerenderedPhrase
 from .voice_effect import MetallicVoice, VoiceEffect
 

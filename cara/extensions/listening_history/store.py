@@ -127,7 +127,7 @@ class ListeningStore:
             f"SELECT uri, name FROM sources WHERE uri IN ({placeholders})",
             tuple(uris),
         )
-        return {uri: name for uri, name in rows}
+        return {uri: name for uri, name in rows}  # noqa: C416 -- rows are untyped
 
     async def save_source_name(self, uri: str, name: str | None) -> None:
         connection = self._require_connection()

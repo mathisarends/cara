@@ -13,13 +13,12 @@ def test_fragmented_capture_matches_continuous_pcm_after_reset() -> None:
     canceller.process(b"\x00\x00", b"\x00\x00")
     canceller.reset()
 
-    fragments = []
-    for pos in range(0, near.size, 97):
-        fragments.append(
-            canceller.process(
-                near[pos : pos + 97].tobytes(), render[pos : pos + 97].tobytes()
-            )
+    fragments = [
+        canceller.process(
+            near[pos : pos + 97].tobytes(), render[pos : pos + 97].tobytes()
         )
+        for pos in range(0, near.size, 97)
+    ]
 
     assert len(continuous) == near.nbytes
     assert b"".join(fragments) == continuous

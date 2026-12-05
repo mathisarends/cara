@@ -1,5 +1,4 @@
 import hashlib
-import os
 import shutil
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -143,7 +142,7 @@ def _replace_atomically(path: Path, content: bytes) -> None:
         temporary.write(content)
     written = Path(temporary.name)
     try:
-        os.replace(written, path)
+        written.replace(path)
     except BaseException:
         written.unlink(missing_ok=True)
         raise

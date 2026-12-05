@@ -31,7 +31,7 @@ def _retry_after_seconds(response: httpx2.Response) -> float | None:
 
 def _cooldown_seconds(failures: int, retry_after: float | None) -> float:
     if retry_after is None:
-        retry_after = _BASE_COOLDOWN_SECONDS * 2 ** (failures - 1)
+        retry_after = _BASE_COOLDOWN_SECONDS * 2.0 ** (failures - 1)
     return min(max(retry_after, 1), _MAX_COOLDOWN_SECONDS)
 
 

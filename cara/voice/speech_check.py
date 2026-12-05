@@ -116,8 +116,8 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
         SpeechRule.SCRIPT,
         # A letter outside the Latin script, with the marks and letters after it.
         re.compile(
-            r"[^\W\d_\x00-ɏḀ-ỿ]"
-            r"[^\s\x00-˿Ḁ-ỿ -⁯]*"
+            r"[^\W\d_\x00-ɏḀ-ỿ]"  # noqa: RUF001 -- bounds of Unicode blocks
+            r"[^\s\x00-˿Ḁ-ỿ -⁯]*"  # noqa: RUF001 -- bounds of Unicode blocks
         ),
     ),
 )

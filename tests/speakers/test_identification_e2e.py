@@ -79,7 +79,7 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
             pass
 
         async def synthesize(self, phrases):
-            async for phrase in phrases:
+            async for _phrase in phrases:
                 yield CHUNK
 
         @hook(CollectVoiceInputs)

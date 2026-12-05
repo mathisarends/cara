@@ -50,9 +50,7 @@ class Conversations(Plugin):
             await scope.enter(self._thread_store)
             scope.provide(ThreadStore, self._thread_store)
         bound_agent = self._agent_binder.bind(self._conversation_agent)
-        live_thread = LiveThread(
-            bound_agent, self._thread_store, self._thread_settings
-        )
+        live_thread = LiveThread(bound_agent, self._thread_store, self._thread_settings)
         scope.effect(live_thread.close)
         scope.provide(LiveThread, live_thread)
         isolated_turns = IsolatedTurns(bound_agent)

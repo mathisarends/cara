@@ -40,7 +40,7 @@ def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction)
         await run_channels(host)
         async with Scope() as scope:
             await scope.install([acknowledgements], strict=True)
-            await scope.get(ACKNOWLEDGE)(question)
+            await scope[ACKNOWLEDGE](question)
 
     asyncio.run(run())
     for model in (conversation_model, feedback_model):

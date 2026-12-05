@@ -16,9 +16,7 @@ from cara.extensions.chat import ChatTerminal, TextChat
 from cara.threads import ThreadStore
 
 
-def test_a_scripted_chat_answers_each_message_and_starts_new_threads(
-    tmp_path, capsys
-):
+def test_a_scripted_chat_answers_each_message_and_starts_new_threads(tmp_path, capsys):
     progress = TextPartRef(0, TextPurpose.PROGRESS)
     answer = TextPartRef(1, TextPurpose.ANSWER)
     progress_part = AssistantTextPart("Ich stelle es ein", ref=progress)

@@ -42,7 +42,9 @@ def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
     # The clock reports first although it is mounted after the situation.
     _run(model, tmp_path, situation, "Welcher Tag war gestern?", clock=clock)
 
-    today = datetime.now().astimezone()  # smelt: ignore[TST011] -- tests the clock adapter itself
+    today = (
+        datetime.now().astimezone()
+    )  # smelt: ignore[TST011] -- tests the clock adapter itself
     assert _reports(model.requests[0]) == [f"Today is {today:%A, %d %B %Y}."]
 
 
@@ -56,7 +58,9 @@ def _run(
     thread_store = ThreadStore(directory / "threads.sqlite3")
     situational_awareness = SituationalAwareness(situation)
     scripted_prompts = ScriptedPrompts(*prompts)
-    plugins = [situational_awareness] if clock is None else [situational_awareness, clock]
+    plugins = (
+        [situational_awareness] if clock is None else [situational_awareness, clock]
+    )
     host = cara_host(
         model,
         plugins=plugins,

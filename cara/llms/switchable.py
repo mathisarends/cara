@@ -70,7 +70,7 @@ class SwitchableModel:
         self._models: dict[str, Model] = {}
         self._selected = self._option(default)
         self._current = self.model_for(default)
-        self._reasoning_effort = self._selected.reasoning_effort
+        self._reasoning_effort: ReasoningEffort | None = self._selected.reasoning_effort
 
     @property
     def options(self) -> tuple[LlmOption, ...]:

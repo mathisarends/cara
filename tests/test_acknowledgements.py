@@ -72,4 +72,4 @@ async def _acknowledge(
     plugin = SpokenAcknowledgements(CallbackModel(write))
     async with Scope() as scope:
         await scope.install([plugin], strict=True)
-        return await scope.get(ACKNOWLEDGE)("Welche Lampen sind an?")
+        return await scope[ACKNOWLEDGE]("Welche Lampen sind an?")

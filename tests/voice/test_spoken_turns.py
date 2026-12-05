@@ -478,6 +478,8 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
                 if isinstance(event, backend.TurnStarted):
                     follow_up = event.turn
                     break
+            else:
+                raise AssertionError("No follow-up turn started")
             assert await anext(updates) == backend.TurnDiscarded(follow_up)
             assert await anext(updates) == backend.ConversationEnded("inactivity")
             fresh = await voice_backend.start_turn(request)
@@ -725,6 +727,7 @@ def test_a_recorded_turn_keeps_what_was_heard_and_said_side_by_side() -> None:
         assert heard.turn_id == said.turn_id == turn.id
         assert heard.conversation == said.conversation
         assert heard.room_id == said.room_id == "office"
-        assert not heard.interrupted and not said.interrupted
+        assert not heard.interrupted
+        assert not said.interrupted
 
     asyncio.run(run())

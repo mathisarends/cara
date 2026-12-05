@@ -13,9 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class Acknowledge(Protocol):
-    async def __call__(
-        self, transcript: str, *, steering: bool = False
-    ) -> str | None:
+    async def __call__(self, transcript: str, *, steering: bool = False) -> str | None:
         """What to say while Cara works on ``transcript``; None to say nothing.
 
         A ``PrerenderedPhrase`` plays its audio instead of being synthesized.

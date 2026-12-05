@@ -64,7 +64,7 @@ async def _record(
     text_to_speech = TextToSpeech(voice_effect=voice_effect)
     async with Scope() as scope:
         await scope.install([deepgram, text_to_speech], strict=True)
-        await clip_library.render(scope.get(SPEECH_SYNTHESIS))
+        await clip_library.render(scope[SPEECH_SYNTHESIS])
     missing = [phrase for phrase in all_phrases if clip_library.audio(phrase) is None]
     for path in clip_library.remove_others():
         print(f"Removed {path.name}")

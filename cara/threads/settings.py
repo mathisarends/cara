@@ -24,7 +24,7 @@ class ThreadSettings(BaseModel):
         # YAML 1.1 reads an unquoted 4:00 as the base-60 integer 240.
         if isinstance(value, int):
             # Pydantic reports ValueError, not TypeError, as a validation error.
-            raise ValueError('quote the time, for example "04:00"')  # noqa: TRY004
+            raise ValueError('quote the time, for example "04:00"')
         return value
 
     def starts_new_thread(self, last_active: datetime, now: datetime) -> bool:

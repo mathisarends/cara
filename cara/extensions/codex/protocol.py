@@ -1,3 +1,7 @@
+# Wire models narrow a field of their base, such as `type` to one literal, so a
+# discriminated union can pick them. The models are frozen, so this is sound.
+# pyright: reportIncompatibleVariableOverride=false
+
 from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (

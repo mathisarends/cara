@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any
 
 import pytest
 from doubles import (
@@ -117,7 +118,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         ) -> AsyncGenerator[events.Event]:
             async for frame in audio:
                 assert frame == CHUNK
-                fields = {
+                fields: dict[str, Any] = {
                     "request_id": "test",
                     "turn_index": 0,
                     "end_of_turn_confidence": 0.9,
@@ -196,7 +197,10 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
             if not phrases:
                 devices.input.emit(CHUNK)
 
-        @hook(AssistantToolStarted, AssistantToolCompleted)
+        @hook(  # pyright: ignore[reportCallIssue] -- harnessed types a shared hook with one event type
+            AssistantToolStarted,
+            AssistantToolCompleted,  # pyright: ignore[reportArgumentType] -- see above
+        )
         def _record(self, event):
             tool_activity.append((type(event), event.name))
 

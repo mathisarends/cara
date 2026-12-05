@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import (
     AsyncGenerator,
@@ -187,10 +188,9 @@ class SpokenTurns(VoiceBackend):
     async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
         microphone = self._input
         if self._turn == turn and microphone is not None:
-            try:
+            # The recognizer may finish while the uploader is waiting.
+            with contextlib.suppress(asyncio.QueueShutDown):
                 await microphone.put(frame.pcm)
-            except asyncio.QueueShutDown:
-                pass  # The recognizer finished while the uploader was waiting.
 
     async def end_input(self, turn: TurnRef, next_sequence: int) -> None:
         if self._turn == turn and self._input is not None:
@@ -462,11 +462,10 @@ class SpokenTurns(VoiceBackend):
         audio = _microphone_frames(microphone, sample, recording)
         stream = self._transcriber.recognize(audio)
         heard_speech = False
+        deadline = asyncio.timeout(self._speech_start_timeout_seconds)
         async with aclosing(audio), aclosing(stream):
             try:
-                async with asyncio.timeout(
-                    self._speech_start_timeout_seconds
-                ) as deadline:
+                async with deadline:
                     async for event in stream:
                         match event:
                             case FinalTranscript(text=text):

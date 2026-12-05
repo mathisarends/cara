@@ -121,7 +121,8 @@ def test_failover_follows_the_priority_and_returns_to_the_preferred_provider(
         if request.url.host == "search.parallel.ai":
             arguments = json.loads(request.content)["params"]["arguments"]
             session_id = arguments.pop("session_id")
-            assert isinstance(session_id, str) and session_id
+            assert isinstance(session_id, str)
+            assert session_id
             assert arguments == {"objective": "python", "search_queries": ["python"]}
             return httpx2.Response(503)
         assert json.loads(request.content) == {"query": "python", "limit": 5}
@@ -139,7 +140,8 @@ def test_failover_follows_the_priority_and_returns_to_the_preferred_provider(
                 assert result.results[0].snippet == "Python"
             now += 60
             result = await ring.search("python", 5)
-            assert result.provider is SearchProvider.EXA and result.results == []
+            assert result.provider is SearchProvider.EXA
+            assert result.results == []
         assert attempts == [
             "mcp.exa.ai",
             "api.keenable.ai",
@@ -168,7 +170,7 @@ def test_repeated_failures_back_off_and_honor_retry_after(monkeypatch):
         transport = httpx2.MockTransport(respond)
         async with httpx2.AsyncClient(transport=transport) as client:
             ring = SearchRing(client)
-            for now in (100, 160, 220, 280, 700):
+            for now in (100, 160, 220, 280, 700):  # noqa: B007 -- moves the clock
                 with pytest.raises(ProviderError, match="temporarily unavailable"):
                     await ring.search("python", 1)
 
@@ -195,7 +197,7 @@ def test_invalid_input_does_not_trip_circuits_or_retry():
         async with httpx2.AsyncClient(transport=transport) as client:
             ring = SearchRing(client)
             for query, limit in [(" ", 5), ("python", 11)]:
-                with pytest.raises(ValueError):
+                with pytest.raises(ValueError, match="non-empty search query"):
                     await ring.search(query, limit)
             for _ in range(5):
                 with pytest.raises(ValueError, match="HTTP 400"):

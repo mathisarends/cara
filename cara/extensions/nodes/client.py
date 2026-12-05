@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -71,10 +72,8 @@ class NodeClient:
         headers = {"Authorization": f"Bearer {self._token}"}
         async for connection in connect(self._url, additional_headers=headers):
             logger.info("Connected to Cara at %s", self._url)
-            try:
+            with contextlib.suppress(ConnectionClosed):
                 await self._serve(connection)
-            except* ConnectionClosed:
-                pass
             logger.info("Lost the connection to Cara; reconnecting")
 
     async def _serve(self, connection: ClientConnection) -> None:
@@ -204,10 +203,8 @@ class _SpeakerPlayback:
     async def _announce_playing(self, speaker: AudioOutput, stream: int) -> None:
         await speaker.wait_for_playout()
         playing = SpeakerPlaying(stream=stream)
-        try:
+        with contextlib.suppress(ConnectionClosed):
             await self._connection.send(playing.model_dump_json())
-        except ConnectionClosed:
-            pass
 
     async def _set_volume(self, volume: int) -> None:
         if self._volume_control is not None:

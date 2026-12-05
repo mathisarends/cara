@@ -12,7 +12,12 @@ class _Detector:
         self.calls: list[tuple[bytes, object]] = []
         self.reset_count = 0
 
-    async def process(self, pcm: bytes, *, format: object) -> object:
+    async def process(
+        self,
+        pcm: bytes,
+        *,
+        format: object,  # noqa: A002 -- the keyword detectors are called with
+    ) -> object:
         self.calls.append((pcm, format))
         return next(self._detections)
 
