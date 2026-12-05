@@ -4,6 +4,7 @@ import logging
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from harnessed import Agent, Host, Plugin, StepLimit
@@ -18,6 +19,11 @@ from .audio import (
     OutputSwitching,
     Speaker,
     SwitchableOutput,
+)
+from .extensions.acknowledgement_clips import (
+    AcknowledgementClips,
+    packaged_phrases,
+    voice_name,
 )
 from .extensions.acknowledgements import SpokenAcknowledgements
 from .extensions.automations import (
@@ -70,6 +76,7 @@ from .extensions.progress_updates import ProgressUpdates
 from .extensions.skills import SkillFiles, SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosSettings, SonosSpeaker
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
+from .extensions.thread_continuation import ThreadContinuationJudge
 from .extensions.thread_history import ThreadHistory
 from .extensions.tracing import Tracing, TracingSettings
 from .extensions.voice_recordings import VoiceRecordings
@@ -149,6 +156,8 @@ def create_host() -> Host:
     # The host runs as long as Cara does: her conversations, devices, voice
     # and background jobs. Every session opens on it.
     host_plugins = _present(
+        # Ahead of the conversations, which it would restart by arriving later.
+        _thread_continuation(settings, core.switchable_model),
         core.conversations,
         # Nodes join once the hub listens; their devices exist from the start.
         NodeServer(core.node_hub) if settings.nodes.tokens else None,
@@ -165,7 +174,7 @@ def create_host() -> Host:
         ),
         SpeechToText(),
         TextToSpeech(voice_effect=settings.voice_effect),
-        _acknowledgements(settings, core.switchable_model),
+        _acknowledgements(settings, core.switchable_model, root),
         _speaker_identification(root / "speakers"),
         _voice_recordings(settings),
         SpokenConversation(
@@ -202,11 +211,7 @@ def create_chat_host(options: ChatOptions) -> Host:
     settings = load_settings(root / "cara.yml")
     llms = settings.llms
     if options.model is not None:
-        llms = LlmSettings(
-            default=options.model,
-            models=llms.models,
-            acknowledgements=llms.acknowledgements,
-        )
+        llms = LlmSettings(default=options.model, models=llms.models)
     # Every chat turn is traced, in a Phoenix project apart from the voice turns.
     tracing = TracingSettings(
         endpoint=settings.tracing.endpoint,
@@ -222,8 +227,9 @@ def create_chat_host(options: ChatOptions) -> Host:
     # The archive copied into the chat, without fetching new plays from Spotify.
     listening_settings = ListeningSettings(spotify_poll_minutes=None)
     host_plugins = _present(
+        _thread_continuation(chat_settings, core.switchable_model),
         core.conversations,
-        _acknowledgements(chat_settings, core.switchable_model),
+        _acknowledgements(chat_settings, core.switchable_model, root),
         # Due reminders and finished background tasks start turns in the chat.
         Automations(core.scheduler),
         CameraRecording(chat_settings.camera),
@@ -436,16 +442,39 @@ def _heartbeat(
 
 
 def _acknowledgements(
-    settings: CaraSettings, switchable_model: SwitchableModel
-) -> SpokenAcknowledgements:
+    settings: CaraSettings, switchable_model: SwitchableModel, root: Path
+) -> Plugin:
     language = settings.language
-    acknowledgement_model = settings.llms.acknowledgements
-    if acknowledgement_model is None:
+    acknowledgements = settings.acknowledgements
+    if acknowledgements is None:
         return SpokenAcknowledgements(
             switchable_model, language=language, steering_only=True
         )
-    model = switchable_model.model_for(acknowledgement_model)
-    return SpokenAcknowledgements(model, language=language)
+    model = switchable_model.model_for(acknowledgements.model)
+    match acknowledgements.style:
+        case "phrased":
+            return SpokenAcknowledgements(model, language=language)
+        case "clips":
+            phrases = acknowledgements.phrases
+            if phrases is None:
+                phrases = packaged_phrases(language)
+            if phrases is None:
+                raise ValueError(f"No acknowledgement phrases for {language!r}")
+            # Speech of one voice must never play in another, so each has its own.
+            voice = voice_name(settings.deepgram.tts_model, settings.voice_effect)
+            cache_dir = root / "acknowledgement-clips"
+            return AcknowledgementClips(model, phrases, cache_dir, voice=voice)
+
+
+def _thread_continuation(
+    settings: CaraSettings, switchable_model: SwitchableModel
+) -> ThreadContinuationJudge | None:
+    thread_continuation = settings.thread_continuation
+    if thread_continuation is None:
+        return None
+    model = switchable_model.model_for(thread_continuation.model)
+    ask_after = timedelta(minutes=thread_continuation.ask_after_minutes)
+    return ThreadContinuationJudge(model, ask_after=ask_after)
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:

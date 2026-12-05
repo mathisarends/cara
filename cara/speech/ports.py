@@ -59,7 +59,12 @@ class SpeechSynthesis(Protocol):
         """Get ready to synthesize soon, without waiting for it."""
         ...
 
-    def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]: ...
+    def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
+        """Speak the phrases as raw PCM in ``output_format``.
+
+        A ``PrerenderedPhrase`` that leads the phrases plays its own audio.
+        """
+        ...
 
 
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")

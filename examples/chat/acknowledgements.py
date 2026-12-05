@@ -1,28 +1,36 @@
 """Score Cara's spoken acknowledgements against utterances with a known right answer.
 
-Run it after changing the acknowledgement prompt, with the model that
-``llms.acknowledgements`` names in ``~/.cara/cara.yml``:
+Run it after changing an acknowledgement prompt, with the style and model that
+``acknowledgements`` sets in ``~/.cara/cara.yml``:
 
     uv run --env-file .env python examples/chat/acknowledgements.py --samples 3
 
-Requests that need a tool should get a short sentence that names their detail;
-greetings, small talk, general knowledge and bare replies should get none. An
-acknowledgement that asks a question, or writes digits for numbers the user
-said in words, also counts as wrong.
+``--style clips`` scores the clips style instead of the configured one.
+
+Requests that need a tool should get a short sentence; greetings, small talk,
+general knowledge and bare replies should get none. A phrased acknowledgement
+that asks a question, or writes digits for numbers the user said in words,
+also counts as wrong.
 """
 
 import argparse
 import asyncio
 import re
 import statistics
+import tempfile
 import time
 from pathlib import Path
 
+from harnessed import Plugin
 from harnessed.kernel import Scope
 
+from cara.extensions.acknowledgement_clips import (
+    AcknowledgementClips,
+    packaged_phrases,
+)
 from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.llms import SwitchableModel
-from cara.settings import load_settings
+from cara.settings import AcknowledgementStyle, CaraSettings, load_settings
 from cara.voice import ACKNOWLEDGE, Acknowledge
 
 ACKNOWLEDGED = (
@@ -61,16 +69,40 @@ SILENT = (
 )
 
 
-async def main(samples: int) -> None:
+async def main(samples: int, style: AcknowledgementStyle | None) -> None:
     settings = load_settings(Path.home() / ".cara" / "cara.yml")
-    name = settings.llms.acknowledgements
-    if name is None:
-        raise SystemExit("cara.yml sets no llms.acknowledgements model.")
+    if settings.acknowledgements is None:
+        raise SystemExit("cara.yml turns acknowledgements off.")
+    name = settings.acknowledgements.model
+    style = style or settings.acknowledgements.style
+    # Nothing synthesizes speech here, so the clips stay text and nothing is saved.
+    with tempfile.TemporaryDirectory() as clips_dir:
+        acknowledgements = _acknowledgements(settings, style, Path(clips_dir))
+        results = await _score(acknowledgements, samples)
+    _report(results, f"{name} · {style}")
+
+
+def _acknowledgements(
+    settings: CaraSettings, style: AcknowledgementStyle, clips_dir: Path
+) -> Plugin:
     switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
-    acknowledgement_model = switchable_model.model_for(name)
-    acknowledgements = SpokenAcknowledgements(
-        acknowledgement_model, language=settings.language
+    acknowledgements = settings.acknowledgements
+    if acknowledgements is None:
+        raise SystemExit("cara.yml turns acknowledgements off.")
+    acknowledgement_model = switchable_model.model_for(acknowledgements.model)
+    if style == "phrased":
+        return SpokenAcknowledgements(acknowledgement_model, language=settings.language)
+    phrases = acknowledgements.phrases or packaged_phrases(settings.language)
+    if phrases is None:
+        raise SystemExit("No acknowledgement phrases for the reply language.")
+    return AcknowledgementClips(
+        acknowledgement_model, phrases, clips_dir, voice="text-only"
     )
+
+
+async def _score(
+    acknowledgements: Plugin, samples: int
+) -> list[tuple[str, str | None, float]]:
     async with Scope() as scope:
         await scope.install([acknowledgements], strict=True)
         acknowledge = scope.get(ACKNOWLEDGE)
@@ -82,7 +114,11 @@ async def main(samples: int) -> None:
             for utterance in utterances
             for _ in range(samples)
         ]
-        results = await asyncio.gather(*runs)
+        return await asyncio.gather(*runs)
+
+
+def _report(results: list[tuple[str, str | None, float]], configuration: str) -> None:
+    utterances = [*ACKNOWLEDGED, *SILENT]
     correct = 0
     by_utterance: dict[str, list[str | None]] = {}
     for utterance, sentence, _ in results:
@@ -100,7 +136,7 @@ async def main(samples: int) -> None:
     slowest = max(seconds)
     print(
         f"\n{correct}/{len(results)} right · median {median:.2f} s · "
-        f"slowest {slowest:.2f} s · {name}"
+        f"slowest {slowest:.2f} s · {configuration}"
     )
 
 
@@ -127,5 +163,6 @@ async def _timed(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--style", choices=["phrased", "clips"], default=None)
     arguments = parser.parse_args()
-    asyncio.run(main(arguments.samples))
+    asyncio.run(main(arguments.samples, arguments.style))
