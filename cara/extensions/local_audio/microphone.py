@@ -5,24 +5,27 @@ from collections.abc import AsyncIterator
 
 from cara.audio import AudioInput
 
-from .session import PortAudioSession, pyaudio
+from .portaudio import PortAudio, pyaudio
 
 logger = logging.getLogger(__name__)
 
 _INPUT_OVERFLOW_ERRNOS = (-9988, -9983)
 
 
-class MicrophoneAudioInput(AudioInput):
-    """Continuously captures PCM chunks from a local PortAudio input."""
+class LocalMicrophone(AudioInput):
+    """A microphone of this host, captured continuously through PortAudio.
+
+    ``device_index`` is the PortAudio input device; None is the host's default.
+    """
 
     def __init__(
         self,
+        device_index: int | None = None,
         *,
         sample_rate: int = 16_000,
         channels: int = 1,
         frames_per_chunk: int = 1_280,
-        session: PortAudioSession | None = None,
-        device_index: int | None = None,
+        port_audio: PortAudio | None = None,
     ) -> None:
         if sample_rate <= 0:
             raise ValueError("sample_rate must be positive")
@@ -34,8 +37,7 @@ class MicrophoneAudioInput(AudioInput):
         self._device_index = device_index
         self._channels = channels
         self._frames_per_chunk = frames_per_chunk
-        self._session = PortAudioSession() if session is None else session
-        self._owns_session = session is None
+        self._port_audio = PortAudio() if port_audio is None else port_audio
         self._stream: pyaudio.Stream | None = None
         self._active = False
 
@@ -70,8 +72,7 @@ class MicrophoneAudioInput(AudioInput):
             if stream.is_active():
                 stream.stop_stream()
             stream.close()
-        if self._owns_session:
-            self._session.close()
+        self._port_audio.close()
 
     async def stream_chunks(self) -> AsyncIterator[bytes]:
         if not self._active:
@@ -98,7 +99,7 @@ class MicrophoneAudioInput(AudioInput):
             )
 
     def _open(self) -> pyaudio.Stream:
-        return self._session.open_stream(
+        return self._port_audio.open_stream(
             rate=self._sample_rate,
             channels=self._channels,
             format=pyaudio.paInt16,

@@ -11,6 +11,7 @@ from .extensions.deepgram import DeepgramSettings
 from .extensions.listening_history import ListeningSettings
 from .extensions.local_audio import LocalOutputSettings
 from .extensions.memory import DreamingSettings
+from .extensions.nodes import NodeSettings, NodeSpeakerSettings
 from .extensions.skills import SkillReviewSettings
 from .extensions.sonos import SonosSettings
 from .extensions.tracing import TracingSettings
@@ -22,9 +23,13 @@ from .threads import ThreadSettings
 from .voice import TurnTakingSettings
 
 AnyAudioOutputSettings = Annotated[
-    LocalOutputSettings | SonosSettings, Field(discriminator="type")
+    LocalOutputSettings | SonosSettings | NodeSpeakerSettings,
+    Field(discriminator="type"),
 ]
 BargeInStrategy = Literal["speech", "wake_word"]
+# A microphone of this host by PortAudio input device index, null for the
+# host default, or "node" for the microphone of the node with the same name.
+MicrophoneSource = Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | None
 
 
 class AudioSettings(BaseModel):
@@ -33,9 +38,8 @@ class AudioSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "local"
-    # Microphone ID to PortAudio input device index. Null uses the host default.
     inputs: Annotated[
-        dict[RoomLabel, Annotated[int, Field(ge=0, strict=True)] | None],
+        dict[RoomLabel, MicrophoneSource],
         Field(min_length=1),
     ] = Field(default_factory=lambda: {"local": None})
     outputs: Annotated[tuple[AnyAudioOutputSettings, ...], Field(min_length=1)] = (
@@ -50,9 +54,21 @@ class AudioSettings(BaseModel):
         """How Cara finds each output when she plays music on it, by name."""
         return {output.name: output.music_device for output in self.outputs}
 
+    @property
+    def node_names(self) -> set[str]:
+        """The nodes whose microphone or speaker Cara uses."""
+        microphones = {name for name, source in self.inputs.items() if source == "node"}
+        speakers = {
+            output.name
+            for output in self.outputs
+            if isinstance(output, NodeSpeakerSettings)
+        }
+        return microphones | speakers
+
     @model_validator(mode="after")
     def _check_names(self) -> Self:
-        if len(set(self.inputs.values())) != len(self.inputs):
+        local_inputs = [source for source in self.inputs.values() if source != "node"]
+        if len(set(local_inputs)) != len(local_inputs):
             raise ValueError("audio input device indices must be unique")
         names = [output.name for output in self.outputs]
         duplicates = {name for name in names if names.count(name) > 1}
@@ -80,6 +96,7 @@ class CaraSettings(BaseModel):
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
+    nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
@@ -92,6 +109,15 @@ class CaraSettings(BaseModel):
         default_factory=VoiceRecordingSettings
     )
     tracing: TracingSettings = Field(default_factory=TracingSettings)
+
+    @model_validator(mode="after")
+    def _check_nodes(self) -> Self:
+        unlisted = self.audio.node_names - self.nodes.tokens.keys()
+        if unlisted:
+            raise ValueError(
+                f"nodes without a token in nodes.tokens: {', '.join(sorted(unlisted))}"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_rooms(self) -> Self:

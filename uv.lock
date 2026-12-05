@@ -193,6 +193,7 @@ dependencies = [
     { name = "urllib3" },
     { name = "vocalbin", extra = ["deepgram"] },
     { name = "wakewordkit" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -231,6 +232,7 @@ requires-dist = [
     { name = "urllib3", specifier = ">=2.0" },
     { name = "vocalbin", extras = ["deepgram"], specifier = "==0.9.0" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
+    { name = "websockets", specifier = ">=17.0" },
 ]
 provides-extras = ["speakers"]
 

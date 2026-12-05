@@ -1,4 +1,5 @@
-from contextlib import AsyncExitStack
+from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager
 
 from harnessed import Plugin, PluginScope, needs, observes, tool
 from harnessed.tools import ToolError
@@ -10,11 +11,11 @@ from .buffered_input import BufferedAudioInput
 from .devices import (
     AUDIO_DEVICE_TRANSFORM,
     MICROPHONE_BUFFERS,
-    AudioDeviceFactory,
     AudioDevices,
+    NamedMicrophone,
 )
 from .outputs import SwitchableOutput
-from .ports import AudioOutput
+from .ports import AudioInput, AudioOutput, EchoPresence
 from .settings import AudioOutputSettings
 from .volume import VolumeControl, clamp_volume
 
@@ -30,14 +31,36 @@ _INSTRUCTIONS = (
 
 
 class Devices(Plugin):
-    def __init__(self, device_factory: AudioDeviceFactory) -> None:
+    """Provide Cara's microphones and the output she speaks through.
+
+    ``microphones`` maps each microphone's name to its input; a voice session
+    starts on the first one. ``speech_output`` stays connected for as long as
+    the host runs.
+    """
+
+    def __init__(
+        self,
+        microphones: Mapping[str, AudioInput],
+        speech_output: AbstractAsyncContextManager[AudioOutput],
+    ) -> None:
         super().__init__()
-        self._device_factory = device_factory
+        if not microphones:
+            raise ValueError("Cara needs at least one microphone")
+        self._microphones = microphones
+        self._speech_output = speech_output
 
     async def setup(self, scope: PluginScope) -> None:
-        resources = AsyncExitStack()
-        await scope.enter(resources)
-        devices = await self._device_factory.open(resources)
+        primary, *others = (
+            _named(name, microphone) for name, microphone in self._microphones.items()
+        )
+        output = await scope.enter(self._speech_output)
+        devices = AudioDevices(
+            primary.input,
+            output,
+            echo_presence=primary.echo_presence,
+            microphone_name=primary.name,
+            additional_microphones=tuple(others),
+        )
         scope.provide(AudioDevices, devices)
 
 
@@ -160,3 +183,10 @@ class OutputSwitching(Plugin):
         return AudioOutputChoice(
             name=option.name, description=option.description, selected=selected
         )
+
+
+def _named(name: str, microphone: AudioInput) -> NamedMicrophone:
+    # A microphone that reports its own echo had it cancelled where it was
+    # captured, as on a node with a speaker of its own.
+    echo_presence = microphone if isinstance(microphone, EchoPresence) else None
+    return NamedMicrophone(name, microphone, echo_presence)

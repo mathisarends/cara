@@ -4,10 +4,17 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from doubles import FakeAudioDevices, RecordingAudioOutput
+from doubles import FakeAudioDevices, RecordingAudioOutput, StreamingAudioInput
 from harnessed.kernel import Scope
 
-from cara.audio import AudioFormat, AudioOutput, BufferedAudio, Devices
+from cara.audio import (
+    AudioDevices,
+    AudioFormat,
+    AudioOutput,
+    BufferedAudio,
+    Devices,
+    EchoPresence,
+)
 from cara.extensions.earcons import Earcon, Earcons
 from cara.extensions.echo_cancellation import (
     EchoCancellation,
@@ -26,7 +33,7 @@ _FRAMES = 160
 def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> None:
     async def run() -> None:
         hardware = FakeAudioDevices()
-        devices = Devices(hardware)
+        devices = hardware.plugin()
         buffered = BufferedAudio()
         settings = EchoCancellationSettings()
         cancellation = EchoCancellation(settings)
@@ -38,6 +45,37 @@ def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> No
         async with Scope() as scope:
             await scope.install([devices, buffered, cancellation], strict=True)
             assert isinstance(scope.get(AudioOutput), ReferenceTapOutput)
+
+    asyncio.run(run())
+
+
+class _CleanedWhereCaptured(StreamingAudioInput, EchoPresence):
+    """A microphone that cancels the echo of the speaker next to it itself."""
+
+    @property
+    def echo_confidence(self) -> float:
+        return 0.0
+
+
+def test_only_microphones_that_did_not_cancel_their_own_echo_are_filtered() -> None:
+    plain = StreamingAudioInput()
+    cleaned = _CleanedWhereCaptured()
+    microphones = {"desk": plain, "node": cleaned}
+    devices = Devices(microphones, RecordingAudioOutput())
+    cancellation = EchoCancellation(EchoCancellationSettings())
+
+    async def run() -> None:
+        async with Scope() as scope:
+            await scope.install([devices], strict=True)
+            opened = scope.get(AudioDevices)
+
+            filtered = cancellation(opened)
+
+            assert filtered.input is not plain
+            assert filtered.echo_presence is filtered.input
+            (node,) = filtered.additional_microphones
+            assert node.input is cleaned
+            assert node.echo_presence is cleaned
 
     asyncio.run(run())
 

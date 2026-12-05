@@ -17,7 +17,7 @@ from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, e
 from vocalbin.deepgram import events as deepgram_events
 
 from cara import run_channels
-from cara.audio import BufferedAudio, Devices
+from cara.audio import BufferedAudio
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.deepgram import plugin as deepgram_plugin
 from cara.speech import SpeechToText, TextToSpeech
@@ -205,7 +205,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     )
     button = Button()
     calculator = Calculator()
-    audio_devices = Devices(devices)
+    audio_devices = devices.plugin()
     buffered_audio = BufferedAudio()
     speech_to_text = SpeechToText()
     text_to_speech = TextToSpeech()

@@ -5,9 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-import cara.extensions.local_audio.input as local_module
-from cara.extensions.local_audio import MicrophoneAudioInput
-from cara.extensions.local_audio.session import PortAudioSession, pyaudio
+from cara.extensions.local_audio import LocalMicrophone
+from cara.extensions.local_audio.portaudio import PortAudio, pyaudio
 
 
 class _Stream(Protocol):
@@ -24,35 +23,35 @@ class _Session(Protocol):
 @pytest.mark.parametrize(
     ("create", "message"),
     [
-        (lambda: MicrophoneAudioInput(sample_rate=0), "sample_rate must be positive"),
-        (lambda: MicrophoneAudioInput(channels=0), "channels must be positive"),
+        (lambda: LocalMicrophone(sample_rate=0), "sample_rate must be positive"),
+        (lambda: LocalMicrophone(channels=0), "channels must be positive"),
         (
-            lambda: MicrophoneAudioInput(frames_per_chunk=0),
+            lambda: LocalMicrophone(frames_per_chunk=0),
             "frames_per_chunk must be positive",
         ),
     ],
 )
 def test_rejects_invalid_audio_format(
-    create: Callable[[], MicrophoneAudioInput], message: str
+    create: Callable[[], LocalMicrophone], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
         create()
 
 
 @pytest.mark.parametrize("device_index", [None, 3])
-def test_starts_streams_and_stops_an_injected_session(
+def test_starts_streams_and_stops_releasing_port_audio(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
     device_index: int | None,
 ) -> None:
     stream = stream_factory(b"chunk")
     audio_session.streams.append(stream)
-    microphone = MicrophoneAudioInput(
+    microphone = LocalMicrophone(
+        device_index,
         sample_rate=24_000,
         channels=2,
         frames_per_chunk=480,
-        device_index=device_index,
-        session=cast(PortAudioSession, audio_session),
+        port_audio=cast(PortAudio, audio_session),
     )
 
     async def run() -> None:
@@ -80,11 +79,11 @@ def test_starts_streams_and_stops_an_injected_session(
     ]
     stream.stop_stream.assert_called_once_with()
     stream.close.assert_called_once_with()
-    assert not audio_session.closed
+    assert audio_session.closed
 
 
 def test_streaming_requires_an_active_input() -> None:
-    microphone = MicrophoneAudioInput()
+    microphone = LocalMicrophone()
 
     async def read_one() -> bytes:
         return await anext(microphone.stream_chunks())
@@ -93,15 +92,13 @@ def test_streaming_requires_an_active_input() -> None:
         asyncio.run(read_one())
 
 
-def test_closes_an_owned_session(
+def test_does_not_stop_a_stream_that_already_ended(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
-    monkeypatch,
 ) -> None:
     stream = stream_factory(active=False)
     audio_session.streams.append(stream)
-    monkeypatch.setattr(local_module, "PortAudioSession", lambda: audio_session)
-    microphone = MicrophoneAudioInput()
+    microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
 
     async def run() -> None:
         await microphone.start()
@@ -110,7 +107,7 @@ def test_closes_an_owned_session(
     asyncio.run(run())
 
     stream.stop_stream.assert_not_called()
-    assert audio_session.closed
+    stream.close.assert_called_once_with()
 
 
 def test_recovers_from_input_overflow(
@@ -122,7 +119,7 @@ def test_recovers_from_input_overflow(
     failed_stream = stream_factory(overflow)
     replacement = stream_factory(b"recovered")
     audio_session.streams.extend([failed_stream, replacement])
-    microphone = MicrophoneAudioInput(session=cast(PortAudioSession, audio_session))
+    microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
 
     async def run() -> None:
         await microphone.start()
@@ -141,7 +138,7 @@ def test_propagates_unexpected_read_errors(
     stream_factory: Callable[..., _Stream],
 ) -> None:
     audio_session.streams.append(stream_factory(OSError(5, "device failed")))
-    microphone = MicrophoneAudioInput(session=cast(PortAudioSession, audio_session))
+    microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
 
     async def run() -> None:
         await microphone.start()

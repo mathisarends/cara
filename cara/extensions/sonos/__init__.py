@@ -1,4 +1,4 @@
-from .devices import SonosOutputFactory
 from .settings import SonosSettings
+from .speaker import SonosSpeaker
 
-__all__ = ["SonosOutputFactory", "SonosSettings"]
+__all__ = ["SonosSettings", "SonosSpeaker"]
