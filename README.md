@@ -73,7 +73,30 @@ You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker,
 
    [cara.yml](examples/cara.yml) documents every setting: language, models, audio outputs such as Sonos speakers, threads, reminders, memory and camera. All settings are optional.
 
-3. Start Cara:
+3. Install the integrations your home has. Each is an extra, so a home
+   without Hue lights or a camera does not install their libraries:
+
+   | Extra        | For                                                  |
+   | ------------ | ---------------------------------------------------- |
+   | `camera`     | photos and recordings through the device camera      |
+   | `hue`        | Hue lights that follow Cara's voice                  |
+   | `sonos`      | Sonos speakers as audio outputs                      |
+   | `spotify`    | fetching the listening history from Spotify          |
+   | `recordings` | voice recordings in an S3-compatible store           |
+   | `tracing`    | traces in Phoenix and the turn log                   |
+   | `speakers`   | local speaker identification                         |
+   | `all`        | everything above                                     |
+
+   ```sh
+   uv sync --extra hue --extra sonos   # or: uv sync --all-extras
+   ```
+
+   Camera, Hue and the Spotify fetch turn on when their extra is installed.
+   A Sonos output, voice recordings, tracing or enrolled speakers in
+   `~/.cara` without their extra stop Cara at startup with the command that
+   installs it.
+
+4. Start Cara:
 
    ```sh
    uv run python -m cara
@@ -256,9 +279,15 @@ this version. Pending work resumes after a restart.
 
 ## Development
 
+The tests and type checkers cover every integration, so install all extras:
+
 ```sh
+uv sync --all-extras
 uv run --python 3.14 pytest tests
 ```
+
+`uv run` keeps the extras, while a later `uv sync` without `--all-extras`
+removes them again.
 
 ### Text chat
 

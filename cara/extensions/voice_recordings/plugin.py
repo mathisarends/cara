@@ -2,9 +2,7 @@ import asyncio
 import logging
 import os
 
-import urllib3
 from harnessed import Plugin, PluginScope
-from minio import Minio
 
 from cara.voice import VOICE_RECORDER, VoiceRecording
 
@@ -46,6 +44,10 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
         )
 
     async def setup(self, scope: PluginScope) -> None:
+        # The S3 client comes with the "recordings" extra.
+        import urllib3
+        from minio import Minio
+
         timeout = urllib3.Timeout(
             connect=_CONNECT_TIMEOUT_SECONDS, read=_READ_TIMEOUT_SECONDS
         )

@@ -13,8 +13,9 @@ from cara.extensions.nodes import (
     RemoteMicrophone,
     RemoteSpeaker,
 )
-from cara.extensions.sonos import SonosSettings, SonosSpeaker
+from cara.extensions.sonos import SonosSettings
 from cara.extensions.wake_word import SwitchableWakeWord
+from cara.extras import Extra, require_extra
 from cara.settings import (
     AnyAudioOutputSettings,
     CaraSettings,
@@ -67,6 +68,9 @@ def _speaker(output_settings: AnyAudioOutputSettings, node_hub: NodeHub) -> Spea
         case LocalOutputSettings():
             return LocalSpeaker(output_settings)
         case SonosSettings():
+            require_extra(Extra.SONOS, "Sonos outputs")
+            from cara.extensions.sonos import SonosSpeaker
+
             return SonosSpeaker(output_settings)
         case NodeSpeakerSettings():
             node_link = node_hub.link(output_settings.name)

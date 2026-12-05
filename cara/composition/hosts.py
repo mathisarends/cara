@@ -10,12 +10,10 @@ from cara.extensions.acknowledgements import (
     voice_name,
 )
 from cara.extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
-from cara.extensions.camera import CameraRecording
 from cara.extensions.chat import ChatOptions, ChatTerminal, TextChat
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.earcons import Earcons
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.extensions.hue import HueActivity
 from cara.extensions.listening_history import (
     ListeningHistory,
     ListeningSettings,
@@ -28,6 +26,7 @@ from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.tracing import TracingSettings
 from cara.extensions.voice_recordings import VoiceRecordings
 from cara.extensions.wake_word import WakeWordActivation
+from cara.extras import Extra, installed, require_extra
 from cara.llms import LlmSettings, SwitchableModel
 from cara.settings import (
     BargeInStrategy,
@@ -77,7 +76,7 @@ def create_host() -> Host:
         EchoCancellation(echo_settings),
         BufferedAudio(),
         Earcons(sounds_dir=root / "sounds"),
-        HueActivity(root / "hue.yaml"),
+        _hue_activity(root / "hue.yaml"),
         Deepgram(
             stt_model=settings.deepgram.stt_model,
             tts_model=settings.deepgram.tts_model,
@@ -100,14 +99,14 @@ def create_host() -> Host:
         _barge_in(settings.audio.barge_in),
         *automations.host_plugins,
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
-        CameraRecording(settings.camera),
+        _camera_recording(settings),
         VoiceTurns(room_routing=devices.rooms),
         SkillReview(
             skill_reviewer,
             settings.skill_review,
             root / "skill-review" / "positions.json",
         ),
-        ListeningHistory(listening_store, settings.listening_history),
+        ListeningHistory(listening_store, _listening_settings(settings)),
         # Voice turns and functions marked as traced outside the sessions.
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
     ]
@@ -126,11 +125,12 @@ def create_chat_host(options: ChatOptions) -> Host:
     llms = settings.llms
     if options.model is not None:
         llms = LlmSettings(default=options.model, models=llms.models)
-    # Every chat turn is traced, in a Phoenix project apart from the voice turns.
+    # Every chat turn is traced, in a Phoenix project apart from the voice
+    # turns, as long as the "tracing" extra is installed.
     tracing = TracingSettings(
         endpoint=settings.tracing.endpoint,
         project=f"{settings.tracing.project}-chat",
-        turn_log=True,
+        turn_log=installed(Extra.TRACING),
     )
     chat_settings = settings.model_copy(update={"llms": llms, "tracing": tracing})
     terminal = ChatTerminal(options.messages, interactive=options.interactive)
@@ -153,7 +153,7 @@ def create_chat_host(options: ChatOptions) -> Host:
         _acknowledgements(chat_settings, workspace.model, root),
         # Due reminders and finished background tasks start turns in the chat.
         *automations.host_plugins,
-        CameraRecording(chat_settings.camera),
+        _camera_recording(chat_settings),
         ListeningHistory(listening_store, listening_settings),
         text_chat,
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
@@ -191,13 +191,41 @@ def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:
     # Recognizing who speaks needs speakers enrolled with the speakers CLI.
     if not (speakers / DATABASE_FILENAME).is_file():
         return None
+    require_extra(Extra.SPEAKERS, "speaker identification")
     return SpeakerIdentification(speakers)
 
 
 def _voice_recordings(settings: CaraSettings) -> VoiceRecordings | None:
     if settings.voice_recordings.endpoint is None:
         return None
+    require_extra(Extra.RECORDINGS, "voice recordings")
     return VoiceRecordings(settings.voice_recordings)
+
+
+def _hue_activity(rules_path: Path) -> Plugin | None:
+    # Homes without Hue lights leave out the "hue" extra.
+    if not installed(Extra.HUE):
+        return None
+    from cara.extensions.hue import HueActivity
+
+    return HueActivity(rules_path)
+
+
+def _camera_recording(settings: CaraSettings) -> Plugin | None:
+    # Without the "camera" extra Cara has no eyes; build_conversations then
+    # leaves out the camera tools as well.
+    if not installed(Extra.CAMERA):
+        return None
+    from cara.extensions.camera import CameraRecording
+
+    return CameraRecording(settings.camera)
+
+
+def _listening_settings(settings: CaraSettings) -> ListeningSettings:
+    # Without the "spotify" extra Cara keeps the archive but fetches no new plays.
+    if installed(Extra.SPOTIFY):
+        return settings.listening_history
+    return ListeningSettings(spotify_poll_minutes=None)
 
 
 def _barge_in(strategy: BargeInStrategy) -> Plugin:

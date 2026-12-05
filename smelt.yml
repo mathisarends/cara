@@ -28,6 +28,7 @@ architecture:
   shared:
     - cara.agent
     - cara.audio
+    - cara.extras
     - cara.file_changes
     - cara.llms
     - cara.providers

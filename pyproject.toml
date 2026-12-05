@@ -4,35 +4,53 @@ version = "0.1.0"
 description = "Cara voice agent with configurable plugins."
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "harnessed[mcp,openai,otel,skills]==0.34.0",
+    "harnessed[mcp,openai,skills]==0.34.0",
     "vocalbin[deepgram]==0.10.0",
     "numpy>=2.4.6",
     "onnxruntime>=1.24.3",
     "pyaudio>=0.2.14; sys_platform != 'win32' or python_version < '3.14'",
     "pyaudiowpatch>=0.2.12.9; sys_platform == 'win32' and python_version >= '3.14'",
     "pydantic>=2.7.0",
-    "sonosify>=0.6.0",
     "wakewordkit>=0.4.0",
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
     "tzlocal>=5.4.5",
     "pywebrtc-audio>=0.2,<0.3",
-    "hueify[cli,entertainment]>=0.9.0",
     "pyyaml>=6.0.4",
     "aiosqlite>=0.22.1",
     "croniter>=6.0.0",
-    "opencv-python-headless>=4.12",
-    "spotifyify>=0.9.0",
-    "minio>=7.2",
-    "urllib3>=2.0",
     "rich>=15.0.0",
     "websockets>=17.0",
     "ruamel-yaml>=0.19.1",
 ]
 
+# Integrations that only some homes have. cara/extras.py names the module each
+# one brings, so Cara can tell whether it is installed.
 [project.optional-dependencies]
+camera = [
+    "opencv-python-headless>=4.12",
+]
+hue = [
+    "hueify[cli,entertainment]>=0.9.0",
+]
+recordings = [
+    "minio>=7.2",
+    "urllib3>=2.0",
+]
+sonos = [
+    "sonosify>=0.6.0",
+]
 speakers = [
     "sherpa-onnx>=2.0.3,<3",
+]
+spotify = [
+    "spotifyify>=0.9.0",
+]
+tracing = [
+    "harnessed[otel]==0.34.0",
+]
+all = [
+    "cara[camera,hue,recordings,sonos,speakers,spotify,tracing]",
 ]
 
 [build-system]

@@ -7,7 +7,6 @@ from harnessed import Plugin, PluginScope, needs, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
-from .listening import ListeningRecorder
 from .models import ListeningProfile, Play
 from .profiles import listening_profile
 from .settings import ListeningSettings
@@ -45,6 +44,9 @@ class ListeningHistory(Plugin):
         poll_interval = self._settings.spotify_poll_interval
         if poll_interval is None:
             return
+        # Fetching plays needs the "spotify" extra; the archive works without it.
+        from .listening import ListeningRecorder
+
         recorder = ListeningRecorder(self._listening_store, poll_interval)
         task = asyncio.create_task(recorder.run(), name="listening-history")
         task.add_done_callback(_report_failure)

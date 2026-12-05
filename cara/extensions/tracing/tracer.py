@@ -2,14 +2,9 @@ import os
 import re
 from pathlib import Path
 
-from harnessed.integrations.opentelemetry import ContentCapture, OpenTelemetryTracer
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import SpanLimits, TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from harnessed import Plugin
 
 from .settings import TracingSettings
-from .turn_log import TurnLog
 
 
 class Tracing:
@@ -23,6 +18,17 @@ class Tracing:
     """
 
     def __init__(self, settings: TracingSettings, traces_directory: Path) -> None:
+        # OpenTelemetry comes with the "tracing" extra, so only a traced Cara
+        # loads it.
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+            OTLPSpanExporter,
+        )
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import SpanLimits, TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+        from .turn_log import TurnLog
+
         resource = Resource.create(
             {
                 "service.name": _SERVICE_NAME,
@@ -44,8 +50,13 @@ class Tracing:
             turn_log_export = BatchSpanProcessor(turn_log)
             self._tracer_provider.add_span_processor(turn_log_export)
 
-    def agent_tracer(self) -> OpenTelemetryTracer:
+    def agent_tracer(self) -> Plugin:
         """A session plugin that traces every model call with its full context."""
+        from harnessed.integrations.opentelemetry import (
+            ContentCapture,
+            OpenTelemetryTracer,
+        )
+
         secrets = _environment_secrets()
         content_capture = ContentCapture.redacted(*secrets)
         return OpenTelemetryTracer(
@@ -57,8 +68,10 @@ class Tracing:
             max_span_attributes=_MAX_SPAN_ATTRIBUTES,
         )
 
-    def runtime_tracer(self) -> OpenTelemetryTracer:
+    def runtime_tracer(self) -> Plugin:
         """A runtime plugin that traces the voice turns and what runs outside sessions."""
+        from harnessed.integrations.opentelemetry import OpenTelemetryTracer
+
         return OpenTelemetryTracer(
             tracer_provider=self._tracer_provider,
             max_span_attributes=_MAX_SPAN_ATTRIBUTES,

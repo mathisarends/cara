@@ -8,7 +8,6 @@ from harnessed.plugins import Filesystem, LocalWorkspace, Shell
 from cara.agent import Conversations
 from cara.audio import OutputSwitching
 from cara.extensions.bundles import BundleLibrary, Bundles
-from cara.extensions.camera import Camera
 from cara.extensions.clock import Clock
 from cara.extensions.guardrails import ReadBeforeOverwrite
 from cara.extensions.language import Language
@@ -21,6 +20,7 @@ from cara.extensions.tracing import Tracing
 from cara.extensions.wake_word import WakeWordSwitching
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
+from cara.extras import Extra, installed, require_extra
 from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Situation, SituationalAwareness
@@ -50,15 +50,21 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
     # Skills are workspace folders that Cara maintains through skill_manage and
     # the background review. Harnessed rejects a missing skill folder, so an
     # empty workspace starts with an empty one.
-    skills = root / "skills"
-    skills.mkdir(parents=True, exist_ok=True)
-    skill_files = SkillFiles(skills, root / "skill-review" / "versions")
-    tracing = None
+    skills_dir = root / "skills"
+    skills_dir.mkdir(parents=True, exist_ok=True)
+    skill_files = SkillFiles(skills_dir, root / "skill-review" / "versions")
+    workspace_tracing = None
     if settings.tracing.enabled:
-        tracing = Tracing(settings.tracing, root / "traces")
+        require_extra(Extra.TRACING, "tracing")
+        workspace_tracing = Tracing(settings.tracing, root / "traces")
 
     return ConversationWorkspace(
-        root, switchable_model, thread_store, memory_notes, skill_files, tracing
+        root,
+        switchable_model,
+        thread_store,
+        memory_notes,
+        skill_files,
+        workspace_tracing,
     )
 
 
@@ -72,9 +78,9 @@ def build_conversations(
     situation = Situation()
     # Bundles package skills, MCP servers and plugins that Cara can enable
     # while she runs; the enabled ones return in every conversation.
-    bundles = root / "bundles"
-    bundles.mkdir(exist_ok=True)
-    bundle_library = BundleLibrary(bundles, root / "bundles.yaml")
+    bundles_dir = root / "bundles"
+    bundles_dir.mkdir(exist_ok=True)
+    bundle_library = BundleLibrary(bundles_dir, root / "bundles.yaml")
     instructions = None
     if devices.rooms is not None:
         instructions = devices.rooms.instructions(settings.audio.music_devices)
@@ -103,7 +109,7 @@ def build_conversations(
     ]
     # The memory files change, so they come last and keep the prompt before
     # them cacheable.
-    memory = Memory(root)
+    memory_plugin = Memory(root)
     step_limit = StepLimit(max_steps=32)
     plugins: list[Plugin | None] = [
         step_limit,
@@ -114,11 +120,11 @@ def build_conversations(
         WakeWordSwitching(devices.wake_word, devices.settings_file),
         OutputSwitching(devices.output, room_routing_enabled=devices.rooms is not None),
         ProgressUpdates(),
-        Camera(),
+        _camera(),
         ThreadHistory(),
         *automation_tools,
         RoomAnnouncements(devices.rooms) if devices.rooms is not None else None,
-        memory,
+        memory_plugin,
     ]
     conversation_plugins = present_plugins(plugins)
     conversation_agent = Agent(
@@ -132,3 +138,13 @@ def build_conversations(
         thread_store=workspace.threads,
         thread_settings=settings.threads,
     )
+
+
+def _camera() -> Plugin | None:
+    # The camera tools look through the camera the host's CameraRecording
+    # opens, which needs the "camera" extra.
+    if not installed(Extra.CAMERA):
+        return None
+    from cara.extensions.camera import Camera
+
+    return Camera()

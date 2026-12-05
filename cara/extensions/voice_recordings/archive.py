@@ -1,12 +1,15 @@
 import io
 import wave
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-from minio import Minio
 from pydantic import BaseModel
 
 from cara.voice import RecordingRole, VoiceRecording
+
+if TYPE_CHECKING:
+    from minio import Minio
 
 
 class RecordingMetadata(BaseModel):
