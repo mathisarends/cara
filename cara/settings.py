@@ -19,7 +19,6 @@ from .extensions.memory import DreamingSettings
 from .extensions.nodes import NodeSettings, NodeSpeakerSettings
 from .extensions.skills import SkillReviewSettings
 from .extensions.sonos import SonosSettings
-from .extensions.thread_continuation import ThreadContinuationSettings
 from .extensions.tracing import TracingSettings
 from .extensions.voice_recordings import VoiceRecordingSettings
 from .extensions.wake_word import WakeWordSettings
@@ -147,8 +146,6 @@ class CaraSettings(BaseModel):
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
-    # None leaves the choice of thread to the time limits in threads.
-    thread_continuation: ThreadContinuationSettings | None = None
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     codex: CodexSettings = Field(default_factory=CodexSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
@@ -163,25 +160,19 @@ class CaraSettings(BaseModel):
     @model_validator(mode="after")
     def _check_quick_models(self) -> Self:
         acknowledgements = self.acknowledgements
-        if acknowledgements is not None:
-            self.llms.check_quick_model(acknowledgements.model, "acknowledgements")
-            if (
-                acknowledgements.style == "clips"
-                and acknowledgements.phrases is None
-                and packaged_phrases(self.language) is None
-            ):
-                languages = ", ".join(packaged_languages())
-                raise ValueError(
-                    "Cara has no stock phrases for the reply language "
-                    f"{self.language!r}; set language to one of {languages}, "
-                    "or list acknowledgements.phrases"
-                )
-        thread_continuation = self.thread_continuation
-        if thread_continuation is not None:
-            self.llms.check_quick_model(
-                thread_continuation.model, "thread_continuation"
-            )
-        return self
+        if acknowledgements is None:
+            return self
+        self.llms.check_quick_model(acknowledgements.model, "acknowledgements")
+        if acknowledgements.style != "clips" or acknowledgements.phrases is not None:
+            return self
+        if packaged_phrases(self.language) is not None:
+            return self
+        languages = ", ".join(packaged_languages())
+        raise ValueError(
+            "Cara has no stock phrases for the reply language "
+            f"{self.language!r}; set language to one of {languages}, "
+            "or list acknowledgements.phrases"
+        )
 
     @model_validator(mode="after")
     def _check_nodes(self) -> Self:

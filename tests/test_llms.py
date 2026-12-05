@@ -135,14 +135,6 @@ def test_quick_decisions_need_a_listed_model_that_can_skip_reasoning():
         CaraSettings.model_validate(
             {"llms": models, "acknowledgements": {"model": "sol"}}
         )
-    with pytest.raises(ValidationError, match="thread_continuation model 'luna'"):
-        CaraSettings.model_validate(
-            {
-                "llms": models,
-                "acknowledgements": None,
-                "thread_continuation": {"model": "luna"},
-            }
-        )
 
 
 def test_a_switch_changes_the_model_its_context_window_and_compaction():

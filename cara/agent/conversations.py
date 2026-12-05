@@ -1,7 +1,7 @@
-from harnessed import Agent, AgentBinder, Host, Plugin, PluginScope, needs, observes
+from harnessed import Agent, AgentBinder, Host, Plugin, PluginScope, needs
 from harnessed.kernel import Emit
 
-from cara.threads import THREAD_CONTINUATION, ThreadSettings, ThreadStore
+from cara.threads import ThreadSettings, ThreadStore
 
 from .isolated import IsolatedTurns
 from .live_thread import LiveThread
@@ -29,13 +29,9 @@ class Conversations(Plugin):
 
     ``conversation`` answers the user and runs the turns no thread records.
     Every session opens on the host, so its plugins find the host's services.
-    A plugin that provides ``THREAD_CONTINUATION`` judges whether a prompt
-    continues the latest thread; install it first, since its arrival restarts
-    this plugin.
     """
 
     _agent_binder = needs(AgentBinder)
-    _thread_continuation = observes(THREAD_CONTINUATION)
 
     def __init__(
         self,
@@ -55,10 +51,7 @@ class Conversations(Plugin):
             scope.provide(ThreadStore, self._thread_store)
         conversation = self._agent_binder.bind(self._conversation)
         live_thread = LiveThread(
-            conversation,
-            self._thread_store,
-            self._thread_settings,
-            thread_continuation=self._thread_continuation,
+            conversation, self._thread_store, self._thread_settings
         )
         scope.effect(live_thread.close)
         scope.provide(LiveThread, live_thread)

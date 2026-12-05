@@ -4,7 +4,6 @@ import logging
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
 from pathlib import Path
 
 from harnessed import Agent, Host, Plugin, StepLimit
@@ -76,7 +75,6 @@ from .extensions.progress_updates import ProgressUpdates
 from .extensions.skills import SkillFiles, SkillReview, SkillReviewer, WorkspaceSkills
 from .extensions.sonos import SonosSettings, SonosSpeaker
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
-from .extensions.thread_continuation import ThreadContinuationJudge
 from .extensions.thread_history import ThreadHistory
 from .extensions.tracing import Tracing, TracingSettings
 from .extensions.voice_recordings import VoiceRecordings
@@ -156,8 +154,6 @@ def create_host() -> Host:
     # The host runs as long as Cara does: her conversations, devices, voice
     # and background jobs. Every session opens on it.
     host_plugins = _present(
-        # Ahead of the conversations, which it would restart by arriving later.
-        _thread_continuation(settings, core.switchable_model),
         core.conversations,
         # Nodes join once the hub listens; their devices exist from the start.
         NodeServer(core.node_hub) if settings.nodes.tokens else None,
@@ -228,7 +224,6 @@ def create_chat_host(options: ChatOptions) -> Host:
     # The archive copied into the chat, without fetching new plays from Spotify.
     listening_settings = ListeningSettings(spotify_poll_minutes=None)
     host_plugins = _present(
-        _thread_continuation(chat_settings, core.switchable_model),
         core.conversations,
         _acknowledgements(chat_settings, core.switchable_model, root),
         # Due reminders and finished background tasks start turns in the chat.
@@ -465,17 +460,6 @@ def _acknowledgements(
             voice = voice_name(settings.deepgram.tts_model, settings.voice_effect)
             cache_dir = root / "acknowledgement-clips"
             return AcknowledgementClips(model, phrases, cache_dir, voice=voice)
-
-
-def _thread_continuation(
-    settings: CaraSettings, switchable_model: SwitchableModel
-) -> ThreadContinuationJudge | None:
-    thread_continuation = settings.thread_continuation
-    if thread_continuation is None:
-        return None
-    model = switchable_model.model_for(thread_continuation.model)
-    ask_after = timedelta(minutes=thread_continuation.ask_after_minutes)
-    return ThreadContinuationJudge(model, ask_after=ask_after)
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:

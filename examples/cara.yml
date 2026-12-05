@@ -198,15 +198,6 @@ threads:
   # Start a new thread once this local time has passed since the last
   # activity, so each morning begins fresh. Quote the time. null disables it.
   day_starts_at: "04:00"
-# Optional. Within those limits, a quick model reads your first words after a
-# pause and starts a new thread when they begin something new, so an exchange
-# that is over does not weigh on the answer. When the model is unsure, slow or
-# fails, the thread goes on. Omit it to decide by the time limits alone.
-# thread_continuation:
-#   # A listed model that allows the reasoning effort none. Default: gpt-6-luna.
-#   model: gpt-6-luna
-#   # Shorter pauses always continue the thread, without asking the model.
-#   ask_after_minutes: 2
 automations:
   # Deliver a reminder that fell due while Cara was not running up to this
   # many hours late; older ones count as missed.
