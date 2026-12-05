@@ -10,9 +10,12 @@ from pathlib import Path
 import numpy as np
 
 from cara.audio import AudioFormat
-from cara.speech import SpeechSynthesis
+from cara.speech import SpeechSynthesis, VoiceEffect
 
 logger = logging.getLogger(__name__)
+
+# Speech that ships with Cara, in one folder per voice named like voice_name.
+RECORDINGS_DIR = Path(__file__).parent / "recordings"
 
 _NON_WORD = re.compile(r"\W+")
 # Enough of the text's hash to tell apart phrases that differ only in punctuation.
@@ -26,16 +29,28 @@ _LEAD_SECONDS = 0.03
 _TAIL_SECONDS = 0.12
 
 
+def voice_name(tts_model: str, voice_effect: VoiceEffect | None) -> str:
+    """Name what synthesized speech sounds like, for the folder of its clips."""
+    if voice_effect is None:
+        return tts_model
+    return f"{tts_model}-{voice_effect}"
+
+
 class ClipLibrary:
     """The speech of each phrase, synthesized once and kept on disk.
 
-    ``folder`` holds one WAV file per phrase, named after its text. It belongs
+    A folder holds one WAV file per phrase, named after its text, and belongs
     to one voice: speech made by another voice or effect must go elsewhere.
+    Speech found in a ``recorded`` folder, such as the recordings that ship
+    with Cara, is used as it is; the rest is synthesized into ``store``.
     """
 
-    def __init__(self, folder: Path, phrases: Sequence[str]) -> None:
-        self._folder = folder
+    def __init__(
+        self, phrases: Sequence[str], store: Path, *, recorded: Sequence[Path] = ()
+    ) -> None:
         self._phrases = phrases
+        self._store = store
+        self._recorded = recorded
         self._audio: dict[str, bytes] = {}
 
     def audio(self, phrase: str) -> bytes | None:
@@ -49,23 +64,44 @@ class ClipLibrary:
         Cara synthesizes it with the answer instead.
         """
         audio_format = synthesizer.output_format
+        folders = (*self._recorded, self._store)
         for phrase in self._phrases:
-            path = self._folder / _file_name(phrase)
+            name = _file_name(phrase)
             try:
-                pcm = await asyncio.to_thread(_read_clip, path, audio_format)
+                pcm = await asyncio.to_thread(_found_clip, folders, name, audio_format)
                 if pcm is None:
                     pcm = await _synthesized(synthesizer, phrase)
+                    path = self._store / name
                     await asyncio.to_thread(_write_clip, path, audio_format, pcm)
             except Exception:  # noqa: BLE001 -- any failure leaves just this clip out
                 logger.warning("Could not prepare the clip %r", phrase, exc_info=True)
                 continue
             self._audio[phrase] = pcm
 
+    def remove_others(self) -> list[Path]:
+        """Delete the clips in ``store`` that belong to none of the phrases."""
+        kept = {_file_name(phrase) for phrase in self._phrases}
+        removed = [path for path in self._store.glob("*.wav") if path.name not in kept]
+        for path in removed:
+            path.unlink()
+        return removed
+
 
 def _file_name(phrase: str) -> str:
     slug = _NON_WORD.sub("-", phrase.casefold()).strip("-")
     digest = hashlib.sha256(phrase.encode()).hexdigest()[:_HASH_LENGTH]
     return f"{slug}-{digest}.wav"
+
+
+def _found_clip(
+    folders: Sequence[Path], name: str, audio_format: AudioFormat
+) -> bytes | None:
+    """The PCM of the first usable clip called ``name`` in ``folders``."""
+    for folder in folders:
+        pcm = _read_clip(folder / name, audio_format)
+        if pcm is not None:
+            return pcm
+    return None
 
 
 def _read_clip(path: Path, audio_format: AudioFormat) -> bytes | None:

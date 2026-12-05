@@ -20,7 +20,11 @@ from .audio import (
     Speaker,
     SwitchableOutput,
 )
-from .extensions.acknowledgement_clips import AcknowledgementClips, packaged_phrases
+from .extensions.acknowledgement_clips import (
+    AcknowledgementClips,
+    packaged_phrases,
+    voice_name,
+)
 from .extensions.acknowledgements import SpokenAcknowledgements
 from .extensions.automations import (
     AlarmTools,
@@ -457,11 +461,9 @@ def _acknowledgements(
             if phrases is None:
                 raise ValueError(f"No acknowledgement phrases for {language!r}")
             # Speech of one voice must never play in another, so each has its own.
-            voice = settings.deepgram.tts_model
-            if settings.voice_effect is not None:
-                voice = f"{voice}-{settings.voice_effect}"
-            clips_dir = root / "acknowledgement-clips" / voice
-            return AcknowledgementClips(model, phrases, clips_dir)
+            voice = voice_name(settings.deepgram.tts_model, settings.voice_effect)
+            cache_dir = root / "acknowledgement-clips"
+            return AcknowledgementClips(model, phrases, cache_dir, voice=voice)
 
 
 def _thread_continuation(

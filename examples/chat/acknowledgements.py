@@ -95,7 +95,9 @@ def _acknowledgements(
     phrases = acknowledgements.phrases or packaged_phrases(settings.language)
     if phrases is None:
         raise SystemExit("No acknowledgement phrases for the reply language.")
-    return AcknowledgementClips(acknowledgement_model, phrases, clips_dir)
+    return AcknowledgementClips(
+        acknowledgement_model, phrases, clips_dir, voice="text-only"
+    )
 
 
 async def _score(

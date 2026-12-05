@@ -67,8 +67,10 @@ acknowledgements:
   # phrased: a model writes a short sentence for each request, such as "I'll
   # check the rain.", which is synthesized with the answer.
   # clips: a model only sorts the request, and Cara plays a stock phrase such
-  # as "Let me check." at once. Its speech is synthesized once and kept in
-  # ~/.cara/acknowledgement-clips, one folder per voice. Default: phrased.
+  # as "Let me check." at once. The English phrases ship recorded in
+  # flux-warren-en with the metallic effect; other speech is synthesized once
+  # and kept in ~/.cara/acknowledgement-clips, one folder per voice.
+  # Default: phrased.
   style: phrased
   # The listed model that decides. It runs without reasoning, so it must allow
   # the effort none. Pick the one on the same account as llms.default, e.g.

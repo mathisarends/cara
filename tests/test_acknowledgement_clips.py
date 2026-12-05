@@ -10,9 +10,20 @@ from harnessed.testing import CallbackModel
 from pydantic import ValidationError
 
 from cara.audio import AudioFormat
-from cara.extensions.acknowledgement_clips import AcknowledgementClips, ClipPhrases
+from cara.extensions.acknowledgement_clips import (
+    AcknowledgementClips,
+    ClipPhrases,
+    packaged_phrases,
+    voice_name,
+)
+from cara.extensions.acknowledgement_clips.clips import RECORDINGS_DIR, ClipLibrary
 from cara.settings import CaraSettings
-from cara.speech import SPEECH_SYNTHESIS, PrerenderedPhrase, SpeechSynthesis
+from cara.speech import (
+    SPEECH_SYNTHESIS,
+    PrerenderedPhrase,
+    SpeechSynthesis,
+    VoiceEffect,
+)
 from cara.voice import ACKNOWLEDGE, AcknowledgementOutcome
 from cara.voice.acknowledgement import acknowledged_phrases
 
@@ -20,15 +31,15 @@ _PHRASES = ClipPhrases(
     action=("On it.",), lookup=("Let me check.",), correction=("Got it.",)
 )
 _SAMPLE_RATE = AudioFormat().sample_rate
+_VOICE = "test-voice"
 
 
 class _ToneSynthesizer:
     """Speaks each phrase as a tone as long as its text, framed in half a second
     of silence, and notes every phrase it spoke."""
 
-    output_format = AudioFormat()
-
-    def __init__(self) -> None:
+    def __init__(self, sample_rate: int = _SAMPLE_RATE) -> None:
+        self.output_format = AudioFormat(sample_rate=sample_rate)
         self.synthesized: list[str] = []
 
     def warm_up(self) -> None:
@@ -65,7 +76,9 @@ def test_the_model_only_sorts_the_request_into_a_kind_of_stock_phrase(
     tmp_path: Path, written: str, acknowledgement: str | None
 ) -> None:
     async def run() -> str | None:
-        plugins = [AcknowledgementClips(_answering(written), _PHRASES, tmp_path)]
+        plugins = [
+            AcknowledgementClips(_answering(written), _PHRASES, tmp_path, voice=_VOICE)
+        ]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
             return await scope.get(ACKNOWLEDGE)("Wie wird das Wetter morgen?")
@@ -80,7 +93,9 @@ def test_a_label_written_twice_in_two_text_parts_counts_once(tmp_path: Path) -> 
         yield ModelChunk(text="lookup", text_part=TextPartRef(1, TextPurpose.ANSWER))
 
     async def run() -> str | None:
-        plugins = [AcknowledgementClips(CallbackModel(write), _PHRASES, tmp_path)]
+        plugins = [
+            AcknowledgementClips(CallbackModel(write), _PHRASES, tmp_path, voice=_VOICE)
+        ]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
             return await scope.get(ACKNOWLEDGE)("Wie wird das Wetter morgen?")
@@ -94,7 +109,11 @@ def test_a_correction_is_acknowledged_without_asking_the_model(tmp_path: Path) -
         yield ModelChunk(text="")
 
     async def run() -> str | None:
-        plugins = [AcknowledgementClips(CallbackModel(refuse), _PHRASES, tmp_path)]
+        plugins = [
+            AcknowledgementClips(
+                CallbackModel(refuse), _PHRASES, tmp_path, voice=_VOICE
+            )
+        ]
         async with asyncio.timeout(5), Scope() as scope:
             await scope.install(plugins, strict=True)
             return await scope.get(ACKNOWLEDGE)("Nur direkte.", steering=True)
@@ -117,6 +136,22 @@ def test_stock_phrases_are_synthesized_once_and_then_played_from_disk(
     # Only a short margin of the silence around the speech remains.
     trimmed = _silence(0.03) + _tone("Got it.") + _silence(0.12)
     assert first.audio == later.audio == trimmed
+
+
+def test_the_shipped_recordings_speak_every_english_stock_phrase(
+    tmp_path: Path,
+) -> None:
+    phrases = packaged_phrases("en")
+    assert phrases is not None
+    recorded = RECORDINGS_DIR / voice_name("flux-warren-en", VoiceEffect.METALLIC)
+    clip_library = ClipLibrary(phrases.all(), tmp_path, recorded=(recorded,))
+    # Cara's text to speech speaks at 24 kHz.
+    synthesizer = _ToneSynthesizer(sample_rate=24_000)
+
+    asyncio.run(clip_library.render(synthesizer))
+
+    assert synthesizer.synthesized == []
+    assert all(clip_library.audio(phrase) for phrase in phrases.all())
 
 
 def test_a_recorded_acknowledgement_keeps_its_speech_ahead_of_the_answer() -> None:
@@ -169,7 +204,7 @@ async def _recorded_correction(
     """The correction's acknowledgement once its speech is ready, rendered last."""
     plugins = [
         _Speech(synthesizer),
-        AcknowledgementClips(_answering("skip"), _PHRASES, clips_dir),
+        AcknowledgementClips(_answering("skip"), _PHRASES, clips_dir, voice=_VOICE),
     ]
     async with asyncio.timeout(5), Scope() as scope:
         await scope.install(plugins, strict=True)

@@ -12,7 +12,7 @@ from cara.llms import classify
 from cara.speech import SPEECH_SYNTHESIS, PrerenderedPhrase
 from cara.voice import ACKNOWLEDGE, ACKNOWLEDGEMENT_RAW_TEXT, ACKNOWLEDGEMENT_VERDICT
 
-from .clips import ClipLibrary
+from .clips import RECORDINGS_DIR, ClipLibrary
 from .phrases import ClipKind, ClipPhrases
 
 _INSTRUCTIONS = (
@@ -50,20 +50,30 @@ class AcknowledgementClips(Plugin):
 
     A quick model only sorts the utterance into a kind of request, and Cara
     plays one of that kind's phrases at once, without waiting for synthesis.
-    A correction needs no model at all. Until a phrase's speech is ready, and
-    where nothing synthesizes speech, such as the text chat, the phrase is
-    handed on as text.
+    A correction needs no model at all.
+
+    ``voice`` names the voice the phrases are spoken in, as ``voice_name``
+    makes it. Its recordings that ship with Cara play as they are; any other
+    phrase is synthesized once into ``cache_dir``. Until a phrase's speech is
+    ready, and where nothing synthesizes speech, such as the text chat, the
+    phrase is handed on as text.
     """
 
     _synthesis = observes(SPEECH_SYNTHESIS)
 
     def __init__(
-        self, classification_model: Model, phrases: ClipPhrases, clips_dir: Path
+        self,
+        classification_model: Model,
+        phrases: ClipPhrases,
+        cache_dir: Path,
+        *,
+        voice: str,
     ) -> None:
         super().__init__()
         self._classification_model = classification_model
         self._phrases = phrases
-        self._clips_dir = clips_dir
+        self._cache_dir = cache_dir
+        self._voice = voice
 
     async def setup(self, scope: PluginScope) -> None:
         # Keep the provider's HTTP connection pool warm between utterances.
@@ -71,7 +81,9 @@ class AcknowledgementClips(Plugin):
             await scope.enter(self._classification_model)
         self._last_phrase: str | None = None
         all_phrases = self._phrases.all()
-        self._clip_library = ClipLibrary(self._clips_dir, all_phrases)
+        store = self._cache_dir / self._voice
+        recorded = RECORDINGS_DIR / self._voice
+        self._clip_library = ClipLibrary(all_phrases, store, recorded=(recorded,))
         self._rendering: asyncio.Task[None] | None = None
         if self._synthesis is not None:
             rendering = self._clip_library.render(self._synthesis)
