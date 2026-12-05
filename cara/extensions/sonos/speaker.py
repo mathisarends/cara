@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from time import monotonic
 from types import TracebackType
 from typing import Self
 
@@ -30,6 +31,11 @@ _MIN_CLIP_DURATION_SECONDS = 1.5
 _MAX_CLIP_VOLUME = 100
 # Sonos restores playback on expiry even if Cara disconnects mid-turn.
 _DUCK_SECONDS = 12
+# Sonos cuts off a clip whose stream stops growing, as it does while the model
+# still works on the answer after a stock acknowledgement. Silence keeps this
+# much audio ahead of playout, which is also the most it delays late speech.
+_GAP_FILL_LEAD_SECONDS = 0.3
+_GAP_FILL_INTERVAL_SECONDS = 0.1
 
 
 class SonosSpeaker(Speaker, VolumeControl):
@@ -51,6 +57,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         self._pcm_bytes = 0
         self._active = False
         self._playback_task: asyncio.Task[None] | None = None
+        self._gap_filling: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> Self:
         if self._sonos_client is None:
@@ -141,6 +148,8 @@ class SonosSpeaker(Speaker, VolumeControl):
         await stream.write(
             streaming_wav_header(sample_rate, channels, _BYTES_PER_SAMPLE)
         )
+        gap_filling = self._fill_gaps(stream, sample_rate, frame_size)
+        self._gap_filling = asyncio.create_task(gap_filling)
 
     async def stop(self) -> None:
         if not self._active:
@@ -166,6 +175,12 @@ class SonosSpeaker(Speaker, VolumeControl):
             await self.clear_buffer()
             return
 
+        # The stream ends here, so nothing may write to it from now on.
+        await self._stop_gap_filling()
+        if self._stream is not stream:
+            # Cleared while the filler stopped, which already aborted the clip.
+            stream.close()
+            return
         await self._pad_to_minimum_duration(stream)
         await stream.end()
         result = await self._wait_for_clip(stream)
@@ -178,6 +193,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         )
 
     async def clear_buffer(self) -> None:
+        await self._stop_gap_filling()
         self._pcm_bytes = 0
         stream, self._stream = self._stream, None
         if stream is not None:
@@ -215,6 +231,41 @@ class SonosSpeaker(Speaker, VolumeControl):
             return
         await stream.write(bytes(minimum - self._pcm_bytes))
         self._pcm_bytes = minimum
+
+    async def _fill_gaps(
+        self, stream: AudioClipStream, sample_rate: int, frame_size: int
+    ) -> None:
+        """Write silence whenever the audio written so far is about to play out.
+
+        Playout starts when Sonos fetches the stream and then runs through the
+        written audio in real time.
+        """
+        bytes_per_second = sample_rate * frame_size
+        try:
+            await stream.wait_until_fetched()
+            playout_started = monotonic()
+            while True:
+                await asyncio.sleep(_GAP_FILL_INTERVAL_SECONDS)
+                written_seconds = self._pcm_bytes / bytes_per_second
+                ahead = playout_started + written_seconds - monotonic()
+                if ahead >= _GAP_FILL_LEAD_SECONDS:
+                    continue
+                missing_seconds = _GAP_FILL_LEAD_SECONDS - max(ahead, 0.0)
+                frames = round(missing_seconds * sample_rate)
+                silence = bytes(frames * frame_size)
+                self._pcm_bytes += len(silence)
+                await stream.write(silence)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Without the filler a long pause may cut the clip off, nothing worse.
+            logger.exception("Could not fill a gap in the Sonos audio clip stream.")
+
+    async def _stop_gap_filling(self) -> None:
+        task, self._gap_filling = self._gap_filling, None
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _wait_for_clip(self, stream: AudioClipStream) -> AudioClip:
         self._playback_task = asyncio.current_task()

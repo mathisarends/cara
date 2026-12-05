@@ -1,6 +1,15 @@
 from typing import Self
 
 
+class PrerenderedAudio(bytes):
+    """Speech that arrives whole, so playback can start it without waiting for more.
+
+    Synthesis streams speech in bursts, which playback buffers to play without
+    gaps. Audio rendered ahead of time is complete at once, and holding it back
+    would only delay it until the next speech arrives.
+    """
+
+
 class PrerenderedPhrase(str):
     """A phrase whose speech was synthesized ahead of time.
 

@@ -28,6 +28,8 @@ class FakeAudioClipStream:
         self.aborted = False
         self.closed = False
         self.fetched = True
+        # Set once Sonos requests the stream and starts playing it.
+        self.requested = asyncio.Event()
         self.finished = asyncio.Event()
         self.status = status
 
@@ -39,6 +41,9 @@ class FakeAudioClipStream:
 
     async def abort(self) -> None:
         self.aborted = True
+
+    async def wait_until_fetched(self) -> None:
+        await self.requested.wait()
 
     def close(self) -> None:
         self.closed = True
@@ -172,6 +177,28 @@ def test_play_chunk_reaches_the_speaker_before_the_response_finishes() -> None:
 
     assert bytes(stream.written) == _HEADER + b"\x01\x00\x02\x00"
     assert not stream.ended
+
+
+def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
+    async def run() -> FakeAudioClipStream:
+        client = FakeSonosClient()
+        output = _output(client)
+        await output.start(sample_rate=_SAMPLE_RATE, channels=1)
+        await output.play_chunk(b"\x01\x00\x02\x00")
+        client.stream.requested.set()
+        # Sonos cuts off a clip whose stream stalls, as while the answer is written.
+        await asyncio.sleep(0.5)
+        await output.play_chunk(b"\x03\x00")
+        return client.stream
+
+    stream = asyncio.run(run())
+
+    pcm = bytes(stream.written)[len(_HEADER) :]
+    assert pcm[:4] == b"\x01\x00\x02\x00"
+    assert pcm[-2:] == b"\x03\x00"
+    assert pcm[4:-2] == bytes(len(pcm) - 6)
+    # At least the half second of the pause stands between the two.
+    assert len(pcm) >= _SAMPLE_RATE
 
 
 def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:
