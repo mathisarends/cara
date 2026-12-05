@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, aclosing
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 from harnessed import Plugin, Session, events, hook
@@ -33,6 +33,19 @@ _WITHDRAWN_NOTICE = (
     "Disregard that message and anything you did for it; their complete "
     "message follows."
 )
+# Observed, so the thread's stored messages stay what was said. An observation
+# follows the message that opens the conversation.
+_CONVERSATION_STARTED = (
+    "A new conversation began with the latest message, at {now:%H:%M on %A}."
+)
+_CONVERSATION_RESUMED = (
+    "A new conversation began with the latest message, at {now:%H:%M on %A}. "
+    "The previous one in this thread ended {pause} ago. Judge by that pause how "
+    "much of it is still on the user's mind: after more than a few minutes, "
+    "take the message as a new request rather than a continuation, go back to "
+    "the earlier messages only where it refers to them, and expect that things "
+    "have changed since."
+)
 
 
 class ThreadState(StrEnum):
@@ -55,6 +68,10 @@ class LiveThread:
     With a store, the live thread continues the latest stored thread unless the
     settings say it is over, so the history survives closed voice conversations
     and restarts. When a turn starts a new thread, the next turn opens it.
+
+    Each time the thread is opened, the model learns that a new conversation
+    begins, what time it is and how long ago the previous one ended, so a
+    continued thread does not read as one unbroken exchange.
     """
 
     def __init__(
@@ -193,10 +210,13 @@ class LiveThread:
             await self.close()
             self._thread_scope = thread_scope
         if self._session is None:
-            manager = await self._open_session()
+            now = datetime.now().astimezone()
+            manager, last_active_at = await self._open_session(now)
             session = await self._resources.enter_async_context(manager)
             # A process that died while a turn was held left its thread paused.
             await session.resume()
+            notice = _conversation_notice(now, last_active_at)
+            session.observe(notice, source="conversation_start")
             tool_gate = _ToolGate(self._tools_released)
             await self._resources.enter_async_context(session.mount(tool_gate))
             note = _AcknowledgementNote(self._acknowledged)
@@ -204,13 +224,26 @@ class LiveThread:
             self._session = session
         return self._session
 
-    async def _open_session(self) -> AbstractAsyncContextManager[Session]:
+    async def _open_session(
+        self, now: datetime
+    ) -> tuple[AbstractAsyncContextManager[Session], datetime | None]:
+        """The session to talk in and, when it continues an exchange, when that ended."""
         store = self._thread_store
         if store is None:
-            return self._agent.session()
-        thread_id = await self._current_thread_id(store)
+            return self._agent.session(), None
+        latest = await store.latest_thread(scope=self._thread_scope)
+        last_active_at = None
+        if latest is None or self._thread_settings.starts_new_thread(
+            latest.last_active_at, now
+        ):
+            thread_id = await store.start_thread(scope=self._thread_scope)
+        else:
+            thread_id = latest.thread_id
+            # A thread without messages, such as one new_thread started, has no past.
+            if latest.message_count:
+                last_active_at = latest.last_active_at
         self._thread_id = thread_id
-        return self._agent.session(id=thread_id, store=store)
+        return self._agent.session(id=thread_id, store=store), last_active_at
 
     async def _begin(
         self, session: Session, prompt: str
@@ -234,15 +267,6 @@ class LiveThread:
                 yield event
         if await self._thread_replaced():
             await self.close()
-
-    async def _current_thread_id(self, store: ThreadStore) -> str:
-        latest = await store.latest_thread(scope=self._thread_scope)
-        now = datetime.now().astimezone()
-        if latest is None or self._thread_settings.starts_new_thread(
-            latest.last_active_at, now
-        ):
-            return await store.start_thread(scope=self._thread_scope)
-        return latest.thread_id
 
     async def _thread_replaced(self) -> bool:
         store = self._thread_store
@@ -397,6 +421,31 @@ class _Turn:
             await self._session.resume()
         finally:
             await asyncio.gather(hold, return_exceptions=True)
+
+
+def _conversation_notice(now: datetime, last_active_at: datetime | None) -> UserMessage:
+    """Tell the model when the conversation begins and how long the thread rested."""
+    if last_active_at is None:
+        return UserMessage(_CONVERSATION_STARTED.format(now=now))
+    pause = _pause_length(now - last_active_at)
+    return UserMessage(_CONVERSATION_RESUMED.format(now=now, pause=pause))
+
+
+def _pause_length(pause: timedelta) -> str:
+    minutes = int(pause.total_seconds() // 60)
+    if minutes < 1:
+        return "less than a minute"
+    if minutes < 60:
+        return _counted(minutes, "minute")
+    hours = round(minutes / 60)
+    if hours < 24:
+        return f"about {_counted(hours, 'hour')}"
+    days = round(hours / 24)
+    return f"about {_counted(days, 'day')}"
+
+
+def _counted(count: int, unit: str) -> str:
+    return f"{count} {unit}" if count == 1 else f"{count} {unit}s"
 
 
 def _requests_with(event: StreamItem[None], message_id: str) -> bool:

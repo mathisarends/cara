@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from harnessed import Agent, Host, Plugin, events, hook, needs, tool
-from harnessed.models import Model
+from harnessed.models import Message, Model, ModelRequest, UserMessage
 
 from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
 from cara.audio import (
@@ -41,6 +41,20 @@ CHUNK = b"\x00\x00" * 1_280
 async def settle() -> None:
     for _ in range(50):
         await asyncio.sleep(0)
+
+
+def is_conversation_notice(message: Message) -> bool:
+    """Whether the live thread wrote ``message`` to say that a conversation began."""
+    return message.text.startswith("A new conversation began")
+
+
+def user_texts(request: ModelRequest) -> list[str]:
+    """The user messages of ``request``, without the note that a conversation began."""
+    return [
+        message.text
+        for message in request.messages
+        if isinstance(message, UserMessage) and not is_conversation_notice(message)
+    ]
 
 
 @dataclass(frozen=True, slots=True)

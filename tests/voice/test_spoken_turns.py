@@ -3,7 +3,13 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import AsyncExitStack, aclosing
 
 import pytest
-from doubles import Calculator, MemoryRecorder, TextSynthesizer, TextTranscriber
+from doubles import (
+    Calculator,
+    MemoryRecorder,
+    TextSynthesizer,
+    TextTranscriber,
+    user_texts,
+)
 from harnessed import Agent, Plugin, hook, tool
 from harnessed.events import InboxAddedEvent, TextDeltaEvent, TurnEndedEvent
 from harnessed.kernel import Scope
@@ -414,7 +420,7 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
         cancelled = asyncio.Event()
 
         async def answer(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
-            messages = [m.text for m in request.messages if isinstance(m, UserMessage)]
+            messages = user_texts(request)
             if messages[-1] == "pause":
                 yield ModelChunk(reasoning="silent", text="Sitzung 1. ")
                 try:
@@ -560,7 +566,7 @@ def test_a_spoken_acknowledgement_is_not_part_of_the_heard_reply(
         answer_released = asyncio.Event()
 
         async def answer(request: ModelRequest) -> AsyncGenerator[ModelChunk]:
-            if request.messages[-1].text == question:
+            if user_texts(request)[-1] == question:
                 await answer_released.wait()
                 yield ModelChunk(text="Heute bleibt es trocken.")
             else:
@@ -629,9 +635,7 @@ def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None
             )
             assert await anext(audio) == backend.BackendAudioEnd(started.turn)
             (request,) = model.requests
-            assert [m.text for m in request.messages if isinstance(m, UserMessage)] == [
-                "Reminder: tea"
-            ]
+            assert user_texts(request) == ["Reminder: tea"]
 
             await voice_backend.playback_completed(started.turn)
             *lifecycle, follow_up = [await anext(updates) for _ in range(4)]

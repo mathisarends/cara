@@ -3,7 +3,7 @@ import json
 from contextlib import aclosing
 from pathlib import Path
 
-from doubles import ScriptedPrompts, cara_host
+from doubles import ScriptedPrompts, cara_host, is_conversation_notice
 from harnessed import Agent, Plugin, tool
 from harnessed.events import TextDeltaEvent
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
@@ -29,6 +29,20 @@ def test_thread_continues_after_restart(tmp_path):
         "Notiert: Lasagne.",
         "Was gibt es heute Abend?",
     ]
+
+
+def test_a_continued_thread_learns_how_long_ago_the_last_conversation_ended(tmp_path):
+    first = ScriptedModel([reply("Notiert: Lasagne.")])
+    returning = ScriptedModel([reply("Lasagne.")])
+
+    _run(first, tmp_path, ALWAYS_CONTINUE, "Heute Abend gibt es Lasagne.")
+    _run(returning, tmp_path, ALWAYS_CONTINUE, "Was gibt es heute Abend?")
+
+    # The first conversation has no past; the second follows it within a minute.
+    (began,) = _conversation_notices(first.requests[0])
+    assert "ended" not in began
+    (_, resumed) = _conversation_notices(returning.requests[0])
+    assert "The previous one in this thread ended less than a minute ago." in resumed
 
 
 def test_a_thread_left_paused_by_a_crash_answers_after_a_restart(tmp_path):
@@ -147,7 +161,17 @@ def _dialogue(request: ModelRequest) -> list[str]:
     return [
         message.text
         for message in request.messages
-        if isinstance(message, UserMessage | AssistantMessage) and message.text
+        if isinstance(message, UserMessage | AssistantMessage)
+        and message.text
+        and not is_conversation_notice(message)
+    ]
+
+
+def _conversation_notices(request: ModelRequest) -> list[str]:
+    return [
+        message.text
+        for message in request.messages
+        if is_conversation_notice(message)
     ]
 
 

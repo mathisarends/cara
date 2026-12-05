@@ -1,14 +1,13 @@
 import asyncio
 from datetime import timedelta
 
-from doubles import cara_host
+from doubles import cara_host, user_texts
 from harnessed.models import (
     AssistantMessage,
     AssistantTextPart,
     ModelResponse,
     TextPartRef,
     TextPurpose,
-    UserMessage,
 )
 from harnessed.testing import ScriptedModel, reply
 
@@ -36,8 +35,5 @@ def test_a_scripted_chat_answers_each_message_and_starts_new_threads(
 
     asyncio.run(asyncio.wait_for(run_channels(host), 10))
 
-    last_turn = [
-        m.text for m in model.requests[1].messages if isinstance(m, UserMessage)
-    ]
-    assert last_turn == ["Danke."]
+    assert user_texts(model.requests[1]) == ["Danke."]
     assert "Ich stelle es ein\nEr steht auf dreißig." in capsys.readouterr().out

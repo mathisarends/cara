@@ -7,7 +7,7 @@ from typing import Self
 from zoneinfo import ZoneInfo
 
 import pytest
-from doubles import ScriptedPrompts, cara_host
+from doubles import ScriptedPrompts, cara_host, is_conversation_notice
 from harnessed import Agent, Service
 from harnessed.models import AssistantMessage, ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
@@ -550,5 +550,7 @@ def _dialogue(request: ModelRequest) -> list[str]:
     return [
         message.text
         for message in request.messages
-        if isinstance(message, UserMessage | AssistantMessage) and message.text
+        if isinstance(message, UserMessage | AssistantMessage)
+        and message.text
+        and not is_conversation_notice(message)
     ]
