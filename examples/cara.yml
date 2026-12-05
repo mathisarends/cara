@@ -75,16 +75,18 @@ audio:
   # speaker cannot be told apart from yours. Default: speech.
   # barge_in: wake_word
   # Optional named microphones. Values are PortAudio input device indices
-  # on this host; null selects the system default. Default: {local: null}.
-  # inputs: {local: null, living_mic: 3}
+  # on this host; null selects the system default. node is the microphone of
+  # the node with that name, see nodes below. Default: {local: null}.
+  # inputs: {local: null, living_mic: 3, buero: node}
   # The output Cara speaks through at startup. She can switch to any listed
   # output with her switch_audio_output tool and change its volume; both
   # last until Cara restarts. Listing outputs replaces the default, which is
   # a single local output.
   default: desk
   # type picks the strategy: local plays through the default sound device of
-  # the host, sonos streams to a Sonos speaker on the local network. name is
-  # how you and Cara refer to the output.
+  # the host, sonos streams to a Sonos speaker on the local network, node
+  # plays through the speaker of the node called name. name is how you and
+  # Cara refer to the output.
   outputs:
     - type: local
       name: desk
@@ -97,6 +99,21 @@ audio:
       # The address Sonos fetches clips from. Set it to the host's LAN address
       # when Cara picks the wrong network interface, such as in a container.
       # local_host: 192.168.1.10
+    # - type: node
+    #   name: buero
+    #   description: Raspberry Pi in the office.
+# Optional. Other devices that lend Cara their microphone and speaker. Each
+# node runs `python -m cara.extensions.nodes ws://<this host>:8765 --name
+# <name>` with its token in CARA_NODE_TOKEN. The hub only listens once a node
+# is listed here.
+# nodes:
+#   # The interface and port the hub listens on. Default: every interface, 8765.
+#   host: 0.0.0.0
+#   port: 8765
+#   # Node name to its token of at least 16 characters. Create one with
+#   # python -c "import secrets; print(secrets.token_urlsafe(32))"
+#   tokens:
+#     buero: replace-with-a-long-random-token
 turn_taking:
   # What Cara does once you have likely finished speaking, before it is
   # certain. off waits for the certain end of your turn. prepare identifies
@@ -140,6 +157,8 @@ deepgram:
 #   wohnzimmer:
 #     name: Wohnzimmer
 #     # microphones: [living_mic]  # Enable together with audio.inputs above.
+#     # A node's microphone and speaker carry the node's name:
+#     # microphones: [buero] with speech_output: buero
 #     speech_output: wohnzimmer
 #     music_output: wohnzimmer
 #     hue_room: Wohnzimmer

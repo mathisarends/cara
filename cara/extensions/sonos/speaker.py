@@ -1,7 +1,9 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from types import TracebackType
+from typing import Self
 
 from sonosify import (
     AudioClip,
@@ -15,7 +17,7 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio import AudioOutput, VolumeControl
+from cara.audio import Speaker, VolumeControl
 
 from .settings import SonosSettings
 
@@ -30,23 +32,48 @@ _MAX_CLIP_VOLUME = 100
 _DUCK_SECONDS = 12
 
 
-class SonosOutput(AudioOutput, VolumeControl):
-    """Streams PCM chunks to the speaker as a single growing Sonos clip."""
+class SonosSpeaker(Speaker, VolumeControl):
+    """A Sonos speaker, which plays speech as a single growing audio clip.
+
+    Entering connects to the speaker at ``settings.ip_address``. Pass
+    ``sonos_client`` to speak through a connection the caller keeps open.
+    """
 
     def __init__(
-        self,
-        *,
-        client: SonosClient,
-        settings: SonosSettings,
+        self, settings: SonosSettings, sonos_client: SonosClient | None = None
     ) -> None:
-        self._client = client
         self._settings = settings
+        self._sonos_client = sonos_client
+        self._connection = AsyncExitStack()
         self._sample_rate: int | None = None
         self._channels: int | None = None
         self._stream: AudioClipStream | None = None
         self._pcm_bytes = 0
         self._active = False
         self._playback_task: asyncio.Task[None] | None = None
+
+    async def __aenter__(self) -> Self:
+        if self._sonos_client is None:
+            # A Sonos client cannot reconnect once closed, so each time the
+            # speaker is entered it gets a new one.
+            sonos_client = SonosClient(self._settings.ip_address)
+            await self._connection.enter_async_context(sonos_client)
+            self._sonos_client = sonos_client
+            self._connection.callback(self._forget_client)
+        return self
+
+    async def __aexit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        await self.stop()
+        await self._connection.aclose()
+
+    @property
+    def settings(self) -> SonosSettings:
+        return self._settings
 
     @property
     def is_playing(self) -> bool:
@@ -168,6 +195,15 @@ class SonosOutput(AudioOutput, VolumeControl):
 
     async def set_volume(self, volume: int) -> None:
         await self._client.set_volume(volume)
+
+    @property
+    def _client(self) -> SonosClient:
+        if self._sonos_client is None:
+            raise RuntimeError("Sonos speaker is not connected.")
+        return self._sonos_client
+
+    def _forget_client(self) -> None:
+        self._sonos_client = None
 
     async def _pad_to_minimum_duration(self, stream: AudioClipStream) -> None:
         """Sonos discards clips that are shorter than roughly a second."""

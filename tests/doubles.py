@@ -2,8 +2,9 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
-from contextlib import AsyncExitStack, aclosing, asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
+from typing import Self
 from uuid import uuid4
 
 from harnessed import Agent, Host, Plugin, events, hook, needs, tool
@@ -11,12 +12,12 @@ from harnessed.models import Model
 
 from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
 from cara.audio import (
-    AudioDeviceFactory,
-    AudioDevices,
     AudioFormat,
     AudioFrame,
     AudioInput,
-    AudioOutput,
+    AudioOutputSettings,
+    Devices,
+    Speaker,
 )
 from cara.speech import FinalTranscript, SpeechDetected
 from cara.threads import ThreadSettings, ThreadStore
@@ -184,14 +185,34 @@ class StreamingAudioInput(AudioInput):
             yield chunk
 
 
-class RecordingAudioOutput(AudioOutput):
-    def __init__(self) -> None:
+class RecordingAudioOutput(Speaker):
+    """A speaker that records what it is asked to play and how it is connected."""
+
+    def __init__(self, name: str = "local") -> None:
+        self._settings = AudioOutputSettings(name=name)
         self.chunks: list[bytes] = []
         self.start_formats: list[tuple[int, int]] = []
         self.finish_calls = 0
         self.clear_calls = 0
         self.stop_calls = 0
+        self.connect_calls = 0
+        self.disconnect_calls = 0
+        # Set to make connecting fail, as for a speaker that is unreachable.
+        self.connect_error: Exception | None = None
         self.ducked = False
+
+    async def __aenter__(self) -> Self:
+        if self.connect_error is not None:
+            raise self.connect_error
+        self.connect_calls += 1
+        return self
+
+    async def __aexit__(self, *_exc_info: object) -> None:
+        self.disconnect_calls += 1
+
+    @property
+    def settings(self) -> AudioOutputSettings:
+        return self._settings
 
     @asynccontextmanager
     async def duck_while_listening(self) -> AsyncGenerator[None]:
@@ -221,13 +242,15 @@ class RecordingAudioOutput(AudioOutput):
         self.clear_calls += 1
 
 
-class FakeAudioDevices(AudioDeviceFactory):
+class FakeAudioDevices:
+    """One microphone and one speaker that the test controls and inspects."""
+
     def __init__(self) -> None:
         self.input = StreamingAudioInput()
         self.output = RecordingAudioOutput()
 
-    async def open(self, resources: AsyncExitStack) -> AudioDevices:
-        return AudioDevices(input=self.input, output=self.output)
+    def plugin(self) -> Devices:
+        return Devices({"local": self.input}, self.output)
 
 
 class ManualActivationSource(ActivationSource):

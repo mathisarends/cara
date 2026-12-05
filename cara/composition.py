@@ -12,12 +12,12 @@ from harnessed.plugins import Filesystem, LocalWorkspace, Shell
 
 from .agent import Conversations, run_channels
 from .audio import (
-    AudioOutputFactory,
+    AudioInput,
     BufferedAudio,
     Devices,
     OutputSwitching,
+    Speaker,
     SwitchableOutput,
-    SwitchableOutputDevices,
 )
 from .extensions.acknowledgements import SpokenAcknowledgements
 from .extensions.automations import (
@@ -55,13 +55,20 @@ from .extensions.listening_history import (
 )
 from .extensions.local_audio import (
     LocalMicrophone,
-    LocalOutputFactory,
     LocalOutputSettings,
+    LocalSpeaker,
 )
 from .extensions.memory import Dreamer, Dreaming, Memory, MemoryNotes, MemoryTool
+from .extensions.nodes import (
+    NodeHub,
+    NodeServer,
+    NodeSpeakerSettings,
+    RemoteMicrophone,
+    RemoteSpeaker,
+)
 from .extensions.progress_updates import ProgressUpdates
 from .extensions.skills import SkillFiles, SkillReview, SkillReviewer, WorkspaceSkills
-from .extensions.sonos import SonosOutputFactory, SonosSettings
+from .extensions.sonos import SonosSettings, SonosSpeaker
 from .extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from .extensions.thread_history import ThreadHistory
 from .extensions.tracing import Tracing, TracingSettings
@@ -74,6 +81,7 @@ from .settings import (
     AnyAudioOutputSettings,
     BargeInStrategy,
     CaraSettings,
+    MicrophoneSource,
     load_settings,
 )
 from .situation import RoomRouting, Situation, SituationalAwareness
@@ -121,12 +129,10 @@ def create_host() -> Host:
     core = _core(root, settings)
     turn_taking = settings.turn_taking
 
-    microphone_factories = {
-        name: LocalMicrophone(index) for name, index in settings.audio.inputs.items()
+    microphones = {
+        name: _microphone(name, source, core.node_hub)
+        for name, source in settings.audio.inputs.items()
     }
-    device_factory = SwitchableOutputDevices(
-        microphone_factories, core.switchable_output
-    )
     echo_settings = EchoCancellationSettings()
     dreamer = Dreamer(
         core.thread_store, core.switchable_model, core.memory_notes, root
@@ -139,7 +145,9 @@ def create_host() -> Host:
     # and background jobs. Every session opens on it.
     host_plugins = _present(
         core.conversations,
-        Devices(device_factory),
+        # Nodes join once the hub listens; their devices exist from the start.
+        NodeServer(core.node_hub) if settings.nodes.tokens else None,
+        Devices(microphones, core.switchable_output),
         EchoCancellation(echo_settings),
         BufferedAudio(),
         Earcons(),
@@ -226,6 +234,7 @@ class _Core:
     conversations: Conversations
     switchable_model: SwitchableModel
     switchable_output: SwitchableOutput
+    node_hub: NodeHub
     room_routing: RoomRouting | None
     thread_store: ThreadStore
     scheduler: Scheduler
@@ -245,11 +254,13 @@ def _core(
     # Collaborators that several plugins share.
     thread_store = ThreadStore(root / "threads.sqlite3")
     switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
-    output_factories = [
-        _audio_output_factory(output_settings)
+    # Other devices join Cara through the hub with their microphone and speaker.
+    node_hub = NodeHub(settings.nodes)
+    speakers = [
+        _speaker(output_settings, node_hub)
         for output_settings in settings.audio.outputs
     ]
-    switchable_output = SwitchableOutput(output_factories, settings.audio.default)
+    switchable_output = SwitchableOutput(speakers, settings.audio.default)
     room_routing = _room_routing(settings, switchable_output)
     automation_store = AutomationStore(root / "automations.sqlite3")
     # Background tasks run on Codex, in folders and worktrees of their own.
@@ -342,6 +353,7 @@ def _core(
         conversations=conversations,
         switchable_model=switchable_model,
         switchable_output=switchable_output,
+        node_hub=node_hub,
         room_routing=room_routing,
         thread_store=thread_store,
         scheduler=scheduler,
@@ -358,14 +370,24 @@ def _present(*plugins: Plugin | None) -> list[Plugin]:
     return [plugin for plugin in plugins if plugin is not None]
 
 
-def _audio_output_factory(
-    output_settings: AnyAudioOutputSettings,
-) -> AudioOutputFactory:
+def _microphone(
+    name: str, source: MicrophoneSource, node_hub: NodeHub
+) -> AudioInput:
+    if source == "node":
+        node_link = node_hub.link(name)
+        return RemoteMicrophone(node_link)
+    return LocalMicrophone(source)
+
+
+def _speaker(output_settings: AnyAudioOutputSettings, node_hub: NodeHub) -> Speaker:
     match output_settings:
         case LocalOutputSettings():
-            return LocalOutputFactory(output_settings)
+            return LocalSpeaker(output_settings)
         case SonosSettings():
-            return SonosOutputFactory(output_settings)
+            return SonosSpeaker(output_settings)
+        case NodeSpeakerSettings():
+            node_link = node_hub.link(output_settings.name)
+            return RemoteSpeaker(output_settings, node_link)
 
 
 def _room_routing(
