@@ -230,7 +230,7 @@ requires-dist = [
     { name = "spotifyify", specifier = ">=0.9.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "urllib3", specifier = ">=2.0" },
-    { name = "vocalbin", extras = ["deepgram"], specifier = "==0.9.0" },
+    { name = "vocalbin", extras = ["deepgram"], specifier = "==0.10.0" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
     { name = "websockets", specifier = ">=17.0" },
 ]
@@ -2138,7 +2138,7 @@ wheels = [
 
 [[package]]
 name = "vocalbin"
-version = "0.9.0"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
@@ -2146,9 +2146,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/25/a2/6d1ae25f62afe0ddbabbf4e60e3259992a29162aff3614a91c2d0243cb30/vocalbin-0.9.0.tar.gz", hash = "sha256:2bc6d6107be6a82a9332cdafe3b2ce7cf6f0b04db72b623cda8c66165353cd2d", size = 254687, upload-time = "2026-12-01T21:29:44.862Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/5c/79c74bc7e1fc63b2e0b090b9487f785d6b87badaa3bd41f724054910ee8e/vocalbin-0.10.0.tar.gz", hash = "sha256:13ee093ebe0897ad7a84782b78ae7c34c519fe09b33f0d70a99de780463f5e9e", size = 257786, upload-time = "2026-12-05T10:28:14.402Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/b0/3863a58eb9e022d66fa0bb3c9ea14a7f749e9563abe81bee8f98b3b60728/vocalbin-0.9.0-py3-none-any.whl", hash = "sha256:97fbeb0e9f6e1288af77d9955f50a4703b19b16389373c0576599560ceaf0a28", size = 97102, upload-time = "2026-12-01T21:29:43.656Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/c1/421f617efc571c3278d884ddc361ac59d5c7913ada6a0ebc0c44bcf0911d/vocalbin-0.10.0-py3-none-any.whl", hash = "sha256:bff2f797d6433686bbb3217cadddc72ca5eb78d526a55db781f402dd749ee0f0", size = 97775, upload-time = "2026-12-05T10:28:13.067Z" },
 ]
 
 [package.optional-dependencies]

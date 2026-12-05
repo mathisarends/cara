@@ -90,8 +90,13 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
 
 
 @pytest.mark.parametrize("share_client", [True, False], ids=["shared", "separate"])
+@pytest.mark.parametrize(
+    ("tts_model", "expected_flush_on"),
+    [("aura-2-viktoria-de", "chunk"), ("flux-janine-de", "end")],
+    ids=["aura", "flux"],
+)
 def test_voice_plugins_stream_only_spoken_text_and_close_devices(
-    monkeypatch, tmp_path, share_client
+    monkeypatch, tmp_path, share_client, tts_model, expected_flush_on
 ):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("DEEPGRAM_API_KEY", raising=False)
@@ -171,9 +176,9 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
 
         def tts(self, *, model, sample_rate, flush_on):
             assert (model, sample_rate, flush_on) == (
-                "aura-2-viktoria-de",
+                tts_model,
                 24_000,
-                "chunk",
+                expected_flush_on,
             )
             return Speaker()
 
@@ -212,7 +217,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     if share_client:
         deepgram = Deepgram(
             stt_model="flux-general-multi",
-            tts_model="aura-2-viktoria-de",
+            tts_model=tts_model,
             language_hints=["de", "en"],
         )
         speech_providers = [deepgram]
@@ -220,7 +225,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         deepgram_stt = Deepgram(
             stt_model="flux-general-multi", language_hints=["de", "en"]
         )
-        deepgram_tts = Deepgram(tts_model="aura-2-viktoria-de")
+        deepgram_tts = Deepgram(tts_model=tts_model)
         speech_providers = [deepgram_stt, deepgram_tts]
     conversation = SpokenConversation(speech_start_timeout_seconds=8.0)
     turns = VoiceTurns()
