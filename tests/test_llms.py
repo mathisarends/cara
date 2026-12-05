@@ -188,7 +188,7 @@ def test_a_request_drops_the_signed_state_of_another_models_answers():
     (sent,) = models["codex-luna"].requests
     assert sent.messages[1] == own_answer
     assert sent.messages[2].provider_state is None
-    assert sent.messages[2].content == "Gewechselt"
+    assert sent.messages[2].text == "Gewechselt"
 
 
 def test_each_request_carries_the_selected_reasoning_effort():

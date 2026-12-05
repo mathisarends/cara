@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from harnessed import Agent
+from harnessed import Agent, StepLimit
 from harnessed.models import Model
 from harnessed.tools.workspace import LocalFileSystem
 from pydantic import BaseModel, Field
@@ -105,8 +105,11 @@ class Dreamer:
         prompt = _prompt(messages, files)
         edits: list[MemoryEdit] = []
         memory_tool = MemoryTool(self._memory_notes, on_edit=edits.append)
+        step_limit = StepLimit(max_steps=32)
         consolidator = Agent(
-            model=self._model, instructions=_INSTRUCTIONS, plugins=[memory_tool]
+            model=self._model,
+            instructions=_INSTRUCTIONS,
+            plugins=[step_limit, memory_tool],
         )
         async with consolidator.session() as session:
             result = await session.run(prompt, output=_DreamReport)

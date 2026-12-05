@@ -1,4 +1,4 @@
-from harnessed import Plugin, SystemPrompt
+from harnessed import Plugin
 
 _INSTRUCTIONS = (
     "You are Cara, a voice assistant at home. The user talks to you and hears "
@@ -27,5 +27,5 @@ _INSTRUCTIONS = (
 class SpokenReplies(Plugin):
     """Tell the model that every reply is spoken aloud, and how to write for the ear."""
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS

@@ -1,7 +1,7 @@
 import json
 from typing import Annotated
 
-from harnessed import Agent, Plugin, tool
+from harnessed import Agent, Plugin, StepLimit, tool
 from harnessed.events import (
     AssistantMessageEvent,
     ToolCallFinishedEvent,
@@ -39,8 +39,11 @@ class SkillReviewer:
             return
         evidence = _Evidence(self._thread_store, thread, lines)
         edits = SkillEdits(self._skill_files)
+        step_limit = StepLimit(max_steps=32)
         reviewer = Agent(
-            model=self._model, instructions=_INSTRUCTIONS, plugins=[edits, evidence]
+            model=self._model,
+            instructions=_INSTRUCTIONS,
+            plugins=[step_limit, edits, evidence],
         )
         prompt = f"Editable skills: {', '.join(names)}\n\n{_excerpt(lines)}"
         async with reviewer.session() as session:

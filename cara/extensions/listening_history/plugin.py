@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from harnessed import Plugin, PluginScope, SystemPrompt, needs, tool
+from harnessed import Plugin, PluginScope, needs, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
@@ -56,8 +56,8 @@ class ListeningTools(Plugin):
 
     _listening_store = needs(ListeningStore)
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @tool(readonly=True)
     async def listening_history(

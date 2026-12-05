@@ -1,7 +1,7 @@
 import time
 from datetime import timedelta
 
-from harnessed import Plugin, SystemPrompt, hook
+from harnessed import Plugin, hook
 from harnessed.events import AssistantMessageEvent, TurnStartedEvent
 from harnessed.hooks import Next, PrepareRequest
 from harnessed.models import ModelRequest, UserMessage
@@ -35,8 +35,8 @@ class ProgressUpdates(Plugin):
         self._silence = silence.total_seconds()
         self._last_heard = time.monotonic()
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @hook(SessionAppended)
     async def _track_last_heard(self, event: SessionAppended) -> None:
@@ -51,8 +51,8 @@ class ProgressUpdates(Plugin):
         self, event: PrepareRequest, next_: Next[ModelRequest]
     ) -> ModelRequest:
         request = await next_()
-        progress = event.progress
-        if progress.is_turn_start or progress.is_final_step:
+        budget = event.budget
+        if event.step == 1 or (budget is not None and budget.is_final_step):
             return request
         waited = time.monotonic() - self._last_heard
         if waited < self._silence:
