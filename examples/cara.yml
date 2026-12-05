@@ -18,12 +18,6 @@ llms:
   # minimal, low, medium, high, xhigh and max; reasoning_effort is the one
   # she starts with. Cara refuses to start with an effort the model rejects.
   # Leave both out to let the provider decide.
-  # The listed model that speaks a short acknowledgement while Cara works on
-  # the answer. It runs without reasoning, so it must allow the effort none.
-  # Pick the one on the same account as default, e.g. codex-gpt-6-luna for a
-  # Codex default. null acknowledges only your corrections. Default:
-  # gpt-6-luna.
-  acknowledgements: gpt-6-luna
   models:
     - name: gpt-6.2-sol
       model: openai:gpt-6.2-sol
@@ -67,6 +61,29 @@ llms:
       description: Fastest, for everyday requests. Codex subscription.
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
+# What Cara says while she works on a request, before her answer. null
+# acknowledges only your corrections, with the model Cara runs on.
+acknowledgements:
+  # phrased: a model writes a short sentence for each request, such as "I'll
+  # check the rain.", which is synthesized with the answer.
+  # clips: a model only sorts the request, and Cara plays a stock phrase such
+  # as "Let me check." at once. The English phrases ship recorded in
+  # flux-warren-en with the metallic effect; other speech is synthesized once
+  # and kept in ~/.cara/acknowledgement-clips, one folder per voice.
+  # Default: phrased.
+  style: phrased
+  # The listed model that decides. It runs without reasoning, so it must allow
+  # the effort none. Pick the one on the same account as llms.default, e.g.
+  # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.
+  model: gpt-6-luna
+  # Optional, clips only. Your own stock phrases instead of the ones Cara has
+  # for German and English. Cara picks one of a kind at random: action when
+  # you ask her to do something, lookup when she looks something up,
+  # correction when you correct her while she works.
+  # phrases:
+  #   action: ["Of course.", "Right away."]
+  #   lookup: ["Looking into that.", "One moment."]
+  #   correction: ["Understood."]
 audio:
   # What interrupts Cara while she speaks. speech lets you talk over her;
   # wake_word only stops her when you say the wake word. Use wake_word when
@@ -180,6 +197,15 @@ threads:
   # Start a new thread once this local time has passed since the last
   # activity, so each morning begins fresh. Quote the time. null disables it.
   day_starts_at: "04:00"
+# Optional. Within those limits, a quick model reads your first words after a
+# pause and starts a new thread when they begin something new, so an exchange
+# that is over does not weigh on the answer. When the model is unsure, slow or
+# fails, the thread goes on. Omit it to decide by the time limits alone.
+# thread_continuation:
+#   # A listed model that allows the reasoning effort none. Default: gpt-6-luna.
+#   model: gpt-6-luna
+#   # Shorter pauses always continue the thread, without asking the model.
+#   ask_after_minutes: 2
 automations:
   # Deliver a reminder that fell due while Cara was not running up to this
   # many hours late; older ones count as missed.

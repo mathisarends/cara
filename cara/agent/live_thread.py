@@ -12,9 +12,12 @@ from harnessed.runtime.handles import RunStream
 from harnessed.tracing import traced
 
 from cara.situation import VOICE_ORIGIN
-from cara.threads import ThreadSettings, ThreadStore
+from cara.threads import StoredThread, ThreadContinuation, ThreadSettings, ThreadStore
 
 from .runs import SessionOpener, run_updates, steer_running_turn
+
+# How much of the latest thread a continuation check sees: the last exchanges.
+_RECENT_MESSAGES = 4
 
 _STEERING_NOTICE = (
     "The user spoke during the last response. Apply their latest input "
@@ -69,7 +72,9 @@ class LiveThread:
 
     With a store, the live thread continues the latest stored thread unless the
     settings say it is over, so the history survives closed voice conversations
-    and restarts. When a turn starts a new thread, the next turn opens it.
+    and restarts. Within the settings, ``thread_continuation`` may still judge
+    by the opening prompt that it starts something new. When a turn starts a new
+    thread, the next turn opens it.
 
     Each time the thread is opened, the model learns that a new conversation
     begins, what time it is and how long ago the previous one ended, so a
@@ -81,12 +86,15 @@ class LiveThread:
         agent: SessionOpener,
         thread_store: ThreadStore | None = None,
         thread_settings: ThreadSettings | None = None,
+        *,
+        thread_continuation: ThreadContinuation | None = None,
     ) -> None:
         self._agent = agent
         self._thread_store = thread_store
         if thread_settings is None:
             thread_settings = ThreadSettings()
         self._thread_settings = thread_settings
+        self._thread_continuation = thread_continuation
         self._resources = AsyncExitStack()
         self._session: Session | None = None
         self._thread_id: str | None = None
@@ -122,7 +130,7 @@ class LiveThread:
         A tentative turn runs no tool until ``confirm`` or ``withdraw``.
         """
         self._expect(ThreadState.IDLE, "start a turn")
-        session = await self._session_for_origin()
+        session = await self._session_for_origin(prompt)
         if tentative:
             self._tools_released.clear()
         try:
@@ -166,7 +174,7 @@ class LiveThread:
         events begin there. A turn that already ended is followed by a new one.
         """
         self._expect(ThreadState.PAUSED, "resume")
-        session = await self._session_for_origin()
+        session = await self._session_for_origin(correction)
         notice = UserMessage(_STEERING_NOTICE)
         session.observe(notice, source="voice_steering")
         turn = self._turn
@@ -205,7 +213,8 @@ class LiveThread:
             raise RuntimeError(f"Cannot {action} while the thread is {self.state}")
 
     @traced
-    async def _session_for_origin(self) -> Session:
+    async def _session_for_origin(self, prompt: str) -> Session:
+        """The open session, or one opened for ``prompt`` in the origin's scope."""
         origin = VOICE_ORIGIN.get()
         thread_scope = origin.thread_scope if origin is not None else None
         if self._thread_scope != thread_scope:
@@ -213,7 +222,7 @@ class LiveThread:
             self._thread_scope = thread_scope
         if self._session is None:
             now = datetime.now().astimezone()
-            manager, last_active_at = await self._open_session(now)
+            manager, last_active_at = await self._open_session(now, prompt)
             session = await self._resources.enter_async_context(manager)
             # A process that died while a turn was held left its thread paused.
             await session.resume()
@@ -227,7 +236,7 @@ class LiveThread:
         return self._session
 
     async def _open_session(
-        self, now: datetime
+        self, now: datetime, prompt: str
     ) -> tuple[AbstractAsyncContextManager[Session], datetime | None]:
         """The session to talk in and, when it continues an exchange, when that ended."""
         store = self._thread_store
@@ -235,9 +244,7 @@ class LiveThread:
             return self._agent.session(), None
         latest = await store.latest_thread(scope=self._thread_scope)
         last_active_at = None
-        if latest is None or self._thread_settings.starts_new_thread(
-            latest.last_active_at, now
-        ):
+        if latest is None or await self._starts_new_thread(store, latest, now, prompt):
             thread_id = await store.start_thread(scope=self._thread_scope)
         else:
             thread_id = latest.thread_id
@@ -246,6 +253,24 @@ class LiveThread:
                 last_active_at = latest.last_active_at
         self._thread_id = thread_id
         return self._agent.session(id=thread_id, store=store), last_active_at
+
+    async def _starts_new_thread(
+        self, store: ThreadStore, latest: StoredThread, now: datetime, prompt: str
+    ) -> bool:
+        """Whether ``prompt`` opens a new thread instead of continuing ``latest``."""
+        if self._thread_settings.starts_new_thread(latest.last_active_at, now):
+            return True
+        thread_continuation = self._thread_continuation
+        # A thread without messages has nothing to continue or to leave behind.
+        if thread_continuation is None or not latest.message_count:
+            return False
+        offset = max(0, latest.message_count - _RECENT_MESSAGES)
+        recent = await store.messages(
+            latest.thread_id, offset=offset, limit=_RECENT_MESSAGES
+        )
+        pause = now - latest.last_active_at
+        continues = await thread_continuation(prompt, recent, pause)
+        return not continues
 
     async def _begin(
         self, session: Session, prompt: str

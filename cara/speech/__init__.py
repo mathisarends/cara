@@ -15,6 +15,8 @@ from .ports import (
     SpeechResumed,
     SpeechSynthesis,
 )
+from .phrases import starting_with
+from .prerendered import PrerenderedPhrase
 from .vad import VoiceActivityDetector
 from .voice_effect import VoiceEffect
 
@@ -26,6 +28,7 @@ __all__ = [
     "STREAMING_STT_FACTORY",
     "FinalTranscript",
     "LikelyTranscript",
+    "PrerenderedPhrase",
     "RecognitionEvent",
     "SpeakerMatch",
     "SpeakerRecognizer",
@@ -37,4 +40,5 @@ __all__ = [
     "TextToSpeech",
     "VoiceActivityDetector",
     "VoiceEffect",
+    "starting_with",
 ]

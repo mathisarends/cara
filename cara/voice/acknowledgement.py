@@ -7,13 +7,20 @@ from typing import Protocol
 
 from harnessed.kernel import Key
 
+from cara.speech import PrerenderedPhrase
+
 logger = logging.getLogger(__name__)
 
 
 class Acknowledge(Protocol):
     async def __call__(
         self, transcript: str, *, steering: bool = False
-    ) -> str | None: ...
+    ) -> str | None:
+        """What to say while Cara works on ``transcript``; None to say nothing.
+
+        A ``PrerenderedPhrase`` plays its audio instead of being synthesized.
+        """
+        ...
 
 
 ACKNOWLEDGE = Key[Acknowledge]("cara.voice.acknowledge")
@@ -71,7 +78,7 @@ async def acknowledged_phrases(
             else:
                 if feedback:
                     settled(AcknowledgementOutcome.SPOKEN, feedback)
-                    yield feedback + " "
+                    yield _before_answer(feedback)
                 else:
                     settled(AcknowledgementOutcome.SILENT, None)
         phrase = await first
@@ -86,3 +93,10 @@ async def acknowledged_phrases(
                 yield stream
         finally:
             producer.cancel()
+
+
+def _before_answer(feedback: str) -> str:
+    """``feedback`` with the space that parts it from the answer, keeping its audio."""
+    if isinstance(feedback, PrerenderedPhrase):
+        return feedback.followed_by(" ")
+    return feedback + " "

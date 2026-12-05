@@ -30,6 +30,7 @@ from cara.speech import (
     SpeechRecognition,
     SpeechResumed,
     SpeechSynthesis,
+    starting_with,
 )
 from cara.voice.acknowledgement import (
     Acknowledge,
@@ -563,7 +564,7 @@ class SpokenTurns(VoiceBackend):
         logger.info("First speakable phrase after %.0f ms", first_text_ms)
         turn_span.set_attribute(VOICE_FIRST_TEXT_MS, round(first_text_ms))
         spoken: list[str] = []
-        text = _collected(_with_first(first, phrases), spoken)
+        text = _collected(starting_with(first, phrases), spoken)
         if timeline is not None:
             text = timeline.spoken(text)
         recording = self._start_recording(
@@ -751,12 +752,6 @@ async def _microphone_frames(
 
 async def _announcement_text(message: str) -> AsyncGenerator[str]:
     yield message
-
-
-async def _with_first(first: str, rest: AsyncIterator[str]) -> AsyncGenerator[str]:
-    yield first
-    async for phrase in rest:
-        yield phrase
 
 
 async def _collected(

@@ -4,6 +4,11 @@ from typing import Annotated, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from .extensions.acknowledgement_clips import (
+    ClipPhrases,
+    packaged_languages,
+    packaged_phrases,
+)
 from .extensions.automations import AutomationSettings
 from .extensions.camera import CameraSettings
 from .extensions.codex import CodexSettings
@@ -14,6 +19,7 @@ from .extensions.memory import DreamingSettings
 from .extensions.nodes import NodeSettings, NodeSpeakerSettings
 from .extensions.skills import SkillReviewSettings
 from .extensions.sonos import SonosSettings
+from .extensions.thread_continuation import ThreadContinuationSettings
 from .extensions.tracing import TracingSettings
 from .extensions.voice_recordings import VoiceRecordingSettings
 from .extensions.wake_word import WakeWordSettings
@@ -28,9 +34,33 @@ AnyAudioOutputSettings = Annotated[
     Field(discriminator="type"),
 ]
 BargeInStrategy = Literal["speech", "wake_word"]
+# How Cara acknowledges a request: phrased has a model write a sentence for it,
+# clips has a model sort it and plays a stock phrase synthesized ahead of time.
+AcknowledgementStyle = Literal["phrased", "clips"]
 # A microphone of this host by PortAudio input device index, null for the
 # host default, or "node" for the microphone of the node with the same name.
 MicrophoneSource = Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | None
+
+
+class AcknowledgementSettings(BaseModel):
+    """What Cara says while she works on a request, before her answer.
+
+    ``model`` is a listed model that accepts the reasoning effort none.
+    ``phrases`` replaces the stock phrases of the clips style, which otherwise
+    come with Cara for her reply language.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    style: AcknowledgementStyle = "phrased"
+    model: str = "gpt-6-luna"
+    phrases: ClipPhrases | None = None
+
+    @model_validator(mode="after")
+    def _check_phrases(self) -> Self:
+        if self.phrases is not None and self.style != "clips":
+            raise ValueError("acknowledgement phrases need the clips style")
+        return self
 
 
 class AudioSettings(BaseModel):
@@ -93,6 +123,10 @@ class CaraSettings(BaseModel):
         | None
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
+    # None acknowledges only corrections, with the model Cara runs on.
+    acknowledgements: AcknowledgementSettings | None = Field(
+        default_factory=AcknowledgementSettings
+    )
     audio: AudioSettings = Field(default_factory=AudioSettings)
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
@@ -102,6 +136,8 @@ class CaraSettings(BaseModel):
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
+    # None leaves the choice of thread to the time limits in threads.
+    thread_continuation: ThreadContinuationSettings | None = None
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     codex: CodexSettings = Field(default_factory=CodexSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
@@ -112,6 +148,29 @@ class CaraSettings(BaseModel):
         default_factory=VoiceRecordingSettings
     )
     tracing: TracingSettings = Field(default_factory=TracingSettings)
+
+    @model_validator(mode="after")
+    def _check_quick_models(self) -> Self:
+        acknowledgements = self.acknowledgements
+        if acknowledgements is not None:
+            self.llms.check_quick_model(acknowledgements.model, "acknowledgements")
+            if (
+                acknowledgements.style == "clips"
+                and acknowledgements.phrases is None
+                and packaged_phrases(self.language) is None
+            ):
+                languages = ", ".join(packaged_languages())
+                raise ValueError(
+                    "Cara has no stock phrases for the reply language "
+                    f"{self.language!r}; set language to one of {languages}, "
+                    "or list acknowledgements.phrases"
+                )
+        thread_continuation = self.thread_continuation
+        if thread_continuation is not None:
+            self.llms.check_quick_model(
+                thread_continuation.model, "thread_continuation"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_nodes(self) -> Self:
