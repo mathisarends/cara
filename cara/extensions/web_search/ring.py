@@ -26,13 +26,14 @@ class SearchResult(BaseModel):
 
 class SearchRing:
     def __init__(self, http_client: httpx2.AsyncClient) -> None:
+        # Best results first. Firecrawl comes last because its keyless quota is the scarcest.
         search_providers: tuple[tuple[SearchProvider, _Search], ...] = (
             (SearchProvider.EXA, providers.Exa(http_client=http_client)),
+            (SearchProvider.KEENABLE, providers.Keenable(http_client=http_client)),
             (SearchProvider.PARALLEL, providers.Parallel(http_client=http_client)),
             (SearchProvider.FIRECRAWL, providers.Firecrawl(http_client=http_client)),
-            (SearchProvider.KEENABLE, providers.Keenable(http_client=http_client)),
         )
-        self._ring = ProviderRing("web search", search_providers, rotate=True)
+        self._ring = ProviderRing("web search", search_providers, timeout_seconds=5)
 
     async def search(self, query: str, limit: int) -> SearchResult:
         query = query.strip()

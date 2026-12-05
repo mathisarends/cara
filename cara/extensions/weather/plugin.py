@@ -47,7 +47,7 @@ class Weather(Plugin):
             (WeatherProvider.OPEN_METEO, OpenMeteo(http_client=http_client)),
             (WeatherProvider.WTTR, Wttr(http_client=http_client)),
         )
-        self._forecast = ProviderRing("weather", providers, rotate=False)
+        self._forecast = ProviderRing("weather", providers, timeout_seconds=8)
 
     @tool(readonly=True)
     async def find_place(self, place: str) -> list[Place]:

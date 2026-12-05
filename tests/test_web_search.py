@@ -76,9 +76,9 @@ def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
                     await ring.search("python", 1)
             assert attempts == [
                 "mcp.exa.ai",
+                "api.keenable.ai",
                 "search.parallel.ai",
                 "api.firecrawl.dev",
-                "api.keenable.ai",
             ]
             now += 60
             first = asyncio.create_task(ring.search("python", 1))
@@ -96,42 +96,91 @@ def test_open_circuits_skip_traffic_and_allow_one_recovery_probe(monkeypatch):
     asyncio.run(exercise())
 
 
-def test_failover_normalizes_rest_results_and_preserves_empty_searches():
+def _mcp_text(text):
+    content = [{"type": "text", "text": text}]
+    return httpx2.Response(200, json={"id": 1, "result": {"content": content}})
+
+
+def test_failover_follows_the_priority_and_returns_to_the_preferred_provider(
+    monkeypatch,
+):
+    now = 100
+    monkeypatch.setattr(provider_ring, "monotonic", lambda: now)
     attempts = []
 
     def respond(request):
         attempts.append(request.url.host)
         if request.url.host == "mcp.exa.ai":
-            return httpx2.Response(200, json={"id": 1, "result": {"isError": True}})
+            if now == 100:
+                return httpx2.Response(200, json={"id": 1, "result": {"isError": True}})
+            return _mcp_text("No results found.")
+        if request.url.host == "api.keenable.ai":
+            assert request.headers["X-Keenable-Title"] == "cara"
+            assert json.loads(request.content) == {"query": "python", "max_results": 5}
+            return httpx2.Response(200, text="malformed")
         if request.url.host == "search.parallel.ai":
             arguments = json.loads(request.content)["params"]["arguments"]
             session_id = arguments.pop("session_id")
             assert isinstance(session_id, str) and session_id
             assert arguments == {"objective": "python", "search_queries": ["python"]}
-            return httpx2.Response(200, text="malformed")
-        if request.url.host == "api.firecrawl.dev":
-            assert json.loads(request.content) == {"query": "python", "limit": 5}
-            return httpx2.Response(200, json={"success": True, "data": {"web": []}})
-        assert request.headers["X-Keenable-Title"] == "cara"
-        assert json.loads(request.content) == {"query": "python", "max_results": 5}
+            return httpx2.Response(503)
+        assert json.loads(request.content) == {"query": "python", "limit": 5}
         hit = {"url": "https://python.org", "description": "Python"}
-        return httpx2.Response(200, json={"results": [hit]})
+        return httpx2.Response(200, json={"success": True, "data": {"web": [hit]}})
 
     async def exercise():
+        nonlocal now
         transport = httpx2.MockTransport(respond)
         async with httpx2.AsyncClient(transport=transport) as client:
             ring = SearchRing(client)
-            for _ in range(3):
+            for _ in range(2):
                 result = await ring.search("python", 5)
-                assert (
-                    result.provider is SearchProvider.FIRECRAWL and result.results == []
-                )
+                assert result.provider is SearchProvider.FIRECRAWL
+                assert result.results[0].snippet == "Python"
+            now += 60
             result = await ring.search("python", 5)
-            assert result.provider is SearchProvider.KEENABLE
-            assert result.results[0].snippet == "Python"
-        assert attempts.count("mcp.exa.ai") == attempts.count("search.parallel.ai") == 1
+            assert result.provider is SearchProvider.EXA and result.results == []
+        assert attempts == [
+            "mcp.exa.ai",
+            "api.keenable.ai",
+            "search.parallel.ai",
+            "api.firecrawl.dev",
+            "api.firecrawl.dev",
+            "mcp.exa.ai",
+        ]
 
     asyncio.run(exercise())
+
+
+def test_repeated_failures_back_off_and_honor_retry_after(monkeypatch):
+    now = 100
+    monkeypatch.setattr(provider_ring, "monotonic", lambda: now)
+    probes = {}
+
+    def respond(request):
+        probes.setdefault(now, []).append(request.url.host)
+        if request.url.host == "api.keenable.ai":
+            return httpx2.Response(429, headers={"Retry-After": "600"})
+        return httpx2.Response(503)
+
+    async def exercise():
+        nonlocal now
+        transport = httpx2.MockTransport(respond)
+        async with httpx2.AsyncClient(transport=transport) as client:
+            ring = SearchRing(client)
+            for now in (100, 160, 220, 280, 700):
+                with pytest.raises(ProviderError, match="temporarily unavailable"):
+                    await ring.search("python", 1)
+
+    asyncio.run(exercise())
+    everyone = [
+        "mcp.exa.ai",
+        "api.keenable.ai",
+        "search.parallel.ai",
+        "api.firecrawl.dev",
+    ]
+    backed_off = ["mcp.exa.ai", "search.parallel.ai", "api.firecrawl.dev"]
+    assert probes == {100: everyone, 160: backed_off, 280: backed_off, 700: everyone}
 
 
 def test_invalid_input_does_not_trip_circuits_or_retry():
@@ -151,12 +200,6 @@ def test_invalid_input_does_not_trip_circuits_or_retry():
             for _ in range(5):
                 with pytest.raises(ValueError, match="HTTP 400"):
                     await ring.search("python", 1)
-        assert requests == [
-            "mcp.exa.ai",
-            "search.parallel.ai",
-            "api.firecrawl.dev",
-            "api.keenable.ai",
-            "mcp.exa.ai",
-        ]
+        assert requests == ["mcp.exa.ai"] * 5
 
     asyncio.run(exercise())
