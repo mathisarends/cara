@@ -4,7 +4,7 @@ from enum import StrEnum
 import httpx2
 from pydantic import BaseModel
 
-from cara.provider_ring import ProviderRing
+from cara.providers import ProviderRing
 
 from . import providers
 from .providers import SearchHit

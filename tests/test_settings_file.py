@@ -5,8 +5,7 @@ from pathlib import Path
 import pytest
 
 from cara.extensions.wake_word import WakeWord
-from cara.settings import CaraSettings
-from cara.settings_file import SettingsError, SettingsFile
+from cara.settings import CaraSettings, SettingsError, SettingsFile
 
 _CONTENT = """\
 # Cara's settings.

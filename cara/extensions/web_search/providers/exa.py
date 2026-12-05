@@ -4,7 +4,7 @@ import httpx2
 from harnessed.tracing import traced
 from pydantic import BaseModel, Field
 
-from cara.provider_ring import ProviderError
+from cara.providers import ProviderError
 
 from .mcp import call_tool_for_text
 from .models import SearchHit

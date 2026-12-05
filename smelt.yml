@@ -30,7 +30,7 @@ architecture:
     - cara.audio
     - cara.file_changes
     - cara.llms
-    - cara.provider_ring
+    - cara.providers
     - cara.situation
     - cara.speech
     - cara.tasks
@@ -39,7 +39,7 @@ architecture:
   composition_root: [cara.__main__, cara.composition]
   # Settings assemble every extension's options, and the settings file applies
   # them while Cara runs; extension CLIs wire a feature into a standalone process.
-  wiring: [cara.settings, cara.settings_file, cara.extensions.*.__main__]
+  wiring: [cara.settings, cara.settings.*, cara.extensions.*.__main__]
   cross_feature:
     default: deny
   packages:

@@ -5,7 +5,7 @@ from harnessed.tracing import traced
 from pydantic import BaseModel
 
 from cara.extensions.weather.coordinates import Coordinates
-from cara.provider_ring import ProviderError
+from cara.providers import ProviderError
 
 from .models import Forecast, ForecastDay
 

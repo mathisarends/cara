@@ -12,8 +12,7 @@ from cara.extensions.wake_word import (
     WakeWordSettings,
     WakeWordSwitching,
 )
-from cara.settings import CaraSettings
-from cara.settings_file import SettingsFile, SettingsGuard
+from cara.settings import CaraSettings, SettingsFile, SettingsGuard
 
 _CONTENT = "wake_word:\n  # The phrase that wakes Cara.\n  wake_word: hey_mycroft\n"
 

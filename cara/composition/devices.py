@@ -15,8 +15,12 @@ from cara.extensions.nodes import (
 )
 from cara.extensions.sonos import SonosSettings, SonosSpeaker
 from cara.extensions.wake_word import SwitchableWakeWord
-from cara.settings import AnyAudioOutputSettings, CaraSettings, MicrophoneSource
-from cara.settings_file import SettingsFile
+from cara.settings import (
+    AnyAudioOutputSettings,
+    CaraSettings,
+    MicrophoneSource,
+    SettingsFile,
+)
 from cara.situation import RoomRouting
 
 

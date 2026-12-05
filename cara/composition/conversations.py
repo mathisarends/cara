@@ -22,8 +22,7 @@ from cara.extensions.wake_word import WakeWordSwitching
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
 from cara.llms import ModelSwitching, SwitchableModel
-from cara.settings import CaraSettings
-from cara.settings_file import SettingsGuard
+from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Situation, SituationalAwareness
 from cara.threads import ThreadStore
 from cara.voice import RoomAnnouncements, SpokenReplies

@@ -5,7 +5,7 @@ import httpx2
 from harnessed import Plugin, PluginScope, tool
 from pydantic import BaseModel
 
-from cara.provider_ring import ProviderRing
+from cara.providers import ProviderRing
 
 from .coordinates import Coordinates, Latitude, Longitude
 from .geocoding import OpenMeteoGeocoding, Place

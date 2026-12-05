@@ -29,8 +29,12 @@ from cara.extensions.tracing import TracingSettings
 from cara.extensions.voice_recordings import VoiceRecordings
 from cara.extensions.wake_word import WakeWordActivation
 from cara.llms import LlmSettings, SwitchableModel
-from cara.settings import BargeInStrategy, CaraSettings, load_settings
-from cara.settings_file import SettingsReload
+from cara.settings import (
+    BargeInStrategy,
+    CaraSettings,
+    SettingsReload,
+    load_settings,
+)
 from cara.speech import SpeechToText, TextToSpeech
 from cara.voice import SpokenConversation, VoiceTurns
 
