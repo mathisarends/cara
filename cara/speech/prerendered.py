@@ -25,6 +25,6 @@ class PrerenderedPhrase(str):
         phrase.audio = audio
         return phrase
 
-    def followed_by(self, text: str) -> "PrerenderedPhrase":
+    def followed_by(self, text: str) -> Self:
         """The same speech, with ``text`` appended to what it reads as."""
-        return PrerenderedPhrase(str(self) + text, self.audio)
+        return type(self)(str(self) + text, self.audio)
