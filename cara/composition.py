@@ -164,7 +164,7 @@ def create_host() -> Host:
         Devices(microphones, core.switchable_output),
         EchoCancellation(echo_settings),
         BufferedAudio(),
-        Earcons(),
+        Earcons(sounds_dir=root / "sounds"),
         HueActivity(root / "hue.yaml"),
         Deepgram(
             stt_model=settings.deepgram.stt_model,
