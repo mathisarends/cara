@@ -132,11 +132,11 @@ turn_taking:
   # Seconds Cara waits for you to start speaking once she listens.
   speech_start_timeout_seconds: 8
 wake_word:
-  # The phrase that makes Cara listen: hey_mycroft, hey_jarvis, alexa,
+  # The phrase that makes Cara listen: hey_jarvis, hey_mycroft, alexa,
   # hey_marvin, or one of the community models ok_jarvis, hey_friday, alfred
   # and mr_anderson. Cara applies a change to this section while she runs,
   # and she switches it herself when you ask her to.
-  wake_word: hey_mycroft
+  wake_word: hey_jarvis
   # How sure the detector must be, from 0 to 1. Higher misses more often;
   # lower wakes Cara on similar sounds.
   sensitivity: 0.5

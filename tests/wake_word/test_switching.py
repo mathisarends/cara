@@ -45,7 +45,9 @@ def _run(
 def test_an_invalid_edit_of_cara_yml_is_undone_and_explained(tmp_path: Path) -> None:
     settings_path = tmp_path / "cara.yml"
     settings_path.write_text(_CONTENT, encoding="utf-8")
-    switchable_wake_word = SwitchableWakeWord(WakeWordSettings())
+    switchable_wake_word = SwitchableWakeWord(
+        WakeWordSettings(wake_word=WakeWord.HEY_MYCROFT)
+    )
 
     (result,) = _run(
         tmp_path,
