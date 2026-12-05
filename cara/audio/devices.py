@@ -59,13 +59,17 @@ class SwitchableOutputDevices(AudioDeviceFactory):
         microphones = []
         for name, factory in self._microphone_factories.items():
             microphone = await factory.open(resources)
-            device = NamedMicrophone(name, microphone)
+            # A microphone that reports its own echo had it cancelled where
+            # it was captured, as on a node with a speaker of its own.
+            echo_presence = microphone if isinstance(microphone, EchoPresence) else None
+            device = NamedMicrophone(name, microphone, echo_presence)
             microphones.append(device)
         primary, *others = microphones
         await resources.enter_async_context(self._switchable_output)
         return AudioDevices(
             primary.input,
             self._switchable_output,
+            echo_presence=primary.echo_presence,
             microphone_name=primary.name,
             additional_microphones=tuple(others),
         )

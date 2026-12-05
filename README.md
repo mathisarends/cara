@@ -115,6 +115,39 @@ time you talk to her. Without checklist entries or failed runs, the check is
 skipped without calling the model. Ask her to pause the checks, for example
 until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
 
+### Nodes
+
+A node is another device that lends Cara its microphone and speaker, such as a
+Raspberry Pi in the office or a laptop in the living room. Cara herself keeps
+running in one place; a node only captures and plays audio and stays connected
+to her.
+
+1. On the Cara host, give the node a name and a token under `nodes.tokens` in
+   `cara.yml`, list its microphone under `audio.inputs` as `<name>: node` and
+   its speaker under `audio.outputs` as `type: node`, and assign both to a
+   room. The commented `nodes` example in [cara.yml](examples/cara.yml) shows
+   all three. Create a token with
+   `python -c "import secrets; print(secrets.token_urlsafe(32))"` and restart
+   Cara.
+2. On the node, install Cara the same way and start it with the Cara host's
+   address:
+
+   ```sh
+   CARA_NODE_TOKEN=... uv run python -m cara.extensions.nodes ws://cara-host:8765 --name buero
+   ```
+
+   `--input-device` and `--output-device` take PortAudio device indices when
+   the system defaults are not the right ones.
+
+The node needs no API keys and no `cara.yml`. It cancels the echo of its own
+speaker before the audio leaves, and Cara listens for the wake word on what
+arrives. A node may connect after Cara started and reconnects after an outage.
+While it is away its microphone hears nothing, and speech sent to its speaker
+fails like any unavailable output.
+
+The connection is not encrypted. Use it on your home network, or over a
+private network such as Tailscale or WireGuard when a node is elsewhere.
+
 ### Optional
 
 - **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.

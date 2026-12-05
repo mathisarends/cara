@@ -1,13 +1,26 @@
 import asyncio
 import io
 import wave
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import numpy as np
-from doubles import FakeAudioDevices, RecordingAudioOutput
+from doubles import FakeAudioDevices, RecordingAudioOutput, StreamingAudioInput
 from harnessed.kernel import Scope
 
-from cara.audio import AudioFormat, AudioOutput, BufferedAudio, Devices
+from cara.audio import (
+    AudioFormat,
+    AudioInput,
+    AudioInputFactory,
+    AudioOutput,
+    AudioOutputFactory,
+    AudioOutputSettings,
+    BufferedAudio,
+    Devices,
+    EchoPresence,
+    SwitchableOutput,
+    SwitchableOutputDevices,
+)
 from cara.extensions.earcons import Earcon, Earcons
 from cara.extensions.echo_cancellation import (
     EchoCancellation,
@@ -38,6 +51,54 @@ def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> No
         async with Scope() as scope:
             await scope.install([devices, buffered, cancellation], strict=True)
             assert isinstance(scope.get(AudioOutput), ReferenceTapOutput)
+
+    asyncio.run(run())
+
+
+class _CleanedWhereCaptured(StreamingAudioInput, EchoPresence):
+    """A microphone that cancels the echo of the speaker next to it itself."""
+
+    @property
+    def echo_confidence(self) -> float:
+        return 0.0
+
+
+class _Microphone(AudioInputFactory):
+    def __init__(self, audio_input: AudioInput) -> None:
+        self._audio_input = audio_input
+
+    async def open(self, resources: AsyncExitStack) -> AudioInput:
+        return self._audio_input
+
+
+class _Speaker(AudioOutputFactory):
+    @property
+    def settings(self) -> AudioOutputSettings:
+        return AudioOutputSettings(name="desk")
+
+    async def open(self, resources: AsyncExitStack) -> AudioOutput:
+        return RecordingAudioOutput()
+
+
+def test_only_microphones_that_did_not_cancel_their_own_echo_are_filtered() -> None:
+    plain = StreamingAudioInput()
+    cleaned = _CleanedWhereCaptured()
+    microphones = {"desk": _Microphone(plain), "node": _Microphone(cleaned)}
+    switchable_output = SwitchableOutput([_Speaker()], "desk")
+    device_factory = SwitchableOutputDevices(microphones, switchable_output)
+    cancellation = EchoCancellation(EchoCancellationSettings())
+
+    async def run() -> None:
+        async with AsyncExitStack() as resources:
+            opened = await device_factory.open(resources)
+
+            devices = cancellation(opened)
+
+            assert devices.input is not plain
+            assert devices.echo_presence is devices.input
+            (node,) = devices.additional_microphones
+            assert node.input is cleaned
+            assert node.echo_presence is cleaned
 
     asyncio.run(run())
 
