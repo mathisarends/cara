@@ -6,7 +6,7 @@ import pytest
 from harnessed import Agent
 from harnessed.testing import ScriptedModel
 
-from cara.agent import BackgroundWork, IsolatedTurns, ProactivePrompts
+from cara.agent import IsolatedTurns, ProactivePrompts
 from cara.extensions.automations import (
     AutomationStatus,
     AutomationStore,
@@ -92,9 +92,7 @@ def test_a_due_alarm_wakes_the_user_as_they_asked_and_rings_again_later(tmp_path
             proactive_prompts = ProactivePrompts()
             agent = Agent(model=ScriptedModel([]))
             runner = asyncio.create_task(
-                scheduler.run(
-                    proactive_prompts, IsolatedTurns(agent), BackgroundWork(agent)
-                )
+                scheduler.run(proactive_prompts, IsolatedTurns(agent))
             )
             try:
                 async with asyncio.timeout(5):

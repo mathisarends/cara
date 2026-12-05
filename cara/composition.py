@@ -28,7 +28,6 @@ from .extensions.automations import (
     Heartbeat,
     HeartbeatTools,
     Scheduler,
-    TaskQuestions,
 )
 from .extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from .extensions.bundles import BundleLibrary, Bundles
@@ -41,6 +40,7 @@ from .extensions.chat import (
     prepare_sandbox,
 )
 from .extensions.clock import Clock
+from .extensions.codex import CodexTasks
 from .extensions.deepgram import Deepgram
 from .extensions.earcons import Earcons
 from .extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
@@ -252,7 +252,11 @@ def _core(
     switchable_output = SwitchableOutput(output_factories, settings.audio.default)
     room_routing = _room_routing(settings, switchable_output)
     automation_store = AutomationStore(root / "automations.sqlite3")
-    scheduler = Scheduler(automation_store, settings.automations)
+    # Background tasks run on Codex, in folders and worktrees of their own.
+    codex_tasks = CodexTasks(settings.codex, root / "codex")
+    scheduler = Scheduler(
+        automation_store, settings.automations, task_workers=codex_tasks
+    )
     # A chat leaves the hourly heartbeat checks to Cara at home.
     heartbeat = None if chat is not None else _heartbeat(settings, automation_store, root)
     listening_store = ListeningStore(root / "listening.sqlite3")
@@ -283,7 +287,7 @@ def _core(
     compaction = Compaction(trigger=switchable_model.reaches_compaction)
     context = Context(compaction=compaction)
 
-    # What Cara can do in any session: in the conversation and in a task alike.
+    # Tools for the workspace and the world around Cara.
     workspace = _present(
         Language(settings.language),
         WebSearch(),
@@ -299,7 +303,6 @@ def _core(
         Bundles(bundle_library),
         ListeningTools(),
         MemoryTool(memory_notes),
-        # Background tasks are traced too, as sessions of their own.
         tracing.agent_tracer() if tracing is not None else None,
     )
     # The memory files change, so they come last and keep the prompt before
@@ -316,7 +319,7 @@ def _core(
         ProgressUpdates(),
         Camera(),
         ThreadHistory(),
-        AutomationTools(room_routing),
+        AutomationTools(room_routing, workspaces=codex_tasks.workspaces),
         AlarmTools(room_routing),
         HeartbeatTools() if heartbeat is not None else None,
         RoomAnnouncements(room_routing) if room_routing is not None else None,
@@ -328,13 +331,8 @@ def _core(
         context=context,
         plugins=conversation_plugins,
     )
-    # A task works in the workspace but never acts for the conversation it
-    # left, and it reaches the user only with a question.
-    task_plugins = _present(*workspace, TaskQuestions(), memory)
-    task = Agent(model=switchable_model, context=context, plugins=task_plugins)
     conversations = Conversations(
         conversation,
-        task,
         thread_store=thread_store,
         thread_settings=settings.threads,
     )
