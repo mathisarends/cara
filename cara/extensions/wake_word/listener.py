@@ -1,54 +1,44 @@
+import asyncio
 import logging
 import math
 import time
 from collections.abc import AsyncIterator
 
 from wakewordkit import AudioFormat as DetectorAudioFormat
-from wakewordkit import WakeWord, WakeWordDetector
 
 from cara.audio import AudioOverrunError, BufferedAudioInput
 from cara.voice import WakeWordDetection
 
 from .models import WakeWordSettings
+from .switchable import SwitchableWakeWord, create_detector
 
 logger = logging.getLogger(__name__)
 
-_WAKE_WORD_PHRASES = {
-    WakeWord.ALEXA: "alexa",
-    WakeWord.HEY_JARVIS: "hey jarvis",
-    WakeWord.HEY_MYCROFT: "hey mycroft",
-    WakeWord.HEY_MARVIN: "hey marvin",
-}
-
 
 class WakeWordListener:
+    """Detects the wake word on one microphone.
+
+    It follows ``switchable_wake_word``: when the settings change, the next
+    frame goes to a detector for the new wake word.
+    """
+
     def __init__(
         self,
         buffered_audio_input: BufferedAudioInput,
         *,
-        settings: WakeWordSettings,
+        switchable_wake_word: SwitchableWakeWord,
     ) -> None:
         self._buffered_audio_input = buffered_audio_input
-        self._max_echo_confidence = settings.max_echo_confidence
-        self._phrase = _WAKE_WORD_PHRASES[settings.wake_word]
-        self._detector = WakeWordDetector(
-            settings.wake_word,
-            threshold=settings.sensitivity,
-            cooldown=settings.cooldown,
-        )
-        # Chunks, not seconds: wall-clock time can balloon relative to audio
-        # content when something else stalls the event loop (e.g. a blocking
-        # HTTP call), which would let a cooldown measured in wall-clock time
-        # expire early and let the same utterance's tail re-trigger.
-        self._cooldown_chunks = max(
-            1, math.ceil(settings.cooldown / buffered_audio_input.chunk_seconds)
-        )
+        self._switchable_wake_word = switchable_wake_word
+        self._settings = switchable_wake_word.settings
+        self._detector = create_detector(self._settings)
+        self._cooldown_chunks = self._chunks(self._settings.cooldown)
         self._last_detection_sequence: int | None = None
         self._last_yield_at: float | None = None
 
     @property
     def phrase(self) -> str:
-        return self._phrase
+        return self._settings.wake_word.phrase
 
     async def detections(self) -> AsyncIterator[WakeWordDetection]:
         skipping_echo = False
@@ -56,7 +46,10 @@ class WakeWordListener:
             reader = await self._buffered_audio_input.open_reader()
             try:
                 async for frame in reader:
-                    if frame.echo_confidence >= self._max_echo_confidence:
+                    settings = self._switchable_wake_word.settings
+                    if settings is not self._settings:
+                        await self._switch(settings)
+                    if frame.echo_confidence >= settings.max_echo_confidence:
                         if not skipping_echo:
                             self._detector.reset()
                         skipping_echo = True
@@ -101,6 +94,12 @@ class WakeWordListener:
             finally:
                 await reader.aclose()
 
+    async def _switch(self, settings: WakeWordSettings) -> None:
+        self._detector = await asyncio.to_thread(create_detector, settings)
+        self._settings = settings
+        self._cooldown_chunks = self._chunks(settings.cooldown)
+        logger.debug('Detector switched to "%s"', settings.wake_word.phrase)
+
     def _is_past_cooldown(self, sequence: int) -> bool:
         if (
             self._last_detection_sequence is not None
@@ -109,3 +108,11 @@ class WakeWordListener:
             return False
         self._last_detection_sequence = sequence
         return True
+
+    def _chunks(self, seconds: float) -> int:
+        # Chunks, not seconds: wall-clock time can balloon relative to audio
+        # content when something else stalls the event loop (e.g. a blocking
+        # HTTP call), which would let a cooldown measured in wall-clock time
+        # expire early and let the same utterance's tail re-trigger.
+        chunk_seconds = self._buffered_audio_input.chunk_seconds
+        return max(1, math.ceil(seconds / chunk_seconds))

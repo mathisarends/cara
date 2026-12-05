@@ -84,6 +84,12 @@ Set `deepgram.tts_model` in `~/.cara/cara.yml` to choose a voice. The example us
 See the [Deepgram Flux voice catalog](https://developers.deepgram.com/docs/flux-tts/voices).
 Set `voice_effect: metallic` to give the voice a slightly synthetic, metallic tint.
 
+Set `wake_word.wake_word` to choose the wake word: `hey_mycroft`, `hey_jarvis`,
+`alexa`, `hey_marvin`, or one of the community models `ok_jarvis`, `hey_friday`,
+`alfred` and `mr_anderson`. Cara picks up a change to that section while she
+runs, and she switches it herself when you ask her, for example “use Hey
+Friday as your wake word”.
+
 ### Rooms
 
 The default setup uses one microphone and the selected speech output. To enable

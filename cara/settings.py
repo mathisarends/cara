@@ -164,6 +164,11 @@ def load_settings(path: Path) -> CaraSettings:
         content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return CaraSettings()
+    return parse_settings(content)
+
+
+def parse_settings(content: str) -> CaraSettings:
+    """Validate the text of ``cara.yml``. Empty text yields the defaults."""
     data = yaml.safe_load(content)
     if data is None:
         return CaraSettings()
