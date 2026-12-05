@@ -42,7 +42,7 @@ def test_a_continued_thread_learns_how_long_ago_the_last_conversation_ended(tmp_
     (began,) = _conversation_notices(first.requests[0])
     assert "ended" not in began
     (_, resumed) = _conversation_notices(returning.requests[0])
-    assert "The previous one in this thread ended less than a minute ago." in resumed
+    assert "The previous one in this thread ended less than a minute ago" in resumed
 
 
 def test_a_thread_left_paused_by_a_crash_answers_after_a_restart(tmp_path):

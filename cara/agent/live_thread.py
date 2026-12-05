@@ -38,13 +38,15 @@ _WITHDRAWN_NOTICE = (
 _CONVERSATION_STARTED = (
     "A new conversation began with the latest message, at {now:%H:%M on %A}."
 )
+# Stated as the behavior to show, however short the pause: a conversation ends
+# when the user stops talking, so whatever they say next is a fresh request.
 _CONVERSATION_RESUMED = (
     "A new conversation began with the latest message, at {now:%H:%M on %A}. "
-    "The previous one in this thread ended {pause} ago. Judge by that pause how "
-    "much of it is still on the user's mind: after more than a few minutes, "
-    "take the message as a new request rather than a continuation, go back to "
-    "the earlier messages only where it refers to them, and expect that things "
-    "have changed since."
+    "The previous one in this thread ended {pause} ago and is closed; the user "
+    "has moved on from it. Answer the latest message as a request of its own "
+    "and speak only to what it asks. The earlier messages are background: draw "
+    "on them where the latest message refers back to them, and expect that "
+    "things have changed since."
 )
 
 
