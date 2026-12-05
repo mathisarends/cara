@@ -18,7 +18,7 @@ class Earcon(StrEnum):
 
 
 class Earcons(Plugin):
-    """Confirm wake-word detection with a short sound."""
+    """Acknowledge the wake word with a locally cached sound."""
 
     def __init__(self, *, sounds_dir: Path | None = None) -> None:
         super().__init__()
@@ -27,7 +27,11 @@ class Earcons(Plugin):
         self._wake_sound: bytes
 
     async def setup(self, scope: PluginScope) -> None:
-        self._wake_sound = (self._sounds_dir / f"{Earcon.WAKE}.wav").read_bytes()
+        wake_file = f"{Earcon.WAKE}.wav"
+        wake_path = self._sounds_dir / wake_file
+        if not wake_path.is_file():
+            wake_path = DEFAULT_SOUNDS_DIR / wake_file
+        self._wake_sound = wake_path.read_bytes()
 
     @hook(VoiceOpening)
     def _open(self, event: VoiceOpening) -> None:

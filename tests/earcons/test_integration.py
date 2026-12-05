@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from uuid import UUID
 
 from harnessed.kernel import Scope
@@ -27,11 +28,13 @@ class _RecordingPlayback(AudioPlayback):
         self.audio.append(audio)
 
 
-def _played(event: VoiceLifecycleEvent) -> list[bytes]:
+def _played(
+    event: VoiceLifecycleEvent, *, sounds_dir: Path | None = None
+) -> list[bytes]:
     async def run() -> list[bytes]:
         playback = _RecordingPlayback()
         async with Scope() as scope:
-            earcons = Earcons()
+            earcons = Earcons(sounds_dir=sounds_dir)
             await scope.plugin(earcons)
             opening = VoiceOpening(playback)
             await scope.dispatch(opening)
@@ -45,10 +48,12 @@ def _earcon(earcon: Earcon) -> bytes:
     return (DEFAULT_SOUNDS_DIR / f"{earcon}.wav").read_bytes()
 
 
-def test_wake_word_detected_plays_the_wake_earcon() -> None:
+def test_wake_word_plays_bundled_cue_without_a_personal_recording(
+    tmp_path: Path,
+) -> None:
     event = WakeWordDetected(score=0.8, sequence=4, name="hey_mycroft")
 
-    assert _played(event) == [_earcon(Earcon.WAKE)]
+    assert _played(event, sounds_dir=tmp_path) == [_earcon(Earcon.WAKE)]
 
 
 def test_conversation_timeout_is_silent() -> None:
