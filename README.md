@@ -186,13 +186,13 @@ private network such as Tailscale or WireGuard when a node is elsewhere.
   uv run --extra speakers python -m cara
   ```
 
-The wake word and voice are set in `cara.yml`; which plugins Cara runs, and where, is wired in [composition.py](cara/composition.py).
+The wake word and voice are set in `cara.yml`; which plugins Cara runs, and where, is wired in [the host factories](cara/composition/hosts.py).
 
 ## Folder structure
 
 ```
 cara/
-├── agent/, composition.py     agent and the wiring of all plugins
+├── agent/, composition/       agent and the wiring of all plugins
 ├── voice/                     voice loop: listening, turns, barge-in, playback
 ├── audio/, speech/            audio and speech contracts
 ├── llms/, threads/            model switching and conversation storage

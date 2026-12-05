@@ -153,11 +153,11 @@ class ChatConversation:
         if activation.verbatim:
             # An announcement is read out as given; the thread never sees it.
             self._announce(activation.prompt)
-            activation.finish(played=True)
+            activation.finish(delivered=True)
             return
         await self._live_thread.stop()
-        played = await self._turn(activation.prompt, RecordingRole.ASSISTANT)
-        activation.finish(played=played)
+        delivered = await self._turn(activation.prompt, RecordingRole.ASSISTANT)
+        activation.finish(delivered=delivered)
 
     async def _turn(self, text: str, initiated_by: RecordingRole) -> bool:
         """Run one turn on the live thread and show it; False when it failed."""

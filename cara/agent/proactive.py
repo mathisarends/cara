@@ -10,9 +10,9 @@ class PromptActivation:
     delivery: asyncio.Future[bool] | None = None
     verbatim: bool = False
 
-    def finish(self, *, played: bool) -> None:
+    def finish(self, *, delivered: bool) -> None:
         if self.delivery is not None and not self.delivery.done():
-            self.delivery.set_result(played)
+            self.delivery.set_result(delivered)
 
 
 class ProactivePrompts:

@@ -17,7 +17,12 @@ from pydantic import ValidationError
 
 from cara.agent import LiveThread, PromptActivation
 from cara.audio import BufferedAudioInput, SwitchableOutput
-from cara.extensions.automations import AutomationStore, AutomationTools, Scheduler
+from cara.extensions.automations import (
+    AutomationStore,
+    AutomationTools,
+    BackgroundTasks,
+    Scheduler,
+)
 from cara.settings import CaraSettings, load_settings
 from cara.situation import VOICE_ORIGIN, RoomRouting, VoiceOrigin
 from cara.threads import ThreadStore
@@ -168,12 +173,13 @@ def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house):
         )
         tools = AutomationTools(routing)
         scheduler_service = Service(Scheduler, scheduler)
+        tasks_service = Service(BackgroundTasks, scheduler.background_tasks)
         origin = VoiceOrigin("kitchen")
         token = VOICE_ORIGIN.set(origin)
         try:
             async with (
                 scheduler,
-                mount_plugin(tools, services=[scheduler_service]) as plugin,
+                mount_plugin(tools, services=[scheduler_service, tasks_service]) as plugin,
             ):
                 await plugin.remind("Check oven", in_minutes=5)
                 await plugin.remind("Get keys", in_minutes=6, room_id="hall")

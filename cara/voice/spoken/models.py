@@ -52,7 +52,7 @@ class TurnStarted:
 
 
 @dataclass(frozen=True, slots=True)
-class TranscriptUpdated:
+class InputSpeechStarted:
     """The backend heard speech in the turn's input."""
 
     turn: TurnRef
@@ -112,7 +112,7 @@ type BackendEvent = (
     ConversationStarted
     | ConversationEnded
     | TurnStarted
-    | TranscriptUpdated
+    | InputSpeechStarted
     | TranscriptCompleted
     | AssistantTextStarted
     | AssistantToolStarted

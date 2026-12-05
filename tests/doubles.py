@@ -396,8 +396,8 @@ def cara_host(
     thread_settings: ThreadSettings | None = None,
 ) -> Host:
     """A host whose conversation runs ``plugins`` beside ``host_plugins``."""
-    conversation = Agent(model=model, plugins=plugins)
+    conversation_agent = Agent(model=model, plugins=plugins)
     conversations = Conversations(
-        conversation, thread_store=thread_store, thread_settings=thread_settings
+        conversation_agent, thread_store=thread_store, thread_settings=thread_settings
     )
     return Host(conversations, *host_plugins)

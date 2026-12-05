@@ -24,13 +24,13 @@ def test_a_single_day_can_be_switched_off_moved_and_restored(tmp_path):
         async with _scheduler(tmp_path) as scheduler:
             tomorrow = _today() + timedelta(days=1)
             weekday = EVERY_DAY[tomorrow.weekday()]
-            alarm = await scheduler.add_alarm(WAKE_AT, days=(weekday,))
-            off = await scheduler.plan_alarm_day(tomorrow, DayPlan.OFF)
-            moved = await scheduler.plan_alarm_day(
+            alarm = await scheduler.alarm_planner.add_alarm(WAKE_AT, days=(weekday,))
+            off = await scheduler.alarm_planner.plan_alarm_day(tomorrow, DayPlan.OFF)
+            moved = await scheduler.alarm_planner.plan_alarm_day(
                 tomorrow, DayPlan.RING, rings_at=time(5, 30)
             )
-            usual = await scheduler.plan_alarm_day(tomorrow, None)
-            overview = await scheduler.alarm_overview(days_ahead=3)
+            usual = await scheduler.alarm_planner.plan_alarm_day(tomorrow, None)
+            overview = await scheduler.alarm_planner.alarm_overview(days_ahead=3)
         return alarm, tomorrow, off, moved, usual, overview
 
     alarm, tomorrow, off, moved, usual, overview = asyncio.run(exercise())
@@ -52,11 +52,11 @@ def test_a_single_day_can_be_switched_off_moved_and_restored(tmp_path):
 def test_a_day_change_needs_an_alarm_id_when_several_alarms_are_planned(tmp_path):
     async def exercise():
         async with _scheduler(tmp_path) as scheduler:
-            await scheduler.add_alarm(WAKE_AT, days=EVERY_DAY)
-            await scheduler.add_alarm(time(7, 0), days=EVERY_DAY, label="Backup")
+            await scheduler.alarm_planner.add_alarm(WAKE_AT, days=EVERY_DAY)
+            await scheduler.alarm_planner.add_alarm(time(7, 0), days=EVERY_DAY, label="Backup")
             tomorrow = _today() + timedelta(days=1)
             with pytest.raises(ValueError, match="Several alarms"):
-                await scheduler.plan_alarm_day(tomorrow, DayPlan.OFF)
+                await scheduler.alarm_planner.plan_alarm_day(tomorrow, DayPlan.OFF)
 
     asyncio.run(exercise())
 
@@ -64,11 +64,11 @@ def test_a_day_change_needs_an_alarm_id_when_several_alarms_are_planned(tmp_path
 def test_ringing_on_a_day_without_an_alarm_sets_a_one_time_alarm(tmp_path):
     async def exercise():
         async with _scheduler(tmp_path) as scheduler:
-            weekly = await scheduler.add_alarm(WAKE_AT, days=(Weekday.MONDAY,))
+            weekly = await scheduler.alarm_planner.add_alarm(WAKE_AT, days=(Weekday.MONDAY,))
             day = _today() + timedelta(days=1)
             if day.weekday() == 0:
                 day += timedelta(days=1)
-            extra = await scheduler.plan_alarm_day(
+            extra = await scheduler.alarm_planner.plan_alarm_day(
                 day, DayPlan.RING, rings_at=time(9, 0)
             )
         return weekly, day, extra
@@ -85,7 +85,7 @@ def test_a_due_alarm_wakes_the_user_as_they_asked_and_rings_again_later(tmp_path
 
     async def exercise():
         async with _scheduler(tmp_path) as scheduler:
-            alarm = await scheduler.add_alarm(
+            alarm = await scheduler.alarm_planner.add_alarm(
                 WAKE_AT, days=EVERY_DAY, label="Arbeit", wake_up=wake_up
             )
             _make_due(tmp_path, alarm.automation_id)

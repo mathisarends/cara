@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 
@@ -47,6 +46,7 @@ from .lifecycle import (
     WakeWordDetected,
 )
 from .playback import PlaybackController, PlaybackFinished, PlaybackStarted
+from .prompt_delivery import PromptDelivery
 from .signals import (
     ActivationReceived,
     BackendEventReceived,
@@ -115,8 +115,7 @@ class VoiceRuntime:
         self._scope = scope
         self._lifecycle = LifecycleDispatcher(scope.dispatch)
         self._state: TurnState = Ready()
-        self._prompts: deque[PromptActivation] = deque()
-        self._announcement: PromptActivation | None = None
+        self._prompt_delivery = PromptDelivery()
         self._started = False
         self._stopped = False
         self._finished = asyncio.Event()
@@ -191,15 +190,16 @@ class VoiceRuntime:
                     return
                 case StopRequested(error=error) if error is not None:
                     raise error
-            while self._prompts and isinstance(self._state, Ready):
-                if not await self._start_prompted_turn():
+            while isinstance(self._state, Ready):
+                prompt = self._prompt_delivery.next_prompt
+                if prompt is None or not await self._start_prompted_turn(prompt):
                     break
 
     async def _on_activation(self, activation: Activation) -> None:
         match activation:
             case PromptActivation():
                 # Held until the session is free; the control loop starts it.
-                self._prompts.append(activation)
+                self._prompt_delivery.enqueue(activation)
             case ListenActivation(detection=detection):
                 if not self._allow_interruption and not isinstance(self._state, Ready):
                     return
@@ -246,8 +246,7 @@ class VoiceRuntime:
             self._state_turn_id(),
         )
 
-    async def _start_prompted_turn(self) -> bool:
-        scheduled = self._prompts[0]
+    async def _start_prompted_turn(self, scheduled: PromptActivation) -> bool:
         microphones = (self._active_microphone,)
         if scheduled.room_id is not None or self._room_routing is not None:
             try:
@@ -259,8 +258,7 @@ class VoiceRuntime:
                 logger.exception(
                     "Cannot deliver announcement to room %s", scheduled.room_id
                 )
-                self._prompts.popleft()
-                scheduled.finish(played=False)
+                self._prompt_delivery.reject_next()
                 return True
         try:
             started = await self._backend.start_assistant_turn(
@@ -274,8 +272,7 @@ class VoiceRuntime:
             # next event brings the runtime back here.
             logger.debug("Holding the assistant's prompt until the backend is free")
             return False
-        self._prompts.popleft()
-        self._announcement = scheduled
+        self._prompt_delivery.started()
         self._allow_interruption = bool(microphones)
         if microphones:
             self._active_microphone = microphones[0]
@@ -363,7 +360,7 @@ class VoiceRuntime:
                         await self._backend.interrupt(turn, None)
                         return
                 await self._begin_capture(turn, follow_up=True)
-            case backend.TranscriptUpdated(turn=turn):
+            case backend.InputSpeechStarted(turn=turn):
                 self._on_user_speech(turn)
             case backend.TranscriptCompleted() as completed:
                 await self._on_transcript_completed(completed)
@@ -463,8 +460,7 @@ class VoiceRuntime:
             await self._fail_turn(turn, error)
             return
         self._publish(AssistantSpeechCompleted(turn_id=turn.id))
-        if self._announcement is not None:
-            self._announcement.finish(played=True)
+        self._prompt_delivery.finish(delivered=True)
         await self._backend.playback_completed(turn)
 
     async def _fail_turn(self, turn: TurnRef, error: Exception) -> None:
@@ -500,9 +496,7 @@ class VoiceRuntime:
             return
         await self._capture.stop()
         await self._playback.release(turn)
-        if self._announcement is not None:
-            self._announcement.finish(played=False)
-            self._announcement = None
+        self._prompt_delivery.finish(delivered=False)
         self._state = Ready()
         logger.info("Voice turn %s ended", turn.id)
         self._publish(VoiceTurnEnded(turn_id=turn.id))
@@ -534,6 +528,7 @@ class VoiceRuntime:
         self._stopped = True
         await _attempt_each(
             ("stop the session's tasks", self._supervisor.cancel),
+            ("close prompt delivery", self._close_prompt_delivery),
             ("release the active turn", lambda: self._release_active_turn(failure)),
             ("stop capturing", self._capture.stop),
             ("stop the lifecycle observers", self._stop_observers),
@@ -543,6 +538,16 @@ class VoiceRuntime:
                 for name, microphone in self._microphones.items()
             ),
         )
+
+    async def _close_prompt_delivery(self) -> None:
+        # Pumps have stopped. A prompt may already be behind the stop signal.
+        while not self._signals.empty():
+            signal = self._signals.get_nowait()
+            if isinstance(signal, ActivationReceived) and isinstance(
+                signal.activation, PromptActivation
+            ):
+                self._prompt_delivery.enqueue(signal.activation)
+        self._prompt_delivery.close()
 
     async def _stop_observers(self) -> None:
         self._publish(SessionStopped())

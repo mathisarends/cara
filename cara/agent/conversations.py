@@ -27,7 +27,7 @@ class Channels:
 class Conversations(Plugin):
     """Keep Cara's conversations on the host: the live thread and isolated turns.
 
-    ``conversation`` answers the user and runs the turns no thread records.
+    ``conversation_agent`` answers the user and runs the turns no thread records.
     Every session opens on the host, so its plugins find the host's services.
     """
 
@@ -35,13 +35,13 @@ class Conversations(Plugin):
 
     def __init__(
         self,
-        conversation: Agent,
+        conversation_agent: Agent,
         *,
         thread_store: ThreadStore | None = None,
         thread_settings: ThreadSettings | None = None,
     ) -> None:
         super().__init__()
-        self._conversation = conversation
+        self._conversation_agent = conversation_agent
         self._thread_store = thread_store
         self._thread_settings = thread_settings
 
@@ -49,13 +49,13 @@ class Conversations(Plugin):
         if self._thread_store is not None:
             await scope.enter(self._thread_store)
             scope.provide(ThreadStore, self._thread_store)
-        conversation = self._agent_binder.bind(self._conversation)
+        bound_agent = self._agent_binder.bind(self._conversation_agent)
         live_thread = LiveThread(
-            conversation, self._thread_store, self._thread_settings
+            bound_agent, self._thread_store, self._thread_settings
         )
         scope.effect(live_thread.close)
         scope.provide(LiveThread, live_thread)
-        isolated_turns = IsolatedTurns(conversation)
+        isolated_turns = IsolatedTurns(bound_agent)
         scope.provide(IsolatedTurns, isolated_turns)
         proactive_prompts = ProactivePrompts()
         scope.provide(ProactivePrompts, proactive_prompts)

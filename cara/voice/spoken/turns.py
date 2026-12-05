@@ -30,7 +30,6 @@ from cara.speech import (
     SpeechRecognition,
     SpeechResumed,
     SpeechSynthesis,
-    starting_with,
 )
 from cara.voice.acknowledgement import (
     Acknowledge,
@@ -45,11 +44,8 @@ from cara.voice.recording import (
     VoiceRecorder,
 )
 from cara.voice.tracing import (
-    VOICE_FIRST_AUDIO_MS,
-    VOICE_FIRST_TEXT_MS,
     record_acknowledgement,
     record_heard,
-    record_spoken,
     record_thread,
     voice_turn_span,
 )
@@ -58,6 +54,7 @@ from cara.voice.turn_taking import EarlyResponse
 from . import models
 from .errors import TurnAlreadyActiveError
 from .models import TurnRef
+from .output import SpokenOutput, elapsed_ms
 from .phrases import speakable_phrases
 from .port import VoiceBackend
 from .timeline import SpeechTimeline
@@ -117,6 +114,9 @@ class SpokenTurns(VoiceBackend):
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._events: asyncio.Queue[models.BackendEvent] = asyncio.Queue()
         self._audio: asyncio.Queue[models.BackendAudio] = asyncio.Queue(maxsize=4)
+        self._output = SpokenOutput(
+            synthesizer, self._events, self._audio, self._start_recording
+        )
         self._turn: TurnRef | None = None
         # What the active turn's response said aloud; None for announcements.
         self._timeline: SpeechTimeline | None = None
@@ -416,14 +416,14 @@ class SpokenTurns(VoiceBackend):
                 started = asyncio.get_running_loop().time()
                 if timeline is None:
                     async with aclosing(_announcement_text(prompt)) as phrases:
-                        await self._synthesize(turn, phrases, started, turn_span)
-                    audio_end = models.BackendAudioEnd(turn)
-                    await self._audio.put(audio_end)
+                        await self._output.speak(turn, phrases, started, turn_span)
                 else:
                     await self._live_thread.stop()
                     answer = await self._live_thread.start(prompt)
                     self._note_thread(turn_span)
-                    await self._answer(turn, answer, started, turn_span, timeline)
+                    await self._answer(
+                        turn, answer, started, turn_span, timeline=timeline
+                    )
             except Exception as error:
                 logger.exception("Voice turn %s failed", turn.id)
                 await self._fail(turn, error)
@@ -478,7 +478,7 @@ class SpokenTurns(VoiceBackend):
                             case SpeechDetected() if not heard_speech:
                                 heard_speech = True
                                 deadline.reschedule(None)
-                                self._events.put_nowait(models.TranscriptUpdated(turn))
+                                self._events.put_nowait(models.InputSpeechStarted(turn))
             except TimeoutError:
                 if not deadline.expired():
                     raise
@@ -505,18 +505,16 @@ class SpokenTurns(VoiceBackend):
             spoken = timeline.answer(phrases)
             async with aclosing(deltas), aclosing(phrases), aclosing(spoken):
                 if acknowledgement is None:
-                    await self._synthesize(turn, spoken, started, turn_span, timeline)
+                    await self._output.speak(
+                        turn, spoken, started, turn_span, timeline=timeline
+                    )
                 else:
-                    settled = partial(
-                        self._acknowledgement_settled, turn_span, started
-                    )
-                    led_phrases = acknowledged_phrases(
-                        spoken, acknowledgement, settled
-                    )
+                    settled = partial(self._acknowledgement_settled, turn_span, started)
+                    led_phrases = acknowledged_phrases(spoken, acknowledgement, settled)
                     async with led_phrases as led:
-                        await self._synthesize(turn, led, started, turn_span, timeline)
-        audio_end = models.BackendAudioEnd(turn)
-        await self._audio.put(audio_end)
+                        await self._output.speak(
+                            turn, led, started, turn_span, timeline=timeline
+                        )
 
     def _acknowledgement_settled(
         self,
@@ -525,7 +523,7 @@ class SpokenTurns(VoiceBackend):
         outcome: AcknowledgementOutcome,
         text: str | None,
     ) -> None:
-        record_acknowledgement(turn_span, outcome, text, _elapsed_ms(started))
+        record_acknowledgement(turn_span, outcome, text, elapsed_ms(started))
         if outcome is AcknowledgementOutcome.SPOKEN and text:
             # The answer's next step learns what the user already heard.
             self._live_thread.acknowledged(text)
@@ -546,62 +544,6 @@ class SpokenTurns(VoiceBackend):
                     self._events.put_nowait(
                         models.AssistantToolCompleted(turn, call.name)
                     )
-
-    @traced
-    async def _synthesize(
-        self,
-        turn: TurnRef,
-        phrases: AsyncIterator[str],
-        started: float,
-        turn_span: Span,
-        timeline: SpeechTimeline | None = None,
-    ) -> None:
-        first = await anext(phrases, None)
-        if first is None:
-            return
-        self._events.put_nowait(models.AssistantTextStarted(turn))
-        first_text_ms = _elapsed_ms(started)
-        logger.info("First speakable phrase after %.0f ms", first_text_ms)
-        turn_span.set_attribute(VOICE_FIRST_TEXT_MS, round(first_text_ms))
-        spoken: list[str] = []
-        text = _collected(starting_with(first, phrases), spoken)
-        if timeline is not None:
-            text = timeline.spoken(text)
-        recording = self._start_recording(
-            turn, RecordingRole.ASSISTANT, self._synthesizer.output_format, turn_span
-        )
-        if recording is not None:
-            text = recording.collect_text(text)
-        audio = self._synthesizer.synthesize(text)
-        first_audio = True
-        completed = False
-        try:
-            async with aclosing(audio):
-                async for pcm in audio:
-                    if pcm:
-                        if first_audio:
-                            first_audio_ms = _elapsed_ms(started)
-                            logger.info(
-                                "First synthesized PCM after %.0f ms", first_audio_ms
-                            )
-                            turn_span.set_attribute(
-                                VOICE_FIRST_AUDIO_MS, round(first_audio_ms)
-                            )
-                            first_audio = False
-                        if recording is not None:
-                            recording.add_audio(pcm)
-                        if timeline is not None:
-                            timeline.add_audio(pcm)
-                        frame = models.BackendAudioFrame(turn, pcm)
-                        await self._audio.put(frame)
-            completed = True
-            if timeline is not None:
-                timeline.finish_synthesis()
-        finally:
-            record_spoken(turn_span, " ".join(spoken))
-            if recording is not None:
-                heard_text = timeline.heard_text() if timeline is not None else None
-                recording.finish(interrupted=not completed, heard_text=heard_text)
 
     def _start_recording(
         self,
@@ -752,17 +694,3 @@ async def _microphone_frames(
 
 async def _announcement_text(message: str) -> AsyncGenerator[str]:
     yield message
-
-
-async def _collected(
-    phrases: AsyncIterator[str], spoken: list[str]
-) -> AsyncGenerator[str]:
-    """Pass the phrases on and keep each one that synthesis took in ``spoken``."""
-    async for phrase in phrases:
-        if phrase.strip():
-            spoken.append(phrase.strip())
-        yield phrase
-
-
-def _elapsed_ms(started: float) -> float:
-    return (asyncio.get_running_loop().time() - started) * 1000

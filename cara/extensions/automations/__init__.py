@@ -1,4 +1,8 @@
+from .alarm_planner import AlarmPlanner
+from .alarm_tools import AlarmTools
+from .background_tasks import BackgroundTasks
 from .heartbeat import Heartbeat
+from .heartbeat_tools import HeartbeatTools
 from .models import (
     Alarm,
     AlarmDay,
@@ -16,20 +20,17 @@ from .models import (
     TaskProgress,
     Weekday,
 )
-from .plugin import (
-    AlarmTools,
-    Automations,
-    AutomationTools,
-    HeartbeatTools,
-)
+from .plugin import Automations
 from .scheduler import Scheduler
 from .settings import AutomationSettings
 from .store import AutomationStore
+from .tools import AutomationTools
 
 __all__ = [
     "Alarm",
     "AlarmDay",
     "AlarmOverview",
+    "AlarmPlanner",
     "AlarmSchedule",
     "AlarmTools",
     "Automation",
@@ -40,6 +41,7 @@ __all__ = [
     "AutomationStore",
     "AutomationTools",
     "Automations",
+    "BackgroundTasks",
     "DayPlan",
     "Heartbeat",
     "HeartbeatStatus",

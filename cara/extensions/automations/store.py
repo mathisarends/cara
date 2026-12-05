@@ -9,7 +9,8 @@ from typing import Self
 
 import aiosqlite
 
-from .alarms import clock_time, local_date, next_ring, weekdays
+from . import queries
+from .alarms import clock_time, local_date, next_ring
 from .models import (
     Alarm,
     AlarmDay,
@@ -21,7 +22,6 @@ from .models import (
     DayPlan,
     Notice,
     RunOutcome,
-    Weekday,
 )
 
 _SCHEMA = """
@@ -70,9 +70,6 @@ CREATE TABLE IF NOT EXISTS notices (
     delivered_at REAL
 );
 """
-
-# Runs the heartbeat looks at again because they did not do what was asked.
-_UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 
 _COLUMNS = (
     "id, kind, instruction, status, next_run_at, created_at, cron, timezone, "
@@ -250,7 +247,7 @@ class AutomationStore:
             row = await cursor.fetchone()
         if row is None or row[0] is None:
             return None
-        return _local_time(row[0])
+        return queries.local_datetime(row[0])
 
     async def claim(
         self,
@@ -456,27 +453,16 @@ class AutomationStore:
             await connection.commit()
 
     async def runs(self, automation_id: str) -> list[AutomationRun]:
-        return await self._runs("WHERE automation_id = ?", (automation_id,))
+        connection = self._require_connection()
+        return await queries.runs(connection, automation_id)
 
     async def unsuccessful_runs(self, since: datetime) -> list[AutomationRun]:
-        """Runs started since ``since`` that failed, were missed or were interrupted."""
-        placeholders = ", ".join("?" for _ in _UNSUCCESSFUL)
-        return await self._runs(
-            f"WHERE started_at >= ? AND outcome IN ({placeholders})",
-            (since.timestamp(), *_UNSUCCESSFUL),
-        )
+        connection = self._require_connection()
+        return await queries.unsuccessful_runs(connection, since)
 
     async def last_run_at(self, automation_id: str) -> datetime | None:
-        """When the latest run of the automation started, or ``None`` before its first."""
         connection = self._require_connection()
-        rows = await connection.execute_fetchall(
-            "SELECT MAX(started_at) FROM runs WHERE automation_id = ?",
-            (automation_id,),
-        )
-        for (started_at,) in rows:
-            if started_at is not None:
-                return _local_time(started_at)
-        return None
+        return await queries.last_run_at(connection, automation_id)
 
     async def add_notice(self, text: str) -> None:
         """Keep ``text`` for the user; a notice already waiting is not added again."""
@@ -514,7 +500,7 @@ class AutomationStore:
         ) as cursor:
             rows = await cursor.fetchall()
         return [
-            (notice_id, Notice(text, _local_time(created_at)))
+            (notice_id, Notice(text, queries.local_datetime(created_at)))
             for notice_id, text, created_at in rows
         ]
 
@@ -625,30 +611,9 @@ class AutomationStore:
         for row in rows:
             automation_id = row[0]
             alarm_changes = changes.get(automation_id, [])
-            alarm = _alarm(row, tuple(alarm_changes))
+            alarm = queries.alarm_from_row(row, tuple(alarm_changes))
             alarms.append(alarm)
         return alarms
-
-    async def _runs(
-        self, clause: str, parameters: tuple[object, ...]
-    ) -> list[AutomationRun]:
-        connection = self._require_connection()
-        async with connection.execute(
-            "SELECT automation_id, due_at, started_at, outcome, detail FROM runs "
-            f"{clause} ORDER BY id",
-            parameters,
-        ) as cursor:
-            rows = await cursor.fetchall()
-        return [
-            AutomationRun(
-                automation_id=automation_id,
-                due_at=_local_time(due_at),
-                started_at=_local_time(started_at),
-                outcome=None if outcome is None else RunOutcome(outcome),
-                detail=detail,
-            )
-            for automation_id, due_at, started_at, outcome, detail in rows
-        ]
 
     async def _automations(
         self, clause: str, parameters: tuple[object, ...]
@@ -659,62 +624,9 @@ class AutomationStore:
         ) as cursor:
             cursor.row_factory = aiosqlite.Row
             rows = await cursor.fetchall()
-        return [_automation(row) for row in rows]
+        return [queries.automation_from_row(row) for row in rows]
 
     def _require_connection(self) -> aiosqlite.Connection:
         if self._connection is None:
             raise RuntimeError("Enter the automation store before using it")
         return self._connection
-
-
-def _automation(row: aiosqlite.Row) -> Automation:
-    next_run_at = row["next_run_at"]
-    return Automation(
-        automation_id=row["id"],
-        kind=AutomationKind(row["kind"]),
-        instruction=row["instruction"],
-        status=AutomationStatus(row["status"]),
-        next_run_at=None if next_run_at is None else _local_time(next_run_at),
-        created_at=_local_time(row["created_at"]),
-        cron=row["cron"],
-        timezone=row["timezone"],
-        room_id=row["room_id"],
-        follow_up=row["follow_up"],
-        workspace=row["workspace"],
-    )
-
-
-def _alarm(row: aiosqlite.Row, changes: tuple[AlarmDay, ...]) -> Alarm:
-    (
-        automation_id,
-        timezone,
-        room_id,
-        next_run_at,
-        label,
-        wake_up,
-        time_of_day,
-        days,
-        once_on,
-        enabled,
-    ) = row
-    alarm_days = weekdays(Weekday(day) for day in days.split(",") if day)
-    schedule = AlarmSchedule(
-        time_of_day=clock_time(time_of_day),
-        days=alarm_days,
-        once_on=None if once_on is None else date.fromisoformat(once_on),
-        timezone=timezone,
-        enabled=bool(enabled),
-        exceptions=changes,
-    )
-    return Alarm(
-        automation_id=automation_id,
-        label=label,
-        wake_up=wake_up,
-        schedule=schedule,
-        room_id=room_id,
-        next_ring_at=None if next_run_at is None else _local_time(next_run_at),
-    )
-
-
-def _local_time(timestamp: float) -> datetime:
-    return datetime.fromtimestamp(timestamp).astimezone()

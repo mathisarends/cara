@@ -21,6 +21,7 @@ from cara.extensions.automations import (
     AutomationStatus,
     AutomationStore,
     AutomationTools,
+    BackgroundTasks,
     RunOutcome,
     Scheduler,
 )
@@ -204,7 +205,11 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path):
         async with (
             scheduler,
             mount_plugin(
-                AutomationTools(), services=[Service(Scheduler, scheduler)]
+                AutomationTools(),
+                services=[
+                    Service(Scheduler, scheduler),
+                    Service(BackgroundTasks, scheduler.background_tasks),
+                ],
             ) as tools,
         ):
             proactive_prompts = ProactivePrompts()
@@ -266,7 +271,11 @@ def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
         async with (
             scheduler,
             mount_plugin(
-                AutomationTools(), services=[Service(Scheduler, scheduler)]
+                AutomationTools(),
+                services=[
+                    Service(Scheduler, scheduler),
+                    Service(BackgroundTasks, scheduler.background_tasks),
+                ],
             ) as tools,
         ):
             proactive_prompts = ProactivePrompts()
@@ -312,7 +321,7 @@ def test_a_task_past_its_time_limit_reports_what_it_has_found(tmp_path):
         workers = ScriptedWorkers(search)
         scheduler = Scheduler(automation_store, settings, task_workers=workers)
         async with scheduler:
-            await scheduler.start_task("Teesorten vergleichen")
+            await scheduler.background_tasks.start_task("Teesorten vergleichen")
             proactive_prompts = ProactivePrompts()
             agent = Agent(model=ScriptedModel([]))
             runner = asyncio.create_task(
@@ -340,7 +349,11 @@ def test_a_task_works_only_in_a_named_workspace(tmp_path):
         async with (
             scheduler,
             mount_plugin(
-                AutomationTools(), services=[Service(Scheduler, scheduler)]
+                AutomationTools(),
+                services=[
+                    Service(Scheduler, scheduler),
+                    Service(BackgroundTasks, scheduler.background_tasks),
+                ],
             ) as tools,
         ):
             with pytest.raises(ToolError, match="No workspace is named 'harnessed'"):
@@ -351,7 +364,11 @@ def test_a_task_works_only_in_a_named_workspace(tmp_path):
         async with (
             unconfigured,
             mount_plugin(
-                AutomationTools(), services=[Service(Scheduler, unconfigured)]
+                AutomationTools(),
+                services=[
+                    Service(Scheduler, unconfigured),
+                    Service(BackgroundTasks, unconfigured.background_tasks),
+                ],
             ) as tools,
         ):
             with pytest.raises(ToolError, match="No background worker"):
@@ -370,7 +387,11 @@ def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
         async with (
             scheduler,
             mount_plugin(
-                AutomationTools(), services=[Service(Scheduler, scheduler)]
+                AutomationTools(),
+                services=[
+                    Service(Scheduler, scheduler),
+                    Service(BackgroundTasks, scheduler.background_tasks),
+                ],
             ) as tools,
         ):
             before = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
@@ -526,12 +547,12 @@ async def _add_due_routine(directory: Path, instruction: str):
 
 async def _start_task(directory: Path, instruction: str, workers: ScriptedWorkers):
     async with _scheduler(directory, workers) as scheduler:
-        return await scheduler.start_task(instruction)
+        return await scheduler.background_tasks.start_task(instruction)
 
 
 async def _tell(directory: Path, automation_id: str, message: str):
     async with _scheduler(directory) as scheduler:
-        return await scheduler.tell(automation_id, message)
+        return await scheduler.background_tasks.tell(automation_id, message)
 
 
 async def _automations(directory: Path):
