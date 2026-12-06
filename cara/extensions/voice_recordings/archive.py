@@ -34,7 +34,8 @@ class RecordingArchive:
 
     One folder per conversation keeps a conversation's turns together, and
     the user's and the assistant's side of a turn share the turn's ID:
-    ``2026-12-04/21-15-03_3f2a1b9c/21-15-04_7c1d2e3f_user.wav``.
+    ``2026-12-04/21-15-03_3f2a1b9c/21-15-04_7c1d2e3f_user.wav``. The folder's
+    ``conversation.wav`` holds all of its turns joined to listen through.
     """
 
     def __init__(self, s3_client: Minio, bucket: str) -> None:
@@ -54,6 +55,11 @@ class RecordingArchive:
         self._put(f"{key}.json", metadata, "application/json")
         return key
 
+    def store_conversation(self, recording: VoiceRecording, audio: bytes) -> None:
+        """Replace the joined audio of the recording's conversation."""
+        folder = _conversation_folder(recording)
+        self._put(f"{folder}/conversation.wav", audio, "audio/wav")
+
     def _put(self, name: str, content: bytes, content_type: str) -> None:
         data = io.BytesIO(content)
         self._s3_client.put_object(
@@ -63,15 +69,19 @@ class RecordingArchive:
 
 def object_key(recording: VoiceRecording) -> str:
     """The key the recording's WAV and JSON file share, without extension."""
-    conversation = recording.conversation
-    folder = (
-        f"{conversation.started_at:%Y-%m-%d}/"
-        f"{conversation.started_at:%H-%M-%S}_{conversation.id.hex[:8]}"
-    )
+    folder = _conversation_folder(recording)
     name = (
         f"{recording.started_at:%H-%M-%S}_{recording.turn_id.hex[:8]}_{recording.role}"
     )
     return f"{folder}/{name}"
+
+
+def _conversation_folder(recording: VoiceRecording) -> str:
+    conversation = recording.conversation
+    return (
+        f"{conversation.started_at:%Y-%m-%d}/"
+        f"{conversation.started_at:%H-%M-%S}_{conversation.id.hex[:8]}"
+    )
 
 
 def _wav(recording: VoiceRecording) -> bytes:

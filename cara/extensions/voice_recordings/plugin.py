@@ -7,6 +7,7 @@ from harnessed import Plugin, PluginScope
 from cara.voice import VOICE_RECORDER, VoiceRecording
 
 from .archive import RecordingArchive, object_key
+from .conversation import ConversationMix
 from .settings import VoiceRecordingSettings
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
         self._pending: asyncio.Queue[VoiceRecording | None] = asyncio.Queue(
             maxsize=_MAX_PENDING_RECORDINGS
         )
+        self._conversation_mix = ConversationMix()
 
     async def setup(self, scope: PluginScope) -> None:
         # The S3 client comes with the "recordings" extra.
@@ -95,6 +97,12 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
                     await asyncio.to_thread(archive.ensure_bucket)
                     bucket_ready = True
                 key = await asyncio.to_thread(archive.store, recording)
+                conversation_audio = await asyncio.to_thread(
+                    self._conversation_mix.add, recording
+                )
+                await asyncio.to_thread(
+                    archive.store_conversation, recording, conversation_audio
+                )
             except Exception:
                 # The store may be briefly offline; later recordings still try.
                 logger.exception(
