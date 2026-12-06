@@ -12,6 +12,7 @@ class Extra(StrEnum):
     SPEAKERS = "speakers"
     SPOTIFY = "spotify"
     TRACING = "tracing"
+    TYPESAFE = "typesafe"
 
 
 class MissingExtraError(RuntimeError):
@@ -43,4 +44,5 @@ _MODULES = {
     Extra.SPEAKERS: "sherpa_onnx",
     Extra.SPOTIFY: "spotifyify",
     Extra.TRACING: "opentelemetry.sdk",
+    Extra.TYPESAFE: "typesafe_sdk",
 }

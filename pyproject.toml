@@ -49,8 +49,11 @@ spotify = [
 tracing = [
     "harnessed[otel]==0.34.0",
 ]
+typesafe = [
+    "typesafe-sdk>=0.7.6,<0.8",
+]
 all = [
-    "cara[camera,hue,recordings,sonos,speakers,spotify,tracing]",
+    "cara[camera,hue,recordings,sonos,speakers,spotify,tracing,typesafe]",
 ]
 
 [build-system]

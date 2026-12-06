@@ -289,6 +289,34 @@ uv run --python 3.14 pytest tests
 `uv run` keeps the extras, while a later `uv sync` without `--all-extras`
 removes them again.
 
+### Decision models
+
+The optional `typesafe` extra provides an async connection for Jev and
+System One-compatible servers. Install it with `uv sync --extra typesafe` and
+set `TYPESAFE_API_KEY` in the environment. Callers open a connection explicitly
+and can reuse it for multiple requests.
+
+```python
+from typesafe_sdk import Choice
+
+from cara.llms import SystemOneSettings, open_system_one
+
+
+async def classify_request(text: str) -> str:
+    settings = SystemOneSettings()
+    question = Choice(
+        instructions="Is this a question or a request to do something?",
+        criteria={"question": None, "request": None},
+    )
+    async with open_system_one(settings) as decision_model:
+        result = await decision_model.decide(text, {"intent": question})
+    return result.choices["intent"].choice
+```
+
+`SystemOneSettings` defaults to `jev-latest` and accepts a model name and a
+custom `base_url`. `decide` accepts typed questions such as `Choice`, `Noul`,
+and `Score` together and returns their answers with the model and token usage.
+
 ### Text chat
 
 To try Cara without a microphone, or to let an agent dogfood her, chat with her in the terminal:
