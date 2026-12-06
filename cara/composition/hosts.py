@@ -181,11 +181,13 @@ def _direct_commands(
     if commands is None:
         return []
     pack_extension = root / f"commands.{commands.language}.yml"
-    return [
+    plugins: list[Plugin | None] = [
         PhraseCommands(commands.language, pack_extension),
         OutputCommands(devices.output, room_routing=devices.rooms),
         ClockCommands(),
+        _hue_commands(devices),
     ]
+    return present_plugins(plugins)
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:
@@ -210,6 +212,15 @@ def _hue_activity(rules_path: Path) -> Plugin | None:
     from cara.extensions.hue import HueActivity
 
     return HueActivity(rules_path)
+
+
+def _hue_commands(devices: DeviceRouting) -> Plugin | None:
+    # The lights of the room the user speaks from, named by its hue_room.
+    if not installed(Extra.HUE):
+        return None
+    from cara.extensions.hue import HueCommands
+
+    return HueCommands(devices.rooms)
 
 
 def _camera_recording(settings: CaraSettings) -> Plugin | None:

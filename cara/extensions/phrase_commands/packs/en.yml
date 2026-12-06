@@ -84,6 +84,39 @@ commands:
       - (keep|continue) playing
       - (turn )?(the )?music (back )?on
 
+  light.on:
+    phrases:
+      - (turn|switch) on (the )?(lights?|lamps?)
+      - (turn|switch) (the )?(lights?|lamps?) on
+      - (the )?(lights?|lamps?) on
+
+  light.off:
+    phrases:
+      - (turn|switch) off (the )?(lights?|lamps?)
+      - (turn|switch) (the )?(lights?|lamps?) off
+      - (the )?(lights?|lamps?) off
+      - lights out
+      - kill the lights
+
+  light.change:
+    phrases:
+      - phrase: (make it |make the lights? )?(much|a lot) brighter
+        arguments: {change: 20}
+      - phrase: (make it |make the lights? )?(much|a lot) (darker|dimmer)
+        arguments: {change: -20}
+      - phrase: (make it |make the lights? )?(a bit |a little |slightly )?brighter
+        arguments: {change: 10}
+      - phrase: (make it |make the lights? )?(a bit |a little |slightly )?(darker|dimmer)
+        arguments: {change: -10}
+      - phrase: turn (the )?lights? up( a bit| a little)?|turn up the lights?|brighten the lights?|lights? up
+        arguments: {change: 10}
+      - phrase: turn (the )?lights? down( a bit| a little)?|turn down the lights?|dim the lights?( a bit| a little)?|lights? down
+        arguments: {change: -10}
+
+  light.set:
+    phrases:
+      - "((set|dim|turn) )?(the )?(lights?|brightness) (to |at )?{brightness}( ?%| percent)?"
+
   clock.time:
     phrases:
       - what time is it

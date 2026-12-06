@@ -83,6 +83,13 @@ class RoomRouting:
             raise ValueError(f"Unknown room {room_id!r}")
         return room.music_output
 
+    def hue_room(self, room_id: str) -> str | None:
+        """The Hue room whose lights the room has, when it names one."""
+        room = self._rooms.get(room_id)
+        if room is None:
+            raise ValueError(f"Unknown room {room_id!r}")
+        return room.hue_room
+
     def instructions(self, music_devices: Mapping[str, str]) -> str:
         rooms = {
             key: room.model_dump(exclude_none=True) for key, room in self._rooms.items()

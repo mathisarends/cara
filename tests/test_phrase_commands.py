@@ -17,6 +17,7 @@ from cara.commands import (
     Command,
     CommandRecognition,
     CommandResult,
+    NoArguments,
 )
 from cara.extensions.phrase_commands import PhraseCommands
 from cara.situation import VOICE_ORIGIN, RoomRouting, RoomSettings, VoiceOrigin
@@ -119,6 +120,100 @@ def test_shipped_phrases_steer_volume_and_music_without_a_reply(
         assert (speaker.volume, speaker.music) == (volume, music)
         assert "wohnzimmer" in outcome.summary
         assert outcome.spoken is None
+
+    asyncio.run(run())
+
+
+class _BrightnessChange(BaseModel):
+    change: int
+
+
+class _BrightnessLevel(BaseModel):
+    brightness: int
+
+
+class _Lights(Plugin):
+    """The light commands as the Hue integration registers them."""
+
+    def __init__(self, calls: list[tuple[str, int | None]]) -> None:
+        super().__init__()
+        self._calls = calls
+
+    @hook(CollectCommands)
+    def _register(self, event: CollectCommands) -> None:
+        commands = (
+            Command("light.on", "On.", NoArguments, self._turn_on),
+            Command("light.off", "Off.", NoArguments, self._turn_off),
+            Command("light.change", "Change.", _BrightnessChange, self._change),
+            Command("light.set", "Set.", _BrightnessLevel, self._set),
+        )
+        for command in commands:
+            event.add(command)
+
+    async def _turn_on(self, arguments: NoArguments) -> CommandResult:
+        self._calls.append(("on", None))
+        return CommandResult("Switched on the lights.")
+
+    async def _turn_off(self, arguments: NoArguments) -> CommandResult:
+        self._calls.append(("off", None))
+        return CommandResult("Switched off the lights.")
+
+    async def _change(self, arguments: _BrightnessChange) -> CommandResult:
+        self._calls.append(("change", arguments.change))
+        return CommandResult("Changed the lights.")
+
+    async def _set(self, arguments: _BrightnessLevel) -> CommandResult:
+        self._calls.append(("set", arguments.brightness))
+        return CommandResult("Set the lights.")
+
+
+@pytest.mark.parametrize(
+    ("language", "utterance", "call"),
+    [
+        ("de", "Licht an.", ("on", None)),
+        ("de", "Mach mal das Licht aus", ("off", None)),
+        ("de", "Schalte die Lampen ein", ("on", None)),
+        ("de", "Lichter ausschalten!", ("off", None)),
+        ("de", "Heller", ("change", 10)),
+        ("de", "Mach es ein bisschen dunkler.", ("change", -10)),
+        ("de", "Das Licht viel heller", ("change", 20)),
+        ("de", "Dimm das Licht", ("change", -10)),
+        ("de", "Licht auf dreißig Prozent", ("set", 30)),
+        ("de", "Stell die Helligkeit auf 80%", ("set", 80)),
+        ("en", "Lights on.", ("on", None)),
+        ("en", "Turn off the lights, please", ("off", None)),
+        ("en", "Switch the lamp on", ("on", None)),
+        ("en", "Lights out", ("off", None)),
+        ("en", "Brighter", ("change", 10)),
+        ("en", "Make it a lot dimmer.", ("change", -20)),
+        ("en", "Turn the lights down a bit", ("change", -10)),
+        ("en", "Set the lights to fifty percent", ("set", 50)),
+        ("en", "Brightness 20%", ("set", 20)),
+    ],
+)
+def test_shipped_phrases_switch_and_dim_the_lights(
+    tmp_path: Path, language: str, utterance: str, call: tuple[str, int | None]
+) -> None:
+    async def run() -> None:
+        calls: list[tuple[str, int | None]] = []
+        speaker = _MusicSpeaker("wohnzimmer")
+        switchable_output = SwitchableOutput([speaker], "wohnzimmer")
+        output_commands = OutputCommands(switchable_output)
+        lights = _Lights(calls)
+        pack_extension = tmp_path / "commands.yml"
+        async with (
+            switchable_output,
+            _recognition(
+                language, pack_extension, output_commands, lights
+            ) as recognize,
+        ):
+            command = await recognize(utterance)
+            assert command is not None
+            await command.run()
+
+        assert calls == [call]
+        # The music output is left alone.
+        assert (speaker.volume, speaker.music) == (40, [])
 
     asyncio.run(run())
 

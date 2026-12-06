@@ -72,7 +72,8 @@ acknowledgements:
   model: gpt-6-luna
 # Optional. Frequent requests that Cara carries out directly, without her
 # model: louder and quieter, the volume as a number, pause, continue, next and
-# previous track, and the time. Omit the section to send everything to the
+# previous track, the time, and with the "hue" extra switching and dimming the
+# lights of the room's hue_room. Omit the section to send everything to the
 # model.
 # commands:
 #   # The language you give the commands in, as a two-letter code. It selects

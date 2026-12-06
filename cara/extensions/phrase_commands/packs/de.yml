@@ -83,6 +83,35 @@ commands:
       - spiel (die musik )?weiter
       - weiterspielen
 
+  light.on:
+    phrases:
+      - (mach|mache|schalt|schalte) (das |die )?(licht|lichter|lampen?|beleuchtung) (an|ein)
+      - (das |die )?(licht|lichter|lampen?|beleuchtung) (an|ein|anmachen|anschalten|einschalten)
+
+  light.off:
+    phrases:
+      - (mach|mache|schalt|schalte) (das |die )?(licht|lichter|lampen?|beleuchtung) aus
+      - (das |die )?(licht|lichter|lampen?|beleuchtung) (aus|ausmachen|ausschalten)
+
+  light.change:
+    phrases:
+      - phrase: ((mach|mache|stell|stelle)( es| das licht| die lichter| die lampen)? |(das )?licht |(die )?(lichter|lampen) )?(viel|deutlich) heller
+        arguments: {change: 20}
+      - phrase: ((mach|mache|stell|stelle)( es| das licht| die lichter| die lampen)? |(das )?licht |(die )?(lichter|lampen) )?(viel|deutlich) dunkler
+        arguments: {change: -20}
+      - phrase: ((mach|mache|stell|stelle)( es| das licht| die lichter| die lampen)? |(das )?licht |(die )?(lichter|lampen) )?(etwas |ein bisschen |ein wenig |noch )?heller
+        arguments: {change: 10}
+      - phrase: ((mach|mache|stell|stelle)( es| das licht| die lichter| die lampen)? |(das )?licht |(die )?(lichter|lampen) )?(etwas |ein bisschen |ein wenig |noch )?dunkler
+        arguments: {change: -10}
+      - phrase: (dimm|dimme) (das |die )?(licht|lichter|lampen?)( etwas| ein bisschen| ein wenig)?( runter)?
+        arguments: {change: -10}
+      - phrase: (das |die )?(licht|lichter|lampen?) (dimmen|runterdimmen)
+        arguments: {change: -10}
+
+  light.set:
+    phrases:
+      - "((stell|stelle|mach|mache|setz|setze|dimm|dimme) )?(das |die )?(licht|lichter|lampen?|helligkeit) (auf )?{brightness}( ?%| prozent)?"
+
   clock.time:
     phrases:
       - wie spät ist es
