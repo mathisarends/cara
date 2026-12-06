@@ -170,7 +170,9 @@ def _acknowledgements(
             switchable_model, language=language, steering_only=True
         )
     model = switchable_model.model_for(acknowledgements.model)
-    return SpokenAcknowledgements(model, language=language)
+    return SpokenAcknowledgements(
+        model, language=language, priority=acknowledgements.priority
+    )
 
 
 def _direct_commands(

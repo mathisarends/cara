@@ -10,6 +10,9 @@ type ReasoningEffort = Literal[
 
 # The model setting that carries the effort for both providers.
 REASONING_EFFORT_SETTING = "openai_reasoning_effort"
+# The model setting that asks OpenAI for a service tier, such as priority
+# processing: faster tokens at a higher price per token.
+SERVICE_TIER_SETTING = "openai_service_tier"
 
 _PROFILES = {
     "openai": OpenAIProvider.model_profile,

@@ -129,11 +129,16 @@ _DEFAULT_MODELS = (
 
 
 class LlmSettings(BaseModel):
-    """The models Cara can switch between and the one she starts with."""
+    """The models Cara can switch between and the one she starts with.
+
+    With ``priority`` on, Cara's requests ask OpenAI for priority processing,
+    which streams her answers faster at a higher price per token.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "gpt-6-luna"
+    priority: bool = False
     models: Annotated[tuple[LlmOption, ...], Field(min_length=1)] = _DEFAULT_MODELS
 
     def check_quick_model(self, name: str, role: str) -> None:

@@ -7,6 +7,10 @@ llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.
   default: gpt-6-luna
+  # Optional. Ask OpenAI for priority processing on every request, whichever
+  # model is selected: faster answers at a higher price per token.
+  # Default: false.
+  priority: false
   # name is how you and Cara refer to a model. model is a Pydantic AI
   # identifier: openai:<model> bills OPENAI_API_KEY, openai-codex:<model> uses
   # the Codex CLI login of this device (run `codex login` once). Listing
@@ -70,6 +74,10 @@ acknowledgements:
   # the effort none. Pick the one on the same account as llms.default, e.g.
   # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.
   model: gpt-6-luna
+  # Optional. Ask OpenAI for priority processing, which streams the sentence
+  # faster at a higher price per token, so it is more often ready before the
+  # answer begins. Default: false.
+  priority: false
 # Optional. Frequent requests that Cara carries out directly, without her
 # model: louder and quieter, the volume as a number, pause, continue, the
 # previous track, the time, and with the "hue" extra switching and dimming the

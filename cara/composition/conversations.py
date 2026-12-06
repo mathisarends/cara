@@ -43,7 +43,10 @@ class ConversationWorkspace:
 
 def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace:
     thread_store = ThreadStore(root / "threads.sqlite3")
-    switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
+    llm_settings = settings.llms
+    switchable_model = SwitchableModel(
+        llm_settings.models, llm_settings.default, priority=llm_settings.priority
+    )
     # Cara and her nightly dream change the memory files through the same notes,
     # so neither overwrites the other's changes.
     memory_notes = MemoryNotes(root)

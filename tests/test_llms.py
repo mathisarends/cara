@@ -229,6 +229,27 @@ def test_each_request_carries_the_selected_reasoning_effort():
     assert switchable_model.reasoning_effort == "low"
 
 
+@pytest.mark.parametrize(
+    ("priority", "service_tier"), [(False, None), (True, "priority")]
+)
+def test_priority_processing_is_requested_only_when_turned_on(
+    priority: bool, service_tier: str | None
+):
+    scripted_model = ScriptedModel(["a"])
+    switchable_model = SwitchableModel(
+        (_SOL, _LUNA),
+        "sol",
+        model_factory=lambda option: scripted_model,
+        priority=priority,
+    )
+    request = ModelRequest((user("Hi"),))
+
+    asyncio.run(switchable_model.request(request))
+
+    (sent,) = scripted_model.requests
+    assert sent.settings.provider_options.get("openai_service_tier") == service_tier
+
+
 def _state(model: str) -> ProviderState:
     return ProviderState(
         format="pydantic-ai.response",

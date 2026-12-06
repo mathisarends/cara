@@ -19,7 +19,7 @@ from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
 
 from .codex import CodexCliCredentials, codex_auth_path
-from .reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
+from .reasoning import REASONING_EFFORT_SETTING, SERVICE_TIER_SETTING, ReasoningEffort
 from .settings import LlmOption
 
 
@@ -56,6 +56,9 @@ class SwitchableModel:
     as encrypted reasoning. Requests therefore drop that state from answers of
     another model, which keep their text and tool calls. This also covers a
     thread that continues after the default model changed.
+
+    With ``priority`` on, each request asks OpenAI for priority processing,
+    whichever model is selected.
     """
 
     def __init__(
@@ -64,8 +67,10 @@ class SwitchableModel:
         default: str,
         *,
         model_factory: Callable[[LlmOption], Model] = _create_model,
+        priority: bool = False,
     ) -> None:
         self._options = {option.name: option for option in options}
+        self._priority = priority
         self._model_factory = model_factory
         self._models: dict[str, Model] = {}
         self._selected = self._option(default)
@@ -117,12 +122,16 @@ class SwitchableModel:
 
     @property
     def settings(self) -> GenerationSettings:
+        provider_options: dict[str, str] = {}
+        if self._reasoning_effort is not None:
+            provider_options[REASONING_EFFORT_SETTING] = self._reasoning_effort
+        if self._priority:
+            provider_options[SERVICE_TIER_SETTING] = "priority"
         defaults = self._current.settings
-        if self._reasoning_effort is None:
+        if not provider_options:
             return defaults
-        effort = {REASONING_EFFORT_SETTING: self._reasoning_effort}
-        reasoning = GenerationSettings(provider_options=effort)
-        return defaults.override(reasoning)
+        chosen = GenerationSettings(provider_options=provider_options)
+        return defaults.override(chosen)
 
     async def request(self, request: ModelRequest) -> ModelResponse:
         prepared = self._prepare(request)
