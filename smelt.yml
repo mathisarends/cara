@@ -20,6 +20,8 @@ project:
       reason: Git-ignored scratch directory for local builds, environments and test runs.
     - path: "examples/**"
       reason: Example scripts and configs for users; not part of the cara package.
+    - path: "scripts/**"
+      reason: Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
 
 architecture:
   # Every package below cara.extensions is a feature (an extension). Extensions
