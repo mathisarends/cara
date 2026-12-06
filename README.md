@@ -289,6 +289,40 @@ uv run --python 3.14 pytest tests
 `uv run` keeps the extras, while a later `uv sync` without `--all-extras`
 removes them again.
 
+### Decision models
+
+Install the optional Jev provider with `uv sync --extra typesafe` and set
+`TYPESAFE_API_KEY` in the environment. Each field of the output model receives
+an answer to one named question, with the selected option, confidence, and
+probabilities. The client evaluates the questions together in one request.
+
+```python
+from pydantic import BaseModel
+
+from cara.llms import Choice, ChoiceAnswer, DecisionClient
+
+
+class MessageDecision(BaseModel):
+    intent: ChoiceAnswer
+
+
+async def classify_message(text: str) -> MessageDecision:
+    decision_client = DecisionClient.jev()
+    intent = Choice(
+        "What does the message ask for?",
+        options={"information": "An answer to a question", "action": "A task to perform"},
+    )
+    return await decision_client.decide(
+        state=text,
+        output_type=MessageDecision,
+        questions={"intent": intent},
+    )
+```
+
+`DecisionClient.jev()` defaults to `jev-latest`. Pass a model name to select
+another version. `TYPESAFE_BASE_URL` selects a compatible endpoint. To use
+another Pydantic AI decision model, pass the model to `DecisionClient`.
+
 ### Text chat
 
 To try Cara without a microphone, or to let an agent dogfood her, chat with her in the terminal:

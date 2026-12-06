@@ -11,6 +11,7 @@ dependencies = [
     "pyaudio>=0.2.14; sys_platform != 'win32' or python_version < '3.14'",
     "pyaudiowpatch>=0.2.12.9; sys_platform == 'win32' and python_version >= '3.14'",
     "pydantic>=2.7.0",
+    "pydantic-ai-slim>=2.67,<3",
     "wakewordkit>=0.4.0",
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
@@ -49,8 +50,11 @@ spotify = [
 tracing = [
     "harnessed[otel]==0.34.0",
 ]
+typesafe = [
+    "pydantic-ai-slim[typesafe]",
+]
 all = [
-    "cara[camera,hue,recordings,sonos,speakers,spotify,tracing]",
+    "cara[camera,hue,recordings,sonos,speakers,spotify,tracing,typesafe]",
 ]
 
 [build-system]
