@@ -70,6 +70,15 @@ acknowledgements:
   # the effort none. Pick the one on the same account as llms.default, e.g.
   # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.
   model: gpt-6-luna
+# Optional. Frequent requests that Cara carries out directly, without her
+# model: louder and quieter, the volume as a number, pause, continue, next and
+# previous track, and the time. Omit the section to send everything to the
+# model.
+# commands:
+#   # The language you give the commands in, as a two-letter code. It selects
+#   # the phrase pack: Cara ships de and en. ~/.cara/commands.<language>.yml
+#   # extends it with phrases of your own, or holds a pack for another language.
+#   language: de
 audio:
   # What interrupts Cara while she speaks. speech lets you talk over her;
   # wake_word only stops her when you say the wake word. Use wake_word when

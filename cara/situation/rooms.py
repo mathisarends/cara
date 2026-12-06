@@ -76,6 +76,13 @@ class RoomRouting:
             raise ValueError(f"No speech output for room {room_id!r}")
         return output
 
+    def music_output(self, room_id: str) -> str | None:
+        """The output that plays music in the room, when it has one of its own."""
+        room = self._rooms.get(room_id)
+        if room is None:
+            raise ValueError(f"Unknown room {room_id!r}")
+        return room.music_output
+
     def instructions(self, music_devices: Mapping[str, str]) -> str:
         rooms = {
             key: room.model_dump(exclude_none=True) for key, room in self._rooms.items()

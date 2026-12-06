@@ -2,10 +2,11 @@ from pathlib import Path
 
 from harnessed import Host, Plugin
 
-from cara.audio import BufferedAudio, Devices
+from cara.audio import BufferedAudio, Devices, OutputCommands
 from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.extensions.chat import ChatOptions, ChatTerminal, TextChat
+from cara.extensions.clock import ClockCommands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.earcons import Earcons
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
@@ -16,6 +17,7 @@ from cara.extensions.listening_history import (
 )
 from cara.extensions.memory import Dreamer, Dreaming
 from cara.extensions.nodes import NodeServer
+from cara.extensions.phrase_commands import PhraseCommands
 from cara.extensions.skills import SkillReview, SkillReviewer
 from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.tracing import TracingSettings
@@ -34,7 +36,7 @@ from cara.voice import SpokenConversation, VoiceTurns
 
 from .automations import build_automation_plugins
 from .conversations import build_conversations, build_workspace
-from .devices import build_device_routing, microphone_for
+from .devices import DeviceRouting, build_device_routing, microphone_for
 from .plugins import present_plugins
 
 
@@ -82,6 +84,7 @@ def create_host() -> Host:
         SpeechToText(),
         TextToSpeech(voice_effect=settings.voice_effect),
         _acknowledgements(settings, workspace.model),
+        *_direct_commands(root, settings, devices),
         _speaker_identification(root / "speakers"),
         _voice_recordings(settings),
         SpokenConversation(
@@ -168,6 +171,21 @@ def _acknowledgements(
         )
     model = switchable_model.model_for(acknowledgements.model)
     return SpokenAcknowledgements(model, language=language)
+
+
+def _direct_commands(
+    root: Path, settings: CaraSettings, devices: DeviceRouting
+) -> list[Plugin]:
+    # The commands only run through a recognizer, so without one none is built.
+    commands = settings.commands
+    if commands is None:
+        return []
+    pack_extension = root / f"commands.{commands.language}.yml"
+    return [
+        PhraseCommands(commands.language, pack_extension),
+        OutputCommands(devices.output, room_routing=devices.rooms),
+        ClockCommands(),
+    ]
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:

@@ -4,6 +4,7 @@ from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, LiveThread, ProactivePrompts
 from cara.audio import MICROPHONE_BUFFERS, AudioOutput, BufferedAudioInput
+from cara.commands import COMMAND_RECOGNITION
 from cara.situation import RoomRouting
 from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 
@@ -48,6 +49,7 @@ class SpokenConversation(Plugin):
     _recognition = needs(SPEECH_RECOGNITION)
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
     _acknowledge = observes(ACKNOWLEDGE)
+    _recognize_command = observes(COMMAND_RECOGNITION)
     _synthesis = needs(SPEECH_SYNTHESIS)
     _recorder = observes(VOICE_RECORDER)
 
@@ -70,6 +72,7 @@ class SpokenConversation(Plugin):
             self._speech_start_timeout_seconds,
             speaker_recognizer=self._speaker_recognizer,
             acknowledge=self._acknowledge,
+            recognize_command=self._recognize_command,
             early_response=self._early_response,
             recorder=self._recorder,
             notice_interruption=self._notice_interruption,

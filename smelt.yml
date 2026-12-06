@@ -28,6 +28,7 @@ architecture:
   shared:
     - cara.agent
     - cara.audio
+    - cara.commands
     - cara.extras
     - cara.file_changes
     - cara.llms
@@ -50,6 +51,7 @@ architecture:
       public: ['.']
       min_imports_to_bundle: 2
     audio-api: {match: cara.audio, min_imports_to_bundle: 2}
+    command-api: {match: cara.commands, min_imports_to_bundle: 2}
     llm-api: {match: cara.llms, min_imports_to_bundle: 2}
     situation-api: {match: cara.situation, min_imports_to_bundle: 2}
     speech-api: {match: cara.speech, min_imports_to_bundle: 2}

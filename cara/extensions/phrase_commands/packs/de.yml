@@ -1,0 +1,92 @@
+# German phrases for Cara's direct commands.
+#
+# An utterance is lowercased, loses the punctuation around its words and the
+# fillers below, and must then match one phrase as a whole. A phrase is a
+# regular expression; {name} stands for a whole number that fills the
+# argument of that name. Quote a phrase that contains {name}.
+#
+# ~/.cara/commands.de.yml extends this file: mappings merge, lists replace.
+
+fillers: [bitte, mal, doch, einmal, kurz, cara]
+
+numbers:
+  "null": 0
+  eins: 1
+  zwei: 2
+  drei: 3
+  vier: 4
+  fünf: 5
+  sechs: 6
+  sieben: 7
+  acht: 8
+  neun: 9
+  zehn: 10
+  elf: 11
+  zwölf: 12
+  dreizehn: 13
+  vierzehn: 14
+  fünfzehn: 15
+  sechzehn: 16
+  siebzehn: 17
+  achtzehn: 18
+  neunzehn: 19
+  zwanzig: 20
+  dreißig: 30
+  vierzig: 40
+  fünfzig: 50
+  sechzig: 60
+  siebzig: 70
+  achtzig: 80
+  neunzig: 90
+  hundert: 100
+
+commands:
+  volume.change:
+    phrases:
+      - phrase: ((mach|dreh|stell)( es| das| die musik)? |(die )?musik )?(viel|deutlich) lauter
+        arguments: {change: 20}
+      - phrase: ((mach|dreh|stell)( es| das| die musik)? |(die )?musik )?(viel|deutlich) leiser
+        arguments: {change: -20}
+      - phrase: ((mach|dreh|stell)( es| das| die musik)? |(die )?musik )?(etwas |ein bisschen |ein wenig |noch )?lauter
+        arguments: {change: 10}
+      - phrase: ((mach|dreh|stell)( es| das| die musik)? |(die )?musik )?(etwas |ein bisschen |ein wenig |noch )?leiser
+        arguments: {change: -10}
+
+  volume.set:
+    phrases:
+      - "((stell|mach|setz|dreh) )?(die )?lautstärke (auf )?{volume}( ?%| prozent)?"
+
+  music.next:
+    phrases:
+      - (spiel )?(den |das )?nächste[nrs]? (song|track|titel|lied)
+      - (song|track|titel|lied) (überspringen|weiter)
+      - nächster
+      - überspringen
+      - skip
+
+  music.previous:
+    phrases:
+      - (spiel )?(den |das )?(vorherige|vorige|letzte)[nrs]? (song|track|titel|lied)
+      - (einen |ein )?(song|track|titel|lied) zurück
+
+  music.pause:
+    phrases:
+      - pause
+      - (die )?musik (aus|stopp|stop|anhalten|pausieren|pause)
+      - (stopp|stop|pausier|pausiere|halt) (die )?musik( an)?
+      - mach (die )?musik aus
+
+  music.resume:
+    phrases:
+      - (die )?musik (weiter|an|fortsetzen|weiterspielen)
+      - mach (die )?musik (wieder )?an
+      - spiel (die musik )?weiter
+      - weiterspielen
+
+  clock.time:
+    phrases:
+      - wie spät ist es
+      - wie spät haben wir( es)?
+      - wie ?viel uhr (ist es|haben wir)
+      - (sag mir )?(die )?uhrzeit
+    reply: "Es ist {time:%H:%M} Uhr."
