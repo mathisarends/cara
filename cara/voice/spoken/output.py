@@ -89,7 +89,12 @@ class SpokenOutput:
             if timeline is not None:
                 timeline.finish_synthesis()
         finally:
-            record_spoken(turn_span, " ".join(spoken))
+            spoken_text = " ".join(spoken)
+            record_spoken(turn_span, spoken_text)
+            if completed:
+                logger.info('Said: "%s"', spoken_text)
+            else:
+                logger.info('Interrupted while saying: "%s"', spoken_text)
             if recording is not None:
                 heard_text = timeline.heard_text() if timeline is not None else None
                 recording.finish(interrupted=not completed, heard_text=heard_text)

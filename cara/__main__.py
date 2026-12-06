@@ -3,6 +3,7 @@ import io
 import logging
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from .agent import run_channels
 from .composition import create_chat_host, create_host
@@ -10,7 +11,7 @@ from .extensions.chat import parse_chat_options, prepare_sandbox
 
 
 def _run_agent() -> None:
-    logging.basicConfig(level=logging.INFO)
+    _configure_logging()
     try:
         host = create_host()
         asyncio.run(run_channels(host))
@@ -33,12 +34,31 @@ def _run_chat(argv: Sequence[str]) -> None:
         print(f"Seeded {options.home} from {options.source}")
     # Tool failures and warnings go to a log, so the terminal shows the conversation.
     log_path = options.home / "chat.log"
-    logging.basicConfig(filename=log_path, encoding="utf-8", level=logging.INFO)
+    _configure_logging(log_path)
     try:
         host = create_chat_host(options)
         asyncio.run(run_channels(host))
     except KeyboardInterrupt:
         pass
+
+
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+_LOG_TIME_FORMAT = "%H:%M:%S"
+# They log every HTTP request, which would bury what Cara hears, does and says.
+_REQUEST_LOGGERS = ("httpx", "httpx2")
+
+
+def _configure_logging(log_path: Path | None = None) -> None:
+    """Log to standard error, or to ``log_path`` when given."""
+    logging.basicConfig(
+        filename=log_path,
+        encoding="utf-8",
+        level=logging.INFO,
+        format=_LOG_FORMAT,
+        datefmt=_LOG_TIME_FORMAT,
+    )
+    for name in _REQUEST_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 if __name__ == "__main__":

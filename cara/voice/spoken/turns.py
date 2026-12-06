@@ -285,6 +285,10 @@ class SpokenTurns(VoiceBackend):
             self._events.put_nowait(models.TranscriptCompleted(turn, reply.speaker))
             speaker_name = reply.speaker.name if reply.speaker is not None else None
             record_heard(turn_span, transcript, speaker_name)
+            if speaker_name is not None:
+                logger.info('Heard from %s: "%s"', speaker_name, transcript)
+            else:
+                logger.info('Heard: "%s"', transcript)
             self._last_request_origin = reply.request_origin
             answer = reply.answer
             if answer is None:

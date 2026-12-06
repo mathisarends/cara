@@ -3,6 +3,7 @@ from .isolated import ISOLATED_TURN, IsolatedTurns
 from .live_thread import LiveThread, ThreadState
 from .proactive import ProactivePrompts, PromptActivation
 from .runs import StreamedText
+from .tool_log import ToolLog
 
 __all__ = [
     "ISOLATED_TURN",
@@ -15,5 +16,6 @@ __all__ = [
     "PromptActivation",
     "StreamedText",
     "ThreadState",
+    "ToolLog",
     "run_channels",
 ]

@@ -5,7 +5,7 @@ from harnessed import Agent, Plugin, StepLimit
 from harnessed.context import Compaction, Context
 from harnessed.plugins import Filesystem, LocalWorkspace, Shell
 
-from cara.agent import Conversations
+from cara.agent import Conversations, ToolLog
 from cara.audio import OutputSwitching
 from cara.extensions.bundles import BundleLibrary, Bundles
 from cara.extensions.clock import Clock
@@ -116,6 +116,7 @@ def build_conversations(
     step_limit = StepLimit(max_steps=32)
     plugins: list[Plugin | None] = [
         step_limit,
+        ToolLog(),
         # Everything the conversation says is read out.
         SpokenReplies(),
         *workspace_plugins,
