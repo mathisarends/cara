@@ -2,11 +2,10 @@ from pathlib import Path
 
 from harnessed import Host, Plugin
 
-from cara.audio import BufferedAudio, Devices, OutputCommands
+from cara.audio import BufferedAudio, Devices
 from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.extensions.chat import ChatOptions, ChatTerminal, TextChat
-from cara.extensions.clock import ClockCommands
 from cara.extensions.deepgram import Deepgram
 from cara.extensions.earcons import Earcons
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
@@ -17,7 +16,6 @@ from cara.extensions.listening_history import (
 )
 from cara.extensions.memory import Dreamer, Dreaming
 from cara.extensions.nodes import NodeServer
-from cara.extensions.phrase_commands import PhraseCommands
 from cara.extensions.skills import SkillReview, SkillReviewer
 from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.tracing import TracingSettings
@@ -36,7 +34,7 @@ from cara.voice import SpokenConversation, VoiceTurns
 
 from .automations import build_automation_plugins
 from .conversations import build_conversations, build_workspace
-from .devices import DeviceRouting, build_device_routing, microphone_for
+from .devices import build_device_routing, microphone_for
 from .plugins import present_plugins
 
 
@@ -84,7 +82,6 @@ def create_host() -> Host:
         SpeechToText(),
         TextToSpeech(voice_effect=settings.voice_effect),
         _acknowledgements(settings, workspace.model),
-        *_direct_commands(root, settings, devices),
         _speaker_identification(root / "speakers"),
         _voice_recordings(settings),
         SpokenConversation(
@@ -175,23 +172,6 @@ def _acknowledgements(
     )
 
 
-def _direct_commands(
-    root: Path, settings: CaraSettings, devices: DeviceRouting
-) -> list[Plugin]:
-    # The commands only run through a recognizer, so without one none is built.
-    commands = settings.commands
-    if commands is None:
-        return []
-    pack_extension = root / f"commands.{commands.language}.yml"
-    plugins: list[Plugin | None] = [
-        PhraseCommands(commands.language, pack_extension),
-        OutputCommands(devices.output, room_routing=devices.rooms),
-        ClockCommands(),
-        _hue_commands(devices),
-    ]
-    return present_plugins(plugins)
-
-
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:
     # Recognizing who speaks needs speakers enrolled with the speakers CLI.
     if not (speakers / DATABASE_FILENAME).is_file():
@@ -214,15 +194,6 @@ def _hue_activity(rules_path: Path) -> Plugin | None:
     from cara.extensions.hue import HueActivity
 
     return HueActivity(rules_path)
-
-
-def _hue_commands(devices: DeviceRouting) -> Plugin | None:
-    # The lights of the room the user speaks from, named by its hue_room.
-    if not installed(Extra.HUE):
-        return None
-    from cara.extensions.hue import HueCommands
-
-    return HueCommands(devices.rooms)
 
 
 def _camera_recording(settings: CaraSettings) -> Plugin | None:

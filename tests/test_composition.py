@@ -84,22 +84,3 @@ def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
     heartbeat = asyncio.run(inspect())
     assert (heartbeat is not None) is enabled
     assert any(isinstance(tool, HeartbeatTools) for tool in plugins.tools) is enabled
-
-
-@pytest.mark.parametrize(
-    ("cara_yml", "enabled"), [("commands: {language: de}", True), ("", False)]
-)
-def test_direct_commands_are_built_only_with_their_cara_yml_section(
-    tmp_path, monkeypatch, cara_yml, enabled
-):
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
-    root = tmp_path / ".cara"
-    root.mkdir()
-    (root / "cara.yml").write_text(cara_yml, encoding="utf-8")
-
-    host = create_host()
-
-    host_plugins = {plugin.name for plugin in host.describe().plugins}
-    command_plugins = {"PhraseCommands", "OutputCommands", "ClockCommands"}
-    assert host_plugins & command_plugins == (command_plugins if enabled else set())

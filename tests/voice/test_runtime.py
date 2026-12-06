@@ -163,7 +163,6 @@ def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> 
     async def scenario() -> None:
         async with _Harness() as harness:
             turn = await harness.activate(sequence=0)
-            # A direct command acted on the request and has nothing to say.
             harness.backend.emit(TranscriptCompleted(turn))
             harness.backend.emit(TurnCompleted(turn))
             await settle()

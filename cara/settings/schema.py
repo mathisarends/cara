@@ -13,7 +13,6 @@ from cara.extensions.heartbeat import HeartbeatSettings
 from cara.extensions.listening_history import ListeningSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.nodes import NodeSettings
-from cara.extensions.phrase_commands import PhraseCommandSettings
 from cara.extensions.skills import SkillReviewSettings
 from cara.extensions.tracing import TracingSettings
 from cara.extensions.voice_recordings import VoiceRecordingSettings
@@ -42,8 +41,6 @@ class CaraSettings(BaseModel):
         default_factory=AcknowledgementSettings
     )
     audio: AudioSettings = Field(default_factory=AudioSettings)
-    # None sends every request to the model.
-    commands: PhraseCommandSettings | None = None
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
@@ -131,4 +128,7 @@ def parse_settings(content: str) -> CaraSettings:
     data = yaml.safe_load(content)
     if data is None:
         return CaraSettings()
+    if isinstance(data, dict):
+        # Older configurations may still contain the retired phrase rules section.
+        data.pop("commands", None)
     return CaraSettings.model_validate(data)

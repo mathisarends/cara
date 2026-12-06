@@ -39,6 +39,15 @@ def test_the_example_configuration_loads_with_a_bare_off():
     assert settings.turn_taking.early_response is EarlyResponse.OFF
 
 
+def test_settings_ignore_the_retired_commands_section(tmp_path):
+    path = tmp_path / "cara.yml"
+    path.write_text("language: de\ncommands: {language: en}\n", encoding="utf-8")
+
+    settings = load_settings(path)
+
+    assert settings == CaraSettings(language="de")
+
+
 def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
     path = tmp_path / "cara.yml"
     assert load_settings(path).threads == ThreadSettings()

@@ -13,7 +13,6 @@ Cara keeps everything she knows in `~/.cara`:
 ├── HEARTBEAT.md               what the hourly check follows up on
 ├── heartbeat.json             when the last check ran and whether checks are paused
 ├── hue.yaml                   lights that react to voice events
-├── commands.<language>.yml    your own phrases for direct commands (optional)
 ├── skills/                    one folder per skill
 ├── skill-review/              review positions and earlier skill versions
 ├── bundles/                   one folder per bundle, described by its bundle.yaml

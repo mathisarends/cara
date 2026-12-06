@@ -6,7 +6,6 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from types import TracebackType
 from typing import Self
 
-from .music import MusicControl
 from .ports import AudioOutput
 from .settings import AudioOutputSettings
 from .volume import VolumeControl
@@ -19,8 +18,7 @@ class Speaker(AudioOutput):
 
     Entering reaches the device, such as a sound card or a network speaker,
     and leaving releases it. A speaker that can change its playback volume
-    also implements ``VolumeControl``, and one that plays music by itself
-    ``MusicControl``.
+    also implements ``VolumeControl``.
     """
 
     async def __aenter__(self) -> Self:
@@ -96,13 +94,6 @@ class SwitchableOutput(AudioOutput):
         """Connect the speaker called ``name`` and return its volume, if it has one."""
         speaker = await self._connect(name)
         if isinstance(speaker, VolumeControl):
-            return speaker
-        return None
-
-    async def music_control(self, name: str) -> MusicControl | None:
-        """Connect the speaker called ``name`` and return its music control, if it has one."""
-        speaker = await self._connect(name)
-        if isinstance(speaker, MusicControl):
             return speaker
         return None
 

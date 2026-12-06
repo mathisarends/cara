@@ -33,16 +33,6 @@ _WITHDRAWN_NOTICE = (
     "Disregard that message and anything you did for it; their complete "
     "message follows."
 )
-_COMMAND_DONE_NOTICE = (
-    "The user's last message was carried out by a direct command, without a "
-    "turn of yours: {summary}{heard} It is done; do not carry it out again."
-)
-_COMMAND_HEARD = " The user heard: “{spoken}”"
-_COMMAND_FAILED_NOTICE = (
-    "A direct command tried to carry out the user's latest message without "
-    "you and failed: {failure}. Handle the message yourself, and check the "
-    "current state before you repeat an action."
-)
 # Observed, so the thread's stored messages stay what was said. An observation
 # follows the message that opens the conversation.
 _CONVERSATION_STARTED = (
@@ -76,9 +66,6 @@ class LiveThread:
     A tentative turn starts before the user has surely finished speaking. It
     thinks ahead, but holds its tool calls until ``confirm``; ``withdraw`` ends
     it when the user went on speaking.
-
-    A direct command acts without a turn; ``record_command`` adds what it did
-    to the thread.
 
     With a store, the live thread continues the latest stored thread unless the
     settings say it is over, so the history survives closed voice conversations
@@ -132,19 +119,13 @@ class LiveThread:
         prompt: str,
         *,
         tentative: bool = False,
-        failed_command: str | None = None,
     ) -> AsyncGenerator[StreamItem[None]]:
         """Begin a turn on the idle thread and return its events.
 
         A tentative turn runs no tool until ``confirm`` or ``withdraw``.
-        ``failed_command`` says which direct command was tried for the prompt
-        and why it failed, so the model takes over knowing of the attempt.
         """
         self._expect(ThreadState.IDLE, "start a turn")
         session = await self._session_for_origin()
-        if failed_command is not None:
-            notice = UserMessage(_COMMAND_FAILED_NOTICE.format(failure=failed_command))
-            session.observe(notice, source="voice_command")
         if tentative:
             self._tools_released.clear()
         try:
@@ -152,22 +133,6 @@ class LiveThread:
         except BaseException:
             self._tools_released.set()
             raise
-
-    async def record_command(
-        self, request: str, summary: str, *, spoken: str | None = None
-    ) -> None:
-        """Add a request to the idle thread that a direct command carried out.
-
-        No turn runs. The thread keeps what the user said, what was done and
-        what they heard, so the model can answer when they refer back to it.
-        """
-        self._expect(ThreadState.IDLE, "record a command")
-        session = await self._session_for_origin()
-        said = UserMessage(request)
-        await session.append_message(said)
-        heard = "" if spoken is None else _COMMAND_HEARD.format(spoken=spoken)
-        done = UserMessage(_COMMAND_DONE_NOTICE.format(summary=summary, heard=heard))
-        await session.append_message(done)
 
     def acknowledged(self, text: str) -> None:
         """Note that the user heard ``text`` while the running turn works.

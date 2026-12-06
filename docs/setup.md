@@ -27,6 +27,8 @@ Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), 
 
 ## Voice and wake word
 
+Cara ignores the retired `commands` section when loading older `cara.yml` files.
+
 Set `deepgram.tts_model` to choose a voice. The example uses `flux-janine-de` for German. Use `flux-haley-en` for English or keep an Aura voice. See the [Deepgram Flux voice catalog](https://developers.deepgram.com/docs/flux-tts/voices). Set `voice_effect: metallic` to give the voice a slightly synthetic, metallic tint.
 
 Set `wake_word.wake_word` to choose the wake word: `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, or one of the community models `ok_jarvis`, `hey_friday`, `alfred` and `mr_anderson`. Cara picks up a change to that section while she runs, and she switches it herself when you ask her, for example “use Hey Friday as your wake word”.
@@ -79,17 +81,6 @@ A node is another device that lends Cara its microphone and speaker, such as a R
 The node needs no API keys and no `cara.yml`. It cancels the echo of its own speaker before the audio leaves, and Cara listens for the wake word on what arrives. A node may connect after Cara started and reconnects after an outage. While it is away its microphone hears nothing, and speech sent to its speaker fails like any unavailable output.
 
 The connection is not encrypted. Use it on your home network, or over a private network such as Tailscale or WireGuard when a node is elsewhere.
-
-## Direct commands
-
-Frequent requests such as “louder”, “pause the music”, “lights off” or “what time is it?” can skip the model, so they take effect at once and always the same way. `commands.language` turns them on and names the language you give them in.
-
-An utterance is a command only when it matches one of the command's phrases as a whole; everything else goes to the model, as does a command that fails. The phrases come from the pack for that language ([de](../cara/extensions/phrase_commands/packs/de.yml), [en](../cara/extensions/phrase_commands/packs/en.yml)), which explains their syntax. Add phrases of your own, or a pack for another language, in `~/.cara/commands.<language>.yml`: it has the same form and extends the shipped pack, where mappings merge and lists replace.
-
-- **Volume and music** (pause, continue, previous track) act on the room's `music_output` and otherwise on the output Cara speaks through; music control needs a Sonos output. Skipping ahead stays with the model, which can start new music when the queue runs out.
-- **Lights**, such as “lights off”, “brighter” or “lights to 40 percent”, switch and dim the room's `hue_room` and need the `hue` extra and a room in `rooms`.
-
-A command says nothing unless its pack entry has a `reply`, never opens a follow-up turn, and is left to the model while you speak over a response. The thread keeps what you said and what was done.
 
 ## Integrations
 

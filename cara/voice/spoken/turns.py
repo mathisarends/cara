@@ -21,7 +21,6 @@ from harnessed.tracing import Span, traced
 
 from cara.agent import LiveThread, StreamedText, ThreadState
 from cara.audio import AudioFormat, AudioFrame
-from cara.commands import CommandOutcome, CommandRecognition, RecognizedCommand
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
 from cara.speech import (
     FinalTranscript,
@@ -47,7 +46,6 @@ from cara.voice.recording import (
 )
 from cara.voice.tracing import (
     record_acknowledgement,
-    record_command,
     record_heard,
     record_thread,
     voice_turn_span,
@@ -64,10 +62,6 @@ from .timeline import SpeechTimeline
 from .turn_recording import TurnRecording
 
 logger = logging.getLogger(__name__)
-
-# A direct command exists to be quick. One that takes longer hangs on its
-# device, and the model takes the request over.
-_COMMAND_TIMEOUT_SECONDS = 5.0
 
 type NoticeInterruption = Callable[[SpokenReply], Awaitable[UserMessage | None]]
 
@@ -89,8 +83,6 @@ class _Reply:
     acknowledgement: asyncio.Task[str | None] | None
     # A tentative answer, when it was started before the end of the turn.
     answer: AsyncGenerator[StreamItem[None]] | None
-    # The direct command the transcript means, which then replaces the answer.
-    command: RecognizedCommand | None = None
 
 
 class SpokenTurns(VoiceBackend):
@@ -104,7 +96,6 @@ class SpokenTurns(VoiceBackend):
         *,
         speaker_recognizer: SpeakerRecognizer | None = None,
         acknowledge: Acknowledge | None = None,
-        recognize_command: CommandRecognition | None = None,
         early_response: EarlyResponse = EarlyResponse.OFF,
         recorder: VoiceRecorder | None = None,
         notice_interruption: NoticeInterruption = interruption_notice,
@@ -113,7 +104,6 @@ class SpokenTurns(VoiceBackend):
             raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
         self._speaker_recognizer = speaker_recognizer
         self._acknowledge = acknowledge
-        self._recognize_command = recognize_command
         self._early_response = early_response
         self._recorder = recorder
         self._notice_interruption = notice_interruption
@@ -296,16 +286,9 @@ class SpokenTurns(VoiceBackend):
             speaker_name = reply.speaker.name if reply.speaker is not None else None
             record_heard(turn_span, transcript, speaker_name)
             self._last_request_origin = reply.request_origin
-            failed_command = None
-            if reply.command is not None:
-                failed_command = await self._carry_out(
-                    turn, reply, reply.command, started, turn_span
-                )
-                if failed_command is None:
-                    return
             answer = reply.answer
             if answer is None:
-                answer = await self._begin_answer(reply, failed_command=failed_command)
+                answer = await self._begin_answer(reply)
             else:
                 self._live_thread.confirm()
             self._note_thread(turn_span)
@@ -346,13 +329,11 @@ class SpokenTurns(VoiceBackend):
         *,
         speculate: bool,
     ) -> _Reply:
-        """Identify the speaker, look for a direct command, and otherwise start
-        the acknowledgement and, to speculate, the answer.
+        """Identify the speaker and prepare the acknowledgement and tentative answer.
 
-        Nothing prepared here reaches the user or acts for them: a recognized
-        command is not carried out yet, and a tentative answer plays nothing and
-        runs no tool until it is confirmed. So the reply can be prepared before
-        the user has surely finished and dropped when they go on.
+        Confirmation releases a tentative answer for playback and tool use.
+        Preparation can begin before the user finishes and be discarded if they
+        keep speaking.
         """
         speaker = await self._identify(turn, sample)
         name = speaker.name if speaker is not None else None
@@ -363,13 +344,6 @@ class SpokenTurns(VoiceBackend):
             and self._last_request_origin == request_origin
             and self._live_thread.state is ThreadState.PAUSED
         )
-        # What the user says over a response belongs to it, so the model reads it.
-        if not steering and self._recognize_command is not None:
-            command = await _command_for(transcript, self._recognize_command)
-            if command is not None:
-                return _Reply(
-                    transcript, speaker, request_origin, steering, None, None, command
-                )
         acknowledgement = None
         if self._acknowledge is not None:
             acknowledgement = asyncio.create_task(
@@ -408,76 +382,18 @@ class SpokenTurns(VoiceBackend):
             logger.exception("Could not identify the speaker for turn %s", turn.id)
             return SpeakerMatch()
 
-    async def _carry_out(
-        self,
-        turn: TurnRef,
-        reply: _Reply,
-        command: RecognizedCommand,
-        started: float,
-        turn_span: Span,
-    ) -> str | None:
-        """Carry out the reply's command and end the turn with what it says.
-
-        Returns None once it is done, or why it failed, for the model to answer
-        the request instead. A command opens no follow-up: the user asked for
-        one thing, and an open microphone would listen to the music.
-        """
-        token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
-        try:
-            try:
-                async with asyncio.timeout(_COMMAND_TIMEOUT_SECONDS):
-                    outcome = await command.run()
-            except Exception as error:
-                # Each integration fails in its own way, and a hanging device
-                # times out; the model then takes the request over.
-                logger.exception(
-                    "The command %s failed in voice turn %s", command.name, turn.id
-                )
-                failure = f"{command.name} ({type(error).__name__}: {error})"
-                record_command(turn_span, command.name, f"failed: {failure}")
-                return failure
-            await self._live_thread.stop()
-            await self._live_thread.record_command(
-                reply.transcript, outcome.summary, spoken=outcome.spoken
-            )
-        finally:
-            VOICE_ORIGIN.reset(token)
-        self._note_thread(turn_span)
-        record_command(turn_span, command.name, outcome.summary)
-        logger.info("Voice turn %s ran the command %s", turn.id, command.name)
-        self._follow_up = False
-        # Like an announcement, what a command says is no answer of the model's
-        # that an interruption could cut short in the thread.
-        self._timeline = None
-        await self._conclude(turn, outcome, started, turn_span)
-        return None
-
-    async def _conclude(
-        self, turn: TurnRef, outcome: CommandOutcome, started: float, turn_span: Span
-    ) -> None:
-        if outcome.spoken is None:
-            # Nothing to play, so the turn ends without opening the output,
-            # which on a network speaker would duck the music.
-            await self.playback_completed(turn)
-            return
-        async with aclosing(_announcement_text(outcome.spoken)) as phrases:
-            await self._output.speak(turn, phrases, started, turn_span)
-
     async def _begin_answer(
         self,
         reply: _Reply,
         *,
         tentative: bool = False,
-        failed_command: str | None = None,
     ) -> AsyncGenerator[StreamItem[None]]:
         token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
         try:
             if reply.steering:
                 return await self._live_thread.resume(reply.transcript)
             await self._live_thread.stop()
-            return await self._live_thread.start(
-                reply.transcript, tentative=tentative, failed_command=failed_command
-            )
+            return await self._live_thread.start(reply.transcript, tentative=tentative)
         finally:
             VOICE_ORIGIN.reset(token)
 
@@ -757,18 +673,6 @@ class _EarlyReply:
             return
         reply = preparation.result()
         await self._discard(reply)
-
-
-async def _command_for(
-    transcript: str, recognize_command: CommandRecognition
-) -> RecognizedCommand | None:
-    try:
-        return await recognize_command(transcript)
-    except Exception:
-        # A command is a shortcut: whatever breaks its recognition, the model
-        # still answers the turn.
-        logger.exception("Could not look for a direct command")
-        return None
 
 
 async def _microphone_frames(
