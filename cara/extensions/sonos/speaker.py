@@ -18,7 +18,7 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio import Speaker, VolumeControl
+from cara.audio import MusicControl, Speaker, VolumeControl
 
 from .settings import SonosSettings
 
@@ -38,7 +38,7 @@ _GAP_FILL_LEAD_SECONDS = 0.3
 _GAP_FILL_INTERVAL_SECONDS = 0.1
 
 
-class SonosSpeaker(Speaker, VolumeControl):
+class SonosSpeaker(Speaker, VolumeControl, MusicControl):
     """A Sonos speaker, which plays speech as a single growing audio clip.
 
     Entering connects to the speaker at ``settings.ip_address``. Pass
@@ -211,6 +211,18 @@ class SonosSpeaker(Speaker, VolumeControl):
 
     async def set_volume(self, volume: int) -> None:
         await self._client.set_volume(volume)
+
+    async def pause_music(self) -> None:
+        await self._client.pause()
+
+    async def resume_music(self) -> None:
+        await self._client.play()
+
+    async def next_track(self) -> None:
+        await self._client.next()
+
+    async def previous_track(self) -> None:
+        await self._client.previous()
 
     @property
     def _client(self) -> SonosClient:

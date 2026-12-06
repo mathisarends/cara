@@ -12,6 +12,8 @@ from cara.voice import (
     VOICE_ACKNOWLEDGEMENT_MS,
     VOICE_ACKNOWLEDGEMENT_OUTCOME,
     VOICE_ASSISTANT_AUDIO,
+    VOICE_COMMAND,
+    VOICE_COMMAND_RESULT,
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_AUDIO_MS,
     VOICE_FIRST_TEXT_MS,
@@ -222,6 +224,12 @@ class VoiceTurnRecord(BaseModel):
     )
     acknowledgement_raw_text: str | None = Field(
         default=None, validation_alias=ACKNOWLEDGEMENT_RAW_TEXT
+    )
+    # The direct command that answered the turn instead of the model, and
+    # what it did or why it failed.
+    command: str | None = Field(default=None, validation_alias=VOICE_COMMAND)
+    command_result: str | None = Field(
+        default=None, validation_alias=VOICE_COMMAND_RESULT
     )
     # From the final transcript to the first text ready to speak.
     first_text_ms: int | None = Field(

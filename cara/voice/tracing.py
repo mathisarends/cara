@@ -37,6 +37,10 @@ VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
 VOICE_ACKNOWLEDGEMENT_OUTCOME = "cara.voice.acknowledgement_outcome"
 VOICE_ACKNOWLEDGEMENT = "cara.voice.acknowledgement"
 VOICE_ACKNOWLEDGEMENT_MS = "cara.voice.acknowledgement_ms"
+# The direct command the transcript was recognized as, and what it did or why
+# it failed. Absent when the model answered the turn on its own.
+VOICE_COMMAND = "cara.voice.command"
+VOICE_COMMAND_RESULT = "cara.voice.command_result"
 # On the span of the acknowledgement itself: what its model wrote, and why
 # that was used or not (usable, skip, too long, stopped: <reason>).
 ACKNOWLEDGEMENT_RAW_TEXT = "cara.acknowledgement.raw_text"
@@ -97,6 +101,12 @@ def record_acknowledgement(
     turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_MS, round(settled_ms))
     if text is not None:
         turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT, text)
+
+
+def record_command(turn_span: Span, name: str, result: str) -> None:
+    """Note which direct command the turn ran and what became of it."""
+    turn_span.set_attribute(VOICE_COMMAND, name)
+    turn_span.set_attribute(VOICE_COMMAND_RESULT, result)
 
 
 def record_audio(turn_span: Span, role: RecordingRole, location: str) -> None:

@@ -159,6 +159,34 @@ def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None:
     _run(scenario)
 
 
+def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> None:
+    async def scenario() -> None:
+        async with _Harness() as harness:
+            turn = await harness.activate(sequence=0)
+            # A direct command acted on the request and has nothing to say.
+            harness.backend.emit(TranscriptCompleted(turn))
+            harness.backend.emit(TurnCompleted(turn))
+            await settle()
+
+            assert harness.output.start_formats == []
+            assert harness.backend.commands == []
+            # The session is free again for the next request.
+            await harness.activate(sequence=1)
+            assert len(harness.backend.start_requests) == 2
+
+        assert harness.observer.names[:5] == [
+            "SessionStarted",
+            "UserTurnStarted",
+            "UserSpeechStarted",
+            "UserSpeechEnded",
+            "AssistantTurnStarted",
+        ]
+        assert "AssistantSpeechStarted" not in harness.observer.names
+        assert harness.observer.names[5] == "VoiceTurnEnded"
+
+    _run(scenario)
+
+
 def test_rejects_an_activation_while_a_turn_is_active(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
