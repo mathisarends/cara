@@ -1,0 +1,18 @@
+# What Cara says while she works on a request, synthesized once in her voice.
+# action: the user asks her to do or change something.
+# lookup: she has to look up how things are or what the user asked about.
+# correction: the user corrects her while she works.
+action:
+  - Mach ich.
+  - Sofort.
+  - Wird gemacht.
+  - Klar, mach ich.
+lookup:
+  - Ich schau nach.
+  - Einen Moment.
+  - Moment, ich seh nach.
+  - Ich prüf das.
+correction:
+  - Verstanden.
+  - Alles klar.
+  - Okay.

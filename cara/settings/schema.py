@@ -4,7 +4,11 @@ from typing import Annotated, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from cara.extensions.acknowledgements import AcknowledgementSettings
+from cara.extensions.acknowledgements import (
+    AcknowledgementSettings,
+    packaged_languages,
+    packaged_phrases,
+)
 from cara.extensions.automations import AutomationSettings
 from cara.extensions.camera import CameraSettings
 from cara.extensions.codex import CodexSettings
@@ -67,7 +71,16 @@ class CaraSettings(BaseModel):
         if acknowledgements is None:
             return self
         self.llms.check_quick_model(acknowledgements.model, "acknowledgements")
-        return self
+        if acknowledgements.style != "clips" or acknowledgements.phrases is not None:
+            return self
+        if packaged_phrases(self.language) is not None:
+            return self
+        languages = ", ".join(packaged_languages())
+        raise ValueError(
+            "Cara has no stock phrases for the reply language "
+            f"{self.language!r}; set language to one of {languages}, "
+            "or list acknowledgements.phrases"
+        )
 
     @model_validator(mode="after")
     def _check_nodes(self) -> Self:

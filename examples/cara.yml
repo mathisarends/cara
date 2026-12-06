@@ -64,12 +64,27 @@ llms:
 # What Cara says while she works on a request, before her answer. null
 # acknowledges only your corrections, with the model Cara runs on.
 acknowledgements:
-  # A model writes a short sentence for each request, such as "I'll check the
-  # rain.", which is synthesized with the answer.
-  # The listed model that writes it. It runs without reasoning, so it must allow
+  # phrased: a model writes a short sentence for each request, such as "I'll
+  # check the rain.", which is synthesized with the answer.
+  # clips: a model only sorts the request, and Cara plays a stock phrase such
+  # as "Let me check." at once. The English phrases ship recorded in
+  # flux-warren-en with the metallic effect; other speech is synthesized once
+  # and kept in ~/.cara/acknowledgement-clips, one folder per voice.
+  # Default: clips where Cara has stock phrases for language (de, en) or you
+  # list your own, phrased otherwise.
+  style: clips
+  # The listed model that decides. It runs without reasoning, so it must allow
   # the effort none. Pick the one on the same account as llms.default, e.g.
   # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.
   model: gpt-6-luna
+  # Optional, clips only. Your own stock phrases instead of the ones Cara has
+  # for German and English. Cara picks one of a kind at random: action when
+  # you ask her to do something, lookup when she looks something up,
+  # correction when you correct her while she works.
+  # phrases:
+  #   action: ["Of course.", "Right away."]
+  #   lookup: ["Looking into that.", "One moment."]
+  #   correction: ["Understood."]
 audio:
   # What interrupts Cara while she speaks. speech lets you talk over her;
   # wake_word only stops her when you say the wake word. Use wake_word when

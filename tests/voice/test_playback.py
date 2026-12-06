@@ -4,6 +4,7 @@ from uuid import UUID
 from doubles import CHUNK, RecordingAudioOutput, settle
 
 from cara.audio import AudioFormat
+from cara.speech import PrerenderedAudio
 from cara.voice.playback import (
     PlaybackController,
     PlaybackFinished,
@@ -69,6 +70,23 @@ def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() ->
         await controller.accept(BackendAudioEnd(short_turn))
         await settle()
         assert output.chunks == [CHUNK, CHUNK, CHUNK]
+
+    asyncio.run(run())
+
+
+def test_prerendered_speech_plays_at_once_without_waiting_for_the_prebuffer() -> None:
+    output = RecordingAudioOutput()
+    turn = TurnRef(UUID(int=22))
+    clip = PrerenderedAudio(CHUNK)
+
+    async def run() -> None:
+        # A stock acknowledgement plays while the answer is still being written.
+        controller, signals = _controller(output, prebuffer_seconds=1.0)
+        await controller.select(turn)
+        await controller.accept(BackendAudioFrame(turn, clip))
+        await settle()
+        assert signals == [PlaybackStarted(turn)]
+        assert output.chunks == [clip]
 
     asyncio.run(run())
 
