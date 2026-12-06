@@ -1,4 +1,3 @@
-import re
 from contextlib import AbstractAsyncContextManager
 
 from harnessed import Plugin, PluginScope
@@ -21,24 +20,34 @@ from cara.voice import (
 )
 
 _INSTRUCTIONS = (
-    "You are Cara's voice while she works on a request. Cara uses her tools "
-    "whenever the user asks her to do something, or asks how things are right "
-    "now or about their own things: the home and its devices, music, weather, "
-    "the time, reminders, alarms, their history and data, or her settings. "
-    "That takes a moment, so say that you are on it, in three to five words "
-    "that name what you do. Her answer follows a second or two later and "
-    "waits until you have finished, so every further word holds it up: leave "
-    "out places, times and other details of the request. Sound casual, the "
-    "way people talk at home, not like written text, and write a number in "
-    "words. For example, answer “Is "
-    "it raining in Cologne today?” with “I'll check the rain.”, “Turn off the "
-    "light in the hallway.” with “Turning the light off.” and “Play something "
-    "calm.” with “Something calm, sure.” Never give a result, answer the request or ask "
-    "a question; Cara does that. Return SKIP for greetings, thanks, goodbyes, "
-    "small talk, jokes, general knowledge and opinions. Also return SKIP when "
+    "You write what Cara says the moment the user stops speaking, while she "
+    "starts on the request. Cara gives the real answer herself a second or two "
+    "later; your words only bridge that wait, and every extra word delays her."
+    "\n\n"
+    "Write one sentence when Cara will use her tools: the user asks her to do "
+    "something, or asks how things are right now or about their own things, "
+    "such as the home and its devices, music, weather, the time, reminders, "
+    "alarms, their history and data, or her settings. In three to five casual "
+    "spoken words, the way people talk at home, say what she is doing. Leave "
+    "out places, times and other details, and write numbers as words. Never "
+    "give a result, answer the request or ask a question."
+    "\n\n"
+    "Write SKIP instead when Cara needs no tool, as for greetings, thanks, "
+    "goodbyes, small talk, jokes, stories, general knowledge and opinions; when "
     "the words only make sense as a reply to something Cara said before, such "
-    "as a bare place name like “Freiburg.”, “Yes, please.” or “And the other "
-    "one?”. Output only the spoken sentence or SKIP."
+    "as “Freiburg.”, “Yes, please.” or “And the other one?”; and when the "
+    "transcript is garbled or you are unsure what the user wants. If you would "
+    "want to ask the user anything, write SKIP: Cara asks herself."
+    "\n\n"
+    "Your reply is spoken exactly as you write it, so it is your final answer: "
+    "the one sentence or the single word SKIP, with no preamble, no comment and "
+    "nothing after it."
+    "\n\n"
+    "Examples:\n"
+    "“Is it raining in Cologne today?” → I'll check the rain.\n"
+    "“Turn off the light in the hallway.” → Turning the light off.\n"
+    "“Play something calm.” → Something calm, sure.\n"
+    "“Thanks, that's all.” → SKIP"
 )
 _STEERING_INSTRUCTIONS = (
     "The user just interrupted Cara with an update. Confirm in one short spoken "
@@ -46,9 +55,7 @@ _STEERING_INSTRUCTIONS = (
     "For an ambiguous reference, simply acknowledge hearing it. Do not invent "
     "context, answer the request, or claim it is complete. Output only the sentence."
 )
-_MAX_CHARACTERS = 160
-# Some models run two replies together in unclassified text.
-_PART_END = re.compile(r"\n|(?<=[.!?…])(?=[A-ZÄÖÜ])")
+_SENTENCE_ENDS = (".", "!", "?", "…")
 
 
 class SpokenAcknowledgements(Plugin):
@@ -105,6 +112,8 @@ class SpokenAcknowledgements(Plugin):
                     continue
                 text_part = chunk.text_part
                 index = text_part.index if text_part is not None else None
+                # Some models write the sentence as a preamble and once more
+                # as their final answer, which starts a new text part.
                 if (
                     part_index is not None
                     and index is not None
@@ -114,13 +123,11 @@ class SpokenAcknowledgements(Plugin):
                     return _spoken(written, f"{written}\n{text}")
                 part_index = index
                 written += text
-                if text_part is None or text_part.purpose is None:
-                    part = _first_part(written)
-                    if part is not None:
-                        return _spoken(part, written)
-                if len(written.strip()) > _MAX_CHARACTERS:
-                    _record_verdict(written, "too long")
-                    return None
+                # The model writes a single sentence. OpenAI ends the stream
+                # about half a second after its last word, so Cara speaks the
+                # sentence as soon as it is complete.
+                if written.rstrip().endswith(_SENTENCE_ENDS):
+                    return _spoken(written, written)
             response = stream.response()
         if response.stop_reason != StopReason.END:
             _record_verdict(written, f"stopped: {response.stop_reason}")
@@ -128,23 +135,12 @@ class SpokenAcknowledgements(Plugin):
         return _spoken(written, written)
 
 
-def _first_part(written: str) -> str | None:
-    """The first part of what the model has written so far, once it is complete."""
-    text = written.lstrip()
-    part_end = _PART_END.search(text)
-    if part_end is None:
-        return None
-    return text[: part_end.start()]
-
-
-def _spoken(part: str, written: str) -> str | None:
-    """The sentence to speak from the first part, or None when there is none."""
-    sentence = part.strip()
+def _spoken(sentence: str, written: str) -> str | None:
+    """The sentence to speak, or None when the model chose to say nothing."""
+    sentence = sentence.strip()
     verdict = "usable"
     if not sentence or sentence.rstrip(".!?").casefold() == "skip":
         verdict = "skip"
-    elif len(sentence) > _MAX_CHARACTERS:
-        verdict = "too long"
     _record_verdict(written, verdict)
     if verdict != "usable":
         return None

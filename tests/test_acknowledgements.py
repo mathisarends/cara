@@ -14,23 +14,13 @@ from cara.voice import ACKNOWLEDGE
     ("written", "spoken"),
     [
         ("Ich prüfe die Lampen.", "Ich prüfe die Lampen."),
-        # Codex says the sentence as a preamble and again as its final answer.
-        ("Ich prüfe die Lampen.Ich prüfe die Lampen.", "Ich prüfe die Lampen."),
-        (
-            "Ich mach das Licht aus. \nlierassistant<|fim_suffix|>\nIch mach das Licht aus.",
-            "Ich mach das Licht aus.",
-        ),
-        ("Ich schau nach dem Regen in Köln.SKIP", "Ich schau nach dem Regen in Köln."),
-        (
-            # Luna can derail after a usable first sentence.
-            "Ich mach das Licht im Flur aus. \n.scalablytyped\nSKIP\nI said use tools!",
-            "Ich mach das Licht im Flur aus.",
-        ),
+        (" Ich prüfe die Lampen. \n", "Ich prüfe die Lampen."),
+        ("Ich prüfe die Lampen", "Ich prüfe die Lampen"),
         ("SKIP", None),
-        ("Ich prüfe das. " * 20, None),
+        ("SKIP.", None),
     ],
 )
-def test_the_acknowledgement_is_the_first_part_the_model_wrote(
+def test_the_acknowledgement_is_the_sentence_the_model_wrote(
     written: str, spoken: str | None
 ):
     async def write(request: ModelRequest) -> AsyncGenerator[ModelChunk]:

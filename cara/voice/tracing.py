@@ -42,7 +42,7 @@ VOICE_ACKNOWLEDGEMENT_MS = "cara.voice.acknowledgement_ms"
 VOICE_COMMAND = "cara.voice.command"
 VOICE_COMMAND_RESULT = "cara.voice.command_result"
 # On the span of the acknowledgement itself: what its model wrote, and why
-# that was used or not (usable, skip, too long, stopped: <reason>).
+# that was used or not (usable, skip, stopped: <reason>).
 ACKNOWLEDGEMENT_RAW_TEXT = "cara.acknowledgement.raw_text"
 ACKNOWLEDGEMENT_VERDICT = "cara.acknowledgement.verdict"
 

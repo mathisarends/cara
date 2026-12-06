@@ -218,7 +218,7 @@ class VoiceTurnRecord(BaseModel):
         default=None, validation_alias=VOICE_ACKNOWLEDGEMENT_MS
     )
     # Why the acknowledgement model's words were used or not, such as skip or
-    # too long, and what it wrote: the cause of a silent acknowledgement.
+    # stopped, and what it wrote: the cause of a silent acknowledgement.
     acknowledgement_verdict: str | None = Field(
         default=None, validation_alias=ACKNOWLEDGEMENT_VERDICT
     )
