@@ -89,6 +89,7 @@ commands:
       - (turn|switch) on (the )?(lights?|lamps?)
       - (turn|switch) (the )?(lights?|lamps?) on
       - (the )?(lights?|lamps?) on
+    reply: "Lights on."
 
   light.off:
     phrases:
@@ -97,6 +98,8 @@ commands:
       - (the )?(lights?|lamps?) off
       - lights out
       - kill the lights
+      - ((set|dim|turn) )?(the )?(lights?|brightness) (to |at )?(0|zero)( ?%| percent)?
+    reply: "Lights off."
 
   light.change:
     phrases:
@@ -112,10 +115,12 @@ commands:
         arguments: {change: 10}
       - phrase: turn (the )?lights? down( a bit| a little)?|turn down the lights?|dim the lights?( a bit| a little)?|lights? down
         arguments: {change: -10}
+    reply: "Lights at {brightness} percent."
 
   light.set:
     phrases:
       - "((set|dim|turn) )?(the )?(lights?|brightness) (to |at )?{brightness}( ?%| percent)?"
+    reply: "Lights at {brightness} percent."
 
   clock.time:
     phrases:

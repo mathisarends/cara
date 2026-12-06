@@ -68,33 +68,35 @@ class HueCommands(Plugin):
         change = arguments.change
         async with Hueify() as hue_bridge:
             room_id = await _room_id(hue_bridge, name)
-            is_on = await hue_bridge.rooms.is_on(room_id)
-            if not is_on and change < 0:
-                raise LookupError(f"The lights in {name} are off")
-            if not is_on:
-                # Brighter lights in a dark room: switch them on as they were.
-                response = await hue_bridge.rooms.turn_on(room_id)
-            elif change > 0:
-                response = await hue_bridge.rooms.brighten(room_id, by=change)
+            grouped_light = await hue_bridge.rooms.grouped_light(room_id)
+            before = grouped_light.brightness
+            if before is None:
+                raise LookupError(f"The lights in {name} cannot be dimmed")
+            if not grouped_light.is_on:
+                if change < 0:
+                    raise LookupError(f"The lights in {name} are off")
+                # A dark room counts as zero, so brighter switches on that far.
+                brightness = change
+                response = await hue_bridge.rooms.set_brightness(room_id, brightness)
             else:
-                response = await hue_bridge.rooms.dim(room_id, by=-change)
+                # Each lamp moves by the change, keeping their differences;
+                # the room's mean says how bright it is afterwards.
+                brightness = _clamp_brightness(round(before) + change)
+                if change > 0:
+                    response = await hue_bridge.rooms.brighten(room_id, by=change)
+                else:
+                    response = await hue_bridge.rooms.dim(room_id, by=-change)
         check_response(response)
-        if not is_on:
-            return CommandResult(
-                f"Switched on the lights in {name} to make it brighter.",
-                {"room": name},
-            )
-        direction = "Brightened" if change > 0 else "Dimmed"
         return CommandResult(
-            f"{direction} the lights in {name} by {abs(change)} percentage points.",
-            {"room": name, "change": change},
+            f"Changed the lights in {name} by {change} percentage points to about "
+            f"{brightness} percent.",
+            {"room": name, "change": change, "brightness": brightness},
         )
 
     async def _set_brightness(self, arguments: "_BrightnessLevel") -> CommandResult:
         name = self._target_room()
         async with Hueify() as hue_bridge:
             room_id = await _room_id(hue_bridge, name)
-            # Zero switches the lights off.
             response = await hue_bridge.rooms.set_brightness(
                 room_id, arguments.brightness
             )
@@ -112,6 +114,11 @@ class HueCommands(Plugin):
         if hue_room is None:
             raise LookupError(f"The room {origin.room_id!r} names no Hue room")
         return hue_room
+
+
+def _clamp_brightness(brightness: int) -> int:
+    # Dimming stops at the lamps' lowest level and leaves them on.
+    return max(1, min(100, brightness))
 
 
 async def _room_id(hue_bridge: Hueify, name: str) -> UUID:
@@ -132,5 +139,5 @@ class _BrightnessChange(BaseModel):
 class _BrightnessLevel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # Zero switches the lights off.
-    brightness: Annotated[int, Field(ge=0, le=100)]
+    # Zero is no brightness but switching off, which light.off says as such.
+    brightness: Annotated[int, Field(ge=1, le=100)]

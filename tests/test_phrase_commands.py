@@ -2,12 +2,13 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 import pytest
 from doubles import RecordingAudioOutput
 from harnessed import Plugin, hook
 from harnessed.kernel import Scope
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cara import AgentStarted
 from cara.audio import MusicControl, OutputCommands, SwitchableOutput, VolumeControl
@@ -129,7 +130,7 @@ class _BrightnessChange(BaseModel):
 
 
 class _BrightnessLevel(BaseModel):
-    brightness: int
+    brightness: Annotated[int, Field(ge=1, le=100)]
 
 
 class _Lights(Plugin):
@@ -160,11 +161,12 @@ class _Lights(Plugin):
 
     async def _change(self, arguments: _BrightnessChange) -> CommandResult:
         self._calls.append(("change", arguments.change))
-        return CommandResult("Changed the lights.")
+        brightness = 50 + arguments.change
+        return CommandResult("Changed the lights.", {"brightness": brightness})
 
     async def _set(self, arguments: _BrightnessLevel) -> CommandResult:
         self._calls.append(("set", arguments.brightness))
-        return CommandResult("Set the lights.")
+        return CommandResult("Set the lights.", {"brightness": arguments.brightness})
 
 
 @pytest.mark.parametrize(
@@ -189,6 +191,9 @@ class _Lights(Plugin):
         ("en", "Turn the lights down a bit", ("change", -10)),
         ("en", "Set the lights to fifty percent", ("set", 50)),
         ("en", "Brightness 20%", ("set", 20)),
+        # Zero brightness is switching off, and Cara says so.
+        ("en", "Set the lights to zero percent", ("off", None)),
+        ("de", "Helligkeit auf 0", ("off", None)),
     ],
 )
 def test_shipped_phrases_switch_and_dim_the_lights(
@@ -209,9 +214,11 @@ def test_shipped_phrases_switch_and_dim_the_lights(
         ):
             command = await recognize(utterance)
             assert command is not None
-            await command.run()
+            outcome = await command.run()
 
         assert calls == [call]
+        # Every light command confirms itself aloud, without the model.
+        assert outcome.spoken is not None
         # The music output is left alone.
         assert (speaker.volume, speaker.music) == (40, [])
 

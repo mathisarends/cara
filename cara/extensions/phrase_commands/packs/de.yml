@@ -87,11 +87,14 @@ commands:
     phrases:
       - (mach|mache|schalt|schalte) (das |die )?(licht|lichter|lampen?|beleuchtung) (an|ein)
       - (das |die )?(licht|lichter|lampen?|beleuchtung) (an|ein|anmachen|anschalten|einschalten)
+    reply: "Licht ist an."
 
   light.off:
     phrases:
       - (mach|mache|schalt|schalte) (das |die )?(licht|lichter|lampen?|beleuchtung) aus
       - (das |die )?(licht|lichter|lampen?|beleuchtung) (aus|ausmachen|ausschalten)
+      - ((stell|stelle|mach|mache|setz|setze|dimm|dimme) )?(das |die )?(licht|lichter|lampen?|helligkeit) (auf )?(0|null)( ?%| prozent)?
+    reply: "Licht ist aus."
 
   light.change:
     phrases:
@@ -107,10 +110,12 @@ commands:
         arguments: {change: -10}
       - phrase: (das |die )?(licht|lichter|lampen?) (dimmen|runterdimmen)
         arguments: {change: -10}
+    reply: "Licht auf {brightness} Prozent."
 
   light.set:
     phrases:
       - "((stell|stelle|mach|mache|setz|setze|dimm|dimme) )?(das |die )?(licht|lichter|lampen?|helligkeit) (auf )?{brightness}( ?%| prozent)?"
+    reply: "Licht auf {brightness} Prozent."
 
   clock.time:
     phrases:
