@@ -159,6 +159,8 @@ deepgram:
   # They are independent of language above: speak German with stt_languages
   # [de] while Cara still answers in English with language: en.
   # stt_languages: [de]
+  # Optional. Names and phrases to favor during speech recognition.
+  # stt_keyterms: [Sonos, Spotify, Bully Deluxe]
   # Pick a Flux or Aura voice in Cara's reply language. Use flux-haley-en for
   # English. If omitted, Cara uses aura-2-viktoria-de.
   tts_model: flux-janine-de

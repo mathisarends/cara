@@ -22,6 +22,7 @@ class Deepgram(Plugin):
         stt_model: str | None = None,
         tts_model: str | None = None,
         language_hints: Sequence[str] | None = None,
+        keyterms: Sequence[str] = (),
         eot_threshold: float | None = None,
         eager_eot_threshold: float | None = None,
     ) -> None:
@@ -31,6 +32,7 @@ class Deepgram(Plugin):
         self._stt_model = stt_model
         self._tts_model = tts_model
         self._language_hints = None if language_hints is None else list(language_hints)
+        self._keyterms = list(keyterms) or None
         self._eot_threshold = eot_threshold
         self._eager_eot_threshold = eager_eot_threshold
 
@@ -46,6 +48,7 @@ class Deepgram(Plugin):
                     model=stt_model,
                     sample_rate=sample_rate,
                     language_hints=self._language_hints,
+                    keyterms=self._keyterms,
                     eot_threshold=self._eot_threshold,
                     eager_eot_threshold=self._eager_eot_threshold,
                 )

@@ -162,7 +162,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
             lifecycle.append("client closed")
 
         def streaming_stt(
-            self, *, model, sample_rate, language_hints, **turn_detection
+            self, *, model, sample_rate, language_hints, keyterms, **turn_detection
         ):
             assert turn_detection == {
                 "eot_threshold": None,
@@ -173,6 +173,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
                 16_000,
                 ["de", "en"],
             )
+            assert keyterms == ["Sonos", "Bully Deluxe"]
             return Capture()
 
         def tts(self, *, model, sample_rate, flush_on):
@@ -223,11 +224,14 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
             stt_model="flux-general-multi",
             tts_model=tts_model,
             language_hints=["de", "en"],
+            keyterms=["Sonos", "Bully Deluxe"],
         )
         speech_providers = [deepgram]
     else:
         deepgram_stt = Deepgram(
-            stt_model="flux-general-multi", language_hints=["de", "en"]
+            stt_model="flux-general-multi",
+            language_hints=["de", "en"],
+            keyterms=["Sonos", "Bully Deluxe"],
         )
         deepgram_tts = Deepgram(tts_model=tts_model)
         speech_providers = [deepgram_stt, deepgram_tts]
