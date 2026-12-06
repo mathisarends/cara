@@ -66,6 +66,36 @@ def test_a_speaker_that_fails_to_connect_keeps_the_selection():
     asyncio.run(run())
 
 
+def test_listening_ducks_the_music_output_beside_another_speech_output():
+    speakerphone = RecordingAudioOutput("space")
+    sonos = RecordingAudioOutput("sonos")
+
+    async def run() -> None:
+        switchable_output = SwitchableOutput((speakerphone, sonos), "space")
+        async with switchable_output:
+            await switchable_output.select("space", "sonos")
+            async with switchable_output.duck_while_listening():
+                assert (speakerphone.ducked, sonos.ducked) == (True, True)
+            assert (speakerphone.ducked, sonos.ducked) == (False, False)
+
+    asyncio.run(run())
+
+
+def test_an_unreachable_music_output_does_not_keep_the_user_from_being_heard():
+    speakerphone = RecordingAudioOutput("space")
+    sonos = RecordingAudioOutput("sonos")
+    sonos.connect_error = ConnectionError("unreachable")
+
+    async def run() -> None:
+        switchable_output = SwitchableOutput((speakerphone, sonos), "space")
+        async with switchable_output:
+            await switchable_output.select("space", "sonos")
+            async with switchable_output.duck_while_listening():
+                assert (speakerphone.ducked, sonos.ducked) == (True, False)
+
+    asyncio.run(run())
+
+
 def test_volume_changes_are_relative_or_absolute_and_stay_in_range():
     speaker = _VolumeOutput("speaker", volume=85)
     plain = RecordingAudioOutput("plain")

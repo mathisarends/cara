@@ -35,14 +35,18 @@ class RoomSettings(BaseModel):
 
 
 class RoomRouting:
-    """Resolve the microphone that accepted a wake word to its reply destination."""
+    """Resolve the microphone that accepted a wake word to its reply destination.
+
+    ``select_output`` receives the room's speech output and its music output,
+    if it has one, which is lowered while the user speaks.
+    """
 
     def __init__(
         self,
         rooms: Mapping[str, RoomSettings],
         *,
         default_output: str,
-        select_output: Callable[[str], Awaitable[object]],
+        select_output: Callable[[str, str | None], Awaitable[object]],
     ) -> None:
         self._rooms = rooms
         self._select_output = select_output
@@ -61,11 +65,12 @@ class RoomRouting:
         if room_id is None:
             # Old automations have no room. Use the configured startup output
             # and wait for a fresh wake word to establish the next input.
-            await self._select_output(self._default_output)
+            await self._select_output(self._default_output, None)
             return ()
         output = self.speech_output(room_id)
-        await self._select_output(output)
-        return self._rooms[room_id].microphones
+        room = self._rooms[room_id]
+        await self._select_output(output, room.music_output)
+        return room.microphones
 
     def speech_output(self, room_id: str) -> str:
         room = self._rooms.get(room_id)

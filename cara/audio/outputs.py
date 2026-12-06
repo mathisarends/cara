@@ -1,8 +1,8 @@
 import asyncio
 import logging
 from abc import abstractmethod
-from collections.abc import Iterable
-from contextlib import AbstractAsyncContextManager, AsyncExitStack
+from collections.abc import AsyncGenerator, Iterable
+from contextlib import AsyncExitStack, asynccontextmanager
 from types import TracebackType
 from typing import Self
 
@@ -48,11 +48,16 @@ class SwitchableOutput(AudioOutput):
 
     A switch applies when the next playback starts: audio that is already
     playing finishes on the previous speaker, which then stops.
+
+    While the user speaks, the selected speaker lowers its background
+    playback, and so does the speaker that plays music where the user is,
+    such as a Sonos next to a speakerphone Cara speaks through.
     """
 
     def __init__(self, speakers: Iterable[Speaker], default: str) -> None:
         self._speakers = {speaker.settings.name: speaker for speaker in speakers}
         self._selected = self._speaker(default).settings
+        self._music_output: str | None = None
         self._connected: set[str] = set()
         self._active: Speaker | None = None
         self._resources = AsyncExitStack()
@@ -80,14 +85,22 @@ class SwitchableOutput(AudioOutput):
     def selected(self) -> AudioOutputSettings:
         return self._selected
 
-    async def select(self, name: str) -> AudioOutputSettings:
+    async def select(
+        self, name: str, music_output: str | None = None
+    ) -> AudioOutputSettings:
         """Play through the speaker called ``name`` from the next playback on.
+
+        ``music_output`` names the speaker that plays music where the user
+        listens; it is ducked along with ``name`` while the user speaks.
 
         Raises ``KeyError`` for an unlisted name and whatever the speaker raises
         when it cannot connect; the selection stays unchanged in both cases.
         """
+        if music_output is not None:
+            self._speaker(music_output)
         speaker = await self._connect(name)
         self._selected = speaker.settings
+        self._music_output = music_output
         return self._selected
 
     async def volume_control(self, name: str) -> VolumeControl | None:
@@ -101,8 +114,15 @@ class SwitchableOutput(AudioOutput):
     def is_playing(self) -> bool:
         return self._current.is_playing
 
-    def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
-        return self._speaker(self._selected.name).duck_while_listening()
+    @asynccontextmanager
+    async def duck_while_listening(self) -> AsyncGenerator[None]:
+        selected = self._speaker(self._selected.name)
+        async with AsyncExitStack() as ducking:
+            await ducking.enter_async_context(selected.duck_while_listening())
+            music_speaker = await self._music_speaker()
+            if music_speaker is not None and music_speaker is not selected:
+                await ducking.enter_async_context(music_speaker.duck_while_listening())
+            yield
 
     async def wait_for_playout(self) -> None:
         await self._current.wait_for_playout()
@@ -138,6 +158,18 @@ class SwitchableOutput(AudioOutput):
         if speaker is None:
             raise KeyError(name)
         return speaker
+
+    async def _music_speaker(self) -> Speaker | None:
+        name = self._music_output
+        if name is None:
+            return None
+        try:
+            return await self._connect(name)
+        # Each output strategy fails in its own way, such as an unreachable
+        # speaker; the user is heard all the same, only the music stays up.
+        except Exception:
+            logger.exception("Could not connect %s to lower its music", name)
+            return None
 
     async def _connect(self, name: str) -> Speaker:
         speaker = self._speaker(name)
