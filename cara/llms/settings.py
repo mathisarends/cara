@@ -1,13 +1,6 @@
 from typing import Annotated, Self
 
-from pydantic import (
-    AnyHttpUrl,
-    BaseModel,
-    ConfigDict,
-    Field,
-    StringConstraints,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .reasoning import ReasoningEffort, reasoning_effort_error
 
@@ -173,14 +166,3 @@ class LlmSettings(BaseModel):
                 f"default {self.default!r} is not a listed model: {listed}"
             )
         return self
-
-
-class SystemOneSettings(BaseModel):
-    """Connection settings for a model that answers named System One questions."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = (
-        "jev-latest"
-    )
-    base_url: AnyHttpUrl | None = None

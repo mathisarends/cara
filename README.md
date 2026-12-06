@@ -291,31 +291,37 @@ removes them again.
 
 ### Decision models
 
-The optional `typesafe` extra provides an async connection for Jev and
-System One-compatible servers. Install it with `uv sync --extra typesafe` and
-set `TYPESAFE_API_KEY` in the environment. Callers open a connection explicitly
-and can reuse it for multiple requests.
+Install the optional Jev provider with `uv sync --extra typesafe` and set
+`TYPESAFE_API_KEY` in the environment. Each field of the output model receives
+an answer to one named question, with the selected option, confidence, and
+probabilities. The client evaluates the questions together in one request.
 
 ```python
-from typesafe_sdk import Choice
+from pydantic import BaseModel
 
-from cara.llms import SystemOneSettings, open_system_one
+from cara.llms import Choice, ChoiceAnswer, DecisionClient
 
 
-async def classify_request(text: str) -> str:
-    settings = SystemOneSettings()
-    question = Choice(
-        instructions="Is this a question or a request to do something?",
-        criteria={"question": None, "request": None},
+class MessageDecision(BaseModel):
+    intent: ChoiceAnswer
+
+
+async def classify_message(text: str) -> MessageDecision:
+    decision_client = DecisionClient.jev()
+    intent = Choice(
+        "What does the message ask for?",
+        options={"information": "An answer to a question", "action": "A task to perform"},
     )
-    async with open_system_one(settings) as decision_model:
-        result = await decision_model.decide(text, {"intent": question})
-    return result.choices["intent"].choice
+    return await decision_client.decide(
+        state=text,
+        output_type=MessageDecision,
+        questions={"intent": intent},
+    )
 ```
 
-`SystemOneSettings` defaults to `jev-latest` and accepts a model name and a
-custom `base_url`. `decide` accepts typed questions such as `Choice`, `Noul`,
-and `Score` together and returns their answers with the model and token usage.
+`DecisionClient.jev()` defaults to `jev-latest`. Pass a model name to select
+another version. `TYPESAFE_BASE_URL` selects a compatible endpoint. To use
+another Pydantic AI decision model, pass the model to `DecisionClient`.
 
 ### Text chat
 

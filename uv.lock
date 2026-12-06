@@ -180,6 +180,7 @@ dependencies = [
     { name = "pyaudio", marker = "python_full_version < '3.14' or sys_platform != 'win32'" },
     { name = "pyaudiowpatch", marker = "python_full_version >= '3.14' and sys_platform == 'win32'" },
     { name = "pydantic" },
+    { name = "pydantic-ai-slim" },
     { name = "pysilero-vad" },
     { name = "pywebrtc-audio" },
     { name = "pyyaml" },
@@ -197,10 +198,10 @@ all = [
     { name = "hueify", extra = ["cli", "entertainment"] },
     { name = "minio" },
     { name = "opencv-python-headless" },
+    { name = "pydantic-ai-slim", extra = ["typesafe"] },
     { name = "sherpa-onnx" },
     { name = "sonosify" },
     { name = "spotifyify" },
-    { name = "typesafe-sdk" },
     { name = "urllib3" },
 ]
 camera = [
@@ -226,7 +227,7 @@ tracing = [
     { name = "harnessed", extra = ["otel"] },
 ]
 typesafe = [
-    { name = "typesafe-sdk" },
+    { name = "pydantic-ai-slim", extra = ["typesafe"] },
 ]
 
 [package.dev-dependencies]
@@ -255,6 +256,8 @@ requires-dist = [
     { name = "pyaudio", marker = "python_full_version < '3.14' or sys_platform != 'win32'", specifier = ">=0.2.14" },
     { name = "pyaudiowpatch", marker = "python_full_version >= '3.14' and sys_platform == 'win32'", specifier = ">=0.2.12.9" },
     { name = "pydantic", specifier = ">=2.7.0" },
+    { name = "pydantic-ai-slim", specifier = ">=2.67,<3" },
+    { name = "pydantic-ai-slim", extras = ["typesafe"], marker = "extra == 'typesafe'" },
     { name = "pysilero-vad", specifier = ">=3.4.0" },
     { name = "pywebrtc-audio", specifier = ">=0.2,<0.3" },
     { name = "pyyaml", specifier = ">=6.0.4" },
@@ -263,7 +266,6 @@ requires-dist = [
     { name = "sherpa-onnx", marker = "extra == 'speakers'", specifier = ">=2.0.3,<3" },
     { name = "sonosify", marker = "extra == 'sonos'", specifier = ">=0.6.0" },
     { name = "spotifyify", marker = "extra == 'spotify'", specifier = ">=0.9.0" },
-    { name = "typesafe-sdk", marker = "extra == 'typesafe'", specifier = ">=0.7.6,<0.8" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "urllib3", marker = "extra == 'recordings'", specifier = ">=2.0" },
     { name = "vocalbin", extras = ["deepgram"], specifier = "==0.10.0" },
@@ -1465,6 +1467,9 @@ wheels = [
 openai = [
     { name = "openai" },
     { name = "tiktoken" },
+]
+typesafe = [
+    { name = "typesafe-sdk" },
 ]
 
 [[package]]
