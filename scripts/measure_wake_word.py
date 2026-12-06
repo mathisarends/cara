@@ -12,6 +12,7 @@ cara.yml would have woken Cara.
 
 import argparse
 import asyncio
+import contextlib
 import statistics
 import warnings
 import wave
@@ -66,10 +67,7 @@ def main() -> None:
     if arguments.replay is not None:
         pcm = _read_wav(arguments.replay)
     else:
-        pcm = asyncio.run(_record(arguments.seconds, arguments.device))
-    if arguments.save is not None:
-        _write_wav(arguments.save, pcm)
-        print(f"Saved the recording to {arguments.save}")
+        pcm = _record_until_stopped(arguments.seconds, arguments.device, arguments.save)
     frames = _frames(pcm)
     _warn_if_quiet(frames)
     scores = _scores(frames, wake_word)
@@ -79,7 +77,9 @@ def main() -> None:
 
 
 def _parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Measure how strongly a wake word model reacts to your voice."
+    )
     parser.add_argument("wake_word", choices=[word.value for word in WakeWord])
     parser.add_argument("--seconds", type=float, default=60.0)
     parser.add_argument(
@@ -88,28 +88,66 @@ def _parse_arguments() -> argparse.Namespace:
         default=None,
         help="PortAudio input device index; the system default when left out",
     )
-    parser.add_argument("--save", type=Path, help="write the recording to a WAV file")
+    parser.add_argument(
+        "--save",
+        type=Path,
+        help="write the recording to a WAV file while it runs",
+    )
     parser.add_argument(
         "--replay", type=Path, help="score a WAV file instead of recording"
     )
     return parser.parse_args()
 
 
-async def _record(seconds: float, device: int | None) -> bytes:
+def _record_until_stopped(
+    seconds: float, device: int | None, save_path: Path | None
+) -> bytes:
+    """Record for ``seconds`` or until Ctrl+C, and return what was recorded.
+
+    With ``save_path`` every chunk goes to the WAV file as it arrives, so the
+    take survives even when the process is killed.
+    """
+    chunks: list[bytes] = []
+    with contextlib.ExitStack() as stack:
+        recording = None
+        if save_path is not None:
+            recording = stack.enter_context(wave.open(str(save_path), "wb"))
+            recording.setnchannels(1)
+            recording.setsampwidth(_SAMPLE_WIDTH_BYTES)
+            recording.setframerate(_SAMPLE_RATE)
+        try:
+            asyncio.run(_record(seconds, device, chunks, recording))
+        except KeyboardInterrupt:
+            print("Stopped early, scoring what was recorded.", flush=True)
+    if save_path is not None:
+        print(f"Saved the recording to {save_path}")
+    return b"".join(chunks)
+
+
+async def _record(
+    seconds: float,
+    device: int | None,
+    chunks: list[bytes],
+    recording: wave.Wave_write | None,
+) -> None:
     microphone = LocalMicrophone(device, frames_per_chunk=_FRAME_SAMPLES)
     needed_chunks = round(seconds / _FRAME_SECONDS)
-    chunks: list[bytes] = []
     await microphone.start()
-    print(f"Recording for {seconds:.0f} s, say the wake word now.", flush=True)
+    print(
+        f"Recording for {seconds:.0f} s, say the wake word now. Ctrl+C stops early.",
+        flush=True,
+    )
     try:
         async for chunk in microphone.stream_chunks():
             chunks.append(chunk)
+            if recording is not None:
+                # writeframes rewrites the header, so the file stays readable.
+                recording.writeframes(chunk)
             if len(chunks) >= needed_chunks:
                 break
     finally:
         await microphone.stop()
     print("Recording finished.", flush=True)
-    return b"".join(chunks)
 
 
 def _read_wav(path: Path) -> bytes:
@@ -124,14 +162,6 @@ def _read_wav(path: Path) -> bytes:
         return recording.readframes(recording.getnframes())
 
 
-def _write_wav(path: Path, pcm: bytes) -> None:
-    with wave.open(str(path), "wb") as recording:
-        recording.setnchannels(1)
-        recording.setsampwidth(_SAMPLE_WIDTH_BYTES)
-        recording.setframerate(_SAMPLE_RATE)
-        recording.writeframes(pcm)
-
-
 def _frames(pcm: bytes) -> list[np.ndarray]:
     whole_frames = len(pcm) // _FRAME_BYTES
     samples = np.frombuffer(pcm[: whole_frames * _FRAME_BYTES], dtype="<i2")
@@ -144,7 +174,14 @@ def _scores(frames: list[np.ndarray], wake_word: WakeWord) -> list[float]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = Model(wakeword_model_paths=[str(model_path)])
-    return [float(model.predict(frame)[model_path.stem]) for frame in frames]
+    scores: list[float] = []
+    for frame in frames:
+        # predict returns a (scores, timings) tuple only with timing=True.
+        prediction = model.predict(frame)
+        if not isinstance(prediction, dict):
+            raise TypeError("openWakeWord returned timings instead of scores")
+        scores.append(float(prediction[model_path.stem]))
+    return scores
 
 
 def _warn_if_quiet(frames: list[np.ndarray]) -> None:
