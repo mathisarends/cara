@@ -52,9 +52,6 @@ class OutputCommands(Plugin):
                 self._resume_music,
             ),
             Command(
-                "music.next", "Skip to the next track.", NoArguments, self._next_track
-            ),
-            Command(
                 "music.previous",
                 "Go back to the previous track.",
                 NoArguments,
@@ -95,12 +92,6 @@ class OutputCommands(Plugin):
         music_control = await self._music_control(name)
         await music_control.resume_music()
         return CommandResult(f"Continued the music on {name}.", {"output": name})
-
-    async def _next_track(self, arguments: NoArguments) -> CommandResult:
-        name = self._target_output()
-        music_control = await self._music_control(name)
-        await music_control.next_track()
-        return CommandResult(f"Skipped to the next track on {name}.", {"output": name})
 
     async def _previous_track(self, arguments: NoArguments) -> CommandResult:
         name = self._target_output()

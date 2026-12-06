@@ -815,8 +815,8 @@ def test_a_direct_command_replies_without_the_model_and_stays_in_the_thread(
 def test_a_silent_command_ends_its_turn_without_opening_the_output() -> None:
     async def run() -> None:
         ran: list[str] = []
-        outcome = CommandOutcome("Skipped to the next track on wohnzimmer.")
-        recognize = _command_recognition("Nächster Song", "music.next", outcome, ran)
+        outcome = CommandOutcome("Paused the music on wohnzimmer.")
+        recognize = _command_recognition("Musik aus", "music.pause", outcome, ran)
         model = ScriptedModel([])
         live_thread = LiveThread(Agent(model=model))
         turns = SpokenTurns(
@@ -833,14 +833,14 @@ def test_a_silent_command_ends_its_turn_without_opening_the_output() -> None:
             updates = turns.events()
             request = backend.StartTurn(ActivationKind.WAKE_WORD)
             turn = (await turns.start_turn(request)).turn
-            await turns.send_input(turn, AudioFrame(0, "Nächster Song".encode()))
+            await turns.send_input(turn, AudioFrame(0, b"Musik aus"))
             lifecycle = []
             async for event in updates:
                 lifecycle.append(event)
                 if isinstance(event, backend.ConversationEnded):
                     break
 
-            assert ran == ["music.next"]
+            assert ran == ["music.pause"]
             assert lifecycle == [
                 backend.ConversationStarted(),
                 backend.InputSpeechStarted(turn),

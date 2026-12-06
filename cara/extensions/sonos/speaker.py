@@ -218,9 +218,6 @@ class SonosSpeaker(Speaker, VolumeControl, MusicControl):
     async def resume_music(self) -> None:
         await self._client.play()
 
-    async def next_track(self) -> None:
-        await self._client.next()
-
     async def previous_track(self) -> None:
         await self._client.previous()
 

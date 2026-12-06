@@ -42,9 +42,6 @@ class _MusicSpeaker(RecordingAudioOutput, VolumeControl, MusicControl):
     async def resume_music(self) -> None:
         self.music.append("resume")
 
-    async def next_track(self) -> None:
-        self.music.append("next")
-
     async def previous_track(self) -> None:
         self.music.append("previous")
 
@@ -93,12 +90,12 @@ async def _recognition(
         ("de", "Dreh die Musik deutlich leiser", 20, []),
         ("de", "Lautstärke auf zwanzig Prozent.", 20, []),
         ("de", "Stell die Lautstärke auf 65%", 65, []),
-        ("de", "Nächster Song", 40, ["next"]),
+        ("de", "Vorheriger Song", 40, ["previous"]),
         ("de", "Cara, Musik aus!", 40, ["pause"]),
         ("de", "Spiel weiter.", 40, ["resume"]),
         ("en", "Turn it down a bit, please.", 30, []),
         ("en", "Set the volume to thirty percent", 30, []),
-        ("en", "Skip this song.", 40, ["next"]),
+        ("en", "Resume the music", 40, ["resume"]),
         ("en", "Previous track", 40, ["previous"]),
     ],
 )
@@ -334,7 +331,7 @@ commands:
             await noise.run()
             assert speaker.volume == 70
             # Shipped commands the file does not name keep their phrases.
-            assert await recognize("Nächster Song") is not None
+            assert await recognize("Vorheriger Song") is not None
 
     asyncio.run(run())
 

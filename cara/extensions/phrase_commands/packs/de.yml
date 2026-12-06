@@ -56,14 +56,6 @@ commands:
     phrases:
       - "((stell|mach|setz|dreh) )?(die )?lautstärke (auf )?{volume}( ?%| prozent)?"
 
-  music.next:
-    phrases:
-      - (spiel )?(den |das )?nächste[nrs]? (song|track|titel|lied)
-      - (song|track|titel|lied) (überspringen|weiter)
-      - nächster
-      - überspringen
-      - skip
-
   music.previous:
     phrases:
       - (spiel )?(den |das )?(vorherige|vorige|letzte)[nrs]? (song|track|titel|lied)

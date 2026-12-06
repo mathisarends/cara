@@ -71,7 +71,7 @@ acknowledgements:
   # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.
   model: gpt-6-luna
 # Optional. Frequent requests that Cara carries out directly, without her
-# model: louder and quieter, the volume as a number, pause, continue, next and
+# model: louder and quieter, the volume as a number, pause, continue, the
 # previous track, the time, and with the "hue" extra switching and dimming the
 # lights of the room's hue_room. Omit the section to send everything to the
 # model.

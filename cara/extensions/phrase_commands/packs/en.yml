@@ -60,12 +60,6 @@ commands:
     phrases:
       - "(set |turn )?(the )?volume (to |at )?{volume}( ?%| percent)?"
 
-  music.next:
-    phrases:
-      - (play )?(the )?next (song|track|one)
-      - skip( this)?( song| track| one)?
-      - next
-
   music.previous:
     phrases:
       - (play )?(the )?(previous|last) (song|track|one)
