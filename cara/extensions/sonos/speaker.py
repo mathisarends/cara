@@ -32,7 +32,7 @@ _MAX_CLIP_VOLUME = 100
 # Sonos restores playback on expiry even if Cara disconnects mid-turn.
 _DUCK_SECONDS = 12
 # Sonos cuts off a clip whose stream stops growing, as it does while the model
-# still works on the answer after a stock acknowledgement. Silence keeps this
+# still works on the answer after an acknowledgement. Silence keeps this
 # much audio ahead of playout, which is also the most it delays late speech.
 _GAP_FILL_LEAD_SECONDS = 0.3
 _GAP_FILL_INTERVAL_SECONDS = 0.1

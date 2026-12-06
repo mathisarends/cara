@@ -19,7 +19,6 @@ from .ports import (
     SpeechDetected,
     SpeechResumed,
 )
-from .prerendered import PrerenderedAudio, PrerenderedPhrase
 from .voice_effect import MetallicVoice, VoiceEffect
 
 logger = logging.getLogger(__name__)
@@ -102,11 +101,6 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
 
     async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
         phrase = await anext(phrases, None)
-        # Rendered by this synthesizer, so they already carry its voice and effect.
-        while isinstance(phrase, PrerenderedPhrase):
-            prerendered_audio = PrerenderedAudio(phrase.audio)
-            yield prerendered_audio
-            phrase = await anext(phrases, None)
         if phrase is None:
             return
         remaining = starting_with(phrase, phrases)

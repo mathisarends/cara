@@ -16,7 +16,6 @@ from .ports import (
     SpeechResumed,
     SpeechSynthesis,
 )
-from .prerendered import PrerenderedAudio, PrerenderedPhrase
 from .vad import VoiceActivityDetector
 from .voice_effect import VoiceEffect
 
@@ -28,8 +27,6 @@ __all__ = [
     "STREAMING_STT_FACTORY",
     "FinalTranscript",
     "LikelyTranscript",
-    "PrerenderedAudio",
-    "PrerenderedPhrase",
     "RecognitionEvent",
     "SpeakerMatch",
     "SpeakerRecognizer",
