@@ -30,9 +30,14 @@ _SAMPLE_WIDTH_BYTES = 2
 _FRAME_SAMPLES = 1_280
 _FRAME_BYTES = _FRAME_SAMPLES * _SAMPLE_WIDTH_BYTES
 _FRAME_SECONDS = _FRAME_SAMPLES / _SAMPLE_RATE
-# Speech is louder than this many times the quietest fifth of the recording.
+# Speech is louder than this many times the quietest fifth of the recording
+# and reaches at least this share of its loudest moments. Both are relative,
+# so a quiet microphone still has utterances.
 _SPEECH_OVER_NOISE = 4.0
-_MIN_SPEECH_RMS = 200.0
+_SPEECH_SHARE_OF_LOUDEST = 0.2
+# A healthy microphone peaks well above -20 dBFS when you speak to it.
+_QUIET_PEAK_DBFS = -20.0
+_FULL_SCALE = 32_768
 _MAX_PAUSE_FRAMES = 5
 _MIN_UTTERANCE_FRAMES = 3
 # The model's score peaks shortly after the phrase ends.
@@ -66,6 +71,7 @@ def main() -> None:
         _write_wav(arguments.save, pcm)
         print(f"Saved the recording to {arguments.save}")
     frames = _frames(pcm)
+    _warn_if_quiet(frames)
     scores = _scores(frames, wake_word)
     speech_spans = _speech_spans(frames)
     utterances = _utterances(speech_spans, scores)
@@ -141,6 +147,18 @@ def _scores(frames: list[np.ndarray], wake_word: WakeWord) -> list[float]:
     return [float(model.predict(frame)[model_path.stem]) for frame in frames]
 
 
+def _warn_if_quiet(frames: list[np.ndarray]) -> None:
+    if not frames:
+        return
+    peak_sample = max(int(np.abs(frame.astype(np.int32)).max()) for frame in frames)
+    peak_dbfs = 20 * np.log10(max(peak_sample, 1) / _FULL_SCALE)
+    if peak_dbfs < _QUIET_PEAK_DBFS:
+        print(
+            f"Warning: the loudest sample is {peak_dbfs:.0f} dBFS. The microphone "
+            "level is very low; raise it in the system sound settings."
+        )
+
+
 def _speech_spans(frames: list[np.ndarray]) -> list[tuple[int, int]]:
     loudness = [
         float(np.sqrt(np.mean(frame.astype(np.float64) ** 2))) for frame in frames
@@ -148,7 +166,8 @@ def _speech_spans(frames: list[np.ndarray]) -> list[tuple[int, int]]:
     if not loudness:
         return []
     noise = float(np.percentile(loudness, 20))
-    speech_level = max(noise * _SPEECH_OVER_NOISE, _MIN_SPEECH_RMS)
+    loudest = float(np.percentile(loudness, 99))
+    speech_level = max(noise * _SPEECH_OVER_NOISE, loudest * _SPEECH_SHARE_OF_LOUDEST)
     spans: list[tuple[int, int]] = []
     for index, level in enumerate(loudness):
         if level < speech_level:
