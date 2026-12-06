@@ -60,10 +60,7 @@ class SpeechSynthesis(Protocol):
         ...
 
     def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
-        """Speak the phrases as raw PCM in ``output_format``.
-
-        A ``PrerenderedPhrase`` that leads the phrases plays its own audio.
-        """
+        """Speak the phrases as raw PCM in ``output_format``."""
         ...
 
 

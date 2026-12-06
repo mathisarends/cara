@@ -7,7 +7,6 @@ from time import monotonic
 from uuid import UUID
 
 from cara.audio import AudioFormat, AudioOutput, AudioPlayback, AudioPlayer
-from cara.speech import PrerenderedAudio
 
 from .envelope import SpeechEnvelope
 from .spoken import (
@@ -284,8 +283,7 @@ async def _jitter_buffered(
     burst as it arrives stutters whenever the next one is late. Holding back
     ``prebuffer_bytes`` first trades a little latency for a smooth voice. If
     the output still runs dry, it waits for a full buffer again rather than
-    playing every late fragment on its own. ``PrerenderedAudio``, such as a
-    stock acknowledgement, is whole when it arrives and plays at once.
+    playing every late fragment on its own.
     """
     bytes_per_second = _bytes_per_second(audio_format)
     pending: deque[bytes] = deque()
@@ -316,11 +314,7 @@ async def _jitter_buffered(
         while not ended and not queue.empty():
             keep(queue.get_nowait())
         if playable_until is None:
-            while (
-                not ended
-                and pending_bytes < prebuffer_bytes
-                and not _holds_prerendered(pending)
-            ):
+            while not ended and pending_bytes < prebuffer_bytes:
                 item = await queue.get()
                 keep(item)
         if not pending:
@@ -331,10 +325,6 @@ async def _jitter_buffered(
         playable_from = now if playable_until is None else max(playable_until, now)
         playable_until = playable_from + len(chunk) / bytes_per_second
         yield chunk
-
-
-def _holds_prerendered(pending: deque[bytes]) -> bool:
-    return any(isinstance(chunk, PrerenderedAudio) for chunk in pending)
 
 
 def _bytes_per_second(audio_format: AudioFormat) -> int:

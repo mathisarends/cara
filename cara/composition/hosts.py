@@ -3,12 +3,7 @@ from pathlib import Path
 from harnessed import Host, Plugin
 
 from cara.audio import BufferedAudio, Devices
-from cara.extensions.acknowledgements import (
-    AcknowledgementClips,
-    SpokenAcknowledgements,
-    packaged_phrases,
-    voice_name,
-)
+from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.extensions.chat import ChatOptions, ChatTerminal, TextChat
 from cara.extensions.deepgram import Deepgram
@@ -86,7 +81,7 @@ def create_host() -> Host:
         ),
         SpeechToText(),
         TextToSpeech(voice_effect=settings.voice_effect),
-        _acknowledgements(settings, workspace.model, root),
+        _acknowledgements(settings, workspace.model),
         _speaker_identification(root / "speakers"),
         _voice_recordings(settings),
         SpokenConversation(
@@ -150,7 +145,7 @@ def create_chat_host(options: ChatOptions) -> Host:
     listening_settings = ListeningSettings(spotify_poll_minutes=None)
     plugins: list[Plugin | None] = [
         conversations,
-        _acknowledgements(chat_settings, workspace.model, root),
+        _acknowledgements(chat_settings, workspace.model),
         # Due reminders and finished background tasks start turns in the chat.
         *automations.host_plugins,
         _camera_recording(chat_settings),
@@ -163,7 +158,7 @@ def create_chat_host(options: ChatOptions) -> Host:
 
 
 def _acknowledgements(
-    settings: CaraSettings, switchable_model: SwitchableModel, root: Path
+    settings: CaraSettings, switchable_model: SwitchableModel
 ) -> Plugin:
     language = settings.language
     acknowledgements = settings.acknowledgements
@@ -172,19 +167,7 @@ def _acknowledgements(
             switchable_model, language=language, steering_only=True
         )
     model = switchable_model.model_for(acknowledgements.model)
-    match acknowledgements.style_for(language):
-        case "phrased":
-            return SpokenAcknowledgements(model, language=language)
-        case "clips":
-            phrases = acknowledgements.phrases
-            if phrases is None:
-                phrases = packaged_phrases(language)
-            if phrases is None:
-                raise ValueError(f"No acknowledgement phrases for {language!r}")
-            # Speech of one voice must never play in another, so each has its own.
-            voice = voice_name(settings.deepgram.tts_model, settings.voice_effect)
-            cache_dir = root / "acknowledgement-clips"
-            return AcknowledgementClips(model, phrases, cache_dir, voice=voice)
+    return SpokenAcknowledgements(model, language=language)
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:
