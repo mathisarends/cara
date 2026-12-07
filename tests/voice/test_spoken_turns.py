@@ -199,7 +199,7 @@ class _ScriptedRecognition:
         self.events: asyncio.Queue[RecognitionEvent] = asyncio.Queue()
 
     async def recognize(
-        self, audio: AsyncIterator[bytes]
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
     ) -> AsyncGenerator[RecognitionEvent]:
         while True:
             event = await self.events.get()
@@ -612,6 +612,39 @@ def test_a_spoken_acknowledgement_is_not_part_of_the_heard_reply(
 
             messages = [message.text for message in model.requests[-1].messages]
             assert sum(notice in text for text in messages) == 1
+
+    asyncio.run(run())
+
+
+def test_the_users_answer_is_recognized_knowing_what_cara_asked() -> None:
+    async def run() -> None:
+        model = ScriptedModel(["Welchen Künstler?", "Queen läuft."])
+        live_thread = LiveThread(Agent(model=model))
+        transcriber = TextTranscriber()
+        turns = SpokenTurns(
+            AudioFormat(), transcriber, TextSynthesizer(), live_thread, 1
+        )
+        async with asyncio.timeout(5), AsyncExitStack() as resources:
+            resources.push_async_callback(live_thread.close)
+            resources.push_async_callback(turns.close)
+            audio = turns.output_audio()
+            updates = turns.events()
+            request = backend.StartTurn(ActivationKind.MANUAL)
+            turn = (await turns.start_turn(request)).turn
+            await turns.send_input(turn, AudioFrame(0, b"Spiel Musik."))
+            while not isinstance(await anext(audio), backend.BackendAudioEnd):
+                pass
+            await turns.playback_completed(turn)
+            follow_up = None
+            while follow_up is None:
+                update = await anext(updates)
+                if isinstance(update, backend.TurnStarted):
+                    follow_up = update.turn
+            await turns.send_input(follow_up, AudioFrame(1, b"Queen."))
+            while not isinstance(await anext(audio), backend.BackendAudioEnd):
+                pass
+
+        assert transcriber.previous_replies == [None, "Welchen Künstler?"]
 
     asyncio.run(run())
 

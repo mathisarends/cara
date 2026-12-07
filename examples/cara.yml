@@ -131,11 +131,12 @@ turn_taking:
   # the speaker and starts the short acknowledgement. speculate also starts
   # the answer: it plays nothing and runs no tool until your turn has surely
   # ended, and is withdrawn when you go on speaking. speculate answers soonest
-  # but pays for a model request each time you only paused.
+  # but pays for a model request each time you only paused. With
+  # openai_transcription it always behaves like off.
   early_response: "off"
-  # How confident the recognizer must be that you finished speaking before
-  # your turn ends, from 0.5 to 0.9. Lower answers sooner but cuts you off
-  # more often.
+  # How confident Flux must be that you finished speaking before your turn
+  # ends, from 0.5 to 0.9. Lower answers sooner but cuts you off more often.
+  # openai_transcription has its own eagerness instead.
   end_confidence: 0.7
   # The lower confidence, from 0.3 up to end_confidence, at which your turn
   # has likely ended and the early response starts.
@@ -164,6 +165,19 @@ deepgram:
   # Pick a Flux or Aura voice in Cara's reply language. Use flux-haley-en for
   # English. If omitted, Cara uses aura-2-viktoria-de.
   tts_model: flux-janine-de
+# Optional. Lets an OpenAI model recognize what you say instead of Flux. It
+# hears when you have finished and understands far more, above all in
+# German, but Cara answers about two thirds of a second later. Deepgram then
+# only speaks. It needs OPENAI_API_KEY and favors deepgram.stt_keyterms too.
+# Omit it to keep Flux.
+# openai_transcription:
+#   model: gpt-transcribe
+#   # The language you speak, as a two-letter code; omit to let the model
+#   # detect it, which short commands sometimes get wrong.
+#   language: de
+#   # How soon OpenAI decides that you have finished: high, medium, low or
+#   # auto. high answers soonest; low waits longest through your pauses.
+#   eagerness: high
 # Optional. metallic lays a thin metallic layer under Cara's voice, so she
 # sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
 # for the plain voice.

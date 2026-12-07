@@ -47,8 +47,14 @@ class SpeakerRecognizer(Protocol):
 
 class SpeechRecognition(Protocol):
     def recognize(
-        self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[RecognitionEvent]: ...
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+    ) -> AsyncGenerator[RecognitionEvent]:
+        """Follow one turn of the user's speech.
+
+        ``previous_reply`` is what Cara said just before, which the user is
+        likely answering.
+        """
+        ...
 
 
 class SpeechSynthesis(Protocol):

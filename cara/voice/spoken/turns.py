@@ -128,6 +128,8 @@ class SpokenTurns(VoiceBackend):
         self._room_id: str | None = None
         self._last_request_origin: _RequestOrigin | None = None
         self._follow_up = True
+        # What Cara said before the user's next turn, which it likely answers.
+        self._previous_reply: str | None = None
         self._closed = False
 
     @property
@@ -218,7 +220,13 @@ class SpokenTurns(VoiceBackend):
         self._input_ended = False
         timeline = self._start_timeline()
         self._turn_task = asyncio.create_task(
-            self._run_turn(turn, microphone, timeline, barge_in)
+            self._run_turn(
+                turn,
+                microphone,
+                timeline,
+                barge_in,
+                previous_reply=self._previous_reply,
+            )
         )
         return turn
 
@@ -233,9 +241,18 @@ class SpokenTurns(VoiceBackend):
         microphone: asyncio.Queue[bytes],
         timeline: SpeechTimeline,
         barge_in: bool,
+        *,
+        previous_reply: str | None,
     ) -> None:
         with self._voice_turn_span(turn, RecordingRole.USER) as turn_span:
-            await self._run_traced_turn(turn, microphone, timeline, barge_in, turn_span)
+            await self._run_traced_turn(
+                turn,
+                microphone,
+                timeline,
+                barge_in,
+                turn_span,
+                previous_reply=previous_reply,
+            )
 
     async def _run_traced_turn(
         self,
@@ -244,6 +261,8 @@ class SpokenTurns(VoiceBackend):
         timeline: SpeechTimeline,
         barge_in: bool,
         turn_span: Span,
+        *,
+        previous_reply: str | None,
     ) -> None:
         reply = None
         sample = bytearray() if self._speaker_recognizer is not None else None
@@ -263,7 +282,12 @@ class SpokenTurns(VoiceBackend):
             early_reply = _EarlyReply(prepare_early, self._discard)
         try:
             transcript = await self._transcribe(
-                turn, microphone, sample, recording, early_reply
+                turn,
+                microphone,
+                sample,
+                recording,
+                early_reply,
+                previous_reply=previous_reply,
             )
             if recording is not None:
                 recording.add_text(transcript)
@@ -465,9 +489,11 @@ class SpokenTurns(VoiceBackend):
         sample: bytearray | None,
         recording: TurnRecording | None,
         early_reply: "_EarlyReply | None",
+        *,
+        previous_reply: str | None,
     ) -> str:
         audio = _microphone_frames(microphone, sample, recording)
-        stream = self._transcriber.recognize(audio)
+        stream = self._transcriber.recognize(audio, previous_reply=previous_reply)
         heard_speech = False
         deadline = asyncio.timeout(self._speech_start_timeout_seconds)
         async with aclosing(audio), aclosing(stream):
@@ -577,6 +603,10 @@ class SpokenTurns(VoiceBackend):
         if not self._follow_up:
             await self._end_conversation("completed")
             return
+        timeline = self._timeline
+        self._previous_reply = (
+            timeline.reply(turn.id).text if timeline is not None else None
+        )
         follow_up = self._listen()
         self._events.put_nowait(models.TurnStarted(follow_up))
 
@@ -602,6 +632,8 @@ class SpokenTurns(VoiceBackend):
             await self._end_conversation("interrupted")
         elif timeline is not None:
             reply = timeline.reply(turn.id)
+            # The user spoke over Cara, so only what played reached them.
+            self._previous_reply = reply.heard
             notice = await self._notice_interruption(reply)
             if notice is not None:
                 await self._live_thread.append_context(notice)
@@ -625,6 +657,7 @@ class SpokenTurns(VoiceBackend):
         self._timeline = None
         self._in_conversation = False
         self._last_request_origin = None
+        self._previous_reply = None
         self._events.put_nowait(models.ConversationEnded(reason))
 
 

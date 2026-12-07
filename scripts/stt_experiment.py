@@ -7,6 +7,9 @@ the same audio:
     uv run --env-file .env python scripts/stt_experiment.py record
     uv run --env-file .env python scripts/stt_experiment.py evaluate
 
+``evaluate --openai gpt-transcribe`` lets that OpenAI Realtime model hear the
+turns instead of Flux, as ``openai_transcription`` in cara.yml does.
+
 Recordings and results live in ~/.cara/experiments/stt-de unless --dir names
 another directory.
 """
@@ -18,17 +21,21 @@ import re
 import time
 import wave
 from collections.abc import AsyncIterator, Sequence
+from contextlib import aclosing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from pysilero_vad import SileroVoiceActivityDetector
 from rich.console import Console
 from rich.table import Table
-from vocalbin import events
+from vocalbin import StreamingSpeechToText, events
 from vocalbin.deepgram import Client
+from vocalbin.openai import Credentials
 
 from cara.extensions.local_audio import LocalMicrophone
+from cara.extensions.openai_transcription import RealtimeRecognition
 from cara.settings import load_settings
+from cara.speech import FinalTranscript
 
 _SAMPLE_RATE = 16_000
 _BYTES_PER_SAMPLE = 2
@@ -317,6 +324,17 @@ def main() -> None:
     evaluate.add_argument(
         "--end-confidence", type=float, help="default: turn_taking in cara.yml"
     )
+    evaluate.add_argument(
+        "--openai",
+        metavar="MODEL",
+        help="hear the turns with this OpenAI Realtime model, e.g. gpt-transcribe",
+    )
+    evaluate.add_argument(
+        "--eagerness",
+        choices=("low", "medium", "high", "auto"),
+        default="high",
+        help="how soon OpenAI ends a turn",
+    )
     evaluate.add_argument("--parallel", type=int, default=4)
 
     arguments = parser.parse_args()
@@ -466,8 +484,11 @@ async def _evaluate(
     settings = load_settings(Path.home() / ".cara" / "cara.yml")
     end_confidence = arguments.end_confidence or settings.turn_taking.end_confidence
     language_hints = None if arguments.language == "none" else [arguments.language]
+    openai_model = arguments.openai
     label = arguments.label or (
         f"{arguments.model}-{arguments.language}-eot{end_confidence}"
+        if openai_model is None
+        else f"{openai_model}-{arguments.language}-{arguments.eagerness}"
     )
     limit = asyncio.Semaphore(arguments.parallel)
 
@@ -478,18 +499,27 @@ async def _evaluate(
             language_hints=language_hints,
             eot_threshold=end_confidence,
         )
+        realtime_recognition = None
+        if openai_model is not None:
+            credentials = Credentials()  # pyright: ignore[reportCallIssue] -- pydantic-settings fills api_key from the environment
+            realtime_recognition = RealtimeRecognition(
+                api_key=credentials.api_key.get_secret_value(),
+                sample_rate=_SAMPLE_RATE,
+                model=openai_model,
+                language=None if arguments.language == "none" else arguments.language,
+                eagerness=arguments.eagerness,
+                keyterms=settings.deepgram.stt_keyterms,
+            )
 
         async def evaluate(sentence: _Sentence) -> _Result:
             async with limit:
                 pcm = _read_wav(recordings / f"{sentence.key}.wav")
                 speech = _speech_bounds(pcm)
                 playback = _Playback(pcm)
-                async with streaming_stt.listen(playback.chunks()) as stream:
-                    turn_events = [
-                        (playback.position(), event)
-                        async for event in stream
-                        if isinstance(event, events.TurnEvent)
-                    ]
+                if realtime_recognition is None:
+                    turn_events = await _streamed_turns(streaming_stt, playback)
+                else:
+                    turn_events = await _recognized_turn(realtime_recognition, playback)
                 return _result(sentence, speech, turn_events)
 
         with _console.status(f"Replaying {len(recorded)} recordings ..."):
@@ -505,6 +535,31 @@ async def _evaluate(
         encoding="utf-8",
     )
     _console.print(f"\nSaved to {result_path}")
+
+
+async def _streamed_turns(
+    streaming_stt: StreamingSpeechToText, playback: "_Playback"
+) -> list[tuple[float, events.TurnEvent]]:
+    async with streaming_stt.listen(playback.chunks()) as stream:
+        return [
+            (playback.position(), event)
+            async for event in stream
+            if isinstance(event, events.TurnEvent)
+        ]
+
+
+async def _recognized_turn(
+    realtime_recognition: RealtimeRecognition, playback: "_Playback"
+) -> list[tuple[float, events.TurnEvent]]:
+    """Follow one turn as Cara does, noting her transcript as a turn event."""
+    turn_events: list[tuple[float, events.TurnEvent]] = []
+    recognized = realtime_recognition.recognize(playback.chunks())
+    async with aclosing(recognized) as stream:
+        async for event in stream:
+            if isinstance(event, FinalTranscript):
+                end = events.TurnEnd(transcript=event.text)
+                turn_events.append((playback.position(), end))
+    return turn_events
 
 
 class _Playback:

@@ -13,6 +13,7 @@ from cara.extensions.heartbeat import HeartbeatSettings
 from cara.extensions.listening_history import ListeningSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.nodes import NodeSettings
+from cara.extensions.openai_transcription import OpenAITranscriptionSettings
 from cara.extensions.skills import SkillReviewSettings
 from cara.extensions.tracing import TracingSettings
 from cara.extensions.voice_recordings import VoiceRecordingSettings
@@ -44,6 +45,9 @@ class CaraSettings(BaseModel):
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
+    # Recognizes speech with an OpenAI model instead of Deepgram Flux; None
+    # keeps Flux.
+    openai_transcription: OpenAITranscriptionSettings | None = None
     # A sound laid over the synthesized voice; None leaves the voice plain.
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)

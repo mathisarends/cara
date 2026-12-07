@@ -35,8 +35,9 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
         self._streaming_stt = self._streaming_stt_factory(audio_format.sample_rate)
 
     async def recognize(
-        self, audio: AsyncIterator[bytes]
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
     ) -> AsyncGenerator[RecognitionEvent]:
+        # Flux takes no context, so it cannot use what Cara said before.
         async with self._streaming_stt.listen(audio) as turns:
             async for event in turns:
                 match event:

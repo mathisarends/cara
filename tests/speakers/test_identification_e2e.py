@@ -69,7 +69,7 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
             scope.provide(SPEECH_RECOGNITION, self)
             scope.provide(SPEECH_SYNTHESIS, self)
 
-        async def recognize(self, audio):
+        async def recognize(self, audio, *, previous_reply=None):
             async for frame in audio:
                 if frame == end_of_clip:
                     yield FinalTranscript("Hallo")
