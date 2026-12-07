@@ -45,8 +45,8 @@ class CaraSettings(BaseModel):
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
-    # Writes each finished turn down again with an OpenAI model; None keeps
-    # what Deepgram heard.
+    # Recognizes speech with an OpenAI model instead of Deepgram Flux; None
+    # keeps Flux.
     openai_transcription: OpenAITranscriptionSettings | None = None
     # A sound laid over the synthesized voice; None leaves the voice plain.
     voice_effect: VoiceEffect | None = None

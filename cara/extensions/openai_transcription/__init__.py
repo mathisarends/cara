@@ -1,9 +1,9 @@
 from .plugin import OpenAITranscription
+from .recognition import RealtimeRecognition
 from .settings import OpenAITranscriptionSettings
-from .transcriber import OpenAITurnTranscriber
 
 __all__ = [
     "OpenAITranscription",
     "OpenAITranscriptionSettings",
-    "OpenAITurnTranscriber",
+    "RealtimeRecognition",
 ]

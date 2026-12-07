@@ -7,8 +7,8 @@ the same audio:
     uv run --env-file .env python scripts/stt_experiment.py record
     uv run --env-file .env python scripts/stt_experiment.py evaluate
 
-``evaluate --transcribe-turns gpt-transcribe`` writes each turn down again with
-that OpenAI model, as ``openai_transcription`` in cara.yml does.
+``evaluate --openai gpt-transcribe`` lets that OpenAI Realtime model hear the
+turns instead of Flux, as ``openai_transcription`` in cara.yml does.
 
 Recordings and results live in ~/.cara/experiments/stt-de unless --dir names
 another directory.
@@ -21,7 +21,7 @@ import re
 import time
 import wave
 from collections.abc import AsyncIterator, Sequence
-from contextlib import AsyncExitStack, aclosing
+from contextlib import aclosing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -30,13 +30,12 @@ from rich.console import Console
 from rich.table import Table
 from vocalbin import StreamingSpeechToText, events
 from vocalbin.deepgram import Client
-from vocalbin.openai import Client as OpenAIClient
+from vocalbin.openai import Credentials
 
-from cara.audio import AudioFormat
 from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.openai_transcription import OpenAITurnTranscriber
+from cara.extensions.openai_transcription import RealtimeRecognition
 from cara.settings import load_settings
-from cara.speech import FinalTranscript, LikelyTranscript, TurnRecognition
+from cara.speech import FinalTranscript
 
 _SAMPLE_RATE = 16_000
 _BYTES_PER_SAMPLE = 2
@@ -326,9 +325,15 @@ def main() -> None:
         "--end-confidence", type=float, help="default: turn_taking in cara.yml"
     )
     evaluate.add_argument(
-        "--transcribe-turns",
+        "--openai",
         metavar="MODEL",
-        help="write each turn down again with this OpenAI model, e.g. gpt-transcribe",
+        help="hear the turns with this OpenAI Realtime model, e.g. gpt-transcribe",
+    )
+    evaluate.add_argument(
+        "--eagerness",
+        choices=("low", "medium", "high", "auto"),
+        default="high",
+        help="how soon OpenAI ends a turn",
     )
     evaluate.add_argument("--parallel", type=int, default=4)
 
@@ -479,38 +484,31 @@ async def _evaluate(
     settings = load_settings(Path.home() / ".cara" / "cara.yml")
     end_confidence = arguments.end_confidence or settings.turn_taking.end_confidence
     language_hints = None if arguments.language == "none" else [arguments.language]
-    transcription_model = arguments.transcribe_turns
+    openai_model = arguments.openai
     label = arguments.label or (
         f"{arguments.model}-{arguments.language}-eot{end_confidence}"
-        + (f"-{transcription_model}" if transcription_model else "")
+        if openai_model is None
+        else f"{openai_model}-{arguments.language}-{arguments.eagerness}"
     )
     limit = asyncio.Semaphore(arguments.parallel)
 
-    async with AsyncExitStack() as clients:
-        deepgram_client = await clients.enter_async_context(Client())
-        # Like Cara, start the second transcription once the turn has likely ended.
-        likely_end_threshold = (
-            settings.turn_taking.likely_end_confidence if transcription_model else None
-        )
+    async with Client() as deepgram_client:
         streaming_stt = deepgram_client.streaming_stt(
             model=arguments.model,
             sample_rate=_SAMPLE_RATE,
             language_hints=language_hints,
             eot_threshold=end_confidence,
-            eager_eot_threshold=likely_end_threshold,
         )
-        turn_recognition = None
-        if transcription_model:
-            openai_client = await clients.enter_async_context(OpenAIClient())
-            speech_to_text = openai_client.stt(
-                model=transcription_model,
+        realtime_recognition = None
+        if openai_model is not None:
+            credentials = Credentials()  # pyright: ignore[reportCallIssue] -- pydantic-settings fills api_key from the environment
+            realtime_recognition = RealtimeRecognition(
+                api_key=credentials.api_key.get_secret_value(),
+                sample_rate=_SAMPLE_RATE,
+                model=openai_model,
                 language=None if arguments.language == "none" else arguments.language,
-            )
-            turn_transcriber = OpenAITurnTranscriber(
-                speech_to_text, settings.deepgram.stt_keyterms
-            )
-            turn_recognition = TurnRecognition(
-                streaming_stt, AudioFormat(), turn_transcriber
+                eagerness=arguments.eagerness,
+                keyterms=settings.deepgram.stt_keyterms,
             )
 
         async def evaluate(sentence: _Sentence) -> _Result:
@@ -518,10 +516,10 @@ async def _evaluate(
                 pcm = _read_wav(recordings / f"{sentence.key}.wav")
                 speech = _speech_bounds(pcm)
                 playback = _Playback(pcm)
-                if turn_recognition is None:
+                if realtime_recognition is None:
                     turn_events = await _streamed_turns(streaming_stt, playback)
                 else:
-                    turn_events = await _recognized_turn(turn_recognition, playback)
+                    turn_events = await _recognized_turn(realtime_recognition, playback)
                 return _result(sentence, speech, turn_events)
 
         with _console.status(f"Replaying {len(recorded)} recordings ..."):
@@ -551,20 +549,16 @@ async def _streamed_turns(
 
 
 async def _recognized_turn(
-    turn_recognition: TurnRecognition, playback: "_Playback"
+    realtime_recognition: RealtimeRecognition, playback: "_Playback"
 ) -> list[tuple[float, events.TurnEvent]]:
-    """Follow one turn as Cara does, noting her transcripts as turn events."""
+    """Follow one turn as Cara does, noting her transcript as a turn event."""
     turn_events: list[tuple[float, events.TurnEvent]] = []
-    recognized = turn_recognition.recognize(playback.chunks())
+    recognized = realtime_recognition.recognize(playback.chunks())
     async with aclosing(recognized) as stream:
         async for event in stream:
-            match event:
-                case LikelyTranscript(text=text):
-                    likely_end = events.TurnEagerEnd(transcript=text)
-                    turn_events.append((playback.position(), likely_end))
-                case FinalTranscript(text=text):
-                    end = events.TurnEnd(transcript=text)
-                    turn_events.append((playback.position(), end))
+            if isinstance(event, FinalTranscript):
+                end = events.TurnEnd(transcript=event.text)
+                turn_events.append((playback.position(), end))
     return turn_events
 
 

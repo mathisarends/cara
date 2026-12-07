@@ -57,14 +57,6 @@ class SpeechRecognition(Protocol):
         ...
 
 
-class TurnTranscriber(Protocol):
-    async def transcribe(
-        self, pcm: bytes, audio_format: AudioFormat, *, previous_reply: str | None
-    ) -> str:
-        """Write down everything the user said in a finished turn."""
-        ...
-
-
 class SpeechSynthesis(Protocol):
     @property
     def output_format(self) -> AudioFormat: ...
@@ -79,7 +71,6 @@ class SpeechSynthesis(Protocol):
 
 
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
-TURN_TRANSCRIBER = Key[TurnTranscriber]("cara.speech.turn_transcriber")
 SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
 STREAMING_STT_FACTORY = Key[Callable[[int], StreamingSpeechToText]](

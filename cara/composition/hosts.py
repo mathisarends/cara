@@ -73,16 +73,8 @@ def create_host() -> Host:
         BufferedAudio(),
         Earcons(sounds_dir=root / "sounds"),
         _hue_activity(root / "hue.yaml"),
-        Deepgram(
-            stt_model=settings.deepgram.stt_model,
-            tts_model=settings.deepgram.tts_model,
-            language_hints=settings.deepgram.stt_languages,
-            keyterms=settings.deepgram.stt_keyterms,
-            eot_threshold=turn_taking.end_confidence,
-            eager_eot_threshold=_likely_end_threshold(settings),
-        ),
-        _openai_transcription(settings),
-        SpeechToText(),
+        _deepgram(settings),
+        _speech_recognition(settings),
         TextToSpeech(voice_effect=settings.voice_effect),
         _acknowledgements(settings, workspace.model),
         _speaker_identification(root / "speakers"),
@@ -175,22 +167,29 @@ def _acknowledgements(
     )
 
 
-def _likely_end_threshold(settings: CaraSettings) -> float | None:
+def _deepgram(settings: CaraSettings) -> Deepgram:
+    deepgram = settings.deepgram
     turn_taking = settings.turn_taking
-    # The second transcription starts once the turn has likely ended, so its
-    # text is usually ready when the turn ends.
-    if settings.openai_transcription is not None:
-        return turn_taking.likely_end_confidence
-    return turn_taking.likely_end_threshold
+    # With OpenAI recognizing speech, Deepgram only speaks.
+    stt_model = deepgram.stt_model if settings.openai_transcription is None else None
+    return Deepgram(
+        stt_model=stt_model,
+        tts_model=deepgram.tts_model,
+        language_hints=deepgram.stt_languages,
+        keyterms=deepgram.stt_keyterms,
+        eot_threshold=turn_taking.end_confidence,
+        eager_eot_threshold=turn_taking.likely_end_threshold,
+    )
 
 
-def _openai_transcription(settings: CaraSettings) -> OpenAITranscription | None:
+def _speech_recognition(settings: CaraSettings) -> Plugin:
     transcription = settings.openai_transcription
     if transcription is None:
-        return None
+        return SpeechToText()
     return OpenAITranscription(
         model=transcription.model,
         language=transcription.language,
+        eagerness=transcription.eagerness,
         keyterms=settings.deepgram.stt_keyterms,
     )
 
