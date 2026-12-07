@@ -138,7 +138,8 @@ turn_taking:
   # more often.
   end_confidence: 0.7
   # The lower confidence, from 0.3 up to end_confidence, at which your turn
-  # has likely ended and the early response starts.
+  # has likely ended and the early response starts. With
+  # openai_transcription, the second transcription starts here as well.
   likely_end_confidence: 0.5
   # Seconds Cara waits for you to start speaking once she listens.
   speech_start_timeout_seconds: 8
@@ -164,6 +165,16 @@ deepgram:
   # Pick a Flux or Aura voice in Cara's reply language. Use flux-haley-en for
   # English. If omitted, Cara uses aura-2-viktoria-de.
   tts_model: flux-janine-de
+# Optional. Writes each of your turns down again with an OpenAI model, which
+# understands far more than Flux, above all in German. Flux still decides when
+# you have finished; the second transcription adds about half a second before
+# Cara answers. It needs OPENAI_API_KEY and favors deepgram.stt_keyterms too.
+# Omit it to keep what Flux heard.
+# openai_transcription:
+#   model: gpt-transcribe
+#   # The language you speak, as a two-letter code; omit to let the model
+#   # detect it, which short commands sometimes get wrong.
+#   language: de
 # Optional. metallic lays a thin metallic layer under Cara's voice, so she
 # sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
 # for the plain voice.

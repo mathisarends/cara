@@ -2,8 +2,8 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 
-from harnessed import Plugin, PluginScope, needs
-from vocalbin import Connectable, Encoding, events
+from harnessed import Plugin, PluginScope, needs, observes
+from vocalbin import Connectable, Encoding
 
 from cara.audio import AudioFormat, BufferedAudioInput
 
@@ -13,12 +13,10 @@ from .ports import (
     SPEECH_RECOGNITION,
     SPEECH_SYNTHESIS,
     STREAMING_STT_FACTORY,
-    FinalTranscript,
-    LikelyTranscript,
+    TURN_TRANSCRIBER,
     RecognitionEvent,
-    SpeechDetected,
-    SpeechResumed,
 )
+from .recognition import TurnRecognition
 from .voice_effect import MetallicVoice, VoiceEffect
 
 logger = logging.getLogger(__name__)
@@ -27,32 +25,21 @@ logger = logging.getLogger(__name__)
 class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
     _audio_input = needs(BufferedAudioInput)
     _streaming_stt_factory = needs(STREAMING_STT_FACTORY)
+    _turn_transcriber = observes(TURN_TRANSCRIBER)
 
     async def setup(self, scope: PluginScope) -> None:
         audio_format = self._audio_input.format
         if audio_format.channels != 1 or audio_format.sample_width != 2:
             raise ValueError("Speech-to-text requires mono PCM16 input")
-        self._streaming_stt = self._streaming_stt_factory(audio_format.sample_rate)
+        streaming_stt = self._streaming_stt_factory(audio_format.sample_rate)
+        self._turn_recognition = TurnRecognition(
+            streaming_stt, audio_format, self._turn_transcriber
+        )
 
-    async def recognize(
-        self, audio: AsyncIterator[bytes]
+    def recognize(
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
     ) -> AsyncGenerator[RecognitionEvent]:
-        async with self._streaming_stt.listen(audio) as turns:
-            async for event in turns:
-                match event:
-                    case events.TurnEnd(transcript=transcript):
-                        yield FinalTranscript(transcript.strip())
-                        return
-                    case events.TurnEagerEnd(transcript=transcript) if (
-                        transcript.strip()
-                    ):
-                        yield LikelyTranscript(transcript.strip())
-                    case events.TurnResume():
-                        yield SpeechResumed()
-                    case events.TurnStart():
-                        yield SpeechDetected()
-                    case events.TurnUpdate(transcript=transcript) if transcript.strip():
-                        yield SpeechDetected()
+        return self._turn_recognition.recognize(audio, previous_reply=previous_reply)
 
 
 class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):

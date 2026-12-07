@@ -6,6 +6,7 @@ from .ports import (
     SPEECH_RECOGNITION,
     SPEECH_SYNTHESIS,
     STREAMING_STT_FACTORY,
+    TURN_TRANSCRIBER,
     FinalTranscript,
     LikelyTranscript,
     RecognitionEvent,
@@ -15,7 +16,9 @@ from .ports import (
     SpeechRecognition,
     SpeechResumed,
     SpeechSynthesis,
+    TurnTranscriber,
 )
+from .recognition import TurnRecognition
 from .vad import VoiceActivityDetector
 from .voice_effect import VoiceEffect
 
@@ -25,6 +28,7 @@ __all__ = [
     "SPEECH_RECOGNITION",
     "SPEECH_SYNTHESIS",
     "STREAMING_STT_FACTORY",
+    "TURN_TRANSCRIBER",
     "FinalTranscript",
     "LikelyTranscript",
     "RecognitionEvent",
@@ -36,6 +40,8 @@ __all__ = [
     "SpeechSynthesis",
     "SpeechToText",
     "TextToSpeech",
+    "TurnRecognition",
+    "TurnTranscriber",
     "VoiceActivityDetector",
     "VoiceEffect",
     "starting_with",

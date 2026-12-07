@@ -47,8 +47,22 @@ class SpeakerRecognizer(Protocol):
 
 class SpeechRecognition(Protocol):
     def recognize(
-        self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[RecognitionEvent]: ...
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+    ) -> AsyncGenerator[RecognitionEvent]:
+        """Follow one turn of the user's speech.
+
+        ``previous_reply`` is what Cara said just before, which the user is
+        likely answering.
+        """
+        ...
+
+
+class TurnTranscriber(Protocol):
+    async def transcribe(
+        self, pcm: bytes, audio_format: AudioFormat, *, previous_reply: str | None
+    ) -> str:
+        """Write down everything the user said in a finished turn."""
+        ...
 
 
 class SpeechSynthesis(Protocol):
@@ -65,6 +79,7 @@ class SpeechSynthesis(Protocol):
 
 
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
+TURN_TRANSCRIBER = Key[TurnTranscriber]("cara.speech.turn_transcriber")
 SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
 STREAMING_STT_FACTORY = Key[Callable[[int], StreamingSpeechToText]](

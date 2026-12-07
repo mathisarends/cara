@@ -363,11 +363,18 @@ class Calculator(Plugin):
 
 
 class TextTranscriber:
-    """Recognizes each audio frame as the text it is encoded from."""
+    """Recognizes each audio frame as the text it is encoded from.
+
+    ``previous_replies`` keeps what Cara had said before each turn.
+    """
+
+    def __init__(self) -> None:
+        self.previous_replies: list[str | None] = []
 
     async def recognize(
-        self, audio: AsyncIterator[bytes]
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
     ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
+        self.previous_replies.append(previous_reply)
         async for frame in audio:
             yield SpeechDetected()
             yield FinalTranscript(frame.decode())

@@ -16,6 +16,7 @@ from cara.extensions.listening_history import (
 )
 from cara.extensions.memory import Dreamer, Dreaming
 from cara.extensions.nodes import NodeServer
+from cara.extensions.openai_transcription import OpenAITranscription
 from cara.extensions.skills import SkillReview, SkillReviewer
 from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.tracing import TracingSettings
@@ -78,8 +79,9 @@ def create_host() -> Host:
             language_hints=settings.deepgram.stt_languages,
             keyterms=settings.deepgram.stt_keyterms,
             eot_threshold=turn_taking.end_confidence,
-            eager_eot_threshold=turn_taking.likely_end_threshold,
+            eager_eot_threshold=_likely_end_threshold(settings),
         ),
+        _openai_transcription(settings),
         SpeechToText(),
         TextToSpeech(voice_effect=settings.voice_effect),
         _acknowledgements(settings, workspace.model),
@@ -170,6 +172,26 @@ def _acknowledgements(
     model = switchable_model.model_for(acknowledgements.model)
     return SpokenAcknowledgements(
         model, language=language, priority=acknowledgements.priority
+    )
+
+
+def _likely_end_threshold(settings: CaraSettings) -> float | None:
+    turn_taking = settings.turn_taking
+    # The second transcription starts once the turn has likely ended, so its
+    # text is usually ready when the turn ends.
+    if settings.openai_transcription is not None:
+        return turn_taking.likely_end_confidence
+    return turn_taking.likely_end_threshold
+
+
+def _openai_transcription(settings: CaraSettings) -> OpenAITranscription | None:
+    transcription = settings.openai_transcription
+    if transcription is None:
+        return None
+    return OpenAITranscription(
+        model=transcription.model,
+        language=transcription.language,
+        keyterms=settings.deepgram.stt_keyterms,
     )
 
 
