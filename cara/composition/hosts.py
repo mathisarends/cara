@@ -186,12 +186,7 @@ def _speech_recognition(settings: CaraSettings) -> Plugin:
     transcription = settings.openai_transcription
     if transcription is None:
         return SpeechToText()
-    return OpenAITranscription(
-        model=transcription.model,
-        language=transcription.language,
-        eagerness=transcription.eagerness,
-        keyterms=settings.deepgram.stt_keyterms,
-    )
+    return OpenAITranscription(transcription, keyterms=settings.deepgram.stt_keyterms)
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:

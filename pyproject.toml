@@ -5,7 +5,7 @@ description = "Cara voice agent with configurable plugins."
 requires-python = ">=3.13,<3.15"
 dependencies = [
     "harnessed[mcp,openai,skills]==0.34.0",
-    "vocalbin[deepgram]==0.10.0",
+    "vocalbin[audio,deepgram]==0.11.0",
     "numpy>=2.4.6",
     "onnxruntime>=1.24.3",
     "pyaudio>=0.2.14; sys_platform != 'win32' or python_version < '3.14'",

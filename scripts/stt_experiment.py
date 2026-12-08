@@ -30,10 +30,13 @@ from rich.console import Console
 from rich.table import Table
 from vocalbin import StreamingSpeechToText, events
 from vocalbin.deepgram import Client
-from vocalbin.openai import Credentials
+from vocalbin.openai.realtime import Provider
 
 from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.openai_transcription import RealtimeRecognition
+from cara.extensions.openai_transcription import (
+    OpenAITranscriptionSettings,
+    RealtimeRecognition,
+)
 from cara.settings import load_settings
 from cara.speech import FinalTranscript
 
@@ -501,13 +504,16 @@ async def _evaluate(
         )
         realtime_recognition = None
         if openai_model is not None:
-            credentials = Credentials()  # pyright: ignore[reportCallIssue] -- pydantic-settings fills api_key from the environment
-            realtime_recognition = RealtimeRecognition(
-                api_key=credentials.api_key.get_secret_value(),
-                sample_rate=_SAMPLE_RATE,
+            transcription_settings = OpenAITranscriptionSettings(
                 model=openai_model,
                 language=None if arguments.language == "none" else arguments.language,
                 eagerness=arguments.eagerness,
+            )
+            realtime_provider = Provider()
+            realtime_recognition = RealtimeRecognition(
+                transcription_settings,
+                realtime_provider=realtime_provider,
+                sample_rate=_SAMPLE_RATE,
                 keyterms=settings.deepgram.stt_keyterms,
             )
 
