@@ -6,16 +6,7 @@ from enum import StrEnum
 from functools import partial
 from typing import NamedTuple, override
 
-from harnessed import (
-    Instructions,
-    Plugin,
-    PluginScope,
-    PluginState,
-    SystemPrompt,
-    hook,
-    needs,
-    tool,
-)
+from harnessed import Instructions, Plugin, PluginScope, PluginState, hook, needs, tool
 from harnessed.hooks import SessionOpened
 from harnessed.kernel import run_sync
 from harnessed.plugins.mcp import MCP
@@ -48,11 +39,12 @@ class Bundle(Plugin):
         self._files = files
 
     @override
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> tuple[Instructions, ...]:
         if self._files.instructions is None:
-            return SystemPrompt()
+            return ()
         title = f"Bundle {self._files.name}"
-        return SystemPrompt(Instructions(title=title, text=self._files.instructions))
+        section = Instructions(title=title, text=self._files.instructions)
+        return (section,)
 
     @override
     def skills(self) -> Sequence[SkillSource]:
@@ -109,29 +101,27 @@ class Bundles(Plugin, slot="bundles"):
         self._bundle_library = bundle_library
 
     @override
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> Instructions:
         directory = self._bundle_library.directory.as_posix()
-        return SystemPrompt(
-            Instructions(
-                title="Bundles",
-                text=(
-                    "A bundle packages one capability in a folder "
-                    f"{directory}/<name>/, where the name uses lowercase letters, "
-                    "digits and hyphens. The folder contains:\n"
-                    f"- {MANIFEST_FILE} (required): `description` in one line, "
-                    "optional `version`, and `mcp_servers`, each either `{name, command, args, env}` "
-                    "for a local server, where `env` lists environment variable "
-                    "names, or `{name, url}` for a remote one.\n"
-                    f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
-                    f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
-                    f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
-                    "constructor takes no arguments, for tools of its own.\n"
-                    "Call enable_bundle to activate a bundle in this and every later "
-                    "conversation. Its tools are available from the next step on. "
-                    "Call enable_bundle again after you change a bundle's files, and "
-                    "disable_bundle to remove it. list_bundles shows every bundle."
-                ),
-            )
+        return Instructions(
+            title="Bundles",
+            text=(
+                "A bundle packages one capability in a folder "
+                f"{directory}/<name>/, where the name uses lowercase letters, "
+                "digits and hyphens. The folder contains:\n"
+                f"- {MANIFEST_FILE} (required): `description` in one line, "
+                "optional `version`, and `mcp_servers`, each either `{name, command, args, env}` "
+                "for a local server, where `env` lists environment variable "
+                "names, or `{name, url}` for a remote one.\n"
+                f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
+                f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
+                f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
+                "constructor takes no arguments, for tools of its own.\n"
+                "Call enable_bundle to activate a bundle in this and every later "
+                "conversation. Its tools are available from the next step on. "
+                "Call enable_bundle again after you change a bundle's files, and "
+                "disable_bundle to remove it. list_bundles shows every bundle."
+            ),
         )
 
     @override
