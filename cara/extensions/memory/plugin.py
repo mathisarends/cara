@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from harnessed import Instructions, Plugin, PluginScope, SystemPrompt, hook
+from harnessed import Instructions, Plugin, PluginScope, hook
 from harnessed.hooks import ExecuteTool, Next
 from harnessed.models import ToolResult
 from harnessed.tools.workspace import LocalFileSystem
@@ -67,11 +67,11 @@ class Memory(Plugin, slot="memory"):
             for file in (*CHARACTER_LIMITS, DIARY)
         }
 
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> tuple[str, Instructions]:
         contents = Instructions.from_factory(
             factory=self._render_files, title="Workspace files"
         )
-        return SystemPrompt(_INSTRUCTIONS, contents)
+        return _INSTRUCTIONS, contents
 
     @hook(ExecuteTool)
     async def _protect(self, event: ExecuteTool, next_: Next[ToolResult]) -> ToolResult:

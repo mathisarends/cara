@@ -40,7 +40,7 @@ def test_turn_log_keeps_the_full_context_of_every_model_call(tracing, tmp_path):
     first, second = turn["model_calls"]
     (requested,) = first["response"]["tool_calls"]
     assert requested["name"] == "add"
-    assert first["tools"] == ["add"]
+    assert first["tools"] == ["add", "load_skill", "read_skill_file"]
     assert second["messages"] == [
         {"role": "system", "content": "You are Cara."},
         {"role": "user", "content": "What is two plus three?"},

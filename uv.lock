@@ -245,8 +245,8 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "cara", extras = ["camera", "hue", "recordings", "sonos", "speakers", "spotify", "tracing", "typesafe"], marker = "extra == 'all'" },
     { name = "croniter", specifier = ">=6.0.0" },
-    { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = "==0.34.0" },
-    { name = "harnessed", extras = ["otel"], marker = "extra == 'tracing'", specifier = "==0.34.0" },
+    { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = "==0.35.0" },
+    { name = "harnessed", extras = ["otel"], marker = "extra == 'tracing'", specifier = "==0.35.0" },
     { name = "httpx2", specifier = ">=2.16.2,<3" },
     { name = "hueify", extras = ["cli", "entertainment"], marker = "extra == 'hue'", specifier = ">=0.9.0" },
     { name = "minio", marker = "extra == 'recordings'", specifier = ">=7.2" },
@@ -695,14 +695,14 @@ wheels = [
 
 [[package]]
 name = "harnessed"
-version = "0.34.0"
+version = "0.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/84/43/83cd535e72e18cb4c8648d455943283e26993102a09693d22c2e0d729760/harnessed-0.34.0.tar.gz", hash = "sha256:6ec5faf6a370806eb936ec11c58d0bd67a0ca8d747fbad4e62795c671e0b0353", size = 290734, upload-time = "2026-12-05T10:02:33.735Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/9f/00c7d8dc1b5abf34edad0657e64a7803d6378155f4eafc16eb9662e2b2b6/harnessed-0.35.0.tar.gz", hash = "sha256:97fd6955db095ff273e8aaa89166f07b94337517e89f95a1f0f7b245b6be4290", size = 297483, upload-time = "2026-12-08T09:58:15.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c7/ec/fd559391ad8696f63142b6487fa7f6c9bdca9903a601dd0e13fb3143a199/harnessed-0.34.0-py3-none-any.whl", hash = "sha256:27a8bda00e0b3d9cfa4b4f1c200b17f78805f1469652482da216d3d8e007da61", size = 358455, upload-time = "2026-12-05T10:02:32.323Z" },
+    { url = "https://files.pythonhosted.org/packages/19/38/21c522da76923431c7962d2ee1156a801b002386090572ad91b019d2d95b/harnessed-0.35.0-py3-none-any.whl", hash = "sha256:e39aecc3e49a5f8a9e02b941ed4ce9b24a086fe01ac893afc5c466afd3208eff", size = 367414, upload-time = "2026-12-08T09:58:14.439Z" },
 ]
 
 [package.optional-dependencies]
