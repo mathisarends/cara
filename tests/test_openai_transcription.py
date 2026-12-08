@@ -6,9 +6,14 @@ from contextlib import aclosing, asynccontextmanager
 from typing import Any
 
 import pytest
+from vocalbin import SpeechToTextError
+from vocalbin.openai.realtime import Provider
 from websockets.asyncio.server import ServerConnection, serve
 
-from cara.extensions.openai_transcription import RealtimeRecognition
+from cara.extensions.openai_transcription import (
+    OpenAITranscriptionSettings,
+    RealtimeRecognition,
+)
 from cara.speech import FinalTranscript, RecognitionEvent, SpeechDetected
 
 # One second of 16 kHz microphone audio in 20 ms chunks.
@@ -33,19 +38,20 @@ class _OpenAISession:
                 self.audio.extend(base64.b64decode(message["audio"]))
         return message
 
-    async def receive_until(self, message_type: str) -> None:
-        while (await self.receive())["type"] != message_type:
+    async def receive_until(self, message_type: str) -> dict[str, Any]:
+        while (message := await self.receive())["type"] != message_type:
             pass
-
-    async def receive_audio(self, size: int) -> None:
-        while len(self.audio) < size:
-            await self.receive()
+        return message
 
     async def send(self, event_type: str, **fields: Any) -> None:
         await self._connection.send(json.dumps({"type": event_type, **fields}))
 
-    async def hear_turn(self, transcript: str) -> None:
-        await self.send("input_audio_buffer.speech_started", item_id="item_1")
+    async def start_speech(self) -> None:
+        await self.send(
+            "input_audio_buffer.speech_started", item_id="item_1", audio_start_ms=0
+        )
+
+    async def finish_turn(self, transcript: str) -> None:
         await self.send("input_audio_buffer.committed", item_id="item_1")
         await self.send(
             "conversation.item.input_audio_transcription.completed",
@@ -84,14 +90,13 @@ async def _server(script: _Script) -> AsyncGenerator[_FakeOpenAI]:
 
 
 def _recognition(openai: _FakeOpenAI) -> RealtimeRecognition:
+    transcription_settings = OpenAITranscriptionSettings(language="de")
+    realtime_provider = Provider(api_key="test-key", base_url=openai.url)
     return RealtimeRecognition(
-        api_key="test-key",
+        transcription_settings,
+        realtime_provider=realtime_provider,
         sample_rate=16_000,
-        model="gpt-transcribe",
-        language="de",
-        eagerness="high",
         keyterms=("Sonos",),
-        url=openai.url,
     )
 
 
@@ -122,7 +127,8 @@ async def _recognize(
 def test_the_users_turn_ends_with_what_openai_wrote_down() -> None:
     async def script(session: _OpenAISession) -> None:
         await session.receive_until("input_audio_buffer.append")
-        await session.hear_turn(" Mach das Licht im Arbeitszimmer an. ")
+        await session.start_speech()
+        await session.finish_turn(" Mach das Licht im Arbeitszimmer an. ")
         await session.drain()
 
     async def run() -> list[RecognitionEvent]:
@@ -137,27 +143,11 @@ def test_the_users_turn_ends_with_what_openai_wrote_down() -> None:
     ]
 
 
-def test_openai_hears_the_microphone_at_24_khz() -> None:
-    async def script(session: _OpenAISession) -> None:
-        # One second at 24 kHz, two bytes per sample.
-        await session.receive_audio(48_000)
-        await session.hear_turn("Hallo")
-        await session.drain()
-
-    async def run() -> _OpenAISession:
-        async with _server(script) as openai:
-            await _recognize(_recognition(openai), _microphone())
-            return openai.sessions[0]
-
-    session = asyncio.run(run())
-
-    assert len(session.audio) == 48_000
-
-
 def test_openai_is_told_what_cara_just_asked() -> None:
     async def script(session: _OpenAISession) -> None:
         await session.receive_until("input_audio_buffer.append")
-        await session.hear_turn("Queen")
+        await session.start_speech()
+        await session.finish_turn("Queen")
         await session.drain()
 
     async def run() -> _OpenAISession:
@@ -171,6 +161,11 @@ def test_openai_is_told_what_cara_just_asked() -> None:
     session = asyncio.run(run())
 
     audio_input = session.session_update["session"]["audio"]["input"]
+    assert audio_input["format"] == {"type": "audio/pcm", "rate": 24_000}
+    assert audio_input["turn_detection"] == {
+        "type": "semantic_vad",
+        "eagerness": "high",
+    }
     assert audio_input["transcription"] == {
         "model": "gpt-transcribe",
         "language": "de",
@@ -184,24 +179,22 @@ def test_openai_is_told_what_cara_just_asked() -> None:
 def test_a_turn_cut_off_by_the_end_of_the_audio_is_still_written_down() -> None:
     async def script(session: _OpenAISession) -> None:
         await session.receive_until("input_audio_buffer.append")
-        await session.send("input_audio_buffer.speech_started", item_id="item_1")
+        await session.start_speech()
         await session.receive_until("input_audio_buffer.commit")
-        await session.send("input_audio_buffer.committed", item_id="item_1")
-        await session.send(
-            "conversation.item.input_audio_transcription.completed",
-            item_id="item_1",
-            transcript="Spiel Musik",
-        )
+        await session.finish_turn("Spiel Musik")
         await session.drain()
 
     async def run() -> list[RecognitionEvent]:
         audio_ended = asyncio.Event()
         async with _server(script) as openai:
-            return await _recognize(
+            recognized = await _recognize(
                 _recognition(openai),
                 _microphone(audio_ended),
                 on_speech=audio_ended.set,
             )
+            # One second at 24 kHz, two bytes per sample.
+            assert len(openai.sessions[0].audio) == 48_000
+            return recognized
 
     recognized = asyncio.run(run())
 
@@ -210,6 +203,16 @@ def test_a_turn_cut_off_by_the_end_of_the_audio_is_still_written_down() -> None:
 
 def test_audio_that_ends_without_speech_ends_the_recognition() -> None:
     async def script(session: _OpenAISession) -> None:
+        commit = await session.receive_until("input_audio_buffer.commit")
+        error = {
+            "type": "invalid_request_error",
+            "code": "input_audio_buffer_commit_empty",
+            "message": "No audio to commit",
+            "event_id": commit["event_id"],
+        }
+        await session.send("error", error=error)
+        await session.receive_until("input_audio_buffer.clear")
+        await session.send("input_audio_buffer.cleared")
         await session.drain()
 
     async def run() -> list[RecognitionEvent]:
@@ -234,5 +237,5 @@ def test_an_openai_error_fails_the_turn() -> None:
         async with _server(script) as openai:
             await _recognize(_recognition(openai), _microphone())
 
-    with pytest.raises(RuntimeError, match="Unknown model"):
+    with pytest.raises(SpeechToTextError, match="Unknown model"):
         asyncio.run(run())

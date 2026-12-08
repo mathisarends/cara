@@ -3,12 +3,13 @@ from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 
 from harnessed import Plugin, PluginScope, needs
 from vocalbin.openai import Credentials
+from vocalbin.openai.realtime import Provider
 
 from cara.audio import BufferedAudioInput
 from cara.speech import SPEECH_RECOGNITION, RecognitionEvent
 
 from .recognition import RealtimeRecognition
-from .settings import TurnEagerness
+from .settings import OpenAITranscriptionSettings
 
 logger = logging.getLogger(__name__)
 
@@ -24,16 +25,12 @@ class OpenAITranscription(Plugin, provides=SPEECH_RECOGNITION):
 
     def __init__(
         self,
+        transcription_settings: OpenAITranscriptionSettings,
         *,
-        model: str,
-        language: str | None = None,
-        eagerness: TurnEagerness = "high",
         keyterms: Sequence[str] = (),
     ) -> None:
         super().__init__()
-        self._model = model
-        self._language = language
-        self._eagerness: TurnEagerness = eagerness
+        self._transcription_settings = transcription_settings
         self._keyterms = tuple(keyterms)
 
     async def setup(self, scope: PluginScope) -> None:
@@ -41,15 +38,16 @@ class OpenAITranscription(Plugin, provides=SPEECH_RECOGNITION):
         if audio_format.channels != 1 or audio_format.sample_width != 2:
             raise ValueError("Speech recognition requires mono PCM16 input")
         credentials = Credentials(_env_file=".env")  # pyright: ignore[reportCallIssue] -- pydantic-settings fills api_key from the environment
+        realtime_provider = Provider(api_key=credentials.api_key.get_secret_value())
         self._realtime_recognition = RealtimeRecognition(
-            api_key=credentials.api_key.get_secret_value(),
+            self._transcription_settings,
+            realtime_provider=realtime_provider,
             sample_rate=audio_format.sample_rate,
-            model=self._model,
-            language=self._language,
-            eagerness=self._eagerness,
             keyterms=self._keyterms,
         )
-        logger.info("Recognizing speech with OpenAI %s", self._model)
+        logger.info(
+            "Recognizing speech with OpenAI %s", self._transcription_settings.model
+        )
 
     def recognize(
         self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
