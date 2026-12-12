@@ -14,6 +14,8 @@ class _McpServer(BaseModel):
     name: _ServerName
     include_tools: tuple[_Text, ...] | None = None
     readonly_tools: tuple[_Text, ...] = ()
+    skills: bool = False
+    server_instructions: bool = False
 
 
 class StdioServer(_McpServer):

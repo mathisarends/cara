@@ -1,9 +1,9 @@
 from pathlib import Path
 
 from harnessed import Instructions, Plugin, PluginScope, hook
+from harnessed.filesystem import LocalFilesystem
 from harnessed.hooks import ExecuteTool, Next
 from harnessed.models import ToolResult
-from harnessed.tools.workspace import LocalFileSystem
 
 from cara.file_changes import changed_file, normalized_path
 
@@ -61,7 +61,7 @@ class Memory(Plugin, slot="memory"):
     def __init__(self, workspace: Path) -> None:
         super().__init__()
         self._workspace = workspace
-        self._workspace_files = LocalFileSystem(workspace)
+        self._workspace_files = LocalFilesystem(workspace)
         self._protected = {
             normalized_path(workspace / file): str(file)
             for file in (*CHARACTER_LIMITS, DIARY)
@@ -97,7 +97,7 @@ class Memory(Plugin, slot="memory"):
         return "\n\n".join(sections) or None
 
 
-async def _read_text(workspace_files: LocalFileSystem, path: Path) -> str | None:
+async def _read_text(workspace_files: LocalFilesystem, path: Path) -> str | None:
     try:
         return await workspace_files.read(path)
     except FileNotFoundError:

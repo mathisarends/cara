@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from harnessed import events as agent_events
 from harnessed.events.stream import StreamItem
-from harnessed.models import UserMessage
+from harnessed.models import InputOrigin, UserMessage
 from harnessed.tracing import Span, traced
 
 from cara.agent import LiveThread, StreamedText, ThreadState
@@ -450,7 +450,9 @@ class SpokenTurns(VoiceBackend):
                         await self._output.speak(turn, phrases, started, turn_span)
                 else:
                     await self._live_thread.stop()
-                    answer = await self._live_thread.start(prompt)
+                    answer = await self._live_thread.start(
+                        prompt, origin=InputOrigin.APPLICATION
+                    )
                     self._note_thread(turn_span)
                     await self._answer(
                         turn, answer, started, turn_span, timeline=timeline
@@ -566,13 +568,13 @@ class SpokenTurns(VoiceBackend):
         streamed_text = StreamedText()
         async for event in stream:
             match event:
-                case agent_events.TextDeltaEvent():
+                case agent_events.Text.DeltaEvent():
                     yield streamed_text.format_delta(event)
-                case agent_events.ToolCallRequestedEvent(call=call):
+                case agent_events.Tool.CallRequestedEvent(call=call):
                     self._events.put_nowait(
                         models.AssistantToolStarted(turn, call.name)
                     )
-                case agent_events.ToolCallFinishedEvent(call=call):
+                case agent_events.Tool.CallFinishedEvent(call=call):
                     self._events.put_nowait(
                         models.AssistantToolCompleted(turn, call.name)
                     )

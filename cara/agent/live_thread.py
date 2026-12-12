@@ -6,8 +6,8 @@ from enum import StrEnum
 
 from harnessed import Plugin, Session, hook
 from harnessed.events.stream import StreamItem
-from harnessed.hooks import Next, PreStep, StepDecision, ToolPolicy
-from harnessed.models import Decision, UserMessage
+from harnessed.hooks import Denial, Next, PreStep, StepDecision, ToolPolicy
+from harnessed.models import Decision, InputOrigin, UserMessage
 from harnessed.tracing import traced
 
 from cara.situation import VOICE_ORIGIN
@@ -119,6 +119,7 @@ class LiveThread:
         prompt: str,
         *,
         tentative: bool = False,
+        origin: InputOrigin = InputOrigin.USER,
     ) -> AsyncGenerator[StreamItem[None]]:
         """Begin a turn on the idle thread and return its events.
 
@@ -129,7 +130,8 @@ class LiveThread:
         if tentative:
             self._tools_released.clear()
         try:
-            return await self._begin(session, prompt)
+            message = UserMessage(prompt, origin=origin)
+            return await self._begin(session, message)
         except BaseException:
             self._tools_released.set()
             raise
@@ -173,11 +175,12 @@ class LiveThread:
         notice = UserMessage(_STEERING_NOTICE)
         session.observe(notice, source="voice_steering")
         turn = self._turn
-        if turn is not None and await turn.steer(correction):
+        message = UserMessage(correction, origin=InputOrigin.USER)
+        if turn is not None and await turn.steer(message):
             self._paused = False
             return self._until_ended(turn.events())
         await self.stop()
-        return await self._begin(session, correction)
+        return await self._begin(session, message)
 
     async def close(self) -> None:
         self._session = None
@@ -252,7 +255,7 @@ class LiveThread:
         return self._agent.session(id=thread_id, store=store), last_active_at
 
     async def _begin(
-        self, session: Session, prompt: str
+        self, session: Session, prompt: UserMessage
     ) -> AsyncGenerator[StreamItem[None]]:
         origin = VOICE_ORIGIN.get()
         if origin is not None:
@@ -296,8 +299,8 @@ class _ToolGate(Plugin):
 
     @hook(ToolPolicy)
     async def _wait_for_release(
-        self, event: ToolPolicy, next_: Next[Decision]
-    ) -> Decision:
+        self, event: ToolPolicy, next_: Next[Decision | Denial]
+    ) -> Decision | Denial:
         await self._released.wait()
         return await next_()
 

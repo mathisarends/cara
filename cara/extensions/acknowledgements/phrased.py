@@ -3,6 +3,7 @@ from contextlib import AbstractAsyncContextManager
 from harnessed import Plugin, PluginScope
 from harnessed.models import (
     GenerationSettings,
+    InputOrigin,
     Model,
     ModelRequest,
     StopReason,
@@ -98,7 +99,7 @@ class SpokenAcknowledgements(Plugin):
         if self._steering_only and not steering:
             return None
         instructions = self._steering_instructions if steering else self._instructions
-        utterance = UserMessage(transcript)
+        utterance = UserMessage(transcript, origin=InputOrigin.USER)
         request = ModelRequest(
             messages=(instructions, utterance),
             settings=self._settings,
@@ -138,6 +139,10 @@ class SpokenAcknowledgements(Plugin):
 def _spoken(sentence: str, written: str) -> str | None:
     """The sentence to speak, or None when the model chose to say nothing."""
     sentence = sentence.strip()
+    # A complete sentence and the silence marker can arrive in one chunk.
+    before_skip = sentence.removesuffix("SKIP").rstrip()
+    if before_skip.endswith(_SENTENCE_ENDS):
+        sentence = before_skip
     verdict = "usable"
     if not sentence or sentence.rstrip(".!?").casefold() == "skip":
         verdict = "skip"

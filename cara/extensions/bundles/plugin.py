@@ -6,13 +6,22 @@ from enum import StrEnum
 from functools import partial
 from typing import NamedTuple, override
 
-from harnessed import Instructions, Plugin, PluginScope, PluginState, hook, needs, tool
+from harnessed import (
+    Instructions,
+    Plugin,
+    PluginScope,
+    PluginState,
+    Skill,
+    SkillSource,
+    hook,
+    needs,
+    tool,
+)
 from harnessed.hooks import SessionOpened
 from harnessed.kernel import run_sync
 from harnessed.plugins.mcp import MCP
 from harnessed.runtime.mounts import SessionMounts
 from harnessed.sessions import SessionContext
-from harnessed.skills import SkillSource
 from harnessed.tools import ToolError
 
 from .library import (
@@ -50,7 +59,7 @@ class Bundle(Plugin):
     def skills(self) -> Sequence[SkillSource]:
         if self._files.skills is None:
             return ()
-        return (self._files.skills,)
+        return (Skill.scan(self._files.skills),)
 
     @override
     def mcp_servers(self) -> Sequence[MCP]:
@@ -112,7 +121,9 @@ class Bundles(Plugin, slot="bundles"):
                 f"- {MANIFEST_FILE} (required): `description` in one line, "
                 "optional `version`, and `mcp_servers`, each either `{name, command, args, env}` "
                 "for a local server, where `env` lists environment variable "
-                "names, or `{name, url}` for a remote one.\n"
+                "names, or `{name, url}` for a remote one. Set `skills: true` only "
+                "for servers that support MCP skills. Set `server_instructions: true` "
+                "to include instructions from a trusted server. Both default to false.\n"
                 f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
                 f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
                 f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
@@ -120,7 +131,8 @@ class Bundles(Plugin, slot="bundles"):
                 "Call enable_bundle to activate a bundle in this and every later "
                 "conversation. Its tools are available from the next step on. "
                 "Call enable_bundle again after you change a bundle's files, and "
-                "disable_bundle to remove it. list_bundles shows every bundle."
+                "disable_bundle to remove it. list_bundles shows every bundle. "
+                "If an expected tool is missing, use explain_tool to check why."
             ),
         )
 
@@ -243,6 +255,8 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 env=_environment(bundle, server.env),
                 include_tools=server.include_tools,
                 readonly_tools=server.readonly_tools,
+                skills=server.skills,
+                server_instructions=server.server_instructions,
             )
         case HttpServer():
             return MCP.http(
@@ -250,6 +264,8 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 url=server.url,
                 include_tools=server.include_tools,
                 readonly_tools=server.readonly_tools,
+                skills=server.skills,
+                server_instructions=server.server_instructions,
             )
 
 

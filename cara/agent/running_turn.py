@@ -17,7 +17,7 @@ class RunningTurn:
     answered and the session never drops a listener that fell behind.
     """
 
-    def __init__(self, session: Session, prompt: str) -> None:
+    def __init__(self, session: Session, prompt: UserMessage) -> None:
         self._session = session
         self._run: RunStream[None] | None = None
         self._admitted = asyncio.Event()
@@ -57,7 +57,7 @@ class RunningTurn:
         loop = asyncio.get_running_loop()
         self._hold = asyncio.eager_task_factory(loop, self._session.pause())
 
-    async def steer(self, correction: str) -> bool:
+    async def steer(self, correction: UserMessage) -> bool:
         """Give the held run the correction; False when the run already ended."""
         await self._admitted.wait()
         run = self._run
@@ -83,7 +83,7 @@ class RunningTurn:
             self._observation.cancel()
             await asyncio.gather(self._observation, return_exceptions=True)
 
-    async def _observe(self, prompt: str) -> None:
+    async def _observe(self, prompt: UserMessage) -> None:
         try:
             async with self._session.stream(prompt) as run:
                 self._run = run
@@ -118,7 +118,7 @@ class RunningTurn:
 
 
 def _requests_with(event: StreamItem[None], message_id: str) -> bool:
-    return isinstance(event, events.ModelRequestedEvent) and any(
+    return isinstance(event, events.Model.RequestedEvent) and any(
         isinstance(message, UserMessage) and message.id == message_id
         for message in event.request.messages
     )

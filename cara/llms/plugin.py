@@ -1,6 +1,8 @@
+from typing import Annotated
+
 from harnessed import Plugin, tool
 from harnessed.errors import ConfigError
-from harnessed.tools import ToolError
+from harnessed.tools import ToolError, ToolParameter
 from pydantic import BaseModel
 
 from .reasoning import ReasoningEffort
@@ -42,10 +44,13 @@ class ModelSwitching(Plugin):
         """List the models you can switch to and mark the one you run on."""
         return [self._choice(option) for option in self._switchable_model.options]
 
+    def _model_names(self) -> tuple[str, ...]:
+        return tuple(option.name for option in self._switchable_model.options)
+
     @tool
     async def switch_model(
         self,
-        name: str | None = None,
+        name: Annotated[str | None, ToolParameter(choices=_model_names)] = None,
         reasoning_effort: ReasoningEffort | None = None,
     ) -> LlmChoice:
         """Run on the model called name, at reasoning_effort, as list_models shows.

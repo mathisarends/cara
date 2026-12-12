@@ -9,7 +9,7 @@ from typing import Self
 from uuid import uuid4
 
 from harnessed import Agent, Host, Plugin, events, hook, needs, tool
-from harnessed.models import Message, Model, ModelRequest, UserMessage
+from harnessed.models import InputOrigin, Message, Model, ModelRequest, UserMessage
 
 from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
 from cara.audio import (
@@ -332,23 +332,23 @@ class ScriptedPrompts(Plugin):
     @hook(AgentStarted)
     async def _send_prompts(self, event: AgentStarted) -> None:
         for prompt in self._prompts:
-            await self._send(prompt)
+            await self._send(prompt, InputOrigin.USER)
         if self._proactive:
             async with asyncio.timeout(10):
                 proactive_prompts = aiter(self._proactive_prompts.prompts())
                 for _ in range(self._proactive):
                     scheduled = await anext(proactive_prompts)
-                    await self._send(scheduled.prompt)
+                    await self._send(scheduled.prompt, InputOrigin.APPLICATION)
 
-    async def _send(self, prompt: str) -> None:
+    async def _send(self, prompt: str, origin: InputOrigin) -> None:
         deltas: list[str] = []
-        answer = await self._live_thread.start(prompt)
+        answer = await self._live_thread.start(prompt, origin=origin)
         async with aclosing(answer) as stream:
             deltas.extend(
                 [
                     update.text
                     async for update in stream
-                    if isinstance(update, events.TextDeltaEvent)
+                    if isinstance(update, events.Text.DeltaEvent)
                 ]
             )
         if self._on_reply is not None:

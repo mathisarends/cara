@@ -5,7 +5,7 @@ from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host, is_conversation_notice
 from harnessed import Agent, Plugin, tool
-from harnessed.events import TextDeltaEvent
+from harnessed.events import Text
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
@@ -61,7 +61,7 @@ def test_a_thread_left_paused_by_a_crash_answers_after_a_restart(tmp_path):
                     return [
                         event.text
                         async for event in stream
-                        if isinstance(event, TextDeltaEvent)
+                        if isinstance(event, Text.DeltaEvent)
                     ]
             finally:
                 await live_thread.close()
@@ -77,6 +77,23 @@ def test_a_thread_over_by_the_settings_starts_without_history(tmp_path):
     _run(returning, tmp_path, ALWAYS_NEW, "Was gibt es heute Abend?")
 
     assert _dialogue(returning.requests[0]) == ["Was gibt es heute Abend?"]
+
+
+def test_an_automatic_prompt_stays_in_context_without_becoming_user_history(tmp_path):
+    async def run():
+        model = ScriptedModel([reply("Der Tee ist fertig."), reply("Gern.")])
+        agent = Agent(model=model)
+        async with ThreadStore(tmp_path / "threads.sqlite3") as store:
+            thread_id = await store.start_thread()
+            async with agent.session(id=thread_id, store=store) as session:
+                reminder = UserMessage("Tea timer expired.")
+                await session.run(reminder)
+                await session.run("Danke.")
+            messages = await store.messages(thread_id, offset=0, limit=10)
+        assert "Tea timer expired." in _dialogue(model.requests[-1])
+        assert [m.text for m in messages] == ["Der Tee ist fertig.", "Danke.", "Gern."]
+
+    asyncio.run(run())
 
 
 def test_new_thread_takes_effect_with_the_next_turn(tmp_path):

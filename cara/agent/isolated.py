@@ -3,6 +3,7 @@ from typing import Any
 
 from harnessed import RunResult
 from harnessed.events.stream import TurnResultEvent
+from harnessed.models import UserMessage
 
 from .runs import SessionOpener, run_updates
 
@@ -33,11 +34,12 @@ class IsolatedTurns:
 
     async def _result(self, prompt: str, output: type[Any] | None) -> RunResult[Any]:
         result: RunResult[Any] | None = None
+        message = UserMessage(prompt)
         token = ISOLATED_TURN.set(True)
         try:
             async with (
                 self._agent.session() as session,
-                session.stream(prompt, output=output) as run,
+                session.stream(message, output=output) as run,
             ):
                 async for event in run_updates(session, aiter(run)):
                     if isinstance(event, TurnResultEvent):
