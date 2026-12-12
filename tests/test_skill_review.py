@@ -103,7 +103,8 @@ def test_restart_catches_up_and_no_edit_advances_the_cursor(tmp_path):
         async with ThreadStore(database) as store:
             thread_id = await store.start_thread()
             async with agent.session(id=thread_id, store=store) as session:
-                await session.run("[Automation] Routine.")
+                routine = UserMessage("Scheduled routine.")
+                await session.run(routine)
                 await session.run("First request.")
         settings = SkillReviewSettings(idle_delay_seconds=0.01)
         for followup in (False, True):
@@ -123,7 +124,7 @@ def test_restart_catches_up_and_no_edit_advances_the_cursor(tmp_path):
             prompt = _prompt(model.requests[0])
             assert ("First request." in prompt) == (not followup)
             assert ("Second request." in prompt) == followup
-            assert "[Automation]" not in prompt
+            assert "Scheduled routine." not in prompt
 
     asyncio.run(scenario())
 

@@ -3,7 +3,13 @@ from pathlib import Path
 
 from harnessed import Agent, Plugin, StepLimit
 from harnessed.context import Compaction, Context
-from harnessed.plugins import Filesystem, LocalWorkspace, Shell
+from harnessed.plugins import (
+    Filesystem,
+    Introspection,
+    LocalWorkspace,
+    Shell,
+    ToolOutputPreview,
+)
 
 from cara.agent import Conversations, ToolLog
 from cara.audio import OutputSwitching
@@ -103,6 +109,8 @@ def build_conversations(
         ReadBeforeOverwrite(),
         # Runs any program, as Hermes Agent's terminal does.
         Shell(),
+        ToolOutputPreview(),
+        Introspection(),
         WorkspaceSkills(workspace.skill_files, root),
         Bundles(bundle_library),
         ListeningTools(),

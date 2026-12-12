@@ -9,7 +9,7 @@ from harnessed.errors import ConfigError
 from harnessed.hooks import ExecuteTool, Next, PrepareRequest
 from harnessed.models import ModelRequest, SystemMessage, ToolResult, UserMessage
 from harnessed.plugins import Skills
-from harnessed.skills import SkillCatalog, SkillEntry
+from harnessed.skills import SkillCatalog, SkillDirectory, SkillEntry
 from harnessed.skills.files import read_skill
 from harnessed.skills.values import SkillName
 from harnessed.tools import ToolError
@@ -293,7 +293,9 @@ class WorkspaceSkills(Skills):
 
     def _is_workspace_entry(self, entry: SkillEntry) -> bool:
         directory = self._skill_files.skills_directory / entry.info.name
-        return entry.directory == directory
+        return (
+            isinstance(entry.source, SkillDirectory) and entry.source.root == directory
+        )
 
 
 def _required(value: str | None, field: str) -> str:

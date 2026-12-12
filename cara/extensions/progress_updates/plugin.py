@@ -2,10 +2,10 @@ import time
 from datetime import timedelta
 
 from harnessed import Plugin, hook
-from harnessed.events import AssistantMessageEvent, TurnStartedEvent
+from harnessed.events import Message, Turn
 from harnessed.hooks import Next, PrepareRequest
 from harnessed.models import ModelRequest, UserMessage
-from harnessed.runtime.hooks import SessionAppended
+from harnessed.sessions.hooks import SessionAppended
 
 _INSTRUCTIONS = (
     "Messages wrapped in <nudge> tags do not come from the user. The runtime adds "
@@ -41,9 +41,9 @@ class ProgressUpdates(Plugin):
     @hook(SessionAppended)
     async def _track_last_heard(self, event: SessionAppended) -> None:
         match event.event:
-            case TurnStartedEvent():
+            case Turn.StartedEvent():
                 self._last_heard = time.monotonic()
-            case AssistantMessageEvent(message=message) if message.text.strip():
+            case Message.AssistantEvent(message=message) if message.text.strip():
                 self._last_heard = time.monotonic()
 
     @hook(PrepareRequest)

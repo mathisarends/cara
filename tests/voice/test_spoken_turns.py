@@ -11,16 +11,17 @@ from doubles import (
     user_texts,
 )
 from harnessed import Agent, Plugin, hook, tool
-from harnessed.events import InboxAddedEvent, TextDeltaEvent, TurnEndedEvent
+from harnessed.events import Inbox, Text, Turn
 from harnessed.kernel import Scope
 from harnessed.models import (
+    InputOrigin,
     ModelChunk,
     ModelRequest,
     ModelResponse,
     ToolMessage,
     UserMessage,
 )
-from harnessed.runtime.hooks import SessionAppended
+from harnessed.sessions.hooks import SessionAppended
 from harnessed.testing import CallbackModel, ScriptedModel, call
 
 from cara import LiveThread, ThreadState
@@ -68,12 +69,12 @@ class _TrainSearch(Plugin):
 
     @hook(SessionAppended)
     async def _turn_finished(self, event: SessionAppended) -> None:
-        if isinstance(event.event, TurnEndedEvent):
+        if isinstance(event.event, Turn.EndedEvent):
             self._finished.set()
             if self._hold_result:
                 # The turn has committed, but its result handle is still pending.
                 await self._follow_up_admitted.wait()
-        elif isinstance(event.event, InboxAddedEvent) and self._finished.is_set():
+        elif isinstance(event.event, Inbox.AddedEvent) and self._finished.is_set():
             self._follow_up_admitted.set()
 
 
@@ -185,8 +186,13 @@ def test_spoken_corrections_steer_one_running_search(
                 )
             assert len(model.requests) == (3 if committed_before_barge_in else 2)
             messages = [message.text for message in model.requests[-1].messages]
-            assert "Find trains to Hamburg." in messages
-            assert all(correction in messages for correction in corrections)
+            instructions = [
+                message.text
+                for message in model.requests[-1].messages
+                if isinstance(message, UserMessage)
+                and message.origin is InputOrigin.USER
+            ]
+            assert instructions == ["Find trains to Hamburg.", *corrections]
             assert "08:00 direct, 09:00 with transfer" in messages
 
     asyncio.run(run())
@@ -301,7 +307,7 @@ def test_a_paused_turn_waits_for_the_correction_and_streams_only_the_revision() 
             draft = await live_thread.start("Find trains to Hamburg.")
             async with aclosing(draft) as stream:
                 async for event in stream:
-                    if isinstance(event, TextDeltaEvent):
+                    if isinstance(event, Text.DeltaEvent):
                         break
             assert live_thread.state is ThreadState.RUNNING
             with pytest.raises(RuntimeError, match="running"):
@@ -319,7 +325,7 @@ def test_a_paused_turn_waits_for_the_correction_and_streams_only_the_revision() 
                 spoken = [
                     event.text
                     async for event in stream
-                    if isinstance(event, TextDeltaEvent)
+                    if isinstance(event, Text.DeltaEvent)
                 ]
             assert spoken == ["The direct train ", "leaves at eight."]
             assert live_thread.state is ThreadState.IDLE
@@ -671,6 +677,10 @@ def test_an_assistant_turn_answers_the_prompt_then_listens_for_a_reply() -> None
             assert await anext(audio) == backend.BackendAudioEnd(started.turn)
             (request,) = model.requests
             assert user_texts(request) == ["Reminder: tea"]
+            assert not any(
+                isinstance(message, UserMessage) and message.origin is InputOrigin.USER
+                for message in request.messages
+            )
 
             await voice_backend.playback_completed(started.turn)
             *lifecycle, follow_up = [await anext(updates) for _ in range(4)]

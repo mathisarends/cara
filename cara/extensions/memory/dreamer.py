@@ -4,8 +4,8 @@ from datetime import datetime
 from pathlib import Path
 
 from harnessed import Agent, StepLimit
-from harnessed.models import Model
-from harnessed.tools.workspace import LocalFileSystem
+from harnessed.filesystem import LocalFilesystem
+from harnessed.models import Model, UserMessage
 from pydantic import BaseModel, Field
 
 from cara.threads import StoredMessage, ThreadStore
@@ -17,8 +17,7 @@ from .workspace import DIARY, WorkspaceFile
 
 logger = logging.getLogger(__name__)
 
-# The scheduler's proactive turns are stored as user messages, but the user
-# did not say them.
+# Older threads indexed scheduler prompts as user messages.
 _AUTOMATION_PREFIX = "[Automation]"
 # The files a dream consolidates into.
 _DREAM_FILES = (WorkspaceFile.USER, WorkspaceFile.MEMORY)
@@ -93,7 +92,7 @@ class Dreamer:
         self._thread_store = thread_store
         self._model = model
         self._memory_notes = memory_notes
-        self._workspace_files = LocalFileSystem(workspace)
+        self._workspace_files = LocalFilesystem(workspace)
 
     async def dream(self, since: datetime, until: datetime) -> list[MemoryChange]:
         """Consolidate the user's messages after ``since`` up to ``until``."""
@@ -102,7 +101,7 @@ class Dreamer:
         if not messages:
             return []
         files = {file: await self._memory_notes.read(file) for file in _DREAM_FILES}
-        prompt = _prompt(messages, files)
+        prompt = UserMessage(_prompt(messages, files))
         edits: list[MemoryEdit] = []
         memory_tool = MemoryTool(self._memory_notes, on_edit=edits.append)
         step_limit = StepLimit(max_steps=32)

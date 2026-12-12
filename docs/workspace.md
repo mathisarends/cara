@@ -33,6 +33,18 @@ Cara can edit these files herself, so most changes work by asking her. Following
 
 The file tools refuse the memory files, `DREAMS.md` and `skills/`, so no change bypasses those rules. The shell runs any program, as in Hermes Agent, so it is no security boundary for them.
 
+## Bundles and tool output
+
+Each MCP server in a bundle's `bundle.yaml` can opt into two features. Set `skills: true` only if the server supports MCP skills. Otherwise the bundle cannot start. Set `server_instructions: true` to include a trusted server's instructions in Cara's prompt. Both options default to false and work for local and HTTP servers.
+
+Cara can check why a tool is unavailable with `explain_tool` and inspect the active plugins and services without running the tool. Long tool results include a preview and a path for reading more with `read_tool_output`. A preview alone never authorizes replacing a file.
+
+## Upgrading conversations to Harnessed 0.37
+
+Stop Cara and back up `threads.sqlite3` before the first run with 0.37. Existing sessions open directly. Older versions cannot read the new records. Restore the backup if you roll back.
+
+New turns distinguish your words from prompts that Cara generates for timers, routines and background work. Those prompts remain available to the model but stay out of the index of your messages. Earlier sessions lack verified input origins, so the skill reviewer skips those older turns.
+
 ## Nightly dream
 
 Each night after `dreaming.dreams_at`, Cara reads what you said in the day's threads and adds lasting facts to `USER.md` and `MEMORY.md`. `DREAMS.md` lists every change with the messages behind it.

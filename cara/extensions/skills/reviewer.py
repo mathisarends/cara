@@ -2,13 +2,8 @@ import json
 from typing import Annotated
 
 from harnessed import Agent, Plugin, StepLimit, tool
-from harnessed.events import (
-    AssistantMessageEvent,
-    ToolCallFinishedEvent,
-    TurnStartedEvent,
-    UserMessageEvent,
-)
-from harnessed.models import Model
+from harnessed.events import Message, Tool, Turn
+from harnessed.models import InputOrigin, Model, UserMessage
 from harnessed.models.values import to_dict
 from harnessed.sessions import JournalEntry
 from pydantic import Field
@@ -45,7 +40,9 @@ class SkillReviewer:
             instructions=_INSTRUCTIONS,
             plugins=[step_limit, edits, evidence],
         )
-        prompt = f"Editable skills: {', '.join(names)}\n\n{_excerpt(lines)}"
+        prompt = UserMessage(
+            f"Editable skills: {', '.join(names)}\n\n{_excerpt(lines)}"
+        )
         async with reviewer.session() as session:
             result = await session.run(prompt)
         if not result.completed:
@@ -119,17 +116,16 @@ def _transcript(entries: list[JournalEntry]) -> dict[int, str]:
     turn: dict[int, str] = {}
     for entry in entries:
         match entry.record:
-            case TurnStartedEvent():
+            case Turn.StartedEvent():
                 lines.update(turn)
                 turn = {}
-            case UserMessageEvent(message=message):
-                if message.text.startswith("[Automation]"):
-                    turn = {}
+            case Message.UserEvent(message=message):
+                if message.origin is not InputOrigin.USER:
                     continue
                 turn[entry.sequence] = f"User: {message.text}"
-            case AssistantMessageEvent(message=message) if turn and message.text:
+            case Message.AssistantEvent(message=message) if turn and message.text:
                 turn[entry.sequence] = f"Cara: {message.text}"
-            case ToolCallFinishedEvent(call=call, result=result) if turn:
+            case Tool.CallFinishedEvent(call=call, result=result) if turn:
                 arguments = json.dumps(to_dict(call.arguments), ensure_ascii=False)
                 turn[entry.sequence] = (
                     f"{call.name} {arguments} -> {result.status} (exit {result.exit_code}): {result.text}"

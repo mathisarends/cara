@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from harnessed import events
 from harnessed.events.stream import StreamItem
-from harnessed.models import ModelInfo, ModelRequest
+from harnessed.models import InputOrigin, ModelInfo, ModelRequest
 from harnessed.tracing import Span
 
 from cara.agent import LiveThread, ProactivePrompts, PromptActivation, StreamedText
@@ -176,7 +176,12 @@ class ChatConversation:
                         acknowledged = self._acknowledge(text)
                         acknowledgement = asyncio.create_task(acknowledged)
                 try:
-                    updates = await self._live_thread.start(text)
+                    origin = (
+                        InputOrigin.USER
+                        if initiated_by is RecordingRole.USER
+                        else InputOrigin.APPLICATION
+                    )
+                    updates = await self._live_thread.start(text, origin=origin)
                     thread_id = self._live_thread.thread_id
                     if thread_id is not None:
                         record_thread(turn_span, thread_id)
@@ -290,21 +295,21 @@ class _ChatTurn:
 
     def _show(self, update: StreamItem[None]) -> None:
         match update:
-            case events.ModelRequestedEvent(request=request, model=model):
+            case events.Model.RequestedEvent(request=request, model=model):
                 self.last_request = request
                 self._model = _model_name(model)
                 self._steps.append([])
-            case events.TextDeltaEvent():
+            case events.Text.DeltaEvent():
                 text = self._streamed_text.format_delta(update)
                 if text.strip() and not self._answering:
                     self._begin_answer()
                 if self._steps:
                     self._steps[-1].append(text)
                 self._terminal.spoken(text)
-            case events.ToolCallRequestedEvent(call=call):
+            case events.Tool.CallRequestedEvent(call=call):
                 self._tool_calls += 1
                 self._terminal.tool_requested(call.name, dict(call.arguments))
-            case events.ToolCallFinishedEvent(call=call, result=result):
+            case events.Tool.CallFinishedEvent(call=call, result=result):
                 self._terminal.tool_finished(call.name, result.status, result.text)
 
     def _begin_answer(self) -> None:

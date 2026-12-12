@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from harnessed.filesystem import LocalFilesystem
 from harnessed.tools import ToolError
-from harnessed.tools.workspace import LocalFileSystem
 
 from .entries import MemoryEntries
 from .workspace import WorkspaceFile
@@ -41,7 +41,7 @@ class MemoryNotes:
     """
 
     def __init__(self, workspace: Path) -> None:
-        self._workspace_files = LocalFileSystem(workspace)
+        self._workspace_files = LocalFilesystem(workspace)
         self._lock = asyncio.Lock()
 
     async def change(
