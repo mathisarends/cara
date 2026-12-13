@@ -2,7 +2,7 @@ import asyncio
 import json
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 import yaml
 from doubles import ScriptedPrompts, cara_host
@@ -46,9 +46,9 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
             assert request.method == "PUT"
             writes.append((path, json.loads(request.content)))
             result = {"data": []}
-        return httpx.Response(200, json=result, request=request)
+        return httpx2.Response(200, json=result, request=request)
 
-    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
     monkeypatch.setenv("HUE_BRIDGE_IP", "127.0.0.1")
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
 
@@ -168,9 +168,9 @@ def _room_action_writes(tmp_path, monkeypatch, rule):
             data = []
         else:
             data = inventory[path]
-        return httpx.Response(200, json={"data": data}, request=request)
+        return httpx2.Response(200, json={"data": data}, request=request)
 
-    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
     monkeypatch.setenv("HUE_BRIDGE_IP", "127.0.0.1")
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
     rules_path = tmp_path / "hue.yaml"

@@ -56,7 +56,7 @@ When an `[Automation]` routine asks for a sunrise alarm:
 - "Not tomorrow" or "I'm off on Friday": add the date as `YYYY-MM-DD` on its own line to `bundles/sunrise/skip.txt`. Do not cancel a recurring routine for one day.
 - A new wake time or other weekdays: cancel the routine and schedule a new one.
 - Longer, shorter, brighter, or warmer: change the profile. The next run uses it.
-- "Stop" or "turn the light off" during a sunrise: any command to the lights ends the fade. Turn the room off with `hueify room off <room>`, or set a calmer brightness with `hueify` if the user only wants less light.
+- "Stop" or "turn the light off" during a sunrise: any command to the lights ends the fade. Turn the room off with `huego room update <room> --off`, or set a calmer brightness with `huego room update <room> --brightness 20` if the user only wants less light.
 - "Which alarms do I have?": answer from `list_automations` with wake times, not start times, and mention dates from `skip.txt`.
 
 ## Failures

@@ -1,8 +1,9 @@
 from collections.abc import Sequence
+from typing import Protocol
 from uuid import UUID
 
-from hueify import HueApiResponse, Hueify, LightNamespace, RoomNamespace, Scene
-from hueify.models import NamedResource, ResourceType
+from hueify import Hue, Light, LightControl, Room
+from hueify.clip import models as m
 
 from .rules import (
     FadeOff,
@@ -15,37 +16,45 @@ from .rules import (
 )
 
 
-async def apply_action(hue_bridge: Hueify, action: StaticAction) -> None:
+class _Resource(Protocol):
+    @property
+    def id(self) -> UUID: ...
+
+    @property
+    def name(self) -> str | None: ...
+
+
+class _Collection[T](Protocol):
+    def by_id(self, resource_id: UUID) -> T: ...
+
+    async def by_name(self, name: str) -> T: ...
+
+
+async def apply_action(hue_bridge: Hue, action: StaticAction) -> None:
     if action.lights == []:
         return
-    resources = hue_bridge.lights if action.kind == "light" else hue_bridge.rooms
-    target = lookup_key(action.target)
-    if isinstance(target, UUID):
-        target_id = target
-    else:
-        available = await resources.list()
-        check_response(available)
-        target_id = select_resource(available.data, target).id
+    if action.kind == "light":
+        light = await _find(hue_bridge.lights, action.target)
+        await _apply_light_action(light, action)
+        return
 
-    light_ids = None
+    room = await _find(hue_bridge.rooms, action.target)
+    lights = None
     if action.lights is not None:
-        members = await hue_bridge.rooms.lights(target_id)
-        light_ids = list(
+        members = await room.lights.list()
+        lights = list(
             dict.fromkeys(
-                select_resource(members, lookup_key(light)).id
-                for light in action.lights
+                select_resource(members, lookup_key(light)) for light in action.lights
             )
         )
 
     if isinstance(action, RecallScene):
-        scenes = await hue_bridge.rooms.scenes(target_id)
-        scene = select_resource(scenes, lookup_key(action.scene))
-        await _apply_scene(hue_bridge, scene, light_ids)
-    elif light_ids is None:
-        await _apply_light_action(resources, target_id, action)
+        await _recall_scene(hue_bridge, room, action.scene, lights)
+    elif lights is None:
+        await _apply_light_action(room, action)
     else:
-        for light_id in light_ids:
-            await _apply_light_action(hue_bridge.lights, light_id, action)
+        for light in lights:
+            await _apply_light_action(light, action)
 
 
 def lookup_key(selector: Selector) -> str | UUID:
@@ -57,14 +66,8 @@ def lookup_key(selector: Selector) -> str | UUID:
         return selector
 
 
-def select_resource[T: NamedResource](
-    resources: Sequence[T], selector: str | UUID
-) -> T:
-    matches = [
-        resource
-        for resource in resources
-        if resource.id == selector or resource.metadata.name == selector
-    ]
+def select_resource[T: _Resource](resources: Sequence[T], selector: str | UUID) -> T:
+    matches = [resource for resource in resources if _matches(resource, selector)]
     if len(matches) != 1:
         raise ValueError(
             f"Expected one Hue resource matching {selector!r}, found {len(matches)}"
@@ -72,49 +75,51 @@ def select_resource[T: NamedResource](
     return matches[0]
 
 
-async def _apply_scene(
-    hue_bridge: Hueify, scene: Scene, light_ids: list[UUID] | None
+async def _find[T](collection: _Collection[T], selector: Selector) -> T:
+    key = lookup_key(selector)
+    if isinstance(key, UUID):
+        return collection.by_id(key)
+    return await collection.by_name(key)
+
+
+def _matches(resource: _Resource, selector: str | UUID) -> bool:
+    if isinstance(selector, UUID):
+        return resource.id == selector
+    # Compare names like Hueify's own by_name(), which finds the action targets.
+    return (
+        resource.name is not None
+        and resource.name.strip().casefold() == selector.strip().casefold()
+    )
+
+
+async def _recall_scene(
+    hue_bridge: Hue, room: Room, selector: Selector, lights: list[Light] | None
 ) -> None:
-    if light_ids is None:
-        response = await hue_bridge.scenes.activate(scene.id)
-        check_response(response)
+    scenes = await room.scenes.read_all()
+    scene = select_resource(scenes, lookup_key(selector))
+    if lights is None:
+        saved_scene = hue_bridge.scenes.by_id(scene.id)
+        await saved_scene.activate()
         return
     states = {
         entry.target.rid: entry.action
         for entry in scene.actions
-        if entry.target.rtype == ResourceType.LIGHT
+        if entry.target.rtype == m.ResourceType.LIGHT
     }
-    missing = set(light_ids).difference(states)
+    missing = {light.id for light in lights}.difference(states)
     if missing:
-        raise ValueError(
-            f"Scene {scene.metadata.name!r} has no saved state for {missing}"
-        )
-    for light_id in light_ids:
-        response = await hue_bridge.lights.apply(light_id, states[light_id])
-        check_response(response)
+        raise ValueError(f"Scene {scene.name!r} has no saved state for {missing}")
+    for light in lights:
+        response = await hue_bridge.clip.lights.update(light.id, states[light.id])
+        response.raise_for_errors()
 
 
-async def _apply_light_action(
-    resources: LightNamespace | RoomNamespace, target_id: UUID, action: LightAction
-) -> None:
+async def _apply_light_action(target: LightControl, action: LightAction) -> None:
     if isinstance(action, Pulse):
-        response = await resources.identify(target_id)
+        await target.identify()
     elif isinstance(action, FadeOff):
-        response = await resources.turn_off(target_id, transition=action.seconds)
-    elif action.color is not None:
-        response = await resources.set_hex(
-            target_id,
-            action.color,
-            brightness=action.brightness,
-            transition=action.seconds,
-        )
+        await target.off(fade=action.seconds)
     else:
-        response = await resources.turn_on(
-            target_id, brightness=action.brightness, transition=action.seconds
+        await target.on(
+            brightness=action.brightness, color=action.color, fade=action.seconds
         )
-    check_response(response)
-
-
-def check_response(response: HueApiResponse) -> None:
-    if response.errors:
-        raise RuntimeError(f"Hue bridge returned errors: {response.errors}")

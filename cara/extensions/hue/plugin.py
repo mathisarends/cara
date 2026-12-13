@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from harnessed import Plugin, PluginScope, hook
-from hueify import Hueify, MissingCredentialsError
+from hueify import Hue, MissingCredentialsError
 
 from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
@@ -133,7 +133,7 @@ class HueActivity(Plugin):
             ):
                 await self._ambient.clear()
             if static_rules:
-                async with Hueify() as hue_bridge:
+                async with Hue() as hue_bridge:
                     for action in static_rules:
                         try:
                             await apply_action(hue_bridge, action)
