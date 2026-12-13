@@ -372,7 +372,11 @@ class TextTranscriber:
         self.previous_replies: list[str | None] = []
 
     async def recognize(
-        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        previous_reply: str | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
         self.previous_replies.append(previous_reply)
         async for frame in audio:

@@ -27,6 +27,14 @@ from cara.voice import TurnTakingSettings
 from .audio import AudioSettings
 
 
+class FastPathSettings(BaseModel):
+    """Direct voice commands, optionally recognized on this host."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    vosk_model: Path | None = None
+
+
 class CaraSettings(BaseModel):
     """Options a user sets in ``cara.yml``; every section has working defaults."""
 
@@ -43,6 +51,7 @@ class CaraSettings(BaseModel):
     )
     audio: AudioSettings = Field(default_factory=AudioSettings)
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
+    fast_path: FastPathSettings | None = Field(default_factory=FastPathSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
     # Recognizes speech with an OpenAI model instead of Deepgram Flux; None

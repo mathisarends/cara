@@ -10,6 +10,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | ------------ | ---------------------------------------------------- |
 | `camera`     | photos and recordings through the device camera      |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
+| `local-commands` | German voice commands with a local Vosk model |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `spotify`    | fetching the listening history from Spotify          |
 | `recordings` | voice recordings in an S3-compatible store           |
@@ -24,6 +25,24 @@ uv sync --extra hue --extra sonos   # or: uv sync --all-extras
 Camera, Hue and the Spotify fetch turn on when their extra is installed. A Sonos output, voice recordings, tracing or enrolled speakers in `~/.cara` without their extra stop Cara at startup with the command that installs it.
 
 Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
+
+## Direct voice commands
+
+The voice host matches complete German commands against the devices in your rooms. Matching is on by default and uses the final transcript from your configured recognizer. A successful command is silent and stays in the conversation for follow-ups. Interruptions while Cara speaks still steer the conversation. Set `fast_path: null` to disable the built-in command plugins.
+
+- Set `rooms.<id>.hue_room` to the Hue room name or ID. With the Hue extra and bridge credentials, Cara reads rooms and scenes at startup and every minute. Say “Licht an”, “Mach das Licht im Arbeitszimmer aus”, “Szene Lesen” or “Aktiviere die Szene Lesen im Arbeitszimmer”. An explicit room uses the name in `rooms.<id>.name`. Ambiguous phrases stay with the agent.
+- Set `rooms.<id>.music_output` to a Sonos output. “Pause”, “Weiter”, “Stopp”, “Nächster Song”, “Lauter” and “Leiser” control that speaker. Without room routing, the selected Sonos output is used. “Spotify pausieren” and “Spotify weiter” control the current Sonos playback. They do not select a Spotify Connect device. Volume moves by ten points and a relative increase stops at 60.
+
+Use a German-capable recognizer, for example `deepgram.stt_model: flux-general-multi` with `deepgram.stt_languages: [de]`. The cloud recognizer receives up to 24 scene phrases from the current room alongside your configured keyterms. For requests beginning with “Szene”, Cara can recover joined or split words. It also accepts one substituted letter in a name of at least nine letters when exactly one scene in the room fits.
+
+To recognize short requests locally, install the `local-commands` extra alongside your other extras. Extract [vosk-model-small-de-0.15](https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip) under `~/.cara/models/`. Add the following to `~/.cara/cara.yml` and restart Cara.
+
+```yaml
+fast_path:
+  vosk_model: models/vosk-model-small-de-0.15
+```
+
+The path is relative to `~/.cara` or absolute. The decoder uses 16 kHz mono PCM16 and a vocabulary built from the current room and scene names. It waits for about 450 ms of silence. A local match skips general speech recognition and the language model. Longer requests, low confidence and misses replay the buffered audio to your usual recognizer, which can add latency. General conversation and voice synthesis still need their configured providers. Optional voice recording applies to local commands as well.
 
 ## Voice and wake word
 

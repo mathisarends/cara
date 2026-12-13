@@ -7,6 +7,7 @@ class Extra(StrEnum):
 
     CAMERA = "camera"
     HUE = "hue"
+    LOCAL_COMMANDS = "local-commands"
     RECORDINGS = "recordings"
     SONOS = "sonos"
     SPEAKERS = "speakers"
@@ -39,6 +40,7 @@ def installed(extra: Extra) -> bool:
 _MODULES = {
     Extra.CAMERA: "cv2",
     Extra.HUE: "hueify",
+    Extra.LOCAL_COMMANDS: "vosk",
     Extra.RECORDINGS: "minio",
     Extra.SONOS: "sonosify",
     Extra.SPEAKERS: "sherpa_onnx",

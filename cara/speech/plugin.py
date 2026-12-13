@@ -32,13 +32,17 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
         audio_format = self._audio_input.format
         if audio_format.channels != 1 or audio_format.sample_width != 2:
             raise ValueError("Speech-to-text requires mono PCM16 input")
-        self._streaming_stt = self._streaming_stt_factory(audio_format.sample_rate)
+        self._sample_rate = audio_format.sample_rate
 
     async def recognize(
-        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        previous_reply: str | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
-        # Flux takes no context, so it cannot use what Cara said before.
-        async with self._streaming_stt.listen(audio) as turns:
+        streaming_stt = self._streaming_stt_factory(self._sample_rate, keyterms)
+        async with streaming_stt.listen(audio) as turns:
             async for event in turns:
                 match event:
                     case events.TurnEnd(transcript=transcript):

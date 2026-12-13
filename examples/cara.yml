@@ -125,6 +125,11 @@ audio:
 #   # python -c "import secrets; print(secrets.token_urlsafe(32))"
 #   tokens:
 #     buero: replace-with-a-long-random-token
+# German Hue and Sonos commands bypass the language model by default.
+# Use fast_path: null to disable them. For local speech recognition as
+# well, install the local-commands extra and unpack the model in ~/.cara.
+# fast_path:
+#   vosk_model: models/vosk-model-small-de-0.15
 turn_taking:
   # What Cara does once you have likely finished speaking, before it is
   # certain. off waits for the certain end of your turn. prepare identifies

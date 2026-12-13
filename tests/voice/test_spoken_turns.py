@@ -37,8 +37,10 @@ from cara.speech import (
 from cara.voice import (
     ACKNOWLEDGE,
     ActivationKind,
+    CommandCatalog,
     EarlyResponse,
     RecordingRole,
+    VoiceCommand,
 )
 from cara.voice import spoken as backend
 from cara.voice.spoken import SpokenTurns
@@ -205,13 +207,132 @@ class _ScriptedRecognition:
         self.events: asyncio.Queue[RecognitionEvent] = asyncio.Queue()
 
     async def recognize(
-        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        previous_reply: str | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         while True:
             event = await self.events.get()
             yield event
             if isinstance(event, FinalTranscript):
                 return
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_direct_command_runs_once_and_is_remembered_on_follow_up(failed: bool):
+    async def run():
+        executed = []
+        acknowledgements = []
+
+        async def execute():
+            executed.append("office")
+            if failed:
+                raise TimeoutError
+
+        async def commands_for(room_id):
+            assert room_id == "office"
+            commands = CommandCatalog()
+            command = VoiceCommand("switch off office lights", execute)
+            commands.add(("Licht aus",), command)
+            return commands
+
+        async def acknowledge(transcript: str, *, steering: bool = False) -> None:
+            acknowledgements.append(transcript)
+
+        model = ScriptedModel(["Im Arbeitszimmer."])
+        agent = Agent(model=model)
+        thread = LiveThread(agent)
+        recognition = _ScriptedRecognition()
+        synthesizer = TextSynthesizer()
+        audio_format = AudioFormat()
+        turns = SpokenTurns(
+            audio_format,
+            recognition,
+            synthesizer,
+            thread,
+            1,
+            commands_for=commands_for,
+            acknowledge=acknowledge,
+            early_response=EarlyResponse.SPECULATE,
+        )
+        async with asyncio.timeout(4), AsyncExitStack() as resources:
+            resources.push_async_callback(turns.close)
+            audio = turns.output_audio()
+            request = backend.StartTurn(ActivationKind.MANUAL, room_id="office")
+            turn = (await turns.start_turn(request)).turn
+            recognition.events.put_nowait(LikelyTranscript("Licht aus."))
+            recognition.events.put_nowait(FinalTranscript("Licht aus."))
+            if failed:
+                failure = await anext(audio)
+                assert isinstance(failure, backend.BackendAudioFrame)
+                assert "nicht bestätigen" in failure.pcm.decode()
+            assert await anext(audio) == backend.BackendAudioEnd(turn)
+            assert executed == ["office"]
+            assert model.requests == []
+            assert acknowledgements == []
+
+            await turns.playback_completed(turn)
+            recognition.events.put_nowait(FinalTranscript("In welchem Raum?"))
+            answer = await anext(audio)
+            assert isinstance(answer, backend.BackendAudioFrame)
+            assert answer.pcm == b"Im Arbeitszimmer."
+            (follow_up,) = model.requests
+            context = [message.text for message in follow_up.messages]
+            assert "Licht aus." in context
+            expected = "Could not confirm execution of" if failed else "Completed"
+            assert any(
+                f"{expected} switch off office lights" in text for text in context
+            )
+            assert executed == ["office"]
+
+    asyncio.run(run())
+
+
+def test_revised_command_never_runs_the_tentative_action():
+    async def run():
+        actions = []
+
+        async def switch():
+            actions.append("on")
+
+        async def commands_for(room_id):
+            catalog = CommandCatalog()
+            command = VoiceCommand("lights on", switch)
+            catalog.add(("Licht an",), command)
+            return catalog
+
+        model = ScriptedModel(["Okay."])
+        agent = Agent(model=model)
+        thread = LiveThread(agent)
+        recognition = _ScriptedRecognition()
+        synthesizer = TextSynthesizer()
+        audio_format = AudioFormat()
+        turns = SpokenTurns(
+            audio_format,
+            recognition,
+            synthesizer,
+            thread,
+            1,
+            commands_for=commands_for,
+            early_response=EarlyResponse.SPECULATE,
+        )
+        async with asyncio.timeout(4), AsyncExitStack() as resources:
+            resources.push_async_callback(turns.close)
+            request = backend.StartTurn(ActivationKind.MANUAL)
+            await turns.start_turn(request)
+            recognition.events.put_nowait(LikelyTranscript("Licht an"))
+            await asyncio.sleep(0.03)
+            recognition.events.put_nowait(SpeechResumed())
+            recognition.events.put_nowait(FinalTranscript("Licht an, aber erst morgen"))
+            audio = turns.output_audio()
+            assert isinstance(await anext(audio), backend.BackendAudioFrame)
+            assert actions == []
+            assert len(model.requests) == 1
+            assert "Licht an, aber erst morgen" in user_texts(model.requests[0])
+
+    asyncio.run(run())
 
 
 class _Lights(Plugin):

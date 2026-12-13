@@ -212,6 +212,18 @@ class SonosSpeaker(Speaker, VolumeControl):
     async def set_volume(self, volume: int) -> None:
         await self._client.set_volume(volume)
 
+    async def play_music(self) -> None:
+        await self._client.play()
+
+    async def pause_music(self) -> None:
+        await self._client.pause()
+
+    async def stop_music(self) -> None:
+        await self._client.stop()
+
+    async def next_track(self) -> None:
+        await self._client.next()
+
     @property
     def _client(self) -> SonosClient:
         if self._sonos_client is None:

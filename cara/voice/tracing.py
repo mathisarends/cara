@@ -31,6 +31,9 @@ VOICE_ASSISTANT_AUDIO = "cara.voice.assistant_audio"
 VOICE_FIRST_AUDIO_MS = "cara.voice.first_audio_ms"
 # From the same start to the first text ready to speak: the model's share of the wait.
 VOICE_FIRST_TEXT_MS = "cara.voice.first_text_ms"
+VOICE_COMMAND = "cara.voice.command"
+VOICE_COMMAND_FAILED = "cara.voice.command_failed"
+VOICE_COMMAND_MS = "cara.voice.command_ms"
 # What in the spoken text a listener would stumble over, as a JSON list.
 VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
 # What became of the acknowledgement, its text when known, and when it settled.

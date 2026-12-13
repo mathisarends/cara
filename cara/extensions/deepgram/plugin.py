@@ -43,12 +43,15 @@ class Deepgram(Plugin):
 
         if (stt_model := self._stt_model) is not None:
 
-            def create_stt(sample_rate: int) -> StreamingSpeechToText:
+            def create_stt(
+                sample_rate: int, keyterms: tuple[str, ...]
+            ) -> StreamingSpeechToText:
+                terms = list(dict.fromkeys([*(self._keyterms or ()), *keyterms]))
                 return deepgram_client.streaming_stt(
                     model=stt_model,
                     sample_rate=sample_rate,
                     language_hints=self._language_hints,
-                    keyterms=self._keyterms,
+                    keyterms=terms or None,
                     eot_threshold=self._eot_threshold,
                     eager_eot_threshold=self._eager_eot_threshold,
                 )
