@@ -14,7 +14,8 @@ class WakeWord(StrEnum):
     HEY_JARVIS = "hey_jarvis"
     ALEXA = "alexa"
     HEY_MARVIN = "hey_marvin"
-    # Community models in resources/, see the README there.
+    # Models in resources/, see the README there.
+    HEY_CARA = "hey_cara"
     OK_JARVIS = "ok_jarvis"
     HEY_FRIDAY = "hey_friday"
     ALFRED = "alfred"
@@ -40,6 +41,7 @@ _PHRASES = {
     WakeWord.HEY_JARVIS: "hey jarvis",
     WakeWord.ALEXA: "alexa",
     WakeWord.HEY_MARVIN: "hey marvin",
+    WakeWord.HEY_CARA: "hey cara",
     WakeWord.OK_JARVIS: "okay jarvis",
     WakeWord.HEY_FRIDAY: "hey friday",
     WakeWord.ALFRED: "alfred",
