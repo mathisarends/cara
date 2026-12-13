@@ -66,4 +66,7 @@ def encode_jpeg(frame: Frame) -> bytes:
 
 def decode_jpeg(jpeg: bytes) -> Frame:
     buffer = np.frombuffer(jpeg, dtype=np.uint8)
-    return cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    frame = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    if frame is None:
+        raise ValueError("Could not decode the photo as JPEG")
+    return frame

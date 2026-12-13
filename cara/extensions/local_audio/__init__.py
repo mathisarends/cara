@@ -1,10 +1,9 @@
-from .devices import LocalMicrophone, LocalOutputFactory
-from .input import MicrophoneAudioInput
+from .microphone import LocalMicrophone
 from .settings import LocalOutputSettings
+from .speaker import LocalSpeaker
 
 __all__ = [
     "LocalMicrophone",
-    "LocalOutputFactory",
     "LocalOutputSettings",
-    "MicrophoneAudioInput",
+    "LocalSpeaker",
 ]

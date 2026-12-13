@@ -1,9 +1,10 @@
 import asyncio
 import json
 import struct
+from typing import Any
 from uuid import NAMESPACE_DNS, UUID, uuid5
 
-import httpx
+import httpx2
 import pytest
 from doubles import RecordingAudioOutput
 from harnessed.kernel import Scope
@@ -22,7 +23,7 @@ from cara.voice.playback import PlaybackController
 from cara.voice.spoken import BackendAudioFrame, TurnRef
 
 
-class _Events(httpx.AsyncByteStream):
+class _Events(httpx2.AsyncByteStream):
     def __init__(self):
         self.messages = asyncio.Queue()
 
@@ -34,7 +35,7 @@ class _Events(httpx.AsyncByteStream):
 class _Bridge:
     def __init__(self, monkeypatch):
         self.room_id, self.area_id = str(UUID(int=1)), str(UUID(int=2))
-        self.lights = []
+        self.lights: list[dict[str, Any]] = []
         self.services = []
         self.channels = []
         self.events = _Events()
@@ -77,7 +78,7 @@ class _Bridge:
 
         async def send(_client, request, **kwargs):
             if request.url.path.startswith("/eventstream"):
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     headers={"content-type": "text/event-stream"},
                     stream=self.events,
@@ -85,7 +86,8 @@ class _Bridge:
                 )
             path = request.url.path.removeprefix("/clip/v2/resource/")
             if request.method == "GET":
-                self.reads.append(path)
+                kind = path.partition("/")[0]
+                self.reads.append(kind)
                 data = {
                     "light": self.lights,
                     "entertainment": self.services,
@@ -104,7 +106,7 @@ class _Bridge:
                             "status": self.area_status,
                         }
                     ],
-                }[path]
+                }[kind]
             else:
                 body = json.loads(request.content)
                 self.writes.append((path, body))
@@ -116,17 +118,18 @@ class _Bridge:
                     )
                     self.change(index, dimming=body["dimming"])
                 data = []
-            return httpx.Response(200, json={"data": data}, request=request)
+            return httpx2.Response(200, json={"data": data}, request=request)
 
         async def connect(*args, **kwargs):
             return self
 
-        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(DtlsPskConnection, "connect", connect)
 
     def send(self, packet):
         # Decode the actual HueStream v2 RGB datagram produced by Hueify.
-        assert packet[:9] == b"HueStream" and packet[16:52].decode() == self.area_id
+        assert packet[:9] == b"HueStream"
+        assert packet[16:52].decode() == self.area_id
         self.frames.append(
             {
                 channel: (r, g, b)
@@ -203,6 +206,8 @@ def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
             ]
             assert sorted(bridge.reads) == [
                 "entertainment",
+                # Once for the area's channels and once more when the stream opens.
+                "entertainment_configuration",
                 "entertainment_configuration",
                 "light",
                 "room",
@@ -320,5 +325,25 @@ def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeypatch):
             await scope.dispatch(VoiceTurnInterrupted(turn))
             await _until(lambda: bridge.reads.count("entertainment") == 2)
         assert bridge.lights[0]["dimming"]["brightness"] == 18
+
+    asyncio.run(run())
+
+
+def test_a_burst_of_events_does_not_freeze_the_light_settings(tmp_path, monkeypatch):
+    bridge = _Bridge(monkeypatch)
+    plugin = _plugin(tmp_path)
+
+    async def run():
+        async with Scope() as scope:
+            await scope.plugin(plugin)
+            await scope.dispatch(SessionStarted())
+            await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
+            await _until(lambda: bridge.frames)
+            # More than one watch buffers, so Cara has to start over.
+            for brightness in range(300):
+                bridge.change(0, dimming={"brightness": brightness % 100})
+            await _until(lambda: bridge.reads.count("light") == 2)
+            bridge.change(0, dimming={"brightness": 10})
+            await _until(lambda: 0 < bridge.frames[-1][0][0] < 0.13 * 65535)
 
     asyncio.run(run())

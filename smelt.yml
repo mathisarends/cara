@@ -20,8 +20,8 @@ project:
       reason: Git-ignored scratch directory for local builds, environments and test runs.
     - path: "examples/**"
       reason: Example scripts and configs for users; not part of the cara package.
-    - path: "training/**"
-      reason: Standalone wake-word training project with its own environment; not part of the cara package.
+    - path: "scripts/**"
+      reason: Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
 
 architecture:
   # Every package below cara.extensions is a feature (an extension). Extensions
@@ -30,17 +30,19 @@ architecture:
   shared:
     - cara.agent
     - cara.audio
+    - cara.extras
+    - cara.file_changes
     - cara.llms
-    - cara.programs
-    - cara.provider_ring
+    - cara.providers
     - cara.situation
     - cara.speech
+    - cara.tasks
     - cara.threads
     - cara.voice
   composition_root: [cara.__main__, cara.composition]
-  # Settings assemble every extension's options; extension CLIs wire a feature
-  # into a standalone process.
-  wiring: [cara.settings, cara.extensions.*.__main__]
+  # Settings assemble every extension's options, and the settings file applies
+  # them while Cara runs; extension CLIs wire a feature into a standalone process.
+  wiring: [cara.settings, cara.settings.*, cara.extensions.*.__main__]
   cross_feature:
     default: deny
   packages:
@@ -53,6 +55,7 @@ architecture:
     llm-api: {match: cara.llms, min_imports_to_bundle: 2}
     situation-api: {match: cara.situation, min_imports_to_bundle: 2}
     speech-api: {match: cara.speech, min_imports_to_bundle: 2}
+    task-api: {match: cara.tasks, min_imports_to_bundle: 2}
     thread-api: {match: cara.threads, min_imports_to_bundle: 2}
     voice-api: {match: cara.voice, min_imports_to_bundle: 2}
     voice-subpackages: {match: cara.voice.*, min_imports_to_bundle: 2}

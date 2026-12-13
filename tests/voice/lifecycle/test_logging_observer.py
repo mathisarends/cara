@@ -12,7 +12,7 @@ _LOGGER = "cara.voice.lifecycle.logging_observer"
 
 def test_session_start_logs_configured_wake_word(caplog) -> None:
     async def run() -> None:
-        observer = LoggingObserver(wake_word_phrase="hey jarvis")
+        observer = LoggingObserver(wake_word_phrase=lambda: "hey jarvis")
         await observer.on_lifecycle_event(SessionStarted())
 
     with caplog.at_level(logging.INFO, logger=_LOGGER):
@@ -23,7 +23,7 @@ def test_session_start_logs_configured_wake_word(caplog) -> None:
 
 def test_wake_word_readiness_is_logged_after_conversation_ends(caplog) -> None:
     async def run() -> None:
-        observer = LoggingObserver(wake_word_phrase="hey mycroft")
+        observer = LoggingObserver(wake_word_phrase=lambda: "hey mycroft")
         await observer.on_lifecycle_event(
             VoiceConversationEnded(reason="inactivity_timeout")
         )

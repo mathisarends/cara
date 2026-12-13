@@ -27,7 +27,7 @@ class LocalSpeakerRecognizer:
     """Compare speech with normalized, locally enrolled speaker embeddings."""
 
     def __init__(self, directory: Path) -> None:
-        import sherpa_onnx
+        import sherpa_onnx  # pyright: ignore[reportMissingImports] -- the optional "speakers" extra
 
         model = directory / MODEL_FILENAME
         verify_model(model)

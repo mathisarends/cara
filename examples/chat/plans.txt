@@ -1,0 +1,15 @@
+/new
+Erinner mich in 20 Minuten an die Wäsche.
+Und morgen früh um acht, dass ich den Müll rausbringe.
+Welche Erinnerungen habe ich gerade?
+Lösch die mit der Wäsche wieder.
+/new
+Weck mich ab jetzt werktags um halb sieben.
+Und am Samstag will ich ausschlafen, kein Wecker.
+Wann klingelt mein Wecker als Nächstes?
+/new
+Ich hätte gern jeden Morgen um sieben ein kurzes Briefing mit dem Wetter.
+Was hast du da genau eingerichtet?
+/new
+Merk dir, dass ich vegetarisch esse.
+Was weißt du eigentlich über mich?

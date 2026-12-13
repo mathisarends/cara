@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from pydantic_ai.providers.openai_codex import OpenAICodexCredentials
 
 from cara.llms import CodexCliCredentials, LlmOption, LlmSettings, SwitchableModel
-from cara.settings import load_settings
+from cara.settings import CaraSettings, load_settings
 
 _SOL = LlmOption(
     name="sol",
@@ -39,7 +39,9 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
         "  default: codex-luna\n"
         "  models:\n"
         "    - {name: sol, model: openai:gpt-6.2-sol, max_context_window: 1050000, compact_at: 200000}\n"
-        "    - {name: codex-luna, model: openai-codex:gpt-6-luna, max_context_window: 272000, compact_at: 150000}\n",
+        "    - {name: codex-luna, model: openai-codex:gpt-6-luna, max_context_window: 272000, compact_at: 150000}\n"
+        "acknowledgements:\n"
+        "  model: codex-luna\n",
         encoding="utf-8",
     )
 
@@ -111,6 +113,30 @@ def test_invalid_reasoning_efforts_stop_cara_at_startup(model, reasoning, error)
         )
 
 
+def test_quick_decisions_need_a_listed_model_that_can_skip_reasoning():
+    reasoning_sol = LlmOption(
+        name="sol",
+        model="openai:gpt-6.2-sol",
+        max_context_window=1_050_000,
+        compact_at=200_000,
+        reasoning_efforts=("low", "high"),
+        reasoning_effort="low",
+    )
+    models = {"default": "sol", "models": [reasoning_sol.model_dump()]}
+
+    steering_only = CaraSettings.model_validate(
+        {"llms": models, "acknowledgements": None}
+    )
+
+    assert steering_only.acknowledgements is None
+    with pytest.raises(ValidationError, match="set it to one of sol"):
+        CaraSettings.model_validate({"llms": models})
+    with pytest.raises(ValidationError, match="must allow the reasoning effort none"):
+        CaraSettings.model_validate(
+            {"llms": models, "acknowledgements": {"model": "sol"}}
+        )
+
+
 def test_a_switch_changes_the_model_its_context_window_and_compaction():
     built: list[str] = []
 
@@ -167,7 +193,7 @@ def test_a_request_drops_the_signed_state_of_another_models_answers():
     (sent,) = models["codex-luna"].requests
     assert sent.messages[1] == own_answer
     assert sent.messages[2].provider_state is None
-    assert sent.messages[2].content == "Gewechselt"
+    assert sent.messages[2].text == "Gewechselt"
 
 
 def test_each_request_carries_the_selected_reasoning_effort():
@@ -201,6 +227,27 @@ def test_each_request_carries_the_selected_reasoning_effort():
     assert switchable_model.reasoning_effort is None
     switchable_model.select("luna")
     assert switchable_model.reasoning_effort == "low"
+
+
+@pytest.mark.parametrize(
+    ("priority", "service_tier"), [(False, None), (True, "priority")]
+)
+def test_priority_processing_is_requested_only_when_turned_on(
+    priority: bool, service_tier: str | None
+):
+    scripted_model = ScriptedModel(["a"])
+    switchable_model = SwitchableModel(
+        (_SOL, _LUNA),
+        "sol",
+        model_factory=lambda option: scripted_model,
+        priority=priority,
+    )
+    request = ModelRequest((user("Hi"),))
+
+    asyncio.run(switchable_model.request(request))
+
+    (sent,) = scripted_model.requests
+    assert sent.settings.provider_options.get("openai_service_tier") == service_tier
 
 
 def _state(model: str) -> ProviderState:

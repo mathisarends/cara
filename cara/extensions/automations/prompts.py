@@ -1,15 +1,13 @@
 from datetime import datetime
 
-from cara.agent import TaskResult
-
-from .models import Automation
+from .models import Alarm, Automation, TaskResult
 
 _WORKING_ALONE = (
     "Nobody is listening during this run. If the result depends on a decision "
-    "only the user can make, ask it with ask_user; decide everything else "
-    "yourself and name the assumptions you made. Work thoroughly with your "
-    "tools. Your final answer is passed on to the user by voice: give the "
-    "result and what it rests on in plain sentences."
+    "only the user can make, ask the user; decide everything else yourself and "
+    "name the assumptions you made. Work thoroughly with your tools. Your final "
+    "answer is passed on to the user by voice: give the result and what it "
+    "rests on in plain sentences."
 )
 
 
@@ -24,6 +22,33 @@ def reminder_prompt(reminder: Automation, late_since: datetime | None) -> str:
     if late_since is not None:
         due_at = late_since.strftime("%H:%M on %A")
         lines.append(f"It was due at {due_at}; say briefly that it comes late.")
+    return "\n".join(lines)
+
+
+def alarm_prompt(alarm: Alarm, due_at: datetime, late_since: datetime | None) -> str:
+    """The prompt of a ringing alarm; ``late_since`` is when a late one was due."""
+    label = f" '{alarm.label}'" if alarm.label else ""
+    ringing = (
+        f"[Automation] The user's alarm{label} for {due_at:%H:%M} is ringing now "
+        f"(alarm ID {alarm.automation_id})."
+    )
+    lines = [ringing]
+    if late_since is not None:
+        lines.append("It rings late because Cara was not running; say so briefly.")
+    if alarm.wake_up is None:
+        lines.append(
+            "Wake the user now in one or two short, friendly spoken sentences "
+            "and tell them the time."
+        )
+    else:
+        lines.append(f"How the user wants to be woken: {alarm.wake_up}")
+        lines.append(
+            "Start waking them that way now and keep what you say short and "
+            "gentle. Leave anything that runs on, such as lights that brighten "
+            "over several minutes, running in the background. When the user "
+            "says it is enough or that they do not need it, stop what you "
+            "started."
+        )
     return "\n".join(lines)
 
 
@@ -85,8 +110,10 @@ def question_prompt(task: Automation, question: str) -> str:
         f"[Automation] {_task_subject(task)} (ID {task.automation_id}) asks the "
         f"user: {question}\n"
         "Ask the user this in one short spoken sentence and pass their answer "
-        "on with message_background_task. If they do not answer, the task goes "
-        "on with its own assumption."
+        "on with message_background_task. When the question asks for yes or "
+        'no, pass on just yes or no, as the user meant it: "mach ruhig" is '
+        'yes, "lieber nicht" is no. If they do not answer, the task goes on '
+        "with its own assumption."
     )
 
 

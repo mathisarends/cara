@@ -11,10 +11,10 @@ from harnessed import (
     Plugin,
     PluginScope,
     PluginState,
-    SystemPrompt,
+    Skill,
+    SkillSource,
     hook,
     needs,
-    observes,
     tool,
 )
 from harnessed.hooks import SessionOpened
@@ -22,10 +22,7 @@ from harnessed.kernel import run_sync
 from harnessed.plugins.mcp import MCP
 from harnessed.runtime.mounts import SessionMounts
 from harnessed.sessions import SessionContext
-from harnessed.skills import SkillSource
 from harnessed.tools import ToolError
-
-from cara.programs import ProgramAllowlist
 
 from .library import (
     INSTRUCTIONS_FILE,
@@ -44,30 +41,25 @@ logger = logging.getLogger(__name__)
 
 
 class Bundle(Plugin):
-    """One bundle's instructions, skills, MCP servers and programs.
-
-    The programs join the allowlist while the bundle is active, if Cara
-    restricts run_command at all.
-    """
-
-    _allowlist = observes(ProgramAllowlist)
+    """One bundle's instructions, skills and MCP servers."""
 
     def __init__(self, files: BundleFiles) -> None:
         super().__init__(name=f"bundle:{files.name}")
         self._files = files
 
     @override
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> tuple[Instructions, ...]:
         if self._files.instructions is None:
-            return SystemPrompt()
+            return ()
         title = f"Bundle {self._files.name}"
-        return SystemPrompt(Instructions(title=title, text=self._files.instructions))
+        section = Instructions(title=title, text=self._files.instructions)
+        return (section,)
 
     @override
     def skills(self) -> Sequence[SkillSource]:
         if self._files.skills is None:
             return ()
-        return (self._files.skills,)
+        return (Skill.scan(self._files.skills),)
 
     @override
     def mcp_servers(self) -> Sequence[MCP]:
@@ -75,13 +67,6 @@ class Bundle(Plugin):
             _mcp_server(self._files.name, server)
             for server in self._files.manifest.mcp_servers
         ]
-
-    @override
-    async def setup(self, scope: PluginScope) -> None:
-        programs = self._files.manifest.programs
-        if programs and self._allowlist is not None:
-            revoke = self._allowlist.allow(programs)
-            scope.effect(revoke)
 
 
 class BundleAction(StrEnum):
@@ -110,7 +95,7 @@ class Bundles(Plugin, slot="bundles"):
     """Activate the bundles in Cara's workspace while she runs.
 
     A bundle is a folder that packages one capability: instructions, skills,
-    MCP servers, programs and an optional plugin of its own. Enabled bundles are
+    MCP servers and an optional plugin of its own. Enabled bundles are
     activated in every session, so they survive new conversations and restarts.
     A bundle's plugin.py runs in this process with Cara's privileges; gate
     ``BundleAction.ENABLE`` with approvals where that matters.
@@ -125,30 +110,30 @@ class Bundles(Plugin, slot="bundles"):
         self._bundle_library = bundle_library
 
     @override
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> Instructions:
         directory = self._bundle_library.directory.as_posix()
-        return SystemPrompt(
-            Instructions(
-                title="Bundles",
-                text=(
-                    "A bundle packages one capability in a folder "
-                    f"{directory}/<name>/, where the name uses lowercase letters, "
-                    "digits and hyphens. The folder contains:\n"
-                    f"- {MANIFEST_FILE} (required): `description` in one line, "
-                    "optional `version`, `programs` that run_command may start, "
-                    "and `mcp_servers`, each either `{name, command, args, env}` "
-                    "for a local server, where `env` lists environment variable "
-                    "names, or `{name, url}` for a remote one.\n"
-                    f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
-                    f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
-                    f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
-                    "constructor takes no arguments, for tools of its own.\n"
-                    "Call enable_bundle to activate a bundle in this and every later "
-                    "conversation. Its tools are available from the next step on. "
-                    "Call enable_bundle again after you change a bundle's files, and "
-                    "disable_bundle to remove it. list_bundles shows every bundle."
-                ),
-            )
+        return Instructions(
+            title="Bundles",
+            text=(
+                "A bundle packages one capability in a folder "
+                f"{directory}/<name>/, where the name uses lowercase letters, "
+                "digits and hyphens. The folder contains:\n"
+                f"- {MANIFEST_FILE} (required): `description` in one line, "
+                "optional `version`, and `mcp_servers`, each either `{name, command, args, env}` "
+                "for a local server, where `env` lists environment variable "
+                "names, or `{name, url}` for a remote one. Set `skills: true` only "
+                "for servers that support MCP skills. Set `server_instructions: true` "
+                "to include instructions from a trusted server. Both default to false.\n"
+                f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
+                f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
+                f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
+                "constructor takes no arguments, for tools of its own.\n"
+                "Call enable_bundle to activate a bundle in this and every later "
+                "conversation. Its tools are available from the next step on. "
+                "Call enable_bundle again after you change a bundle's files, and "
+                "disable_bundle to remove it. list_bundles shows every bundle. "
+                "If an expected tool is missing, use explain_tool to check why."
+            ),
         )
 
     @override
@@ -270,6 +255,8 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 env=_environment(bundle, server.env),
                 include_tools=server.include_tools,
                 readonly_tools=server.readonly_tools,
+                skills=server.skills,
+                server_instructions=server.server_instructions,
             )
         case HttpServer():
             return MCP.http(
@@ -277,6 +264,8 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 url=server.url,
                 include_tools=server.include_tools,
                 readonly_tools=server.readonly_tools,
+                skills=server.skills,
+                server_instructions=server.server_instructions,
             )
 
 

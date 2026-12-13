@@ -15,6 +15,13 @@
 - Do not inline factory or constructor calls as arguments to another operation. Assign the created object to a descriptive local variable first, especially before passing it to a repository or service call.
 - When renaming an API, complete the rename throughout the codebase instead of leaving compatibility aliases or other transitional shims unless explicitly requested.
 
+## Optional integrations
+
+An integration that only some homes have, such as Hue or the camera, brings its libraries through an extra in `pyproject.toml`, listed in `cara.extras.Extra`.
+
+- `cara.settings` must load without any extra. An extension's facade imports only what works without its extra eagerly; library-bound exports load on first access through the facade's `__getattr__`, or the library is imported where the plugin starts using it.
+- The composition root decides: `installed(Extra.X)` for integrations that turn on by themselves, `require_extra(Extra.X, feature)` for ones `cara.yml` turns on. It imports a lazily exported class inside the function that builds it.
+
 ## Smelt
 
 `smelt.yml` turns these conventions and the extension boundaries into checks. Use the `smelt` skill in `.agents/skills/smelt` for details.

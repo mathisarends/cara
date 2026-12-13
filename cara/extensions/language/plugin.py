@@ -1,4 +1,4 @@
-from harnessed import Plugin, SystemPrompt
+from harnessed import Plugin
 
 from cara.voice import reply_language_instruction
 
@@ -10,6 +10,5 @@ class Language(Plugin):
         super().__init__()
         self._language = language
 
-    def instructions(self) -> SystemPrompt:
-        instruction = reply_language_instruction(self._language)
-        return SystemPrompt(instruction)
+    def instructions(self) -> str:
+        return reply_language_instruction(self._language)

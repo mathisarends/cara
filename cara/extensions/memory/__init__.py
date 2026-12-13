@@ -1,7 +1,9 @@
-from .dreamer import Dreamer, MemoryChange, MemoryEditedError
+from .dreamer import Dreamer, MemoryChange
 from .dreaming import Dreaming
+from .notes import MemoryNotes
 from .plugin import Memory
 from .settings import DreamingSettings
+from .tool import MemoryTool
 from .workspace import WorkspaceFile
 
 __all__ = [
@@ -10,6 +12,7 @@ __all__ = [
     "DreamingSettings",
     "Memory",
     "MemoryChange",
-    "MemoryEditedError",
+    "MemoryNotes",
+    "MemoryTool",
     "WorkspaceFile",
 ]

@@ -1,11 +1,13 @@
-from wakewordkit import WakeWord
-
-from .models import HEY_CARA, WakeWordSettings
+from .catalog import WakeWord
+from .models import WakeWordSettings
 from .plugin import WakeWordActivation
+from .switchable import SwitchableWakeWord
+from .switching import WakeWordSwitching
 
 __all__ = [
-    "HEY_CARA",
+    "SwitchableWakeWord",
     "WakeWord",
     "WakeWordActivation",
     "WakeWordSettings",
+    "WakeWordSwitching",
 ]

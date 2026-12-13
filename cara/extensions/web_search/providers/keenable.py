@@ -1,4 +1,5 @@
 import httpx2
+from harnessed.tracing import traced
 from pydantic import BaseModel
 
 from .models import (
@@ -17,6 +18,7 @@ class Keenable:
     def __init__(self, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
 
+    @traced
     async def __call__(self, query: str, limit: int) -> list[SearchHit]:
         request = _KeenableRequest(query=query, max_results=limit)
         response = await self._http_client.post(

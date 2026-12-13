@@ -1,0 +1,138 @@
+from pathlib import Path
+from typing import Annotated, Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from cara.extensions.acknowledgements import AcknowledgementSettings
+from cara.extensions.automations import AutomationSettings
+from cara.extensions.camera import CameraSettings
+from cara.extensions.codex import CodexSettings
+from cara.extensions.deepgram import DeepgramSettings
+from cara.extensions.heartbeat import HeartbeatSettings
+from cara.extensions.listening_history import ListeningSettings
+from cara.extensions.memory import DreamingSettings
+from cara.extensions.nodes import NodeSettings
+from cara.extensions.openai_transcription import OpenAITranscriptionSettings
+from cara.extensions.skills import SkillReviewSettings
+from cara.extensions.tracing import TracingSettings
+from cara.extensions.voice_recordings import VoiceRecordingSettings
+from cara.extensions.wake_word import WakeWordSettings
+from cara.llms import LlmSettings
+from cara.situation import RoomLabel, RoomSettings
+from cara.speech import VoiceEffect
+from cara.threads import ThreadSettings
+from cara.voice import TurnTakingSettings
+
+from .audio import AudioSettings
+
+
+class CaraSettings(BaseModel):
+    """Options a user sets in ``cara.yml``; every section has working defaults."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    language: (
+        Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z]{2}$")]
+        | None
+    ) = None
+    llms: LlmSettings = Field(default_factory=LlmSettings)
+    # None acknowledges only corrections, with the model Cara runs on.
+    acknowledgements: AcknowledgementSettings | None = Field(
+        default_factory=AcknowledgementSettings
+    )
+    audio: AudioSettings = Field(default_factory=AudioSettings)
+    turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
+    wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
+    deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
+    # Recognizes speech with an OpenAI model instead of Deepgram Flux; None
+    # keeps Flux.
+    openai_transcription: OpenAITranscriptionSettings | None = None
+    # A sound laid over the synthesized voice; None leaves the voice plain.
+    voice_effect: VoiceEffect | None = None
+    nodes: NodeSettings = Field(default_factory=NodeSettings)
+    rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
+    threads: ThreadSettings = Field(default_factory=ThreadSettings)
+    automations: AutomationSettings = Field(default_factory=AutomationSettings)
+    heartbeat: HeartbeatSettings = Field(default_factory=HeartbeatSettings)
+    codex: CodexSettings = Field(default_factory=CodexSettings)
+    dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
+    skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
+    camera: CameraSettings = Field(default_factory=CameraSettings)
+    listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
+    voice_recordings: VoiceRecordingSettings = Field(
+        default_factory=VoiceRecordingSettings
+    )
+    tracing: TracingSettings = Field(default_factory=TracingSettings)
+
+    @model_validator(mode="after")
+    def _check_quick_models(self) -> Self:
+        acknowledgements = self.acknowledgements
+        if acknowledgements is None:
+            return self
+        self.llms.check_quick_model(acknowledgements.model, "acknowledgements")
+        return self
+
+    @model_validator(mode="after")
+    def _check_nodes(self) -> Self:
+        unlisted = self.audio.node_names - self.nodes.tokens.keys()
+        if unlisted:
+            raise ValueError(
+                f"nodes without a token in nodes.tokens: {', '.join(sorted(unlisted))}"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_rooms(self) -> Self:
+        if not self.rooms:
+            if len(self.audio.inputs) > 1:
+                raise ValueError("multiple microphones require room assignments")
+            return self
+        assigned: set[str] = set()
+        outputs = {output.name for output in self.audio.outputs}
+        for room_id, room in self.rooms.items():
+            if room.microphones and room.speech_output is None:
+                raise ValueError(
+                    f"room {room_id!r} with a microphone needs speech_output"
+                )
+            for output in (room.speech_output, room.music_output):
+                if output is not None and output not in outputs:
+                    raise ValueError(
+                        f"unknown audio output {output!r} in room {room_id!r}"
+                    )
+            for microphone in room.microphones:
+                if microphone not in self.audio.inputs:
+                    raise ValueError(
+                        f"unknown microphone {microphone!r} in room {room_id!r}"
+                    )
+                if microphone in assigned:
+                    raise ValueError(
+                        f"microphone {microphone!r} assigned more than once"
+                    )
+                assigned.add(microphone)
+        missing = self.audio.inputs.keys() - assigned
+        if missing:
+            raise ValueError(
+                f"microphones without a room: {', '.join(sorted(missing))}"
+            )
+        return self
+
+
+def load_settings(path: Path) -> CaraSettings:
+    """Read and validate ``cara.yml``. A missing or empty file yields the defaults."""
+    try:
+        content = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return CaraSettings()
+    return parse_settings(content)
+
+
+def parse_settings(content: str) -> CaraSettings:
+    """Validate the text of ``cara.yml``. Empty text yields the defaults."""
+    data = yaml.safe_load(content)
+    if data is None:
+        return CaraSettings()
+    if isinstance(data, dict):
+        # Older configurations may still contain the retired phrase rules section.
+        data.pop("commands", None)
+    return CaraSettings.model_validate(data)

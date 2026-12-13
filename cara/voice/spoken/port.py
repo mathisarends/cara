@@ -6,6 +6,7 @@ from cara.audio import AudioFormat, AudioFrame
 from .models import (
     BackendAudio,
     BackendEvent,
+    Interruption,
     StartedTurn,
     StartTurn,
     TurnRef,
@@ -65,8 +66,12 @@ class VoiceBackend(ABC):
     async def end_input(self, turn: TurnRef, next_sequence: int) -> None: ...
 
     @abstractmethod
-    async def interrupt(self, turn: TurnRef, sequence: int | None) -> None:
-        """Stop the turn; ``sequence`` marks where the user took the floor."""
+    async def interrupt(self, turn: TurnRef, interruption: Interruption | None) -> None:
+        """Stop the turn; ``interruption`` says how, None when the user did not speak.
+
+        A turn the user spoke over keeps the conversation going, and the
+        thread learns which part of the response they heard.
+        """
 
     @abstractmethod
     async def playback_completed(self, turn: TurnRef) -> None: ...

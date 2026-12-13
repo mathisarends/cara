@@ -129,12 +129,35 @@ _DEFAULT_MODELS = (
 
 
 class LlmSettings(BaseModel):
-    """The models Cara can switch between and the one she starts with."""
+    """The models Cara can switch between and the one she starts with.
+
+    With ``priority`` on, Cara's requests ask OpenAI for priority processing,
+    which streams her answers faster at a higher price per token.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "gpt-6-luna"
+    priority: bool = False
     models: Annotated[tuple[LlmOption, ...], Field(min_length=1)] = _DEFAULT_MODELS
+
+    def check_quick_model(self, name: str, role: str) -> None:
+        """Reject ``name`` unless it is a listed model that can skip reasoning.
+
+        Quick side decisions, such as ``role``, run without reasoning, so the
+        model must accept the effort none or list no efforts.
+        """
+        names = tuple(option.name for option in self.models)
+        if name not in names:
+            listed = ", ".join(names)
+            raise ValueError(
+                f"{role} model {name!r} is not a listed model; set it to one of {listed}"
+            )
+        option = self.models[names.index(name)]
+        if option.reasoning_efforts and "none" not in option.reasoning_efforts:
+            raise ValueError(
+                f"{role} model {name!r} must allow the reasoning effort none"
+            )
 
     @model_validator(mode="after")
     def _check_names(self) -> Self:
@@ -143,7 +166,8 @@ class LlmSettings(BaseModel):
         if duplicates:
             raise ValueError(f"model names must be unique: {duplicates}")
         if self.default not in names:
+            listed = ", ".join(names)
             raise ValueError(
-                f"default {self.default!r} is not a listed model: {', '.join(names)}"
+                f"default {self.default!r} is not a listed model: {listed}"
             )
         return self

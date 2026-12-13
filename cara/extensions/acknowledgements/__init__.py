@@ -1,3 +1,7 @@
-from .plugin import SpokenAcknowledgements
+from .phrased import SpokenAcknowledgements
+from .settings import AcknowledgementSettings
 
-__all__ = ["SpokenAcknowledgements"]
+__all__ = [
+    "AcknowledgementSettings",
+    "SpokenAcknowledgements",
+]

@@ -4,30 +4,57 @@ version = "0.1.0"
 description = "Cara voice agent with configurable plugins."
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "harnessed[mcp,openai,skills]==0.31.0",
-    "vocalbin[deepgram]==0.9.0",
+    "harnessed[mcp,openai,skills]==0.37.0",
+    "vocalbin[audio,deepgram]==0.11.0",
     "numpy>=2.4.6",
     "onnxruntime>=1.24.3",
     "pyaudio>=0.2.14; sys_platform != 'win32' or python_version < '3.14'",
     "pyaudiowpatch>=0.2.12.9; sys_platform == 'win32' and python_version >= '3.14'",
     "pydantic>=2.7.0",
-    "sonosify>=0.6.0",
+    "pydantic-ai-slim>=2.67,<3",
     "wakewordkit>=0.4.0",
     "pysilero-vad>=3.4.0",
     "httpx2>=2.16.2,<3",
     "tzlocal>=5.4.5",
     "pywebrtc-audio>=0.2,<0.3",
-    "hueify[cli,entertainment]>=0.9.0",
     "pyyaml>=6.0.4",
     "aiosqlite>=0.22.1",
     "croniter>=6.0.0",
-    "opencv-python-headless>=4.12",
-    "spotifyify>=0.9.0",
+    "rich>=15.0.0",
+    "websockets>=17.0",
+    "ruamel-yaml>=0.19.1",
 ]
 
+# Integrations that only some homes have. cara/extras.py names the module each
+# one brings, so Cara can tell whether it is installed.
 [project.optional-dependencies]
+camera = [
+    "opencv-python-headless>=4.12",
+]
+hue = [
+    "hueify[entertainment]==0.13.0",
+]
+recordings = [
+    "minio>=7.2",
+    "urllib3>=2.0",
+]
+sonos = [
+    "sonosify>=0.6.0",
+]
 speakers = [
     "sherpa-onnx>=2.0.3,<3",
+]
+spotify = [
+    "spotifyify>=0.9.0",
+]
+tracing = [
+    "harnessed[otel]==0.37.0",
+]
+typesafe = [
+    "harnessed[typesafe]==0.37.0",
+]
+all = [
+    "cara[camera,hue,recordings,sonos,speakers,spotify,tracing,typesafe]",
 ]
 
 [build-system]
@@ -36,8 +63,12 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "pre-commit>=4.7.0",
+    "pyright>=1.1.414",
     "pytest>=8.0.0",
+    "ruff>=0.17.6",
     "smelt-cli==0.22.0",
+    "ty>=1.2.0",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -45,7 +76,72 @@ packages = ["cara"]
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
+testpaths = ["tests"]
 pythonpath = ["tests"]
 
 [tool.ruff]
 target-version = "py313"
+extend-exclude = [".agents", "temp"]
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle errors
+    "W",     # pycodestyle warnings
+    "F",     # pyflakes
+    "I",     # isort
+    "UP",    # pyupgrade
+    "B",     # flake8-bugbear
+    "BLE",   # blind except
+    "A",     # shadowed builtins
+    "C4",    # comprehensions
+    "DTZ",   # naive datetimes
+    "T20",   # print statements
+    "PIE",   # misc lints
+    "PT",    # pytest style
+    "RET",   # return statements
+    "SIM",   # simplifications
+    "PTH",   # pathlib
+    "ASYNC", # async pitfalls
+    "LOG",   # logging
+    "G",     # logging format
+    "PERF",  # performance
+    "FURB",  # refurb
+    "PGH",   # pygrep hooks
+    "RUF",   # ruff-specific
+]
+ignore = [
+    # The formatter owns line length; long strings and comments stay as written.
+    "E501",
+    # Ports give optional hooks an empty default on purpose.
+    "B027",
+    # Capped sleeps that re-read the clock, and tests that poll for a state.
+    "ASYNC110",
+    # Quick local path checks are fine inside coroutines.
+    "ASYNC240",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Command-line entry points and examples talk to the terminal.
+"**/__main__.py" = ["T20"]
+"examples/**" = ["T20"]
+"scripts/**" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["cara"]
+
+[tool.pyright]
+include = ["cara", "tests"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.14"
+
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.src]
+include = ["cara", "tests"]
+
+[tool.ty.analysis]
+# pyaudio is the non-Windows PortAudio binding; sherpa-onnx is the optional
+# "speakers" extra.
+allowed-unresolved-imports = ["pyaudio", "sherpa_onnx"]

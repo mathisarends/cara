@@ -1,10 +1,11 @@
 from datetime import date
 
 import httpx2
+from harnessed.tracing import traced
 from pydantic import BaseModel
 
 from cara.extensions.weather.coordinates import Coordinates
-from cara.provider_ring import ProviderError
+from cara.providers import ProviderError
 
 from .models import Forecast, ForecastDay
 
@@ -66,6 +67,7 @@ class OpenMeteo:
     def __init__(self, *, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
 
+    @traced
     async def __call__(self, coordinates: Coordinates) -> Forecast:
         response = await self._http_client.get(
             "https://api.open-meteo.com/v1/forecast",

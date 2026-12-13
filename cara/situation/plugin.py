@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 
-from harnessed import Plugin, SystemPrompt, hook
+from harnessed import Plugin, hook
 from harnessed.hooks import Next, PreStep, StepDecision
 from harnessed.models import UserMessage
 from harnessed.sessions import HistoryEntry
@@ -31,8 +31,8 @@ class SituationalAwareness(Plugin):
         super().__init__()
         self._situation = situation
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @hook(PreStep)
     async def _observe_changes(

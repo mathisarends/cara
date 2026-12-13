@@ -38,12 +38,14 @@ async def _login() -> None:
     scopes = [str(scope) for scope in SPOTIFY_SCOPES]
     state = secrets.token_urlsafe(32)
     url = oauth.authorization_url(state=state, scope=scopes)
+
+    def open_browser() -> None:
+        webbrowser.open(url)
+
     try:
         print(f"Opening Spotify to sign in. If no browser opens, visit:\n{url}")
         code = await capture_local_code(
-            credentials.redirect_uri,
-            state=state,
-            on_ready=lambda: webbrowser.open(url),
+            credentials.redirect_uri, state=state, on_ready=open_browser
         )
         await oauth.exchange_code(code, scope=scopes)
     finally:

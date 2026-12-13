@@ -3,11 +3,10 @@ import logging
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from harnessed import Plugin, PluginScope, SystemPrompt, tool
+from harnessed import Plugin, PluginScope, needs, tool
 from harnessed.tools import ToolError
 from pydantic import Field
 
-from .listening import ListeningRecorder
 from .models import ListeningProfile, Play
 from .profiles import listening_profile
 from .settings import ListeningSettings
@@ -27,7 +26,10 @@ _DEFAULT_PROFILE_DAYS = 30
 
 
 class ListeningHistory(Plugin):
-    """Archive the user's Spotify plays for as long as Cara runs."""
+    """Archive the user's Spotify plays for as long as Cara runs.
+
+    It provides the ``ListeningStore`` to the tools that look the plays up.
+    """
 
     def __init__(
         self, listening_store: ListeningStore, settings: ListeningSettings
@@ -38,9 +40,13 @@ class ListeningHistory(Plugin):
 
     async def setup(self, scope: PluginScope) -> None:
         await scope.enter(self._listening_store)
+        scope.provide(ListeningStore, self._listening_store)
         poll_interval = self._settings.spotify_poll_interval
         if poll_interval is None:
             return
+        # Fetching plays needs the "spotify" extra; the archive works without it.
+        from .listening import ListeningRecorder
+
         recorder = ListeningRecorder(self._listening_store, poll_interval)
         task = asyncio.create_task(recorder.run(), name="listening-history")
         task.add_done_callback(_report_failure)
@@ -50,12 +56,10 @@ class ListeningHistory(Plugin):
 class ListeningTools(Plugin):
     """Let Cara look up and summarize the archived plays."""
 
-    def __init__(self, listening_store: ListeningStore) -> None:
-        super().__init__()
-        self._listening_store = listening_store
+    _listening_store = needs(ListeningStore)
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @tool(readonly=True)
     async def listening_history(

@@ -1,11 +1,11 @@
 import time
 from datetime import timedelta
 
-from harnessed import Plugin, SystemPrompt, hook
-from harnessed.events import AssistantMessageEvent, TurnStartedEvent
+from harnessed import Plugin, hook
+from harnessed.events import Message, Turn
 from harnessed.hooks import Next, PrepareRequest
 from harnessed.models import ModelRequest, UserMessage
-from harnessed.runtime.hooks import SessionAppended
+from harnessed.sessions.hooks import SessionAppended
 
 _INSTRUCTIONS = (
     "Messages wrapped in <nudge> tags do not come from the user. The runtime adds "
@@ -17,7 +17,7 @@ _NUDGE = (
     "<nudge>The user has been waiting for {seconds} seconds without hearing from "
     "you. Together with your next tool calls, tell them in one short sentence in "
     "the language you reply in what you are doing right now. Mention a specific detail, for "
-    "example “Ich vergleiche gerade noch die Öffnungszeiten der zweiten Filiale.” "
+    "example “I'm still comparing the opening hours of the second branch.” "
     "Do not give results yet and do not apologize.</nudge>"
 )
 
@@ -35,15 +35,15 @@ class ProgressUpdates(Plugin):
         self._silence = silence.total_seconds()
         self._last_heard = time.monotonic()
 
-    def instructions(self) -> SystemPrompt:
-        return SystemPrompt(_INSTRUCTIONS)
+    def instructions(self) -> str:
+        return _INSTRUCTIONS
 
     @hook(SessionAppended)
     async def _track_last_heard(self, event: SessionAppended) -> None:
         match event.event:
-            case TurnStartedEvent():
+            case Turn.StartedEvent():
                 self._last_heard = time.monotonic()
-            case AssistantMessageEvent(message=message) if message.text.strip():
+            case Message.AssistantEvent(message=message) if message.text.strip():
                 self._last_heard = time.monotonic()
 
     @hook(PrepareRequest)
@@ -51,8 +51,8 @@ class ProgressUpdates(Plugin):
         self, event: PrepareRequest, next_: Next[ModelRequest]
     ) -> ModelRequest:
         request = await next_()
-        progress = event.progress
-        if progress.is_turn_start or progress.is_final_step:
+        budget = event.budget
+        if event.step == 1 or (budget is not None and budget.is_final_step):
             return request
         waited = time.monotonic() - self._last_heard
         if waited < self._silence:

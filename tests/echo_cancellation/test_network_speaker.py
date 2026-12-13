@@ -61,7 +61,7 @@ def _reduction_db(original: np.ndarray, cleaned: np.ndarray) -> float:
 
 
 @pytest.mark.parametrize(
-    "delay,drift_ppm,jump,clip",
+    ("delay", "drift_ppm", "jump", "clip"),
     [
         (0.25, 0, 0, 1.0),
         (1.85, 140, 0.38, 0.24),

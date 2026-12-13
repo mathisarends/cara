@@ -1,12 +1,14 @@
 from datetime import datetime, time
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from cara.extensions.local_audio import LocalOutputSettings
 from cara.extensions.sonos import SonosSettings
-from cara.settings import AudioSettings, load_settings
+from cara.settings import AudioSettings, CaraSettings, load_settings
 from cara.threads import ThreadSettings
+from cara.voice import EarlyResponse
 
 
 @pytest.mark.parametrize(
@@ -27,6 +29,23 @@ def test_thread_ends_after_idle_hours_or_at_the_start_of_the_day(
     result = settings.starts_new_thread(_local(last_active), _local(now))
 
     assert result is starts_new
+
+
+def test_the_example_configuration_loads_with_a_bare_off():
+    example = Path(__file__).parents[1] / "examples" / "cara.yml"
+
+    settings = load_settings(example)
+
+    assert settings.turn_taking.early_response is EarlyResponse.OFF
+
+
+def test_settings_ignore_the_retired_commands_section(tmp_path):
+    path = tmp_path / "cara.yml"
+    path.write_text("language: de\ncommands: {language: en}\n", encoding="utf-8")
+
+    settings = load_settings(path)
+
+    assert settings == CaraSettings(language="de")
 
 
 def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
@@ -72,5 +91,45 @@ def test_audio_outputs_load_by_type_and_require_a_listed_unique_default(tmp_path
         AudioSettings(outputs=(LocalOutputSettings(), LocalOutputSettings()))
 
 
+def test_a_node_device_requires_a_token_for_its_node():
+    devices = {
+        "audio": {
+            "inputs": {"local": None, "buero": "node"},
+            "outputs": [{"type": "local"}, {"type": "node", "name": "buero"}],
+        },
+        "rooms": {
+            "flur": {
+                "name": "Flur",
+                "microphones": ["local"],
+                "speech_output": "local",
+            },
+            "buero": {
+                "name": "Büro",
+                "microphones": ["buero"],
+                "speech_output": "buero",
+            },
+        },
+    }
+    tokens = {"nodes": {"tokens": {"buero": "a-token-of-sixteen-characters"}}}
+
+    with pytest.raises(ValidationError, match=r"without a token.*buero"):
+        CaraSettings.model_validate(devices)
+    settings = CaraSettings.model_validate(devices | tokens)
+
+    assert settings.audio.node_names == {"buero"}
+
+
 def _local(value: str) -> datetime:
     return datetime.fromisoformat(value).astimezone()
+
+
+def test_stt_languages_are_independent_of_the_reply_language():
+    settings = CaraSettings.model_validate(
+        {"language": "en", "deepgram": {"stt_languages": ["de"]}}
+    )
+
+    assert (settings.language, settings.deepgram.stt_languages) == ("en", ("de",))
+    with pytest.raises(ValidationError, match="need a multilingual stt_model"):
+        CaraSettings.model_validate(
+            {"deepgram": {"stt_model": "flux-general-en", "stt_languages": ["de"]}}
+        )

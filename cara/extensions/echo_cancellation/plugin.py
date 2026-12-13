@@ -25,16 +25,35 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
         reference = PlaybackReference(
             sample_rate, history_seconds=self._settings.reference_history_seconds
         )
-        primary = self._filter(devices.input, reference, sample_rate)
-        others = []
-        for microphone in devices.additional_microphones:
-            filtered = self._filter(microphone.input, reference, sample_rate)
-            device = NamedMicrophone(microphone.name, filtered, filtered)
-            others.append(device)
+        captured = NamedMicrophone(
+            devices.microphone_name, devices.input, devices.echo_presence
+        )
+        primary = self._cancelled(captured, reference, sample_rate)
+        others = tuple(
+            self._cancelled(microphone, reference, sample_rate)
+            for microphone in devices.additional_microphones
+        )
         reference_speaker = ReferenceTapOutput(devices.output, reference)
         return AudioDevices(
-            primary, reference_speaker, primary, devices.microphone_name, tuple(others)
+            primary.input,
+            reference_speaker,
+            primary.echo_presence,
+            primary.name,
+            others,
         )
+
+    def _cancelled(
+        self,
+        microphone: NamedMicrophone,
+        reference: PlaybackReference,
+        sample_rate: int,
+    ) -> NamedMicrophone:
+        # A microphone that already reports its echo was cleaned where it was
+        # captured; this host cannot know what the speaker next to it played.
+        if microphone.echo_presence is not None:
+            return microphone
+        filtered = self._filter(microphone.input, reference, sample_rate)
+        return NamedMicrophone(microphone.name, filtered, filtered)
 
     def _filter(
         self, microphone: AudioInput, reference: PlaybackReference, sample_rate: int

@@ -14,6 +14,8 @@ class _McpServer(BaseModel):
     name: _ServerName
     include_tools: tuple[_Text, ...] | None = None
     readonly_tools: tuple[_Text, ...] = ()
+    skills: bool = False
+    server_instructions: bool = False
 
 
 class StdioServer(_McpServer):
@@ -38,5 +40,4 @@ class BundleManifest(BaseModel):
 
     description: Annotated[str, Field(min_length=1, max_length=200)]
     version: _Text | None = None
-    programs: tuple[_Text, ...] = ()
     mcp_servers: tuple[StdioServer | HttpServer, ...] = ()

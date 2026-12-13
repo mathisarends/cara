@@ -1,0 +1,42 @@
+from dataclasses import dataclass
+
+from .activation import Activation
+from .hooks import BargeInSignal
+from .playback import PlaybackSignal
+from .spoken import BackendEvent, TurnRef
+
+
+@dataclass(frozen=True, slots=True)
+class ActivationReceived:
+    activation: Activation
+
+
+@dataclass(frozen=True, slots=True)
+class BackendEventReceived:
+    event: BackendEvent
+
+
+@dataclass(frozen=True, slots=True)
+class BargeInDetected:
+    signal: BargeInSignal
+
+
+@dataclass(frozen=True, slots=True)
+class InputUploadFailed:
+    turn: TurnRef
+    error: Exception
+
+
+@dataclass(frozen=True, slots=True)
+class StopRequested:
+    error: Exception | None = None
+
+
+type Signal = (
+    ActivationReceived
+    | BackendEventReceived
+    | BargeInDetected
+    | InputUploadFailed
+    | PlaybackSignal
+    | StopRequested
+)

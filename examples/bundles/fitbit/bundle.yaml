@@ -1,2 +1,1 @@
 description: Answer questions about the user's sleep, activity and heart data from a Fitbit or Pixel Watch.
-programs: [fitbitctl]

@@ -18,9 +18,12 @@ def test_finds_playback_without_a_latency_estimate(
     aligner = _aligner(reference)
     heard_start = 13_600
 
-    references = []
-    for start in range(heard_start, heard_start + 4 * _CHUNK_SAMPLES, _CHUNK_SAMPLES):
-        references.append(aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES])))
+    references = [
+        aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES]))
+        for start in range(
+            heard_start, heard_start + 4 * _CHUNK_SAMPLES, _CHUNK_SAMPLES
+        )
+    ]
 
     # In the middle of a playback one window is not enough to be sure. The
     # lock follows once a window with entirely new audio agrees.
@@ -81,9 +84,12 @@ def test_tracks_from_the_matched_sample_position(
     aligner = _aligner(reference)
     heard_start = 20_000
 
-    references = []
-    for start in range(heard_start, heard_start + 5 * _CHUNK_SAMPLES, _CHUNK_SAMPLES):
-        references.append(aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES])))
+    references = [
+        aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES]))
+        for start in range(
+            heard_start, heard_start + 5 * _CHUNK_SAMPLES, _CHUNK_SAMPLES
+        )
+    ]
 
     assert references[-1] == pcm(
         *playback[heard_start + 4 * _CHUNK_SAMPLES : heard_start + 5 * _CHUNK_SAMPLES]
@@ -174,9 +180,10 @@ def test_recovers_from_an_alignment_that_stopped_matching(
     # Playback jumps far beyond the tracking window, as a buffering network
     # speaker does. The old lock can never explain these samples again.
     jumped = 4 * _SAMPLE_RATE
-    references = []
-    for start in range(jumped, jumped + 5 * _CHUNK_SAMPLES, _CHUNK_SAMPLES):
-        references.append(aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES])))
+    references = [
+        aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES]))
+        for start in range(jumped, jumped + 5 * _CHUNK_SAMPLES, _CHUNK_SAMPLES)
+    ]
 
     assert aligner.echo_confidence > 0.9
     assert references[-1] == pcm(

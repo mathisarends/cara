@@ -1,28 +1,35 @@
 """In-memory test doubles for agent plugins and voice ports."""
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import AsyncExitStack, aclosing, asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
+from types import TracebackType
+from typing import Self
 from uuid import uuid4
 
-from harnessed import Plugin, events, hook, needs, tool
+from harnessed import Agent, Host, Plugin, events, hook, needs, tool
+from harnessed.models import InputOrigin, Message, Model, ModelRequest, UserMessage
 
-from cara.agent import AgentStarted, LiveThread, ProactivePrompts
+from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
 from cara.audio import (
-    AudioDeviceFactory,
-    AudioDevices,
     AudioFormat,
     AudioFrame,
     AudioInput,
-    AudioOutput,
+    AudioOutputSettings,
+    Devices,
+    Speaker,
 )
+from cara.speech import FinalTranscript, SpeechDetected
+from cara.threads import ThreadSettings, ThreadStore
+from cara.voice import VoiceRecording
 from cara.voice.activation import Activation, ActivationSource
 from cara.voice.hooks import BargeInSignal
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
 from cara.voice.spoken import (
     BackendAudio,
     BackendEvent,
+    Interruption,
     StartedTurn,
     StartTurn,
     TurnAlreadyActiveError,
@@ -36,6 +43,20 @@ CHUNK = b"\x00\x00" * 1_280
 async def settle() -> None:
     for _ in range(50):
         await asyncio.sleep(0)
+
+
+def is_conversation_notice(message: Message) -> bool:
+    """Whether the live thread wrote ``message`` to say that a conversation began."""
+    return message.text.startswith("A new conversation began")
+
+
+def user_texts(request: ModelRequest) -> list[str]:
+    """The user messages of ``request``, without the note that a conversation began."""
+    return [
+        message.text
+        for message in request.messages
+        if isinstance(message, UserMessage) and not is_conversation_notice(message)
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +147,8 @@ class FakeVoiceBackend(VoiceBackend):
     async def end_input(self, turn: TurnRef, next_sequence: int) -> None:
         self.commands.append(EndInput(turn, next_sequence))
 
-    async def interrupt(self, turn: TurnRef, sequence: int | None) -> None:
+    async def interrupt(self, turn: TurnRef, interruption: Interruption | None) -> None:
+        sequence = interruption.sequence if interruption is not None else None
         self.commands.append(Interrupt(turn, sequence))
 
     async def playback_completed(self, turn: TurnRef) -> None:
@@ -178,14 +200,39 @@ class StreamingAudioInput(AudioInput):
             yield chunk
 
 
-class RecordingAudioOutput(AudioOutput):
-    def __init__(self) -> None:
+class RecordingAudioOutput(Speaker):
+    """A speaker that records what it is asked to play and how it is connected."""
+
+    def __init__(self, name: str = "local") -> None:
+        self._settings = AudioOutputSettings(name=name)
         self.chunks: list[bytes] = []
         self.start_formats: list[tuple[int, int]] = []
         self.finish_calls = 0
         self.clear_calls = 0
         self.stop_calls = 0
+        self.connect_calls = 0
+        self.disconnect_calls = 0
+        # Set to make connecting fail, as for a speaker that is unreachable.
+        self.connect_error: Exception | None = None
         self.ducked = False
+
+    async def __aenter__(self) -> Self:
+        if self.connect_error is not None:
+            raise self.connect_error
+        self.connect_calls += 1
+        return self
+
+    async def __aexit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        self.disconnect_calls += 1
+
+    @property
+    def settings(self) -> AudioOutputSettings:
+        return self._settings
 
     @asynccontextmanager
     async def duck_while_listening(self) -> AsyncGenerator[None]:
@@ -215,13 +262,15 @@ class RecordingAudioOutput(AudioOutput):
         self.clear_calls += 1
 
 
-class FakeAudioDevices(AudioDeviceFactory):
+class FakeAudioDevices:
+    """One microphone and one speaker that the test controls and inspects."""
+
     def __init__(self) -> None:
         self.input = StreamingAudioInput()
         self.output = RecordingAudioOutput()
 
-    async def open(self, resources: AsyncExitStack) -> AudioDevices:
-        return AudioDevices(input=self.input, output=self.output)
+    def plugin(self) -> Devices:
+        return Devices({"local": self.input}, self.output)
 
 
 class ManualActivationSource(ActivationSource):
@@ -283,21 +332,25 @@ class ScriptedPrompts(Plugin):
     @hook(AgentStarted)
     async def _send_prompts(self, event: AgentStarted) -> None:
         for prompt in self._prompts:
-            await self._send(prompt)
+            await self._send(prompt, InputOrigin.USER)
         if self._proactive:
             async with asyncio.timeout(10):
                 proactive_prompts = aiter(self._proactive_prompts.prompts())
                 for _ in range(self._proactive):
                     scheduled = await anext(proactive_prompts)
-                    await self._send(scheduled.prompt)
+                    await self._send(scheduled.prompt, InputOrigin.APPLICATION)
 
-    async def _send(self, prompt: str) -> None:
+    async def _send(self, prompt: str, origin: InputOrigin) -> None:
         deltas: list[str] = []
-        answer = await self._live_thread.start(prompt)
+        answer = await self._live_thread.start(prompt, origin=origin)
         async with aclosing(answer) as stream:
-            async for update in stream:
-                if isinstance(update, events.TextDeltaEvent):
-                    deltas.append(update.text)
+            deltas.extend(
+                [
+                    update.text
+                    async for update in stream
+                    if isinstance(update, events.Text.DeltaEvent)
+                ]
+            )
         if self._on_reply is not None:
             self._on_reply("".join(deltas))
 
@@ -307,3 +360,61 @@ class Calculator(Plugin):
     def add(self, left: int, right: int) -> int:
         """Add two integers."""
         return left + right
+
+
+class TextTranscriber:
+    """Recognizes each audio frame as the text it is encoded from.
+
+    ``previous_replies`` keeps what Cara had said before each turn.
+    """
+
+    def __init__(self) -> None:
+        self.previous_replies: list[str | None] = []
+
+    async def recognize(
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
+        self.previous_replies.append(previous_reply)
+        async for frame in audio:
+            yield SpeechDetected()
+            yield FinalTranscript(frame.decode())
+
+
+class TextSynthesizer:
+    """Synthesizes each phrase as its encoded text."""
+
+    output_format = AudioFormat()
+
+    def warm_up(self) -> None:
+        pass
+
+    async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
+        async for phrase in phrases:
+            yield phrase.encode()
+
+
+class MemoryRecorder:
+    """Keeps recordings in memory, at a location named after turn and role."""
+
+    def __init__(self) -> None:
+        self.recordings: list[VoiceRecording] = []
+
+    def record(self, recording: VoiceRecording) -> str:
+        self.recordings.append(recording)
+        return f"memory://{recording.turn_id}/{recording.role}.wav"
+
+
+def cara_host(
+    model: Model | str,
+    *,
+    plugins: Iterable[Plugin] = (),
+    host_plugins: Iterable[Plugin] = (),
+    thread_store: ThreadStore | None = None,
+    thread_settings: ThreadSettings | None = None,
+) -> Host:
+    """A host whose conversation runs ``plugins`` beside ``host_plugins``."""
+    conversation_agent = Agent(model=model, plugins=plugins)
+    conversations = Conversations(
+        conversation_agent, thread_store=thread_store, thread_settings=thread_settings
+    )
+    return Host(conversations, *host_plugins)

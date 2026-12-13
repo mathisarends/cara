@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Self
+from uuid import UUID
 
 import pytest
 from doubles import (
@@ -34,10 +35,10 @@ from cara.voice.spoken import (
     BackendAudioFrame,
     BackendStreamEndedError,
     ConversationEnded,
+    InputSpeechStarted,
     SessionClosed,
     StartTurn,
     TranscriptCompleted,
-    TranscriptUpdated,
     TurnCompleted,
     TurnRef,
     TurnStarted,
@@ -71,6 +72,8 @@ class _Harness:
             audio_input=BufferedAudioInput(self.microphone),
             audio_output=self.output,
             scope=self.scope.plugin_scope,
+            # These tests follow the turn flow; playback buffering is tested apart.
+            speech_prebuffer_seconds=0.0,
         )
         self._run: asyncio.Task[None] | None = None
         self._awaited = False
@@ -129,8 +132,8 @@ def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None:
             assert [sequence for _, sequence in harness.backend.inputs] == [1, 2]
 
             harness.backend.emit(TurnStarted(turn))
-            harness.backend.emit(TranscriptUpdated(turn))
-            harness.backend.emit(TranscriptUpdated(turn))
+            harness.backend.emit(InputSpeechStarted(turn))
+            harness.backend.emit(InputSpeechStarted(turn))
             await harness.respond(turn)
             harness.backend.emit_audio(BackendAudioEnd(turn))
             await settle()
@@ -152,6 +155,33 @@ def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None:
             "VoiceTurnEnded",
             "SessionStopped",
         ]
+
+    _run(scenario)
+
+
+def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> None:
+    async def scenario() -> None:
+        async with _Harness() as harness:
+            turn = await harness.activate(sequence=0)
+            harness.backend.emit(TranscriptCompleted(turn))
+            harness.backend.emit(TurnCompleted(turn))
+            await settle()
+
+            assert harness.output.start_formats == []
+            assert harness.backend.commands == []
+            # The session is free again for the next request.
+            await harness.activate(sequence=1)
+            assert len(harness.backend.start_requests) == 2
+
+        assert harness.observer.names[:5] == [
+            "SessionStarted",
+            "UserTurnStarted",
+            "UserSpeechStarted",
+            "UserSpeechEnded",
+            "AssistantTurnStarted",
+        ]
+        assert "AssistantSpeechStarted" not in harness.observer.names
+        assert harness.observer.names[5] == "VoiceTurnEnded"
 
     _run(scenario)
 
@@ -220,6 +250,23 @@ def test_a_prompted_turn_waits_until_the_backend_is_free() -> None:
     _run(scenario)
 
 
+def test_shutdown_declines_a_queued_room_announcement() -> None:
+    async def scenario() -> None:
+        delivery = asyncio.get_running_loop().create_future()
+        async with _Harness() as harness:
+            await harness.activate(sequence=0)
+            announcement = PromptActivation(
+                "Dinner is ready.", room_id="kitchen", delivery=delivery
+            )
+            harness.activations.activate(announcement)
+            await settle()
+            assert not delivery.done()
+
+        assert delivery.result() is False
+
+    _run(scenario)
+
+
 def test_barge_in_is_ignored_while_the_user_holds_the_floor() -> None:
     async def scenario() -> None:
         barge_in = ManualBargeIn()
@@ -257,6 +304,28 @@ def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
             assert harness.output.ducked
 
         assert not harness.output.ducked
+
+    _run(scenario)
+
+
+def test_a_follow_up_turn_ducks_only_once_the_user_speaks() -> None:
+    async def scenario() -> None:
+        async with _Harness() as harness:
+            turn = await harness.activate(sequence=0)
+            await harness.respond(turn)
+            harness.backend.emit(TurnCompleted(turn))
+            follow_up = TurnRef(UUID(int=1))
+            harness.backend.emit(TurnStarted(follow_up))
+            await settle()
+            assert not harness.output.ducked
+
+            harness.backend.emit(InputSpeechStarted(follow_up))
+            await settle()
+            assert harness.output.ducked
+
+            harness.backend.emit(TranscriptCompleted(follow_up))
+            await settle()
+            assert not harness.output.ducked
 
     _run(scenario)
 

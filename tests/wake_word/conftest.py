@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cara.extensions.wake_word import listener
+from cara.extensions.wake_word import switchable
 
 
 class _Detector:
@@ -12,7 +12,12 @@ class _Detector:
         self.calls: list[tuple[bytes, object]] = []
         self.reset_count = 0
 
-    async def process(self, pcm: bytes, *, format: object) -> object:
+    async def process(
+        self,
+        pcm: bytes,
+        *,
+        format: object,  # noqa: A002 -- the keyword detectors are called with
+    ) -> object:
         self.calls.append((pcm, format))
         return next(self._detections)
 
@@ -30,7 +35,7 @@ def detector_factory(monkeypatch):
             created.append(detector)
             return detector
 
-        monkeypatch.setattr(listener, "WakeWordDetector", create)
+        monkeypatch.setattr(switchable, "WakeWordDetector", create)
         return created
 
     return install

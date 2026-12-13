@@ -11,13 +11,8 @@ from types import TracebackType
 from typing import Self
 
 import aiosqlite
-from harnessed.events import (
-    AssistantMessageEvent,
-    TurnEndedEvent,
-    TurnOutcome,
-    TurnStartedEvent,
-    UserMessageEvent,
-)
+from harnessed.events import Message, Turn, TurnOutcome
+from harnessed.models import InputOrigin
 from harnessed.sessions import JournalEntry, SessionCommit, StoredSession
 
 _SCHEMA = """
@@ -312,11 +307,11 @@ class ThreadStore:
                 turn_boundaries = [
                     entry
                     for entry in commit.journal
-                    if isinstance(entry.record, TurnStartedEvent | TurnEndedEvent)
+                    if isinstance(entry.record, Turn.StartedEvent | Turn.EndedEvent)
                 ]
                 for entry in turn_boundaries:
                     match entry.record:
-                        case TurnStartedEvent(turn_id=turn_id):
+                        case Turn.StartedEvent(turn_id=turn_id):
                             cursor = await connection.execute(
                                 "INSERT OR IGNORE INTO thread_turns(session_id, turn_id, first_sequence) "
                                 "VALUES (?, ?, ?)",
@@ -325,7 +320,7 @@ class ThreadStore:
                             if cursor.rowcount:
                                 active_turn = turn_id
                             await cursor.close()
-                        case TurnEndedEvent(
+                        case Turn.EndedEvent(
                             turn_id=turn_id, reason=TurnOutcome.COMPLETED
                         ):
                             await connection.execute(
@@ -334,7 +329,7 @@ class ThreadStore:
                                 (entry.sequence, now, session_id, turn_id),
                             )
                     if (
-                        isinstance(entry.record, TurnEndedEvent)
+                        isinstance(entry.record, Turn.EndedEvent)
                         and active_turn == entry.record.turn_id
                     ):
                         active_turn = None
@@ -407,9 +402,11 @@ class _SpokenMessage:
 def _spoken_messages(commit: SessionCommit) -> Iterator[_SpokenMessage]:
     for entry in commit.journal:
         match entry.record:
-            case UserMessageEvent(message=message):
+            case Message.UserEvent(message=message) if (
+                message.origin is InputOrigin.USER
+            ):
                 role = MessageRole.USER
-            case AssistantMessageEvent(message=message):
+            case Message.AssistantEvent(message=message):
                 role = MessageRole.ASSISTANT
             case _:
                 continue

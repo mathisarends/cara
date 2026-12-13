@@ -1,177 +1,67 @@
 # Cara
 
-Cara is a voice assistant for your home. Say “Hey Cara”, ask something and she answers out loud. You can interrupt her, ask follow-up questions without the wake word, and continue a conversation later, also after a restart. She remembers what matters to you in plain Markdown files you can read and correct.
+Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, and she answers out loud. She runs on your own computer, switches your lights and music, remembers what matters to you, and keeps working on longer jobs while you go on talking to her.
 
-Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the model, tools and devices are plugins you can swap or extend. The [product vision](vision.md) describes where she is heading.
+## What you can say
 
-## What Cara can do
+| You say                                                       | Cara                                          |
+| ------------------------------------------------------------- | --------------------------------------------- |
+| “What's the weather tomorrow?”                                | looks it up and answers                       |
+| “Lights off.” · “Louder.” · “What time is it?”                | does it at once, without asking a model       |
+| “Play some jazz in the living room.”                          | starts music on the speaker in that room      |
+| “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
+| “Research which heat pump would suit our house.”              | researches in the background and reports back |
+| “What did I listen to last night?”                            | searches your Spotify history                 |
+| “What do you see?”                                            | takes a photo and describes it                |
+| “Remember that I don't like cilantro.”                        | remembers it from now on                      |
 
-- **Talk naturally**: wake word, barge-in, follow-up questions and a short spoken acknowledgement while she works
-- **Look things up**: web search, weather, date and time
-- **Remember**: long-term memory that she consolidates every night, and searchable conversation history
-- **Know your taste**: an archive of what you played on Spotify, which she can search and summarize into a profile of your music and listening times
-- **Follow through**: one-time reminders and recurring routines that survive restarts, plus an hourly silent check of what she promised to keep an eye on
-- **Work in the background**: she hands off longer work such as thorough research, stays available while it runs and reports back when it is done
-- **Control your home**: Philips Hue lights, Sonos speakers and Spotify, plus lights that react while she listens, thinks and speaks
-- **See**: take a photo, zoom in on details, or watch you do something
-- **Recognize voices**: local speaker identification for enrolled household members
-- **Grow**: switch between models, load skills she can read and edit herself, and enable bundles that add skills, MCP servers, programs and tools while she runs
+## What she can do
 
-She answers in German or English.
+- **Talk like a person**: interrupt her, ask a follow-up without the wake word, or change a request while she works on it (“Direct connections only.”).
+- **Run your home**: Philips Hue, Sonos and Spotify. Lights can breathe with her voice, and every room can have its own microphone and speaker.
+- **Remember**: what she knows about you lives in plain Markdown files that you can read and correct. Every night she tidies them up.
+- **Work in the background**: longer research or a change to one of your code repositories goes to [Codex](https://developers.openai.com/codex). She stays available meanwhile and tells you when it is done.
+- **Follow through**: reminders, recurring routines and a silent hourly check of what she promised to keep an eye on.
+- **See and recognize**: photos and short recordings through a camera, and who in the household is speaking.
+- **Grow**: she writes and improves her own skills, switches between models, and turns on bundles with new tools.
+- **Speak your language**: she listens and answers in English or German.
 
-You can change a request while Cara is working. For example, ask her to look
-for trains to Hamburg, then add “Direct connections only.” While the search
-continues, Cara can briefly confirm what she understood in her own words. If
-the result is ready first, she answers directly with the updated constraint.
+## Getting started
 
-Work that takes longer does not block the conversation. Ask “Recherchier mal
-gründlich, welche Wärmepumpe zu unserem Haus passt, und sag mir, wie das Wetter
-wird” and Cara answers the weather at once while the research runs in the
-background. When it is done, she tells you the result in the room where you
-asked, as soon as nobody is speaking. Ask her what she is working on, how far
-a task is, or to stop it.
-
-A running task can be changed: “Nur Geräte unter 10.000 Euro” reaches the
-research while it works. When the result depends on something only you can
-decide, the task asks you through Cara and waits up to
-`automations.task_question_wait_minutes` for your answer; without one it goes
-on with an assumption it names in its result. After a task has reported, a
-follow-up such as “Schau dir die zweite Option genauer an” continues it with
-everything it found, for `automations.task_follow_up_hours` after its last work.
-
-A task that is still running after `automations.task_time_limit_minutes`
-reports what it has found so far; time spent waiting for your answer does not
-count. A task that a restart interrupts is not repeated; the heartbeat check
-picks it up.
-
-## Setup
-
-You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker, a [Deepgram](https://deepgram.com/) API key, and either an OpenAI API key or a Codex subscription.
-
-1. Set the API keys:
-
-   ```sh
-   export DEEPGRAM_API_KEY=...
-   export OPENAI_API_KEY=...   # or run `codex login` and pick a codex- model
-   ```
-
-2. Copy the example settings and skills into Cara's workspace:
-
-   ```sh
-   mkdir -p ~/.cara/skills
-   cp examples/cara.yml ~/.cara/cara.yml
-   cp -r examples/skills/. ~/.cara/skills/
-   ```
-
-   [cara.yml](examples/cara.yml) documents every setting: language, models, audio outputs such as Sonos speakers, threads, reminders, memory and camera. All settings are optional.
-
-3. Start Cara:
-
-   ```sh
-   uv run python -m cara
-   ```
-
-### Rooms
-
-The default setup uses one microphone and the selected speech output. To enable
-room routing, uncomment the `rooms` example in [cara.yml](examples/cara.yml).
-List each microphone in exactly one room. Give that room a `speech_output` for
-voice replies. A room can also have a `music_output` and a `hue_room`, and can
-receive commands from another room even if it has no microphone.
-
-For example, from the office, “Spiel Jazz im Wohnzimmer” uses the living room's
-music output and Cara confirms on the office speaker. “Hier das Licht aus”
-addresses the office Hue room. Sonos music outputs use the speaker's configured
-IP. For local music outputs, use the Spotify Connect device name as the output name.
-“Sag im Wohnzimmer, dass das Essen fertig ist” queues a spoken announcement
-there after the current conversation.
-
-For a second microphone, set `audio.inputs` to a mapping of microphone IDs to
-PortAudio input indices visible on the Cara host. A null index uses the system
-default. Local speech outputs can likewise specify a PortAudio `device_index`.
-The first microphone to detect a wake word owns that interaction, including
-follow-ups and interruptions. A wake word in another room can take over during
-an idle follow-up. Enrolled speakers can continue their thread across rooms.
-Unidentified voices resume the thread for their room.
-
-Reminders and routines remember the room where they were requested unless
-another destination is specified. If that room's output is unavailable, the
-delivery fails and the scheduler records the failure. Restart Cara after
-changing room or device assignments.
-
-Every hour from 7:00 to 22:00, Cara runs a silent heartbeat check. She works
-through `HEARTBEAT.md`, where she notes what she promised to follow up on, and
-looks at reminders, routines and background tasks that failed or were missed. The check never
-speaks: what you should know is kept as a notice that she mentions the next
-time you talk to her. Without checklist entries or failed runs, the check is
-skipped without calling the model. Ask her to pause the checks, for example
-until tomorrow morning, or set `automations.heartbeat_schedule` in `cara.yml`.
-
-### Optional
-
-- **Hue lights** use `HUE_BRIDGE_IP` and `HUE_APP_KEY` from `uv run hueify setup`. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set the matching `HUE_CLIENT_KEY` and create a Hue Entertainment area containing exactly those lamps.
-- For a silent conversation-end signal, use the [status light example](examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.
-- **Sunrise alarm**: install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huego@v0.3.0` and `go install github.com/mathisarends/huerise@latest`, pair it once with `huego setup`, and copy [the bundle](examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
-- **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
-- **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
-- **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run python -m cara.extensions.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` in `cara.yml` to turn it off. Then ask “Was lief gestern Abend?” or “Was höre ich abends am liebsten?”
-- **Speaker identification**: enroll each person once, then start Cara with the extra:
-
-  ```sh
-  uv run --extra speakers python -m cara.extensions.speakers enroll Anna
-  uv run --extra speakers python -m cara
-  ```
-
-The wake word, voice and plugin list are set in [composition.py](cara/composition.py). The “Hey Cara” model is trained with [training/wake_word](training/wake_word/README.md), which can also train other wake words.
-
-## Folder structure
-
-```
-cara/
-├── agent.py, composition.py   agent and the wiring of all plugins
-├── voice/                     voice loop: listening, turns, barge-in, playback
-├── audio/, speech/            audio and speech contracts
-├── llms/, threads/            model switching and conversation storage
-└── extensions/                one folder per capability (wake word, memory, hue, sonos, camera, ...)
-examples/                      cara.yml, hue.yaml, skills and bundles to copy into ~/.cara
-tests/                         offline test suite
-```
-
-Cara keeps everything she knows in `~/.cara`:
-
-```
-~/.cara/
-├── cara.yml                   settings
-├── SOUL.md                    persona and speaking style
-├── USER.md                    your profile and preferences
-├── MEMORY.md                  durable facts and decisions
-├── TOOLS.md                   which device belongs to which room
-├── DREAMS.md                  log of the nightly memory changes
-├── HEARTBEAT.md               what the hourly check follows up on
-├── heartbeat.json             when the last check ran and whether checks are paused
-├── hue.yaml                   lights that react to voice events
-├── skills/                    one folder per skill
-├── skill-review/              review positions and original skill versions
-├── bundles/                   one folder per bundle, described by its bundle.yaml
-├── bundles.yaml               which bundles are enabled
-├── threads.sqlite3            conversations
-├── listening.sqlite3          tracks you played on Spotify
-└── automations.sqlite3        reminders, routines and notices from the checks
-```
-
-Cara can edit these files herself, so most changes work by asking her.
-
-After two quiet minutes in a thread, Cara's selected model reviews the completed
-user turns in the background. It sees a short transcript with tool calls and
-results, can read more of the thread, and decides whether to edit an existing
-workspace skill. Later turns can continue while the review runs. Replaced
-instructions are saved under `~/.cara/skill-review/versions/<skill>/`.
-Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or
-set it to `null` to disable reviews. Tracking starts with turns recorded by
-this version. Pending work resumes after a restart.
-
-## Development
+You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker, a [Deepgram](https://deepgram.com/) API key, and an OpenAI API key or a Codex subscription.
 
 ```sh
-uv run --python 3.14 pytest tests
+export DEEPGRAM_API_KEY=...
+export OPENAI_API_KEY=...            # or run `codex login` and pick a codex- model
+
+mkdir -p ~/.cara/skills
+cp examples/cara.yml ~/.cara/cara.yml
+cp -r examples/skills/. ~/.cara/skills/
+
+uv sync --extra hue --extra sonos    # the integrations your home has, or --all-extras
+uv run python -m cara
 ```
+
+Every setting is optional and explained in [cara.yml](examples/cara.yml). Most changes work by simply asking Cara.
+
+## Integrations
+
+Each integration is an extra, so you only install what your home has.
+
+| Extra        | Adds                                                          |
+| ------------ | ------------------------------------------------------------- |
+| `hue`        | Hue lights, including lights that follow her voice            |
+| `sonos`      | Sonos speakers for her voice and your music                   |
+| `spotify`    | your Spotify listening history                                |
+| `camera`     | photos and recordings                                         |
+| `speakers`   | recognizing who is speaking                                   |
+| `recordings` | recordings of every conversation, to check how well she hears |
+| `tracing`    | a look inside every turn, for debugging                       |
+
+## Learn more
+
+- [Setup](docs/setup.md): voice and wake word, rooms, extra devices and integrations
+- [Cara's workspace](docs/workspace.md): what she keeps in `~/.cara` and how she edits it
+- [Development](docs/development.md): tests, text chat, tracing and decision models
+
+Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the model, tools and devices are plugins you can swap or extend.

@@ -6,12 +6,12 @@ import wave
 from pathlib import Path
 
 import pytest
-from doubles import CHUNK, FakeAudioDevices, ManualActivationSource
+from doubles import CHUNK, FakeAudioDevices, ManualActivationSource, cara_host
 from harnessed import Plugin, hook
 from harnessed.testing import ScriptedModel
 
-from cara import CaraAgent
-from cara.audio import AudioFormat, BufferedAudio, Devices
+from cara import run_channels
+from cara.audio import AudioFormat, BufferedAudio
 from cara.extensions.speakers import SpeakerIdentification
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
 from cara.voice import (
@@ -69,14 +69,17 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
             scope.provide(SPEECH_RECOGNITION, self)
             scope.provide(SPEECH_SYNTHESIS, self)
 
-        async def recognize(self, audio):
+        async def recognize(self, audio, *, previous_reply=None):
             async for frame in audio:
                 if frame == end_of_clip:
                     yield FinalTranscript("Hallo")
                     return
 
+        def warm_up(self):
+            pass
+
         async def synthesize(self, phrases):
-            async for phrase in phrases:
+            async for _phrase in phrases:
                 yield CHUNK
 
         @hook(CollectVoiceInputs)
@@ -107,7 +110,7 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
                 activation.end()
 
     plugins = [
-        Devices(devices),
+        devices.plugin(),
         BufferedAudio(),
         OfflineSpeech(),
         SpeakerIdentification(tmp_path),
@@ -115,11 +118,11 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
         VoiceTurns(),
     ]
     model = ScriptedModel(["Hallo."] * len(probes))
-    agent = CaraAgent(model, runtime_plugins=plugins)
+    host = cara_host(model, host_plugins=plugins)
 
     async def run():
         async with asyncio.timeout(30):
-            await agent.run()
+            await run_channels(host)
 
     asyncio.run(run())
     assert [match.name for match in results] == ["Hedda", "Stefan", None] * 2

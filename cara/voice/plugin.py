@@ -1,4 +1,5 @@
 from harnessed import Plugin, PluginScope, hook, needs, observes, tool
+from harnessed.models import UserMessage
 from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, LiveThread, ProactivePrompts
@@ -8,20 +9,25 @@ from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESI
 
 from .acknowledgement import ACKNOWLEDGE
 from .activation import ProactivePromptActivations
-from .hooks import CollectVoiceInputs
+from .hooks import (
+    CollectVoiceInputs,
+    InterruptionNotice,
+    SpokenReply,
+    interruption_notice,
+)
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
+from .recording import VOICE_RECORDER
 from .runtime import VoiceRuntime
 from .spoken import SpokenTurns, VoiceBackend
 from .turn_taking import EarlyResponse
 
 
 class RoomAnnouncements(Plugin):
-    def __init__(
-        self, room_routing: RoomRouting, proactive_prompts: ProactivePrompts
-    ) -> None:
+    _proactive_prompts = needs(ProactivePrompts)
+
+    def __init__(self, room_routing: RoomRouting) -> None:
         super().__init__()
         self._room_routing = room_routing
-        self._proactive_prompts = proactive_prompts
 
     @tool
     async def announce_in_room(self, room_id: str, message: str) -> str:
@@ -43,6 +49,7 @@ class SpokenConversation(Plugin):
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
+    _recorder = observes(VOICE_RECORDER)
 
     def __init__(
         self,
@@ -64,9 +71,17 @@ class SpokenConversation(Plugin):
             speaker_recognizer=self._speaker_recognizer,
             acknowledge=self._acknowledge,
             early_response=self._early_response,
+            recorder=self._recorder,
+            notice_interruption=self._notice_interruption,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)
+
+    async def _notice_interruption(self, reply: SpokenReply) -> UserMessage | None:
+        notice = InterruptionNotice(reply)
+        return await self.scope.dispatch(
+            notice, default=lambda: interruption_notice(reply)
+        )
 
 
 class VoiceTurns(Plugin):

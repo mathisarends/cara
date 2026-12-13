@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import httpx2
+from harnessed.tracing import traced
 from pydantic import BaseModel
 
 from .mcp import call_tool_for_text
@@ -23,6 +24,7 @@ class Parallel:
     def __init__(self, http_client: httpx2.AsyncClient) -> None:
         self._http_client = http_client
 
+    @traced
     async def __call__(self, query: str, limit: int) -> list[SearchHit]:
         arguments = _ParallelArguments(
             objective=query,

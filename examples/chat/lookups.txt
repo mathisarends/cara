@@ -1,0 +1,18 @@
+/new
+Wie wird das Wetter morgen?
+Freiburg.
+/new
+Was lief gestern Abend bei mir so an Musik?
+Und was höre ich generell am liebsten?
+/new
+Was läuft gerade auf dem Sonos?
+Wie laut ist der gerade?
+/new
+Welche Lampen sind gerade an?
+/new
+Welche Modelle hast du zur Auswahl?
+/new
+Wie spät ist es gerade in Tokio?
+Erzähl mir einen kurzen Witz.
+/new
+Was hast du heute Nacht über mich gelernt?

@@ -30,8 +30,9 @@ class TurnInputUploader:
 
     async def run(self) -> None:
         last_sequence = -1
+        deadline = asyncio.timeout(self._end_after)
         try:
-            async with asyncio.timeout(self._end_after) as deadline:
+            async with deadline:
                 async for frame in self._reader:
                     last_sequence = frame.sequence
                     if frame.echo_confidence >= self._max_echo_confidence:

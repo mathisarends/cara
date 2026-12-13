@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-from cara.extensions.local_audio import MicrophoneAudioInput
+from cara.extensions.local_audio import LocalMicrophone
 
 from .recognizer import (
     MODEL_FILENAME,
@@ -85,7 +85,7 @@ def _read_wave(path: Path) -> bytes:
 
 
 async def _record() -> bytes:
-    microphone = MicrophoneAudioInput()
+    microphone = LocalMicrophone()
     print("Speak for five seconds.", flush=True)
     await microphone.start()
     pcm = bytearray()

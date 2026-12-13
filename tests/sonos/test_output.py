@@ -1,5 +1,4 @@
 import asyncio
-from contextlib import AsyncExitStack
 from typing import cast
 
 import pytest
@@ -15,10 +14,8 @@ from sonosify import (
 )
 
 from cara.extensions.echo_cancellation import PlaybackReference, ReferenceTapOutput
-from cara.extensions.sonos import SonosOutputFactory, SonosSettings
-from cara.extensions.sonos import devices as sonos_devices
-from cara.extensions.sonos import output as sonos_output
-from cara.extensions.sonos.output import SonosOutput
+from cara.extensions.sonos import SonosSettings, SonosSpeaker
+from cara.extensions.sonos import speaker as sonos_speaker
 
 _SAMPLE_RATE = 16_000
 _HEADER = streaming_wav_header(_SAMPLE_RATE, 1, 2)
@@ -31,6 +28,8 @@ class FakeAudioClipStream:
         self.aborted = False
         self.closed = False
         self.fetched = True
+        # Set once Sonos requests the stream and starts playing it.
+        self.requested = asyncio.Event()
         self.finished = asyncio.Event()
         self.status = status
 
@@ -42,6 +41,9 @@ class FakeAudioClipStream:
 
     async def abort(self) -> None:
         self.aborted = True
+
+    async def wait_until_fetched(self) -> None:
+        await self.requested.wait()
 
     def close(self) -> None:
         self.closed = True
@@ -90,14 +92,12 @@ class FakeSonosClient:
         self.closed = True
 
 
-def _output(client: FakeSonosClient) -> SonosOutput:
-    return SonosOutput(
-        client=cast(SonosClient, client),
-        settings=SonosSettings(ip_address=client.ip),
-    )
+def _output(client: FakeSonosClient) -> SonosSpeaker:
+    settings = SonosSettings(ip_address=client.ip)
+    return SonosSpeaker(settings, cast(SonosClient, client))
 
 
-def test_sonos_output_factory_opens_playback_and_closes_its_connection(
+def test_an_entered_sonos_speaker_connects_plays_and_closes_its_connection(
     monkeypatch,
 ) -> None:
     async def run() -> None:
@@ -107,13 +107,11 @@ def test_sonos_output_factory_opens_playback_and_closes_its_connection(
             assert ip_address == client.ip
             return client
 
-        monkeypatch.setattr(sonos_devices, "SonosClient", connect)
+        monkeypatch.setattr(sonos_speaker, "SonosClient", connect)
         settings = SonosSettings(ip_address=client.ip)
-        output_factory = SonosOutputFactory(settings)
-        async with AsyncExitStack() as resources:
-            output = await output_factory.open(resources)
-            await output.start(sample_rate=_SAMPLE_RATE, channels=1)
-            await output.stop()
+        async with SonosSpeaker(settings) as speaker:
+            await speaker.start(sample_rate=_SAMPLE_RATE, channels=1)
+            await speaker.stop()
             assert client.opened
             assert not client.closed
         assert client.closed
@@ -124,7 +122,7 @@ def test_sonos_output_factory_opens_playback_and_closes_its_connection(
 def test_listening_renews_and_releases_ducking_through_echo_cancellation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sonos_output, "_DUCK_SECONDS", 1)
+    monkeypatch.setattr(sonos_speaker, "_DUCK_SECONDS", 1)
 
     async def run() -> None:
         client = FakeSonosClient()
@@ -181,6 +179,28 @@ def test_play_chunk_reaches_the_speaker_before_the_response_finishes() -> None:
     assert not stream.ended
 
 
+def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
+    async def run() -> FakeAudioClipStream:
+        client = FakeSonosClient()
+        output = _output(client)
+        await output.start(sample_rate=_SAMPLE_RATE, channels=1)
+        await output.play_chunk(b"\x01\x00\x02\x00")
+        client.stream.requested.set()
+        # Sonos cuts off a clip whose stream stalls, as while the answer is written.
+        await asyncio.sleep(0.5)
+        await output.play_chunk(b"\x03\x00")
+        return client.stream
+
+    stream = asyncio.run(run())
+
+    pcm = bytes(stream.written)[len(_HEADER) :]
+    assert pcm[:4] == b"\x01\x00\x02\x00"
+    assert pcm[-2:] == b"\x03\x00"
+    assert pcm[4:-2] == bytes(len(pcm) - 6)
+    # At least the half second of the pause stands between the two.
+    assert len(pcm) >= _SAMPLE_RATE
+
+
 def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:
     async def run() -> FakeAudioClipStream:
         client = FakeSonosClient()
@@ -232,10 +252,8 @@ def test_clips_play_above_the_speakers_own_volume(
 ) -> None:
     async def run() -> FakeSonosClient:
         client = FakeSonosClient(volume=speaker_volume)
-        output = SonosOutput(
-            client=cast(SonosClient, client),
-            settings=SonosSettings(ip_address=client.ip, clip_volume_boost=boost),
-        )
+        settings = SonosSettings(ip_address=client.ip, clip_volume_boost=boost)
+        output = SonosSpeaker(settings, cast(SonosClient, client))
         await output.start(sample_rate=_SAMPLE_RATE, channels=1)
         return client
 
@@ -249,13 +267,8 @@ def test_clips_play_above_the_speakers_own_volume(
 def test_prebuffer_is_configurable() -> None:
     async def run() -> FakeSonosClient:
         client = FakeSonosClient()
-        output = SonosOutput(
-            client=cast(SonosClient, client),
-            settings=SonosSettings(
-                ip_address=client.ip,
-                clip_prebuffer_seconds=0.25,
-            ),
-        )
+        settings = SonosSettings(ip_address=client.ip, clip_prebuffer_seconds=0.25)
+        output = SonosSpeaker(settings, cast(SonosClient, client))
         await output.start(sample_rate=_SAMPLE_RATE, channels=1)
         return client
 

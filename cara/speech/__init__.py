@@ -1,3 +1,4 @@
+from .phrases import starting_with
 from .plugin import SpeechToText, TextToSpeech
 from .ports import (
     INCREMENTAL_TTS_FACTORY,
@@ -16,6 +17,7 @@ from .ports import (
     SpeechSynthesis,
 )
 from .vad import VoiceActivityDetector
+from .voice_effect import VoiceEffect
 
 __all__ = [
     "INCREMENTAL_TTS_FACTORY",
@@ -35,4 +37,6 @@ __all__ = [
     "SpeechToText",
     "TextToSpeech",
     "VoiceActivityDetector",
+    "VoiceEffect",
+    "starting_with",
 ]

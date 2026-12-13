@@ -2,17 +2,17 @@ import asyncio
 import json
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 import yaml
-from doubles import ScriptedPrompts
+from doubles import ScriptedPrompts, cara_host
 from harnessed import SkillTools
 from harnessed.kernel import Scope
 from harnessed.models import ToolMessage
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import CaraAgent
+from cara import run_channels
 from cara.extensions.hue import HueActivity
 from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
 
@@ -46,9 +46,9 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
             assert request.method == "PUT"
             writes.append((path, json.loads(request.content)))
             result = {"data": []}
-        return httpx.Response(200, json=result, request=request)
+        return httpx2.Response(200, json=result, request=request)
 
-    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
     monkeypatch.setenv("HUE_BRIDGE_IP", "127.0.0.1")
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
 
@@ -76,12 +76,12 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
             hue_skills = Skills(example_skills)
             workspace = LocalWorkspace(root=rules_path.parent)
             filesystem = Filesystem()
-            agent = CaraAgent(
+            host = cara_host(
                 model,
                 plugins=[workspace, filesystem, hue_skills],
-                runtime_plugins=[prompts],
+                host_plugins=[prompts],
             )
-            await agent.run()
+            await run_channels(host)
             results = [
                 m.text
                 for m in model.requests[-1].messages
@@ -168,9 +168,9 @@ def _room_action_writes(tmp_path, monkeypatch, rule):
             data = []
         else:
             data = inventory[path]
-        return httpx.Response(200, json={"data": data}, request=request)
+        return httpx2.Response(200, json={"data": data}, request=request)
 
-    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
     monkeypatch.setenv("HUE_BRIDGE_IP", "127.0.0.1")
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
     rules_path = tmp_path / "hue.yaml"

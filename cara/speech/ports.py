@@ -30,7 +30,9 @@ class FinalTranscript:
     text: str
 
 
-type RecognitionEvent = SpeechDetected | LikelyTranscript | SpeechResumed | FinalTranscript
+type RecognitionEvent = (
+    SpeechDetected | LikelyTranscript | SpeechResumed | FinalTranscript
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,15 +47,27 @@ class SpeakerRecognizer(Protocol):
 
 class SpeechRecognition(Protocol):
     def recognize(
-        self, audio: AsyncIterator[bytes]
-    ) -> AsyncGenerator[RecognitionEvent]: ...
+        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+    ) -> AsyncGenerator[RecognitionEvent]:
+        """Follow one turn of the user's speech.
+
+        ``previous_reply`` is what Cara said just before, which the user is
+        likely answering.
+        """
+        ...
 
 
 class SpeechSynthesis(Protocol):
     @property
     def output_format(self) -> AudioFormat: ...
 
-    def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]: ...
+    def warm_up(self) -> None:
+        """Get ready to synthesize soon, without waiting for it."""
+        ...
+
+    def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
+        """Speak the phrases as raw PCM in ``output_format``."""
+        ...
 
 
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")

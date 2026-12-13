@@ -1,9 +1,13 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Protocol, cast
 
 from cara.audio import AudioFrame, AudioOverrunError, BufferedAudioInput
-from cara.extensions.wake_word import WakeWord, WakeWordSettings
+from cara.extensions.wake_word import (
+    SwitchableWakeWord,
+    WakeWord,
+    WakeWordSettings,
+)
 from cara.extensions.wake_word.listener import WakeWordListener
 from cara.voice import WakeWordDetection
 
@@ -114,7 +118,9 @@ def test_detects_configured_wake_word_and_applies_audio_cooldown(
     )
     listener = WakeWordListener(
         cast(BufferedAudioInput, buffered_input),
-        settings=WakeWordSettings(wake_word=WakeWord.ALEXA, cooldown=1.5),
+        switchable_wake_word=SwitchableWakeWord(
+            WakeWordSettings(wake_word=WakeWord.ALEXA, cooldown=1.5)
+        ),
     )
 
     detections = asyncio.run(_collect(listener.detections()))
@@ -147,7 +153,7 @@ def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
     )
     listener = WakeWordListener(
         cast(BufferedAudioInput, buffered_input),
-        settings=WakeWordSettings(),
+        switchable_wake_word=SwitchableWakeWord(WakeWordSettings()),
     )
 
     detections = asyncio.run(_collect(listener.detections()))
@@ -171,9 +177,9 @@ def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
             AudioFrame(3, b"user wake word", echo_confidence=0.1),
         ]
     )
-    settings = WakeWordSettings()
     listener = WakeWordListener(
-        cast(BufferedAudioInput, buffered_input), settings=settings
+        cast(BufferedAudioInput, buffered_input),
+        switchable_wake_word=SwitchableWakeWord(WakeWordSettings()),
     )
 
     detections = asyncio.run(_collect(listener.detections()))
@@ -183,6 +189,64 @@ def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
         b"start of phrase",
         b"user wake word",
     ]
+
+
+def test_a_switched_wake_word_takes_over_from_the_next_frame(
+    detector_factory: Callable[..., list[_Detector]],
+    detection_result: _DetectionResult,
+) -> None:
+    created = detector_factory(detection_result)
+    switchable_wake_word = SwitchableWakeWord(WakeWordSettings())
+    friday = WakeWordSettings(wake_word=WakeWord.HEY_FRIDAY)
+    buffered_input = _SwitchingInput(
+        lambda: switchable_wake_word.apply(friday),
+        AudioFrame(0, b"hey mycroft"),
+        AudioFrame(100, b"hey friday"),
+    )
+    listener = WakeWordListener(
+        cast(BufferedAudioInput, buffered_input),
+        switchable_wake_word=switchable_wake_word,
+    )
+
+    detections = asyncio.run(_collect(listener.detections()))
+
+    assert [item.sequence for item in detections] == [0, 100]
+    assert listener.phrase == "hey friday"
+    assert [pcm for pcm, _ in created[0].calls] == [b"hey mycroft"]
+    assert [pcm for pcm, _ in created[-1].calls] == [b"hey friday"]
+
+
+class _SwitchingReader(_Reader):
+    """Switches the wake word before it delivers the second frame."""
+
+    def __init__(
+        self,
+        owner: "_BufferedInput",
+        items: list[AudioFrame | AudioOverrunError],
+        switch: Callable[[], Awaitable[None]],
+    ) -> None:
+        super().__init__(owner, items)
+        self._switch = switch
+        self._delivered = 0
+
+    async def __anext__(self) -> AudioFrame:
+        if self._delivered == 1:
+            await self._switch()
+        self._delivered += 1
+        return await super().__anext__()
+
+
+class _SwitchingInput(_BufferedInput):
+    def __init__(
+        self, switch: Callable[[], Awaitable[None]], *frames: AudioFrame
+    ) -> None:
+        super().__init__(list(frames))
+        self._switch = switch
+
+    async def open_reader(self) -> _Reader:
+        reader = _SwitchingReader(self, self._pending.pop(0), self._switch)
+        self.opened.append(reader)
+        return reader
 
 
 async def _collect(

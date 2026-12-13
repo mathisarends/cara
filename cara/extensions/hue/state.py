@@ -5,37 +5,16 @@ from dataclasses import dataclass, replace
 from time import monotonic
 from uuid import UUID
 
-from hueify import (
-    ConnectionStatus,
-    EntertainmentConfiguration,
-    HueApiResponse,
-    Hueify,
-    Light,
-    Room,
-)
-from hueify.credentials import HueBridgeCredentials
-from hueify.http import HttpClient
-from hueify.models import (
-    EntertainmentConfigurationEvent,
-    HueEvent,
-    LightEvent,
-    ResourceReference,
-    ResourceType,
-    StreamingStatus,
-)
-from pydantic import BaseModel, TypeAdapter
+from hueify import EventOverflowError, Hue
+from hueify.clip import models as m
 
-from .actions import check_response, lookup_key, select_resource
+from .actions import lookup_key, select_resource
 from .rules import Ambient
 
 logger = logging.getLogger(__name__)
 
 _REFRESH_RETRY_SECONDS = 2
-
-
-class _EntertainmentService(BaseModel):
-    id: UUID
-    owner: ResourceReference
+_EVENT_ENVELOPE = {"type", "id", "id_v1", "operation", "creationtime"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,18 +55,13 @@ class _Echoes:
 class HueState:
     """The user's current light settings, with Cara's temporary REST writes tracked separately."""
 
-    def __init__(
-        self,
-        hue_bridge: Hueify,
-        credentials: HueBridgeCredentials,
-        changed: asyncio.Event,
-    ) -> None:
+    def __init__(self, hue_bridge: Hue, changed: asyncio.Event) -> None:
         self._hue_bridge = hue_bridge
-        self._credentials = credentials
         self._changed = changed
-        self._lights: dict[UUID, Light] = {}
-        self._rooms: list[Room] = []
-        self._areas: list[EntertainmentConfiguration] = []
+        self._follower: asyncio.Task[None] | None = None
+        self._lights: dict[UUID, m.Light] = {}
+        self._rooms: list[m.Room] = []
+        self._areas: list[m.EntertainmentConfiguration] = []
         self._area_releases: dict[UUID, int] = {}
         self._service_owners: dict[UUID, UUID] = {}
         self._overlays: dict[UUID, _Overlay] = {}
@@ -95,20 +69,19 @@ class HueState:
         self._ready = False
 
     async def start(self) -> None:
-        self._hue_bridge.on(ResourceType.LIGHT, self._light_changed)
-        self._hue_bridge.on(ResourceType.ROOM, self._topology_changed)
-        self._hue_bridge.on(ResourceType.ENTERTAINMENT, self._topology_changed)
-        self._hue_bridge.on(
-            ResourceType.ENTERTAINMENT_CONFIGURATION, self._area_changed
-        )
-        self._hue_bridge.on_connection_change(self._connection_changed)
-        await self._hue_bridge.start_stream()
+        await self._hue_bridge.events.start()
+        self._follower = asyncio.create_task(self._follow_bridge(), name="hue-state")
+
+    async def close(self) -> None:
+        if self._follower is not None:
+            self._follower.cancel()
+            await asyncio.gather(self._follower, return_exceptions=True)
 
     @property
     def ready(self) -> bool:
         return self._ready
 
-    def light(self, light_id: UUID) -> Light | None:
+    def light(self, light_id: UUID) -> m.Light | None:
         return self._lights.get(light_id)
 
     def targets(self, rules: list[Ambient]) -> set[UUID]:
@@ -141,7 +114,7 @@ class HueState:
 
     def stream_area(
         self, targets: set[UUID], *, current: UUID | None = None
-    ) -> tuple[EntertainmentConfiguration, dict[int, UUID]] | None:
+    ) -> tuple[m.EntertainmentConfiguration, dict[int, UUID]] | None:
         if not targets or not self._ready:
             return None
         if current is None and any(area.is_streaming for area in self._areas):
@@ -166,11 +139,11 @@ class HueState:
                     break
                 service = channel.members[0].service
                 if (
-                    service.rtype == ResourceType.ENTERTAINMENT
+                    service.rtype == m.ResourceType.ENTERTAINMENT
                     and service.rid in self._service_owners
                 ):
                     light_id = owners.get(self._service_owners[service.rid])
-                elif service.rtype == ResourceType.LIGHT and service.rid in targets:
+                elif service.rtype == m.ResourceType.LIGHT and service.rid in targets:
                     light_id = service.rid
                 else:
                     break
@@ -214,10 +187,8 @@ class HueState:
             self._echoes[light_id] = _Echoes()
         self._echoes[light_id].record(now, brightness)
         # A brightness-only write cannot switch a lamp back on in an off-event race.
-        response = await self._hue_bridge.lights.set_state(
-            light_id, brightness=brightness, transition=transition
-        )
-        check_response(response)
+        light = self._hue_bridge.lights.by_id(light_id)
+        await light.set(brightness=brightness, fade=transition)
         if self._overlays.get(light_id) is not overlay:
             return
         if brightness == overlay.baseline:
@@ -230,25 +201,59 @@ class HueState:
         if overlay is not None:
             await self.dim(light_id, overlay.baseline, 0.3)
 
-    async def _connection_changed(self, status: ConnectionStatus) -> None:
-        self._ready = False
-        self._changed.set()
-        if status.connected:
-            await self._refresh()
+    async def _follow_bridge(self) -> None:
+        async with asyncio.TaskGroup() as tasks:
+            mirror: asyncio.Task[None] | None = None
+            async for status in self._hue_bridge.events.watch_connection():
+                self._ready = False
+                self._changed.set()
+                if mirror is not None:
+                    # Changes from before the outage must not overwrite the state
+                    # that the next mirror reads.
+                    mirror.cancel()
+                    await asyncio.wait([mirror])
+                    mirror = None
+                if status.connected:
+                    mirror = tasks.create_task(self._mirror_changes())
 
-    async def _topology_changed(self, event: HueEvent) -> None:
-        await self._refresh()
+    async def _mirror_changes(self) -> None:
+        while True:
+            try:
+                # Subscribe first, so that no change falls between reading and
+                # watching. One watch for all types keeps the bridge's order.
+                async with self._hue_bridge.watch() as changes:
+                    await self._refresh()
+                    async for change in changes:
+                        await self._apply_change(change)
+                return
+            except EventOverflowError:
+                logger.warning("Missed Hue events; reading the light state again")
+
+    async def _apply_change(self, event: m.HueEvent) -> None:
+        try:
+            match event:
+                case m.LightEvent():
+                    await self._light_changed(event)
+                case m.EntertainmentConfigurationEvent():
+                    await self._area_changed(event)
+                case m.RoomEvent() | m.EntertainmentEvent():
+                    await self._refresh()
+        except Exception:
+            # One odd event must not end the loop that follows all the others.
+            logger.exception("Could not apply a Hue %s event", event.type)
+            await self._refresh()
 
     async def _refresh(self) -> None:
         self._ready = False
         self._changed.set()
-        while self._hue_bridge.events.connected:
+        clip = self._hue_bridge.clip
+        while True:
             try:
                 lights, rooms = await asyncio.gather(
-                    self._hue_bridge.lights.list(), self._hue_bridge.rooms.list()
+                    clip.lights.list(), clip.rooms.list()
                 )
-                check_response(lights)
-                check_response(rooms)
+                lights.raise_for_errors()
+                rooms.raise_for_errors()
                 self._lights = {lamp.id: lamp for lamp in lights.data}
                 self._rooms = rooms.data
                 await self._load_areas()
@@ -273,25 +278,26 @@ class HueState:
     async def _load_areas(self) -> None:
         self._areas = []
         self._service_owners.clear()
-        if not self._credentials.hue_client_key:
+        clip = self._hue_bridge.clip
+        if clip.credentials.hue_client_key is None:
             return
         try:
-            areas = await self._hue_bridge.entertainment.list()
-            check_response(areas)
+            areas = await clip.entertainment.list()
+            areas.raise_for_errors()
             if areas.data:
                 # Channel members reference entertainment services, not lamp IDs.
-                adapter = TypeAdapter(HueApiResponse[_EntertainmentService])
-                async with HttpClient(self._credentials) as resources:
-                    services = await resources.get("entertainment", adapter)
-                check_response(services)
+                services = await clip.entertainment_services.list()
+                services.raise_for_errors()
                 self._service_owners = {
-                    service.id: service.owner.rid for service in services.data
+                    service.id: service.owner.rid
+                    for service in services.data
+                    if service.owner is not None
                 }
                 self._areas = areas.data
         except Exception:
             logger.exception("Could not resolve Hue entertainment channels")
 
-    async def _area_changed(self, event: EntertainmentConfigurationEvent) -> None:
+    async def _area_changed(self, event: m.EntertainmentConfigurationEvent) -> None:
         area = next((area for area in self._areas if area.id == event.id), None)
         if area is None or event.channels is not None or event.status is None:
             await self._refresh()
@@ -300,17 +306,17 @@ class HueState:
                 event.active_streamer is not None
                 and area.active_streamer not in (None, event.active_streamer)
             )
-            if event.status == StreamingStatus.INACTIVE or owner_changed:
+            if event.status == m.StreamingStatus.INACTIVE or owner_changed:
                 self._area_releases[area.id] = self.area_releases(area.id) + 1
             area.status = event.status
             if "active_streamer" in event.model_fields_set:
                 area.active_streamer = event.active_streamer
             self._changed.set()
 
-    async def _light_changed(self, event: LightEvent) -> None:
+    async def _light_changed(self, event: m.LightEvent) -> None:
         lamp = self._lights.get(event.id)
-        fields = event.model_dump(exclude_unset=True, exclude={"type", "id", "id_v1"})
-        if lamp is None or not fields:
+        fields = event.model_dump(exclude_unset=True, exclude=_EVENT_ENVELOPE)
+        if lamp is None or not fields or event.operation == "delete":
             await self._refresh()
             return
         if event.on is not None and not event.on.on:
@@ -328,5 +334,5 @@ class HueState:
                 data[key].update(value)
             else:
                 data[key] = value
-        self._lights[event.id] = Light.model_validate(data)
+        self._lights[event.id] = m.Light.model_validate(data)
         self._changed.set()
