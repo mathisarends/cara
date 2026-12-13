@@ -6,9 +6,9 @@ from math import cos, exp, tau
 from time import monotonic
 from uuid import UUID
 
-from hueify import ColorXY, EntertainmentConfiguration, Frame, Hueify, Light, Tick
-from hueify.color import RGB, xy_to_rgb
-from hueify.credentials import load_credentials
+from hueify import Frame, Hue, LightState, Tick
+from hueify.clip import models as m
+from hueify.color import RGB
 
 from .rules import Activity, Ambient
 from .state import HueState
@@ -21,14 +21,9 @@ _HANDSHAKE_TIMEOUT_SECONDS = 2
 
 class AmbientLighting:
     def __init__(self) -> None:
-        credentials = load_credentials()
-        self._hue_bridge = Hueify(
-            credentials.hue_bridge_ip,
-            credentials.hue_app_key,
-            credentials.hue_client_key,
-        )
+        self._hue_bridge = Hue()
         self._changed = asyncio.Event()
-        self._state = HueState(self._hue_bridge, credentials, self._changed)
+        self._state = HueState(self._hue_bridge, self._changed)
         self._settled = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
         self._rules: list[Ambient] = []
@@ -71,6 +66,7 @@ class AmbientLighting:
             if self._worker is not None:
                 self._worker.cancel()
                 await asyncio.gather(self._worker, return_exceptions=True)
+            await self._state.close()
             await self._hue_bridge.close()
 
     def _intensity(self, now: float) -> float:
@@ -186,7 +182,7 @@ class AmbientLighting:
         return palette
 
     async def _stream(
-        self, area: EntertainmentConfiguration, channels: dict[int, UUID]
+        self, area: m.EntertainmentConfiguration, channels: dict[int, UUID]
     ) -> None:
         # Restoration may have yielded to a switch, a new turn or a disconnect.
         if self._state.stream_area(self._state.targets(self._rules)) != (
@@ -195,7 +191,8 @@ class AmbientLighting:
         ):
             return
         releases = self._state.area_releases(area.id)
-        stream = self._hue_bridge.entertainment.stream(area, rate=_FRAME_RATE)
+        streamed_area = self._hue_bridge.entertainment.by_id(area.id)
+        stream = streamed_area.stream(rate=_FRAME_RATE)
         # A dropped UDP handshake must not hold subsequent lifecycle events
         # through all the DTLS retransmissions.
         async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
@@ -216,9 +213,7 @@ class AmbientLighting:
                     break
                 if rendering.done():
                     await rendering
-                    raise RuntimeError(
-                        "Hue entertainment sender stopped"
-                    ) from stream.error
+                    raise RuntimeError("Hue entertainment sender stopped")
                 plan = self._state.stream_area(
                     self._state.targets(self._rules), current=area.id
                 )
@@ -251,33 +246,18 @@ def _brightness(base: float, level: float) -> float:
 
 def _paint(frame: Frame, palette: dict[int, tuple[RGB, float]], level: float) -> None:
     for channel, (color, base) in palette.items():
-        frame.set(channel, color, _brightness(base, level) / 100)
+        frame.set(channel, color, brightness_fraction=_brightness(base, level) / 100)
 
 
-def _stream_color(lamp: Light) -> RGB | None:
+def _stream_color(lamp: m.Light) -> RGB | None:
+    effect = lamp.effects_v2.status if lamp.effects_v2 else None
     # A single RGB value cannot reproduce an active gradient or animated effect.
     if (
         (lamp.dynamics and lamp.dynamics.status == "dynamic_palette")
         or (lamp.gradient and len(lamp.gradient.points) > 1)
         or (lamp.effects and lamp.effects.status not in (None, "no_effect"))
+        or (effect and effect.effect not in (None, "no_effect"))
     ):
         return None
-    temperature = lamp.color_temperature
-    if temperature and temperature.mirek_valid and temperature.mirek:
-        # Planckian locus in CIE xy for the Hue white range (2000-6536 K).
-        k = 1_000_000 / temperature.mirek
-        if k <= 4000:
-            x = -0.2661239e9 / k**3 - 0.2343580e6 / k**2 + 0.8776956e3 / k + 0.179910
-        else:
-            x = -3.0258469e9 / k**3 + 2.1070379e6 / k**2 + 0.2226347e3 / k + 0.240390
-        if k <= 2222:
-            y = -1.1063814 * x**3 - 1.34811020 * x**2 + 2.18555832 * x - 0.20219683
-        elif k <= 4000:
-            y = -0.9549476 * x**3 - 1.37418593 * x**2 + 2.09137015 * x - 0.16748867
-        else:
-            y = 3.081758 * x**3 - 5.8733867 * x**2 + 3.75112997 * x - 0.37001483
-        xy = ColorXY(x=x, y=y)
-        return xy_to_rgb(xy)
-    if lamp.xy is not None:
-        return xy_to_rgb(lamp.xy)
-    return None
+    color = LightState.from_light(lamp).color
+    return color.rgb if color is not None else None
