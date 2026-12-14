@@ -48,6 +48,68 @@ architecture:
   wiring: [cara.settings, cara.settings.*, cara.extensions.*.__main__]
   cross_feature:
     default: deny
+  # Cara starts and reads cara.yml without any extra. An extension's facade loads
+  # what needs its extra on first access.
+  optional_imports:
+    camera:
+      entries: [cara.__main__, cara.settings, cara.extensions.camera]
+      imports: [cv2]
+    hue:
+      entries: [cara.__main__, cara.settings, cara.extensions.hue]
+      imports: [hueify]
+    local-commands:
+      entries: [cara.__main__, cara.settings, cara.extensions.local_commands]
+      imports: [vosk]
+    recordings:
+      entries: [cara.__main__, cara.settings, cara.extensions.voice_recordings]
+      imports: [minio, urllib3]
+    sonos:
+      entries: [cara.__main__, cara.settings, cara.extensions.sonos]
+      imports: [sonosify]
+    speakers:
+      entries: [cara.__main__, cara.settings, cara.extensions.speakers]
+      imports: [sherpa_onnx]
+    spotify:
+      entries: [cara.__main__, cara.settings, cara.extensions.listening_history]
+      imports: [spotifyify]
+    tracing:
+      entries: [cara.__main__, cara.settings, cara.extensions.tracing]
+      imports: [opentelemetry.sdk, opentelemetry.exporter]
+    typesafe:
+      entries: [cara.__main__, cara.settings, cara.llms]
+      imports: [pydantic_ai.models.typesafe, typesafe_sdk]
+  # The library of an extra stays behind the one package that integrates it.
+  importers:
+    cv2:
+      only: [cara.extensions.camera.**]
+      reason: Only the camera extension uses this optional library.
+    hueify:
+      only: [cara.extensions.hue.**]
+      reason: Only the hue extension uses this optional library.
+    vosk:
+      only: [cara.extensions.local_commands.**]
+      reason: Only the local_commands extension uses this optional library.
+    minio:
+      only: [cara.extensions.voice_recordings.**]
+      reason: Only the voice_recordings extension uses this optional library.
+    sonosify:
+      only: [cara.extensions.sonos.**]
+      reason: Only the sonos extension uses this optional library.
+    sherpa_onnx:
+      only: [cara.extensions.speakers.**]
+      reason: Only the speakers extension uses this optional library.
+    spotifyify:
+      only: [cara.extensions.listening_history.**]
+      reason: Only the listening_history extension uses this optional library.
+    opentelemetry.sdk:
+      only: [cara.extensions.tracing.**]
+      reason: Only the tracing extension uses this optional library.
+    opentelemetry.exporter:
+      only: [cara.extensions.tracing.**]
+      reason: Only the tracing extension uses this optional library.
+    pydantic_ai.models.typesafe:
+      only: [cara.llms.**]
+      reason: Only the llms package uses this optional library.
   packages:
     # Outside code uses an extension only through its package facade.
     extension-api:
@@ -143,6 +205,7 @@ rules:
   typing/duplicate-literal-type: hint
   typing/prefer-inline-type-parameters: warning
   typing/literal-duplicates-enum: hint
+  typing/implicit-keyword-contract: warning
   # complexity
   complexity/excess-module-imports: hint
   complexity/excess-private-definitions: hint
@@ -165,8 +228,10 @@ rules:
   idioms/duplicate-narrowing-assert: warning
   idioms/loop-invariant-collection: hint
   idioms/redundant-getattr: warning
+  idioms/conditional-dict-unpacking: warning
   # frameworks
   frameworks/prefer-secret-type: warning
+  frameworks/prefer-pydantic-model: hint
   # tests
   tests/private-access: error
   tests/excess-patches: {severity: warning, max: 3}
@@ -184,3 +249,4 @@ rules:
   tests/inline-cleanup: hint
   # meta
   meta/missing-tool-suppression-reason: warning
+  meta/unused-allowance: hint

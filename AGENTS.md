@@ -21,6 +21,7 @@ An integration that only some homes have, such as Hue or the camera, brings its 
 
 - `cara.settings` must load without any extra. An extension's facade imports only what works without its extra eagerly; library-bound exports load on first access through the facade's `__getattr__`, or the library is imported where the plugin starts using it.
 - The composition root decides: `installed(Extra.X)` for integrations that turn on by themselves, `require_extra(Extra.X, feature)` for ones `cara.yml` turns on. It imports a lazily exported class inside the function that builds it.
+- Smelt checks that startup stays free of extras. A new extra needs an entry under `architecture.optional_imports` with the startup modules that must load without it, and its library an entry under `architecture.importers` with the package that integrates it.
 
 ## Smelt
 
