@@ -54,6 +54,10 @@ To see which context Cara had in each turn, where time goes, and to collect case
 
 ## Voice command plugins
 
+For a new phrase or a shortcut to a particular device, [edit the YAML rules](setup.md#direct-voice-commands). The settings loader merges named overrides with the [bundled rules](../cara/settings/fast_path.yml) and validates them before they reach the voice loop. Each turn takes a snapshot of the active rules. A reload cannot change the actions for a transcript already in progress.
+
+For a new device capability, define a `CommandRule` subclass in the extension with a literal `action` and any additional parameters. Export it without importing the device library. Register its schema in [fast_path.py](../cara/settings/fast_path.py) and install the provider in the composition root. In the provider, select your rule type from `event.rules` and call `rule.templates(event.room_id, target_room_id)` to respect room targeting. Bind only supported operations to known devices.
+
 A host plugin can handle `CollectCommands` to add phrases and a bound `VoiceCommand` to the turn's catalog. Read device names in the background. Collection and matching must have no side effects, since a tentative transcript can change. Each action must target a particular device. Duplicate phrases from different commands are ambiguous and fall through to the conversation. The optional local recognizer and the final transcript matcher use the same catalog.
 
 Use `catalog.add(..., keyterm=...)` to give the recognizer a short name from the current room. Use `catalog.add_variant(...)` only for narrowly defined variants of a complete request. Exact phrases take precedence, including collisions, and the catalog rejects competing variant matches.

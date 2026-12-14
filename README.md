@@ -15,6 +15,8 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “What do you see?”                                            | takes a photo and describes it                |
 | “Remember that I don't like cilantro.”                        | remembers it from now on                      |
 
+Add your own [Hue and Sonos shortcuts](docs/setup.md#direct-voice-commands) under `fast_path.rules` in `~/.cara/cara.yml`. Cara picks up new phrases while she runs.
+
 ## What she can do
 
 - **Talk like a person**: interrupt her, ask a follow-up without the wake word, or change a request while she works on it (“Direct connections only.”).

@@ -7,7 +7,7 @@ from cara.audio import SwitchableOutput
 from cara.situation import RoomSettings
 from cara.voice import CollectCommands, VoiceCommand
 
-from .settings import SonosSettings
+from .settings import SonosRule, SonosSettings
 from .speaker import SonosSpeaker
 
 type _Operation = Callable[[SonosSpeaker], Awaitable[None]]
@@ -31,15 +31,33 @@ class SonosCommands(Plugin):
     @hook(CollectCommands)
     def _contribute(self, event: CollectCommands) -> None:
         if event.room_id is None:
-            name = self._audio_output.selected.name
-        else:
-            room = self._rooms[event.room_id]
-            name = room.music_output
+            self._controls(event, self._audio_output.selected.name, None, "")
+        for room_id, room in self._rooms.items():
+            self._controls(event, room.music_output, room_id, room.name)
+
+    def _controls(
+        self,
+        event: CollectCommands,
+        name: str | None,
+        room_id: str | None,
+        room_name: str,
+    ) -> None:
         if name is None or name not in self._sonos_outputs:
             return
-        for summary, phrases, operation in _CONTROLS:
-            execute = partial(self._run, name, operation)
-            command = VoiceCommand(f"{summary} on Sonos {name}", execute)
+        commands: dict[str, VoiceCommand] = {}
+        for rule in event.rules:
+            if not isinstance(rule, SonosRule):
+                continue
+            templates = rule.templates(event.room_id, room_id)
+            if not templates:
+                continue
+            command = commands.get(rule.action)
+            if command is None:
+                summary, operation = _CONTROLS[rule.action]
+                execute = partial(self._run, name, operation)
+                command = VoiceCommand(f"{summary} on Sonos {name}", execute)
+                commands[rule.action] = command
+            phrases = (p.format(room=room_name) for p in templates)
             event.catalog.add(phrases, command)
 
     async def _run(self, name: str, operation: _Operation) -> None:
@@ -61,27 +79,11 @@ async def _quieter(speaker: SonosSpeaker) -> None:
     await speaker.set_volume(max(volume - 10, 0))
 
 
-_CONTROLS = (
-    (
-        "pause music",
-        ("Pause", "Musik pausieren", "Spotify pausieren", "Pausiere Spotify"),
-        SonosSpeaker.pause_music,
-    ),
-    (
-        "resume music",
-        ("Weiter", "Musik weiter", "Spiel weiter", "Spotify weiter", "Spotify an"),
-        SonosSpeaker.play_music,
-    ),
-    (
-        "next track",
-        ("Nächster Song", "Nächster Titel", "Nächstes Lied"),
-        SonosSpeaker.next_track,
-    ),
-    (
-        "stop music",
-        ("Stopp", "Musik aus", "Spotify aus"),
-        SonosSpeaker.stop_music,
-    ),
-    ("raise volume", ("Lauter", "Lauter?", "Musik lauter"), _louder),
-    ("lower volume", ("Leiser", "Leiser?", "Leise", "Musik leiser"), _quieter),
-)
+_CONTROLS = {
+    "sonos.pause": ("pause music", SonosSpeaker.pause_music),
+    "sonos.resume": ("resume music", SonosSpeaker.play_music),
+    "sonos.next": ("next track", SonosSpeaker.next_track),
+    "sonos.stop": ("stop music", SonosSpeaker.stop_music),
+    "sonos.louder": ("raise volume", _louder),
+    "sonos.quieter": ("lower volume", _quieter),
+}

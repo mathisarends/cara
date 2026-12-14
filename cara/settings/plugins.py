@@ -17,8 +17,9 @@ _INSTRUCTIONS = (
     "cara.yml in your workspace holds your settings. Change it only when the "
     "user asks. Every change you make to it with the file tools is checked: an "
     "invalid one is undone, and the error says which rule it broke. The "
-    "wake_word section applies at once; other sections apply after Cara "
-    "restarts."
+    "wake_word section and rules for active fast_path plugins apply live. "
+    "Changes to device routing, plugin activation and the local recognition "
+    "model apply after Cara restarts."
 )
 _POLL_INTERVAL_SECONDS = 2.0
 

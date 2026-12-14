@@ -22,17 +22,10 @@ from cara.llms import LlmSettings
 from cara.situation import RoomLabel, RoomSettings
 from cara.speech import VoiceEffect
 from cara.threads import ThreadSettings
-from cara.voice import TurnTakingSettings
+from cara.voice import CommandRule, TurnTakingSettings
 
 from .audio import AudioSettings
-
-
-class FastPathSettings(BaseModel):
-    """Direct voice commands, optionally recognized on this host."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    vosk_model: Path | None = None
+from .fast_path import FastPathSettings
 
 
 class CaraSettings(BaseModel):
@@ -73,6 +66,17 @@ class CaraSettings(BaseModel):
         default_factory=VoiceRecordingSettings
     )
     tracing: TracingSettings = Field(default_factory=TracingSettings)
+
+    @property
+    def command_rules(self) -> tuple[CommandRule, ...]:
+        return self.fast_path.enabled_rules() if self.fast_path is not None else ()
+
+    @model_validator(mode="after")
+    def _check_command_rooms(self) -> Self:
+        for rule in self.command_rules:
+            if rule.room is not None and rule.room not in self.rooms:
+                raise ValueError(f"Unknown fast_path room {rule.room!r}")
+        return self
 
     @model_validator(mode="after")
     def _check_quick_models(self) -> Self:

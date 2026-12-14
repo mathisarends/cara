@@ -1,10 +1,12 @@
 from typing import TYPE_CHECKING
 
+from .voice import HueLightsRule, HueSceneRule
+
 if TYPE_CHECKING:
     from .commands import HueCommands
     from .plugin import HueActivity
 
-__all__ = ["HueActivity", "HueCommands"]
+__all__ = ["HueActivity", "HueCommands", "HueLightsRule", "HueSceneRule"]
 
 
 def __getattr__(name: str) -> object:

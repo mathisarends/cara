@@ -18,23 +18,28 @@ from sonosify import SonosClient
 
 from cara import LiveThread
 from cara.audio import AudioFrame, BufferedAudioInput, SwitchableOutput
+from cara.composition.devices import build_device_routing
 from cara.extensions.hue import HueCommands
 from cara.extensions.sonos import SonosCommands, SonosSettings, SonosSpeaker
+from cara.settings import CaraSettings, SettingsError, load_settings
 from cara.situation import RoomSettings
 from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 from cara.voice import (
     ActivationKind,
     CollectCommands,
     CommandCatalog,
+    CommandRule,
     SpokenConversation,
     VoiceCommand,
     spoken,
 )
 
 
-async def _catalog(scope: Scope, room_id: str) -> CommandCatalog:
+async def _catalog(
+    scope: Scope, room_id: str | None, rules: tuple[CommandRule, ...]
+) -> CommandCatalog:
     catalog = CommandCatalog()
-    event = CollectCommands(room_id, catalog)
+    event = CollectCommands(room_id, catalog, rules)
     await scope.dispatch(event)
     return catalog
 
@@ -56,7 +61,8 @@ def test_ambiguous_commands_are_never_resolved_by_plugin_order():
     assert commands.match("Leselicht und Musik") is None
 
 
-def test_hue_scenes_are_bound_to_the_room_and_commands_only_write(monkeypatch):
+@pytest.fixture
+def hue_bridge(monkeypatch):
     monkeypatch.setenv("HUE_BRIDGE_IP", "192.0.2.1")
     monkeypatch.setenv("HUE_APP_KEY", "a" * 32)
     rooms, scenes = [], []
@@ -105,17 +111,23 @@ def test_hue_scenes_are_bound_to_the_room_and_commands_only_write(monkeypatch):
         return httpx2.Response(200, json={"data": data}, request=request)
 
     monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+    return discovered, requests
+
+
+def test_hue_scenes_are_bound_to_the_room_and_commands_only_write(hue_bridge):
+    discovered, requests = hue_bridge
+    settings = CaraSettings()
 
     async def run():
-        settings = {
+        rooms = {
             "office": RoomSettings(name="Arbeitszimmer", hue_room="Office"),
             "hall": RoomSettings(name="Flur", hue_room="Hall"),
         }
-        hue = HueCommands(settings)
+        hue = HueCommands(rooms)
         async with asyncio.timeout(3), Scope() as scope:
             await scope.install([hue], strict=True)
             await discovered.wait()
-            catalog = await _catalog(scope, "office")
+            catalog = await _catalog(scope, "office", settings.command_rules)
             scene = catalog.match("Aktiviere die Szene Palm Beach!")
             hallway = catalog.match("Szene Palm Beach im Flur.")
             off = catalog.match("Mach bitte das Licht im Arbeitszimmer aus.")
@@ -145,12 +157,122 @@ def test_hue_scenes_are_bound_to_the_room_and_commands_only_write(monkeypatch):
     asyncio.run(run())
 
 
+def test_yaml_can_replace_scene_grammar_and_pin_an_alias_to_another_room(
+    tmp_path, hue_bridge
+):
+    discovered, requests = hue_bridge
+    path = tmp_path / "cara.yml"
+    path.write_text(
+        """\
+rooms:
+  office: {name: Office, hue_room: Office, microphones: [local], speech_output: local}
+  hall: {name: Hall, hue_room: Hall}
+fast_path:
+  use_defaults: false
+  rules:
+    mood:
+      action: hue.scene
+      phrases: ["Mood {scene}", "Set {scene} in the {room}"]
+    welcome:
+      action: hue.scene
+      room: hall
+      scene: Palm Beach
+      phrases: [Welcome home]
+    dark:
+      action: hue.off
+      phrases: ["Lights out in the {room}"]
+""",
+        encoding="utf-8",
+    )
+    settings = load_settings(path)
+
+    async def run():
+        hue = HueCommands(settings.rooms)
+        async with asyncio.timeout(3), Scope() as scope:
+            await scope.install([hue], strict=True)
+            await discovered.wait()
+            catalog = await _catalog(scope, "office", settings.command_rules)
+            assert catalog.keyterms == ("Mood Palm Beach", "Mood Stadtregen")
+            assert catalog.match("Szene Stadtregen") is None
+            assert catalog.match("Szene Start Regen") is None
+            assert catalog.match("Licht an") is None
+            assert catalog.match("Mood Start Regen") is not None
+            welcome = catalog.match("Welcome home")
+            assert welcome is not None
+            assert catalog.match("Set Palm Beach in the Hall") is welcome
+            office_scene = catalog.match("Mood Palm Beach")
+            assert office_scene is not None
+            assert office_scene is not welcome
+            off = catalog.match("Lights out in the Hall")
+            assert off is not None
+            await welcome.execute()
+            await off.execute()
+        assert requests[-2:] == [
+            ("PUT", f"scene/{UUID(int=22)}"),
+            ("PUT", f"grouped_light/{UUID(int=12)}"),
+        ]
+
+    asyncio.run(run())
+
+
+def test_live_shortcuts_replace_extend_and_remove_defaults_between_turns(tmp_path):
+    path = tmp_path / "cara.yml"
+    audio = """\
+audio:
+  default: music
+  outputs:
+    - {type: sonos, name: music, ip_address: 192.0.2.2}
+"""
+    path.write_text(audio, encoding="utf-8")
+    settings = load_settings(path)
+    devices = build_device_routing(tmp_path, settings)
+    shortcuts = """\
+fast_path:
+  rules:
+    pause: {action: sonos.pause, phrases: [Hold the music]}
+    skip: {action: sonos.next, phrases: [Skip this]}
+    stop: null
+"""
+
+    async def edit(rules: str) -> None:
+        async with devices.settings_file.edit():
+            path.write_text(audio + rules, encoding="utf-8")
+
+    async def run():
+        commands = SonosCommands(devices.output, settings.rooms)
+        async with asyncio.timeout(3), Scope() as scope:
+            await scope.install([commands], strict=True)
+            previous = await _catalog(scope, None, devices.command_rules())
+            await edit(shortcuts)
+            current = await _catalog(scope, None, devices.command_rules())
+            assert previous.match("Pause") is not None
+            assert previous.match("Hold the music") is None
+            assert current.match("Pause") is None
+            assert current.match("Hold the music") is not None
+            assert current.match("Stopp") is None
+            skip = current.match("Skip this")
+            assert skip is not None
+            assert current.match("Nächster Song") is skip
+            invalid = shortcuts.replace("sonos.next", "sonos.typo")
+            with pytest.raises(SettingsError, match=r"sonos\.typo"):
+                await edit(invalid)
+            restored = await _catalog(scope, None, devices.command_rules())
+            assert restored.phrases == current.phrases
+            await edit("fast_path: null\n")
+            disabled = await _catalog(scope, None, devices.command_rules())
+            assert disabled.phrases == ()
+
+    asyncio.run(run())
+
+
 def test_music_uses_the_rooms_sonos_without_moving_speech():
+    settings = CaraSettings()
+
     async def run():
         sonos_client = create_autospec(SonosClient, instance=True)
         sonos_client.get_volume.return_value = 57
-        settings = SonosSettings(name="music", ip_address="192.0.2.2")
-        music = SonosSpeaker(settings, sonos_client)
+        speaker_settings = SonosSettings(name="music", ip_address="192.0.2.2")
+        music = SonosSpeaker(speaker_settings, sonos_client)
         speech = RecordingAudioOutput("desk")
         outputs = SwitchableOutput([speech, music], "desk")
         rooms = {
@@ -158,7 +280,7 @@ def test_music_uses_the_rooms_sonos_without_moving_speech():
             "hall": RoomSettings(name="Hall"),
         }
         commands = SonosCommands(outputs, rooms)
-        voice = SpokenConversation(1)
+        voice = SpokenConversation(1, command_rules=lambda: settings.command_rules)
         model = ScriptedModel([])
         agent = Agent(model=model)
         thread = LiveThread(agent)
@@ -181,8 +303,8 @@ def test_music_uses_the_rooms_sonos_without_moving_speech():
             audio = backend.output_audio()
             assert await anext(audio) == spoken.BackendAudioEnd(turn)
             assert model.requests == []
-            office = await _catalog(scope, "office")
-            hall = await _catalog(scope, "hall")
+            office = await _catalog(scope, "office", settings.command_rules)
+            hall = await _catalog(scope, "hall", settings.command_rules)
             assert hall.match("Pause") is None
             louder = office.match("Lauter!")
             skip = office.match("Nächster Song")

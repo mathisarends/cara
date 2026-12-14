@@ -8,9 +8,10 @@ from hueify import Hue, MissingCredentialsError, Room, Scene
 from pydantic import ValidationError
 
 from cara.situation import RoomSettings
-from cara.voice import CollectCommands, CommandCatalog, VoiceCommand
+from cara.voice import CollectCommands, VoiceCommand
 
 from .actions import lookup_key, select_resource
+from .voice import HueLightsRule, HueSceneRule
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +46,17 @@ class HueCommands(Plugin):
     def _contribute(self, event: CollectCommands) -> None:
         for room_id, target in self._targets.items():
             name = self._rooms[room_id].name
-            locations = [f" im {name}", f" in der {name}"]
-            if room_id == event.room_id:
-                locations.append("")
-            _lights(event.catalog, target, name, locations)
+            lights = {
+                "hue.on": VoiceCommand(f"turn lights on in {name}", target.on),
+                "hue.off": VoiceCommand(f"turn lights off in {name}", target.off),
+            }
+            for rule in event.rules:
+                if isinstance(rule, HueLightsRule):
+                    templates = rule.templates(event.room_id, room_id)
+                    phrases = (p.format(room=name) for p in templates)
+                    event.catalog.add(phrases, lights[rule.action])
             for scene in self._scenes.get(room_id, []):
-                _scene(event.catalog, scene, name, locations)
+                _scene(event, scene, room_id, name)
 
     async def _refresh(self, hue_bridge: Hue) -> None:
         while True:
@@ -84,46 +90,45 @@ class HueCommands(Plugin):
         self._scenes = scenes
 
 
-def _lights(
-    catalog: CommandCatalog, target: Room, name: str, locations: list[str]
-) -> None:
-    for word, action, summary in (("an", target.on, "on"), ("aus", target.off, "off")):
-        command = VoiceCommand(f"turn lights {summary} in {name}", action)
-        for location in locations:
-            light = f"Licht{location} {word}"
-            phrases = (
-                light,
-                f"Mach {light}",
-                f"Mach das {light}",
-                f"Mach bitte das {light}",
-                f"Schalte das {light}",
-                f"Licht {word}{location}",
-            )
-            catalog.add(phrases, command)
-
-
-def _scene(
-    catalog: CommandCatalog, scene: Scene, name: str, locations: list[str]
-) -> None:
+def _scene(event: CollectCommands, scene: Scene, room_id: str, name: str) -> None:
+    if not scene.name:
+        return
     command = VoiceCommand(f"activate scene {scene.name} in {name}", scene.activate)
-    for location in locations:
-        phrase = f"Szene {scene.name}{location}"
-        phrases = (phrase, f"Aktiviere {phrase}", f"Aktiviere die {phrase}")
-        catalog.add(phrases, command, keyterm=phrase if not location else None)
-    if "" in locations and scene.name:
-        spelling = "".join(scene.name.lower().split())
-        variant = partial(_scene_variant, spelling, command)
-        catalog.add_variant(variant)
+    for rule in event.rules:
+        if not isinstance(rule, HueSceneRule):
+            continue
+        if rule.scene is not None and rule.scene.casefold() != scene.name.casefold():
+            continue
+        templates = rule.templates(event.room_id, room_id)
+        phrases = (p.format(room=name, scene=scene.name) for p in templates)
+        keyterm = None
+        if room_id == event.room_id and rule.scene is None:
+            keyterm = _scene_hint(event, templates, scene.name, command)
+        event.catalog.add(phrases, command, keyterm=keyterm)
+
+
+def _scene_hint(
+    event: CollectCommands, templates: tuple[str, ...], name: str, command: VoiceCommand
+) -> str | None:
+    # Use the first unqualified template for recognition in this room.
+    hint = next((p for p in templates if "{room}" not in p), None)
+    if hint is None:
+        return None
+    prefix = hint.removesuffix("{scene}").strip().lower()
+    if prefix and hint.endswith("{scene}"):
+        spelling = "".join(name.lower().split())
+        variant = partial(_scene_variant, prefix, spelling, command)
+        event.catalog.add_variant(variant)
+    return hint.format(scene=name)
 
 
 def _scene_variant(
-    spelling: str, command: VoiceCommand, transcript: str
+    prefix: str, spelling: str, command: VoiceCommand, transcript: str
 ) -> VoiceCommand | None:
-    # Keep the explicit scene prefix. STT may join or split a compound and
-    # substitute one sound, e.g. "Szene Start Regen" for "Szene Stadtregen".
-    if not transcript.startswith("szene"):
+    # Allow spelling variations only in the scene name, never in the request.
+    if not transcript.startswith(prefix):
         return None
-    heard = "".join(transcript.removeprefix("szene").split())
+    heard = "".join(transcript.removeprefix(prefix).split())
     if not heard.isalpha() or len(heard) != len(spelling):
         return None
     if heard == spelling:

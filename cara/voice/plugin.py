@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from harnessed import Plugin, PluginScope, hook, needs, observes, tool
 from harnessed.models import UserMessage
 from harnessed.tools import ToolError
@@ -9,7 +11,7 @@ from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESI
 
 from .acknowledgement import ACKNOWLEDGE
 from .activation import ProactivePromptActivations
-from .fast_path import COMMAND_RECOGNITION, CollectCommands, CommandCatalog
+from .fast_path import COMMAND_RECOGNITION, CollectCommands, CommandCatalog, CommandRule
 from .hooks import (
     CollectVoiceInputs,
     InterruptionNotice,
@@ -58,10 +60,12 @@ class SpokenConversation(Plugin):
         speech_start_timeout_seconds: float,
         *,
         early_response: EarlyResponse = EarlyResponse.OFF,
+        command_rules: Callable[[], tuple[CommandRule, ...]] = tuple,
     ) -> None:
         super().__init__()
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._early_response = early_response
+        self._command_rules = command_rules
 
     async def setup(self, scope: PluginScope) -> None:
         backend = SpokenTurns(
@@ -83,7 +87,8 @@ class SpokenConversation(Plugin):
 
     async def _commands_for(self, room_id: str | None) -> CommandCatalog:
         catalog = CommandCatalog()
-        event = CollectCommands(room_id, catalog)
+        rules = self._command_rules()
+        event = CollectCommands(room_id, catalog, rules)
         await self.scope.dispatch(event)
         return catalog
 

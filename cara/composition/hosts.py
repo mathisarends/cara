@@ -84,6 +84,7 @@ def create_host() -> Host:
         SpokenConversation(
             turn_taking.speech_start_timeout_seconds,
             early_response=turn_taking.early_response,
+            command_rules=devices.command_rules,
         ),
         WakeWordActivation(devices.wake_word),
         # Applies changes to cara.yml made outside Cara, such as in an editor.

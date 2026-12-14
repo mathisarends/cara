@@ -10,6 +10,7 @@ from .fast_path import (
     COMMAND_RECOGNITION,
     CollectCommands,
     CommandCatalog,
+    CommandRule,
     VoiceCommand,
 )
 from .hooks import (
@@ -95,6 +96,7 @@ __all__ = [
     "CollectCommands",
     "CollectVoiceInputs",
     "CommandCatalog",
+    "CommandRule",
     "EarlyResponse",
     "InterruptionNotice",
     "ListenActivation",
