@@ -47,12 +47,17 @@ class SpeakerRecognizer(Protocol):
 
 class SpeechRecognition(Protocol):
     def recognize(
-        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        previous_reply: str | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         """Follow one turn of the user's speech.
 
         ``previous_reply`` is what Cara said just before, which the user is
         likely answering.
+        ``keyterms`` are device names and phrases specific to this turn.
         """
         ...
 
@@ -73,7 +78,7 @@ class SpeechSynthesis(Protocol):
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
 SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
-STREAMING_STT_FACTORY = Key[Callable[[int], StreamingSpeechToText]](
+STREAMING_STT_FACTORY = Key[Callable[[int, tuple[str, ...]], StreamingSpeechToText]](
     "cara.speech.streaming_stt_factory"
 )
 INCREMENTAL_TTS_FACTORY = Key[Callable[[int], IncrementalTextToSpeech]](

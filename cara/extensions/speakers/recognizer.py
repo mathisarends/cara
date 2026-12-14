@@ -7,8 +7,7 @@ from threading import Lock
 
 import numpy as np
 
-from cara.speech import SpeakerMatch
-from cara.speech.silero import SileroVoiceActivityDetector
+from cara.speech import SileroVoiceActivityDetector, SpeakerMatch
 
 MODEL_FILENAME = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
 DATABASE_FILENAME = "voices.sqlite3"

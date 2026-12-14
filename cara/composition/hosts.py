@@ -36,6 +36,7 @@ from cara.voice import SpokenConversation, VoiceTurns
 from .automations import build_automation_plugins
 from .conversations import build_conversations, build_workspace
 from .devices import build_device_routing, microphone_for
+from .fast_path import command_plugins
 from .plugins import present_plugins
 
 
@@ -75,6 +76,7 @@ def create_host() -> Host:
         _hue_activity(root / "hue.yaml"),
         _deepgram(settings),
         _speech_recognition(settings),
+        *command_plugins(root, settings, devices.output),
         TextToSpeech(voice_effect=settings.voice_effect),
         _acknowledgements(settings, workspace.model),
         _speaker_identification(root / "speakers"),
@@ -82,6 +84,7 @@ def create_host() -> Host:
         SpokenConversation(
             turn_taking.speech_start_timeout_seconds,
             early_response=turn_taking.early_response,
+            command_rules=devices.command_rules,
         ),
         WakeWordActivation(devices.wake_word),
         # Applies changes to cara.yml made outside Cara, such as in an editor.

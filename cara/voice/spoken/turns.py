@@ -38,6 +38,12 @@ from cara.voice.acknowledgement import (
     acknowledged_phrases,
 )
 from cara.voice.activation import ActivationKind
+from cara.voice.fast_path import (
+    CommandCatalog,
+    CommandRecognition,
+    CommandSource,
+    VoiceCommand,
+)
 from cara.voice.hooks import SpokenReply, interruption_notice
 from cara.voice.recording import (
     RecordedConversation,
@@ -45,6 +51,9 @@ from cara.voice.recording import (
     VoiceRecorder,
 )
 from cara.voice.tracing import (
+    VOICE_COMMAND,
+    VOICE_COMMAND_FAILED,
+    VOICE_COMMAND_MS,
     record_acknowledgement,
     record_heard,
     record_thread,
@@ -62,6 +71,8 @@ from .timeline import SpeechTimeline
 from .turn_recording import TurnRecording
 
 logger = logging.getLogger(__name__)
+
+_COMMAND_TIMEOUT_SECONDS = 4
 
 type NoticeInterruption = Callable[[SpokenReply], Awaitable[UserMessage | None]]
 
@@ -83,6 +94,7 @@ class _Reply:
     acknowledgement: asyncio.Task[str | None] | None
     # A tentative answer, when it was started before the end of the turn.
     answer: AsyncGenerator[StreamItem[None]] | None
+    command: VoiceCommand | None = None
 
 
 class SpokenTurns(VoiceBackend):
@@ -97,6 +109,8 @@ class SpokenTurns(VoiceBackend):
         speaker_recognizer: SpeakerRecognizer | None = None,
         acknowledge: Acknowledge | None = None,
         early_response: EarlyResponse = EarlyResponse.OFF,
+        commands_for: CommandSource | None = None,
+        command_recognition: CommandRecognition | None = None,
         recorder: VoiceRecorder | None = None,
         notice_interruption: NoticeInterruption = interruption_notice,
     ) -> None:
@@ -105,6 +119,8 @@ class SpokenTurns(VoiceBackend):
         self._speaker_recognizer = speaker_recognizer
         self._acknowledge = acknowledge
         self._early_response = early_response
+        self._commands_for = commands_for
+        self._command_recognition = command_recognition
         self._recorder = recorder
         self._notice_interruption = notice_interruption
         self._conversation: RecordedConversation | None = None
@@ -271,22 +287,37 @@ class SpokenTurns(VoiceBackend):
         )
         transcript: str | None = None
         early_reply = None
+        commands = CommandCatalog()
         if self._early_response is not EarlyResponse.OFF:
             speculate = self._early_response is EarlyResponse.SPECULATE
 
             async def prepare_early(transcript: str) -> _Reply:
                 return await self._prepare(
-                    turn, transcript, sample, barge_in, speculate=speculate
+                    turn, transcript, sample, barge_in, commands, speculate=speculate
                 )
 
             early_reply = _EarlyReply(prepare_early, self._discard)
         try:
+            # Interruptions steer the running turn. In particular, "Stopp" during
+            # Cara's reply must not unexpectedly stop music in the room.
+            transcriber = self._transcriber
+            if not barge_in and self._commands_for is not None:
+                try:
+                    commands = await self._commands_for(self._room_id)
+                    if self._command_recognition is not None and commands.phrases:
+                        transcriber = self._command_recognition(commands, transcriber)
+                except Exception:
+                    # A provider failed before any action or audio consumption.
+                    logger.exception("Could not prepare voice commands")
+                    commands = CommandCatalog()
             transcript = await self._transcribe(
                 turn,
                 microphone,
                 sample,
                 recording,
                 early_reply,
+                transcriber=transcriber,
+                keyterms=commands.keyterms,
                 previous_reply=previous_reply,
             )
             if recording is not None:
@@ -304,7 +335,7 @@ class SpokenTurns(VoiceBackend):
                 )
             if reply is None:
                 reply = await self._prepare(
-                    turn, transcript, sample, barge_in, speculate=False
+                    turn, transcript, sample, barge_in, commands, speculate=False
                 )
             self._events.put_nowait(models.TranscriptCompleted(turn, reply.speaker))
             speaker_name = reply.speaker.name if reply.speaker is not None else None
@@ -314,6 +345,11 @@ class SpokenTurns(VoiceBackend):
             else:
                 logger.info('Heard: "%s"', transcript)
             self._last_request_origin = reply.request_origin
+            if reply.command is not None:
+                await self._execute_command(
+                    turn, reply, reply.command, started, turn_span
+                )
+                return
             answer = reply.answer
             if answer is None:
                 answer = await self._begin_answer(reply)
@@ -354,6 +390,7 @@ class SpokenTurns(VoiceBackend):
         transcript: str,
         sample: bytearray | None,
         barge_in: bool,
+        commands: CommandCatalog,
         *,
         speculate: bool,
     ) -> _Reply:
@@ -366,6 +403,10 @@ class SpokenTurns(VoiceBackend):
         speaker = await self._identify(turn, sample)
         name = speaker.name if speaker is not None else None
         request_origin = _RequestOrigin(self._room_id, name)
+        if command := commands.match(transcript):
+            return _Reply(
+                transcript, speaker, request_origin, False, None, None, command
+            )
         # A withdrawn tentative answer may have ended the turn the user spoke over.
         steering = (
             barge_in
@@ -395,6 +436,44 @@ class SpokenTurns(VoiceBackend):
         return _Reply(
             transcript, speaker, request_origin, steering, acknowledgement, answer
         )
+
+    async def _execute_command(
+        self,
+        turn: TurnRef,
+        reply: _Reply,
+        command: VoiceCommand,
+        started: float,
+        turn_span: Span,
+    ) -> None:
+        token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
+        try:
+            await self._live_thread.stop()
+            turn_span.set_attribute(VOICE_COMMAND, command.summary)
+            try:
+                async with asyncio.timeout(_COMMAND_TIMEOUT_SECONDS):
+                    await command.execute()
+            except Exception:
+                # A timeout can follow a successful write. Never replay a skip
+                # or a volume change through the agent after attempting it.
+                logger.exception("Voice command failed: %s", command.summary)
+                summary = f"Could not confirm execution of {command.summary}."
+                failed = True
+            else:
+                summary = f"Completed {command.summary}."
+                failed = False
+            turn_span.set_attribute(VOICE_COMMAND_FAILED, failed)
+            turn_span.set_attribute(VOICE_COMMAND_MS, round(elapsed_ms(started)))
+            await self._live_thread.record_command(reply.transcript, summary)
+            self._note_thread(turn_span)
+            if failed:
+                message = "Ich konnte die Aktion nicht bestätigen."
+                async with aclosing(_announcement_text(message)) as phrases:
+                    await self._output.speak(turn, phrases, started, turn_span)
+            else:
+                end = models.BackendAudioEnd(turn)
+                await self._audio.put(end)
+        finally:
+            VOICE_ORIGIN.reset(token)
 
     @traced
     async def _identify(
@@ -492,10 +571,14 @@ class SpokenTurns(VoiceBackend):
         recording: TurnRecording | None,
         early_reply: "_EarlyReply | None",
         *,
+        transcriber: SpeechRecognition,
+        keyterms: tuple[str, ...],
         previous_reply: str | None,
     ) -> str:
         audio = _microphone_frames(microphone, sample, recording)
-        stream = self._transcriber.recognize(audio, previous_reply=previous_reply)
+        stream = transcriber.recognize(
+            audio, previous_reply=previous_reply, keyterms=keyterms
+        )
         heard_speech = False
         deadline = asyncio.timeout(self._speech_start_timeout_seconds)
         async with aclosing(audio), aclosing(stream):

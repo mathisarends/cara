@@ -125,6 +125,27 @@ audio:
 #   # python -c "import secrets; print(secrets.token_urlsafe(32))"
 #   tokens:
 #     buero: replace-with-a-long-random-token
+# Direct voice shortcuts. Edit rules while Cara runs. Set fast_path: null
+# to disable them, or use_defaults: false to start with just your rules.
+fast_path:
+  use_defaults: true
+  # German defaults live in cara/settings/fast_path.yml. A new rule name
+  # adds a shortcut. Reuse a name to replace it, or set it to null to remove it.
+  # rules:
+  #   movie_time:
+  #     action: hue.scene
+  #     scene: Cinema
+  #     phrases: [Movie time, Filmabend]
+  #     # room: living_room  # A room ID. Omit to use the microphone's room.
+  #   moods:
+  #     action: hue.scene
+  #     phrases: ["Mood {scene}", "Set {scene} in the {room}"]
+  #   hold_music:
+  #     action: sonos.pause
+  #     phrases: [Hold the music, Musik anhalten]
+  #   stop: null
+  # Optional local recognition needs the local-commands extra and model.
+  # vosk_model: models/vosk-model-small-de-0.15
 turn_taking:
   # What Cara does once you have likely finished speaking, before it is
   # certain. off waits for the certain end of your turn. prepare identifies

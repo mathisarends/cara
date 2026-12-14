@@ -12,6 +12,9 @@ from cara.voice import (
     VOICE_ACKNOWLEDGEMENT_MS,
     VOICE_ACKNOWLEDGEMENT_OUTCOME,
     VOICE_ASSISTANT_AUDIO,
+    VOICE_COMMAND,
+    VOICE_COMMAND_FAILED,
+    VOICE_COMMAND_MS,
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_AUDIO_MS,
     VOICE_FIRST_TEXT_MS,
@@ -195,6 +198,11 @@ class VoiceTurnRecord(BaseModel):
     duration_ms: int | None
     speaker: str | None = Field(default=None, validation_alias=VOICE_SPEAKER)
     transcript: str | None = Field(default=None, validation_alias=VOICE_TRANSCRIPT)
+    command: str | None = Field(default=None, validation_alias=VOICE_COMMAND)
+    command_failed: bool | None = Field(
+        default=None, validation_alias=VOICE_COMMAND_FAILED
+    )
+    command_ms: int | None = Field(default=None, validation_alias=VOICE_COMMAND_MS)
     user_audio: str | None = Field(default=None, validation_alias=VOICE_USER_AUDIO)
     spoken_text: str | None = Field(default=None, validation_alias=VOICE_SPOKEN_TEXT)
     assistant_audio: str | None = Field(

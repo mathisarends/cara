@@ -136,6 +136,19 @@ class LiveThread:
             self._tools_released.set()
             raise
 
+    async def record_command(self, request: str, summary: str) -> None:
+        """Keep a direct action in its speaker's history without running a model."""
+        self._expect(ThreadState.IDLE, "record a command")
+        session = await self._session_for_origin()
+        message = UserMessage(request, origin=InputOrigin.USER)
+        result = UserMessage(
+            f"Cara handled the preceding voice command directly. {summary} "
+            "Do not repeat the action.",
+            origin=InputOrigin.APPLICATION,
+        )
+        await session.append_message(message)
+        await session.append_message(result)
+
     def acknowledged(self, text: str) -> None:
         """Note that the user heard ``text`` while the running turn works.
 

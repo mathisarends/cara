@@ -1,0 +1,72 @@
+# Built-in German shortcuts. Override any entry by name in cara.yml under
+# fast_path.rules, or set it to null to remove it. Names are independent of actions.
+lights_on:
+  action: hue.on
+  phrases:
+    - Licht an
+    - Mach Licht an
+    - Mach das Licht an
+    - Mach bitte das Licht an
+    - Schalte das Licht an
+    - Licht im {room} an
+    - Mach Licht im {room} an
+    - Mach das Licht im {room} an
+    - Mach bitte das Licht im {room} an
+    - Schalte das Licht im {room} an
+    - Licht an im {room}
+    - Licht in der {room} an
+    - Mach Licht in der {room} an
+    - Mach das Licht in der {room} an
+    - Mach bitte das Licht in der {room} an
+    - Schalte das Licht in der {room} an
+    - Licht an in der {room}
+lights_off:
+  action: hue.off
+  phrases:
+    - Licht aus
+    - Mach Licht aus
+    - Mach das Licht aus
+    - Mach bitte das Licht aus
+    - Schalte das Licht aus
+    - Licht im {room} aus
+    - Mach Licht im {room} aus
+    - Mach das Licht im {room} aus
+    - Mach bitte das Licht im {room} aus
+    - Schalte das Licht im {room} aus
+    - Licht aus im {room}
+    - Licht in der {room} aus
+    - Mach Licht in der {room} aus
+    - Mach das Licht in der {room} aus
+    - Mach bitte das Licht in der {room} aus
+    - Schalte das Licht in der {room} aus
+    - Licht aus in der {room}
+scene:
+  action: hue.scene
+  phrases:
+    - Szene {scene}
+    - Aktiviere Szene {scene}
+    - Aktiviere die Szene {scene}
+    - Szene {scene} im {room}
+    - Aktiviere Szene {scene} im {room}
+    - Aktiviere die Szene {scene} im {room}
+    - Szene {scene} in der {room}
+    - Aktiviere Szene {scene} in der {room}
+    - Aktiviere die Szene {scene} in der {room}
+pause:
+  action: sonos.pause
+  phrases: [Pause, Musik pausieren, Spotify pausieren, Pausiere Spotify]
+resume:
+  action: sonos.resume
+  phrases: [Weiter, Musik weiter, Spiel weiter, Spotify weiter, Spotify an]
+next:
+  action: sonos.next
+  phrases: [Nächster Song, Nächster Titel, Nächstes Lied]
+stop:
+  action: sonos.stop
+  phrases: [Stopp, Musik aus, Spotify aus]
+louder:
+  action: sonos.louder
+  phrases: [Lauter, "Lauter?", Musik lauter]
+quieter:
+  action: sonos.quieter
+  phrases: [Leiser, "Leiser?", Leise, Musik leiser]

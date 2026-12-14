@@ -16,6 +16,7 @@ from .ports import (
     SpeechResumed,
     SpeechSynthesis,
 )
+from .silero import SileroVoiceActivityDetector
 from .vad import VoiceActivityDetector
 from .voice_effect import VoiceEffect
 
@@ -28,6 +29,7 @@ __all__ = [
     "FinalTranscript",
     "LikelyTranscript",
     "RecognitionEvent",
+    "SileroVoiceActivityDetector",
     "SpeakerMatch",
     "SpeakerRecognizer",
     "SpeechDetected",

@@ -50,8 +50,12 @@ class OpenAITranscription(Plugin, provides=SPEECH_RECOGNITION):
         )
 
     def recognize(
-        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        previous_reply: str | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         return self._realtime_recognition.recognize(
-            audio, previous_reply=previous_reply
+            audio, previous_reply=previous_reply, keyterms=keyterms
         )

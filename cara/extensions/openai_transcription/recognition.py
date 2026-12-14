@@ -36,9 +36,14 @@ class RealtimeRecognition:
         )
 
     async def recognize(
-        self, audio: AsyncIterator[bytes], *, previous_reply: str | None = None
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        previous_reply: str | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
-        prompt = _prompt(self._keyterms, previous_reply)
+        terms = tuple(dict.fromkeys((*self._keyterms, *keyterms)))
+        prompt = _prompt(terms, previous_reply)
         async with self._openai_stt.listen(audio, prompt=prompt) as turns:
             async for event in turns:
                 match event:

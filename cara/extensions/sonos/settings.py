@@ -3,6 +3,18 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from cara.audio import AudioOutputSettings
+from cara.voice import CommandRule
+
+
+class SonosRule(CommandRule):
+    action: Literal[
+        "sonos.pause",
+        "sonos.resume",
+        "sonos.next",
+        "sonos.stop",
+        "sonos.louder",
+        "sonos.quieter",
+    ]
 
 
 class SonosSettings(AudioOutputSettings):

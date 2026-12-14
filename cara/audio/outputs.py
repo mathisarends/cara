@@ -64,7 +64,7 @@ class SwitchableOutput(AudioOutput):
         self._connect_lock = asyncio.Lock()
 
     async def __aenter__(self) -> Self:
-        self._active = await self._connect(self._selected.name)
+        self._active = await self.connect(self._selected.name)
         return self
 
     async def __aexit__(
@@ -98,14 +98,23 @@ class SwitchableOutput(AudioOutput):
         """
         if music_output is not None:
             self._speaker(music_output)
-        speaker = await self._connect(name)
+        speaker = await self.connect(name)
         self._selected = speaker.settings
         self._music_output = music_output
         return self._selected
 
+    async def connect(self, name: str) -> Speaker:
+        """Use a named speaker without changing the current speech destination."""
+        speaker = self._speaker(name)
+        async with self._connect_lock:
+            if name not in self._connected:
+                await self._resources.enter_async_context(speaker)
+                self._connected.add(name)
+            return speaker
+
     async def volume_control(self, name: str) -> VolumeControl | None:
         """Connect the speaker called ``name`` and return its volume, if it has one."""
-        speaker = await self._connect(name)
+        speaker = await self.connect(name)
         if isinstance(speaker, VolumeControl):
             return speaker
         return None
@@ -164,22 +173,12 @@ class SwitchableOutput(AudioOutput):
         if name is None:
             return None
         try:
-            return await self._connect(name)
+            return await self.connect(name)
         # Each output strategy fails in its own way, such as an unreachable
         # speaker; the user is heard all the same, only the music stays up.
         except Exception:
             logger.exception("Could not connect %s to lower its music", name)
             return None
-
-    async def _connect(self, name: str) -> Speaker:
-        speaker = self._speaker(name)
-        async with self._connect_lock:
-            # A speaker that fails to connect is not remembered, so the next
-            # selection tries again.
-            if name not in self._connected:
-                await self._resources.enter_async_context(speaker)
-                self._connected.add(name)
-            return speaker
 
 
 async def _stop_previous(output: AudioOutput) -> None:

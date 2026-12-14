@@ -10,6 +10,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | ------------ | ---------------------------------------------------- |
 | `camera`     | photos and recordings through the device camera      |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
+| `local-commands` | German voice commands with a local Vosk model |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `spotify`    | fetching the listening history from Spotify          |
 | `recordings` | voice recordings in an S3-compatible store           |
@@ -24,6 +25,56 @@ uv sync --extra hue --extra sonos   # or: uv sync --all-extras
 Camera, Hue and the Spotify fetch turn on when their extra is installed. A Sonos output, voice recordings, tracing or enrolled speakers in `~/.cara` without their extra stop Cara at startup with the command that installs it.
 
 Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
+
+## Direct voice commands
+
+Add shortcuts under `fast_path.rules` in `~/.cara/cara.yml`. Cara matches the complete final transcript from your configured recognizer. A single match runs without a language model turn. A successful command is silent and stays in the conversation for follow-ups. Ambiguous phrases and interruptions while Cara speaks stay with the agent.
+
+```yaml
+fast_path:
+  rules:
+    movie_time:
+      action: hue.scene
+      scene: Cinema
+      phrases: [Movie time, Filmabend]
+    moods:
+      action: hue.scene
+      phrases: ["Mood {scene}", "Set {scene} in the {room}"]
+    hold_music:
+      action: sonos.pause
+      phrases: [Hold the music, Musik anhalten]
+    stop: null
+```
+
+The [German defaults](../cara/settings/fast_path.yml) stay enabled unless you set `use_defaults: false` under `fast_path`. A new name like `hold_music` adds phrases alongside the default `pause` rule. Naming it `pause` replaces that entire rule. The example disables the default `stop` shortcut. Set `fast_path: null` to disable all shortcuts.
+
+| Default rule names | Actions |
+| --- | --- |
+| `lights_on`, `lights_off`, `scene` | `hue.on`, `hue.off`, `hue.scene` |
+| `pause`, `resume`, `next`, `stop` | `sonos.pause`, `sonos.resume`, `sonos.next`, `sonos.stop` |
+| `louder`, `quieter` | `sonos.louder`, `sonos.quieter` |
+
+By default a phrase targets the microphone's room. Include `{room}` to say the room's display name, or add `room: living_room` to a rule to target that configured room ID from anywhere. For `hue.scene`, use one `{scene}` per phrase to match discovered scene names, or set `scene` to a specific name. “Filmabend” above works wherever a Cinema scene exists.
+
+Active plugins pick up rule changes on the next turn after reload. Invalid edits leave the last valid rules in use. Restart Cara after changing device routing, enabling plugins that were disabled at startup, or changing the local recognition model.
+
+### Device routing
+
+- Set `rooms.<id>.hue_room` to the Hue room name or ID. With the Hue extra and bridge credentials, Cara reads rooms and scenes at startup and every minute. Say “Licht an”, “Mach das Licht im Arbeitszimmer aus”, “Szene Lesen” or “Aktiviere die Szene Lesen im Arbeitszimmer”. An explicit room uses the name in `rooms.<id>.name`. Ambiguous phrases stay with the agent.
+- Set `rooms.<id>.music_output` to a Sonos output. “Pause”, “Weiter”, “Stopp”, “Nächster Song”, “Lauter” and “Leiser” control that speaker. Without room routing, the selected Sonos output is used. “Spotify pausieren” and “Spotify weiter” control the current Sonos playback. They do not select a Spotify Connect device. Volume moves by ten points and a relative increase stops at 60.
+
+### Speech recognition
+
+For the German defaults, use a German-capable recognizer, for example `deepgram.stt_model: flux-general-multi` with `deepgram.stt_languages: [de]`. The cloud recognizer receives up to 24 scene phrases from the current room alongside your configured keyterms. Each dynamic scene rule uses its first phrase without `{room}` as a hint. If that phrase has a prefix followed by `{scene}`, as in “Mood {scene}”, Cara can recover joined or split words. It also accepts one substituted letter in a name of at least nine letters when exactly one scene in the room fits.
+
+To recognize short requests locally, install the `local-commands` extra alongside your other extras. Extract [vosk-model-small-de-0.15](https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip) under `~/.cara/models/`. Add the following to `~/.cara/cara.yml` and restart Cara.
+
+```yaml
+fast_path:
+  vosk_model: models/vosk-model-small-de-0.15
+```
+
+The path is relative to `~/.cara` or absolute. The decoder uses 16 kHz mono PCM16 and a vocabulary built from the current room and scene names. It waits for about 450 ms of silence. A local match skips general speech recognition and the language model. Longer requests, low confidence and misses replay the buffered audio to your usual recognizer, which can add latency. General conversation and voice synthesis still need their configured providers. Optional voice recording applies to local commands as well.
 
 ## Voice and wake word
 

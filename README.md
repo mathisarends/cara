@@ -7,13 +7,15 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | You say                                                       | Cara                                          |
 | ------------------------------------------------------------- | --------------------------------------------- |
 | “What's the weather tomorrow?”                                | looks it up and answers                       |
-| “Lights off.” · “Louder.” · “What time is it?”                | does it at once, without asking a model       |
+| “Licht aus.” · “Szene Lesen.” · “Lauter.”                     | controls Hue or Sonos directly                |
 | “Play some jazz in the living room.”                          | starts music on the speaker in that room      |
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
 | “Research which heat pump would suit our house.”              | researches in the background and reports back |
 | “What did I listen to last night?”                            | searches your Spotify history                 |
 | “What do you see?”                                            | takes a photo and describes it                |
 | “Remember that I don't like cilantro.”                        | remembers it from now on                      |
+
+Add your own [Hue and Sonos shortcuts](docs/setup.md#direct-voice-commands) under `fast_path.rules` in `~/.cara/cara.yml`. Cara picks up new phrases while she runs.
 
 ## What she can do
 
@@ -51,6 +53,7 @@ Each integration is an extra, so you only install what your home has.
 | Extra        | Adds                                                          |
 | ------------ | ------------------------------------------------------------- |
 | `hue`        | Hue lights, including lights that follow her voice            |
+| `local-commands` | [local German command recognition](docs/setup.md#direct-voice-commands) |
 | `sonos`      | Sonos speakers for her voice and your music                   |
 | `spotify`    | your Spotify listening history                                |
 | `camera`     | photos and recordings                                         |
