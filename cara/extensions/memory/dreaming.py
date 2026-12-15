@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from harnessed import Plugin, PluginScope
+from tzlocal import get_localzone
 
 from .dreamer import Dreamer
 from .nights import next_dream_at
@@ -79,7 +80,8 @@ def _write_checkpoint(path: Path, dreamed_until: datetime) -> None:
 
 
 def _now() -> datetime:
-    return datetime.now().astimezone()
+    # A fixed UTC offset would shift the dream when the clocks change overnight.
+    return datetime.now(get_localzone())
 
 
 async def _stop(task: asyncio.Task[None]) -> None:
