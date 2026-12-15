@@ -8,7 +8,7 @@ from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
 from cara.extensions.memory import Dreamer, MemoryNotes
-from cara.extensions.memory.dreaming import next_dream_at
+from cara.extensions.memory.nights import next_dream_at
 from cara.threads import ThreadSettings, ThreadStore
 
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)

@@ -44,7 +44,7 @@ def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
 
     today = (
         datetime.now().astimezone()
-    )  # smelt: ignore[TST011] -- tests the clock adapter itself
+    )  # smelt: ignore[tests/nondeterministic-data] -- tests the clock adapter itself
     assert _reports(model.requests[0]) == [f"Today is {today:%A, %d %B %Y}."]
 
 

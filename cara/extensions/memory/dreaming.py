@@ -7,6 +7,7 @@ from pathlib import Path
 from harnessed import Plugin, PluginScope
 
 from .dreamer import Dreamer
+from .nights import next_dream_at
 from .settings import DreamingSettings
 
 logger = logging.getLogger(__name__)
@@ -57,27 +58,6 @@ class Dreaming(Plugin):
                 continue
             _write_checkpoint(self._checkpoint_path, until)
             logger.info("Dreamed %d memory changes", len(changes))
-
-
-def next_dream_at(  # smelt: ignore[visibility/test-only-public-function] -- the nightly schedule is a domain rule tested directly.
-    dreams_at: time,
-    dreamed_until: datetime | None,
-    last_attempt: datetime | None,
-    now: datetime,
-) -> datetime:
-    """When the next dream is due; a night missed since the last one is due now.
-
-    Without a previous dream or attempt, the next one waits for ``dreams_at``.
-    """
-    previous = max(
-        (moment for moment in (dreamed_until, last_attempt) if moment is not None),
-        default=now,
-    )
-    local = previous.astimezone(now.tzinfo)
-    due_at = datetime.combine(local.date(), dreams_at, tzinfo=now.tzinfo)
-    if due_at <= local:
-        due_at += timedelta(days=1)
-    return due_at
 
 
 async def _sleep_until(due_at: datetime) -> None:
