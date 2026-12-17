@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.25.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.26.0/smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
@@ -7,24 +7,24 @@
 #   idioms/prefer-callable-instance: advice that does not match how Cara is written.
 # - typing/prefer-unquoted-annotations: needs a future annotations import as long
 #   as Cara supports Python 3.13.
+# - layout/forbidden-comment and layout/forbidden-docstring (style.comments and
+#   style.docstrings): Cara keeps comments that explain why and docstrings that
+#   say what a class is for.
 # - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
 #   Cara has no project exception or model base class.
 # - frameworks/forbidden-settings-default: Cara has no BaseSettings subclasses.
 # - FastAPI and Dishka rules: Cara uses neither framework.
 # - Layer, third-party and test-mirror rules: extensions have no inner layers,
 #   and tests are grouped by topic rather than mirroring the source tree.
-version: 3
+version: 4
 
 project:
   source_roots: [.]
   test_roots: [tests]
   exclude:
-    - path: "temp/**"
-      reason: Git-ignored scratch directory for local builds, environments and test runs.
-    - path: "examples/**"
-      reason: Example scripts and configs for users; not part of the cara package.
-    - path: "scripts/**"
-      reason: Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
+    "temp/**": Git-ignored scratch directory for local builds, environments and test runs.
+    "examples/**": Example scripts and configs for users; not part of the cara package.
+    "scripts/**": Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
 
 architecture:
   # Every package below cara.extensions is a feature (an extension). Extensions
@@ -51,80 +51,71 @@ architecture:
   # Cara starts and reads cara.yml without any extra. An extension's facade loads
   # what needs its extra on first access.
   optional_imports:
-    camera:
-      entries: [cara.__main__, cara.settings, cara.extensions.camera]
-      imports: [cv2]
-    hue:
-      entries: [cara.__main__, cara.settings, cara.extensions.hue]
-      imports: [hueify]
-    local-commands:
-      entries: [cara.__main__, cara.settings, cara.extensions.local_commands]
-      imports: [vosk]
-    recordings:
-      entries: [cara.__main__, cara.settings, cara.extensions.voice_recordings]
-      imports: [minio, urllib3]
-    sonos:
-      entries: [cara.__main__, cara.settings, cara.extensions.sonos]
-      imports: [sonosify]
-    speakers:
-      entries: [cara.__main__, cara.settings, cara.extensions.speakers]
-      imports: [sherpa_onnx]
-    spotify:
-      entries: [cara.__main__, cara.settings, cara.extensions.listening_history]
-      imports: [spotifyify]
-    tracing:
-      entries: [cara.__main__, cara.settings, cara.extensions.tracing]
-      imports: [opentelemetry.sdk, opentelemetry.exporter]
-    typesafe:
-      entries: [cara.__main__, cara.settings, cara.llms]
-      imports: [pydantic_ai.models.typesafe, typesafe_sdk]
-  # The library of an extra stays behind the one package that integrates it.
+    default_entries: [cara.__main__, cara.settings]
+    extras:
+      camera: {add_entries: [cara.extensions.camera], imports: [cv2]}
+      hue: {add_entries: [cara.extensions.hue], imports: [hueify]}
+      local-commands: {add_entries: [cara.extensions.local_commands], imports: [vosk]}
+      recordings: {add_entries: [cara.extensions.voice_recordings], imports: [minio, urllib3]}
+      sonos: {add_entries: [cara.extensions.sonos], imports: [sonosify]}
+      speakers: {add_entries: [cara.extensions.speakers], imports: [sherpa_onnx]}
+      spotify: {add_entries: [cara.extensions.listening_history], imports: [spotifyify]}
+      tracing: {add_entries: [cara.extensions.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
+      typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe, typesafe_sdk]}
+  # The libraries of an extra stay behind the one package that integrates them.
   importers:
-    cv2:
+    camera:
+      dependencies: [cv2]
       only: [cara.extensions.camera.**]
-      reason: Only the camera extension uses this optional library.
-    hueify:
+      reason: Only the camera extension uses OpenCV.
+    hue:
+      dependencies: [hueify]
       only: [cara.extensions.hue.**]
-      reason: Only the hue extension uses this optional library.
-    vosk:
+      reason: Only the hue extension talks to the Hue bridge.
+    local-commands:
+      dependencies: [vosk]
       only: [cara.extensions.local_commands.**]
-      reason: Only the local_commands extension uses this optional library.
-    minio:
+      reason: Only the local_commands extension recognizes commands offline.
+    recordings:
+      dependencies: [minio, urllib3]
       only: [cara.extensions.voice_recordings.**]
-      reason: Only the voice_recordings extension uses this optional library.
-    sonosify:
+      reason: Only the voice_recordings extension uploads to object storage.
+    sonos:
+      dependencies: [sonosify]
       only: [cara.extensions.sonos.**]
-      reason: Only the sonos extension uses this optional library.
-    sherpa_onnx:
+      reason: Only the sonos extension talks to the speakers.
+    speakers:
+      dependencies: [sherpa_onnx]
       only: [cara.extensions.speakers.**]
-      reason: Only the speakers extension uses this optional library.
-    spotifyify:
+      reason: Only the speakers extension recognizes voices.
+    spotify:
+      dependencies: [spotifyify]
       only: [cara.extensions.listening_history.**]
-      reason: Only the listening_history extension uses this optional library.
-    opentelemetry.sdk:
+      reason: Only the listening_history extension reads Spotify.
+    tracing:
+      dependencies: [opentelemetry.sdk, opentelemetry.exporter]
       only: [cara.extensions.tracing.**]
-      reason: Only the tracing extension uses this optional library.
-    opentelemetry.exporter:
-      only: [cara.extensions.tracing.**]
-      reason: Only the tracing extension uses this optional library.
-    pydantic_ai.models.typesafe:
+      reason: Only the tracing extension exports spans.
+    typesafe:
+      dependencies: [pydantic_ai.models.typesafe, typesafe_sdk]
       only: [cara.llms.**]
-      reason: Only the llms package uses this optional library.
+      reason: Only the llms package builds the typed decision model.
   packages:
     # Outside code uses an extension only through its package facade.
-    extension-api:
-      match: cara.extensions.*
+    - match: cara.extensions.*
       public: ['.']
       min_imports_to_bundle: 2
-    audio-api: {match: cara.audio, min_imports_to_bundle: 2}
-    llm-api: {match: cara.llms, min_imports_to_bundle: 2}
-    situation-api: {match: cara.situation, min_imports_to_bundle: 2}
-    speech-api: {match: cara.speech, min_imports_to_bundle: 2}
-    task-api: {match: cara.tasks, min_imports_to_bundle: 2}
-    thread-api: {match: cara.threads, min_imports_to_bundle: 2}
-    voice-api: {match: cara.voice, min_imports_to_bundle: 2}
-    voice-subpackages: {match: cara.voice.*, min_imports_to_bundle: 2}
-    extension-subpackages: {match: cara.extensions.*.*, min_imports_to_bundle: 2}
+    - match:
+        - cara.audio
+        - cara.llms
+        - cara.situation
+        - cara.speech
+        - cara.tasks
+        - cara.threads
+        - cara.voice
+        - cara.voice.*
+        - cara.extensions.*.*
+      min_imports_to_bundle: 2
 
 style:
   imports: {style: relative, max_relative_level: 1}
@@ -217,6 +208,7 @@ rules:
   complexity/excess-comprehension-steps: hint
   complexity/excess-constructor-decisions: hint
   complexity/inline-constructor-receiver: warning
+  complexity/unused-definition: warning
   complexity/duplicate-parameter-group: hint
   complexity/excess-constructor-parameters: hint
   # idioms
@@ -224,7 +216,6 @@ rules:
   idioms/bundled-instance-assignment: error
   idioms/prefer-match-type-dispatch: hint
   idioms/redundant-name-alias: hint
-  idioms/missing-broad-except-reason: hint
   idioms/duplicate-narrowing-assert: warning
   idioms/loop-invariant-collection: hint
   idioms/redundant-getattr: warning
@@ -247,6 +238,8 @@ rules:
   tests/fixture-shadowing: hint
   tests/parameter-dependent-branch: hint
   tests/inline-cleanup: hint
+  tests/stubbed-subject: warning
+  tests/echoed-expectation: warning
   # meta
   meta/missing-tool-suppression-reason: warning
   meta/unused-allowance: hint
