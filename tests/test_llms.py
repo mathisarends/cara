@@ -15,7 +15,13 @@ from harnessed.testing import ScriptedModel
 from pydantic import ValidationError
 from pydantic_ai.providers.openai_codex import OpenAICodexCredentials
 
-from cara.llms import CodexCliCredentials, LlmOption, LlmSettings, SwitchableModel
+from cara.llms import (
+    CodexCliCredentials,
+    LlmOption,
+    LlmSettings,
+    ServiceTier,
+    SwitchableModel,
+)
 from cara.settings import CaraSettings, load_settings
 
 _SOL = LlmOption(
@@ -229,25 +235,60 @@ def test_each_request_carries_the_selected_reasoning_effort():
     assert switchable_model.reasoning_effort == "low"
 
 
-@pytest.mark.parametrize(
-    ("priority", "service_tier"), [(False, None), (True, "priority")]
-)
-def test_priority_processing_is_requested_only_when_turned_on(
-    priority: bool, service_tier: str | None
-):
-    scripted_model = ScriptedModel(["a"])
+def test_each_openai_request_carries_the_service_tier_of_the_selected_model():
+    terra = LlmOption(
+        name="terra",
+        model="openai:gpt-6.1-terra",
+        max_context_window=1_050_000,
+        compact_at=200_000,
+        service_tier="flex",
+    )
+    options = (_SOL, terra, _LUNA)
+
+    assert _requested_tiers(options, "fast") == {
+        "sol": "fast",
+        "terra": "flex",
+        "codex-luna": None,
+    }
+    assert _requested_tiers(options, None) == {
+        "sol": None,
+        "terra": "flex",
+        "codex-luna": None,
+    }
+
+
+def _requested_tiers(
+    options: tuple[LlmOption, ...], service_tier: ServiceTier | None
+) -> dict[str, str | None]:
+    scripted_model = ScriptedModel(["a"] * len(options))
     switchable_model = SwitchableModel(
-        (_SOL, _LUNA),
-        "sol",
+        options,
+        options[0].name,
         model_factory=lambda option: scripted_model,
-        priority=priority,
+        service_tier=service_tier,
     )
     request = ModelRequest((user("Hi"),))
+    for option in options:
+        switchable_model.select(option.name)
+        asyncio.run(switchable_model.request(request))
+    return {
+        option.name: sent.settings.provider_options.get("openai_service_tier")
+        for option, sent in zip(options, scripted_model.requests, strict=True)
+    }
 
-    asyncio.run(switchable_model.request(request))
 
-    (sent,) = scripted_model.requests
-    assert sent.settings.provider_options.get("openai_service_tier") == service_tier
+def test_a_service_tier_needs_a_model_on_the_openai_api():
+    codex_luna = _LUNA.model_dump()
+
+    with pytest.raises(ValidationError, match="only openai: models do"):
+        LlmOption.model_validate(codex_luna | {"service_tier": "fast"})
+    with pytest.raises(ValidationError, match="acknowledgements model 'codex-luna'"):
+        CaraSettings.model_validate(
+            {
+                "llms": {"default": "codex-luna", "models": [codex_luna]},
+                "acknowledgements": {"model": "codex-luna", "service_tier": "fast"},
+            }
+        )
 
 
 def _state(model: str) -> ProviderState:

@@ -166,7 +166,7 @@ def _acknowledgements(
         )
     model = switchable_model.model_for(acknowledgements.model)
     return SpokenAcknowledgements(
-        model, language=language, priority=acknowledgements.priority
+        model, language=language, service_tier=acknowledgements.service_tier
     )
 
 

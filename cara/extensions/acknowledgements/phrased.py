@@ -12,7 +12,7 @@ from harnessed.models import (
 )
 from harnessed.tracing import record, traced
 
-from cara.llms.reasoning import REASONING_EFFORT_SETTING, SERVICE_TIER_SETTING
+from cara.llms import REASONING_EFFORT_SETTING, SERVICE_TIER_SETTING, ServiceTier
 from cara.voice import (
     ACKNOWLEDGE,
     ACKNOWLEDGEMENT_RAW_TEXT,
@@ -68,7 +68,7 @@ class SpokenAcknowledgements(Plugin):
         *,
         language: str | None = None,
         steering_only: bool = False,
-        priority: bool = False,
+        service_tier: ServiceTier | None = None,
     ) -> None:
         super().__init__()
         self._acknowledgement_model = acknowledgement_model
@@ -76,9 +76,8 @@ class SpokenAcknowledgements(Plugin):
         provider_options: dict[str, str] = {}
         if not steering_only:
             provider_options[REASONING_EFFORT_SETTING] = "none"
-        if priority:
-            # Faster tokens at a higher price; see AcknowledgementSettings.
-            provider_options[SERVICE_TIER_SETTING] = "priority"
+        if service_tier is not None:
+            provider_options[SERVICE_TIER_SETTING] = service_tier
         self._settings = GenerationSettings(provider_options=provider_options)
         reply_language = reply_language_instruction(language)
         self._instructions = SystemMessage(f"{_INSTRUCTIONS} {reply_language}")

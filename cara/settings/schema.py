@@ -83,7 +83,9 @@ class CaraSettings(BaseModel):
         acknowledgements = self.acknowledgements
         if acknowledgements is None:
             return self
-        self.llms.check_quick_model(acknowledgements.model, "acknowledgements")
+        self.llms.check_quick_model(
+            acknowledgements.model, "acknowledgements", acknowledgements.service_tier
+        )
         return self
 
     @model_validator(mode="after")

@@ -3,6 +3,7 @@ from typing import Annotated, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .reasoning import ReasoningEffort, reasoning_effort_error
+from .service_tier import ServiceTier, takes_service_tier
 
 
 def _duplicates(values: tuple[str, ...]) -> str:
@@ -24,6 +25,10 @@ class LlmOption(BaseModel):
     ``reasoning_effort`` the one she starts with. Without a list the provider
     decides how much the model reasons. Validation rejects an effort that
     Pydantic AI's profile of the model does not accept.
+
+    ``service_tier`` is the OpenAI service tier of this model's requests and
+    replaces ``LlmSettings.service_tier``. Only ``openai:`` models take one.
+    Which tiers a model offers is up to OpenAI, so Cara does not check that.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -35,6 +40,15 @@ class LlmOption(BaseModel):
     description: str = ""
     reasoning_efforts: tuple[ReasoningEffort, ...] = ()
     reasoning_effort: ReasoningEffort | None = None
+    service_tier: ServiceTier | None = None
+
+    @model_validator(mode="after")
+    def _check_service_tier(self) -> Self:
+        if self.service_tier is not None and not takes_service_tier(self.model):
+            raise ValueError(
+                f"{self.model} takes no service_tier; only openai: models do"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_compaction(self) -> Self:
@@ -131,21 +145,25 @@ _DEFAULT_MODELS = (
 class LlmSettings(BaseModel):
     """The models Cara can switch between and the one she starts with.
 
-    With ``priority`` on, Cara's requests ask OpenAI for priority processing,
-    which streams her answers faster at a higher price per token.
+    ``service_tier`` is the OpenAI service tier for every ``openai:`` model
+    that sets none of its own. Without one, OpenAI uses the tier of the API
+    key's project. Other models, such as ``openai-codex:`` ones, ignore it.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "gpt-6-luna"
-    priority: bool = False
+    service_tier: ServiceTier | None = None
     models: Annotated[tuple[LlmOption, ...], Field(min_length=1)] = _DEFAULT_MODELS
 
-    def check_quick_model(self, name: str, role: str) -> None:
+    def check_quick_model(
+        self, name: str, role: str, service_tier: ServiceTier | None = None
+    ) -> None:
         """Reject ``name`` unless it is a listed model that can skip reasoning.
 
         Quick side decisions, such as ``role``, run without reasoning, so the
-        model must accept the effort none or list no efforts.
+        model must accept the effort none or list no efforts. With a
+        ``service_tier`` it must also be a model that takes one.
         """
         names = tuple(option.name for option in self.models)
         if name not in names:
@@ -157,6 +175,10 @@ class LlmSettings(BaseModel):
         if option.reasoning_efforts and "none" not in option.reasoning_efforts:
             raise ValueError(
                 f"{role} model {name!r} must allow the reasoning effort none"
+            )
+        if service_tier is not None and not takes_service_tier(option.model):
+            raise ValueError(
+                f"{role} model {name!r} takes no service_tier; only openai: models do"
             )
 
     @model_validator(mode="after")
