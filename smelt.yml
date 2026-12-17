@@ -240,6 +240,8 @@ rules:
   tests/inline-cleanup: hint
   tests/stubbed-subject: warning
   tests/echoed-expectation: warning
+  # docs: an AGENTS.md keeps what needs judgment; smelt.yml says the rest.
+  docs/excess-instruction-words: {severity: error, max: 500}
   # meta
   meta/missing-tool-suppression-reason: warning
   meta/unused-allowance: hint
