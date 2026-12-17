@@ -2,7 +2,7 @@ import time
 from datetime import timedelta
 
 from harnessed import Plugin, hook
-from harnessed.events import Message, Turn
+from harnessed.events import AssistantMessageEvent, TurnStartedEvent
 from harnessed.hooks import Next, PrepareRequest
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.sessions.hooks import SessionAppended
@@ -41,9 +41,9 @@ class ProgressUpdates(Plugin):
     @hook(SessionAppended)
     async def _track_last_heard(self, event: SessionAppended) -> None:
         match event.event:
-            case Turn.StartedEvent():
+            case TurnStartedEvent():
                 self._last_heard = time.monotonic()
-            case Message.AssistantEvent(message=message) if message.text.strip():
+            case AssistantMessageEvent(message=message) if message.text.strip():
                 self._last_heard = time.monotonic()
 
     @hook(PrepareRequest)

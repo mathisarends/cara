@@ -49,29 +49,31 @@ class HeartbeatTools(Plugin):
                 event.session.observe(message, source="heartbeat_notices")
         return await next_()
 
-    @tool(readonly=True)
+    @tool(
+        description="Show when your last and next check are and whether checks are paused.",
+        readonly=True,
+    )
     async def heartbeat_status(self) -> HeartbeatStatus:
-        """Show when your last and next check are and whether checks are paused."""
         return self._heartbeat.status()
 
-    @tool
+    @tool(
+        description=(
+            "Skip your scheduled checks for for_minutes or until a local time.\n\n"
+            "Give exactly one of for_minutes and until. until is an ISO 8601 date "
+            "and time such as 2026-12-03T07:30; without an offset it is the "
+            "device's local time."
+        )
+    )
     async def pause_heartbeat(
         self,
         for_minutes: Annotated[float, Field(gt=0)] | None = None,
         until: str | None = None,
     ) -> HeartbeatStatus:
-        """Skip your scheduled checks for for_minutes or until a local time.
-
-        Give exactly one of for_minutes and until. until is an ISO 8601 date
-        and time such as 2026-12-03T07:30; without an offset it is the
-        device's local time.
-        """
         paused_until = _pause_end(for_minutes, until)
         return self._heartbeat.pause(paused_until)
 
-    @tool
+    @tool(description="Run your scheduled checks again after a pause.")
     async def resume_heartbeat(self) -> HeartbeatStatus:
-        """Run your scheduled checks again after a pause."""
         return self._heartbeat.resume()
 
 

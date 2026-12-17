@@ -1,7 +1,7 @@
 import asyncio
-from typing import Annotated
+from typing import Annotated, Self
 
-from harnessed import Plugin, PluginScope, ToolError, needs, tool
+from harnessed import Plugin, PluginScope, ToolError, tool
 from harnessed.models import ImageDetail, ImagePart, TextPart, ToolResult
 from pydantic import Field
 
@@ -33,42 +33,44 @@ class CameraRecording(Plugin):
     a recording still runs.
     """
 
-    def __init__(self, settings: CameraSettings) -> None:
+    def __init__(self, webcam: Webcam, recorder: Recorder) -> None:
         super().__init__()
-        self._settings = settings
+        self._webcam = webcam
+        self._recorder = recorder
+
+    @classmethod
+    def create(cls, settings: CameraSettings) -> Self:
+        webcam = Webcam(settings)
+        recorder = Recorder(webcam, settings.max_recording_seconds)
+        return cls(webcam, recorder)
+
+    def tools(self) -> "Camera":
+        return Camera(self._webcam, self._recorder)
 
     async def setup(self, scope: PluginScope) -> None:
-        webcam = Webcam(self._settings)
-        recorder = Recorder(webcam, self._settings.max_recording_seconds)
-        scope.effect(lambda: asyncio.to_thread(recorder.close))
-        scope.provide(Webcam, webcam)
-        scope.provide(Recorder, recorder)
+        scope.effect(lambda: asyncio.to_thread(self._recorder.close))
 
 
 class Camera(Plugin):
-    """Let Cara look through the device camera, take photos and watch recordings."""
+    """Keep photos and zoom targets local to a session on the shared camera."""
 
-    _webcam = needs(Webcam)
-    _recorder = needs(Recorder)
-
-    def __init__(self) -> None:
+    def __init__(self, webcam: Webcam, recorder: Recorder) -> None:
         super().__init__()
+        self._webcam = webcam
+        self._recorder = recorder
         self._photo: Frame | None = None
         self._moments: tuple[Moment, ...] = ()
 
-    async def setup(self, scope: PluginScope) -> None:
-        self._photo = None
-        self._moments = ()
-
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Take a photo with the device camera and look at it.\n\n"
+            "Use it when the user asks what you see, shows you something or wants "
+            "you to read or identify something in front of the camera. Never take "
+            "a photo the user did not ask for. To read small text or details, take "
+            "one photo and then use zoom_photo instead of taking another."
+        )
+    )
     async def take_photo(self) -> ToolResult:
-        """Take a photo with the device camera and look at it.
-
-        Use it when the user asks what you see, shows you something or wants
-        you to read or identify something in front of the camera. Never take
-        a photo the user did not ask for. To read small text or details, take
-        one photo and then use zoom_photo instead of taking another.
-        """
         photo = self._recorder.last_frame()
         if photo is None:
             try:
@@ -86,17 +88,18 @@ class Camera(Plugin):
         image = ImagePart(overview_url)
         return ToolResult((description, image))
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Start recording with the device camera to watch something happen.\n\n"
+            "Use it when the user wants you to watch them do or show something "
+            "that changes over time, such as how they assemble or use a thing. The "
+            "recording runs in the background, also after this turn and while the "
+            "user speaks, until you call stop_recording. Call stop_recording as "
+            "soon as the user is done or asks what you saw. While it runs, answer "
+            "what the user says while showing you in a few words."
+        )
+    )
     async def start_recording(self) -> str:
-        """Start recording with the device camera to watch something happen.
-
-        Use it when the user wants you to watch them do or show something that
-        changes over time, such as how they assemble or use a thing. The
-        recording runs in the background, also after this turn and while the
-        user speaks, until you call stop_recording. Call stop_recording as soon
-        as the user is done or asks what you saw. While it runs, answer what
-        the user says while showing you in a few words.
-        """
         try:
             await asyncio.to_thread(self._recorder.start)
         except (CameraUnavailableError, RecordingActiveError) as error:
@@ -104,9 +107,10 @@ class Camera(Plugin):
         limit = self._recorder.max_seconds
         return f"Recording. It stops by itself after {limit:.0f} s."
 
-    @tool(readonly=True)
+    @tool(
+        description="Stop the recording and look at the moments in which the view changed."
+    )
     async def stop_recording(self) -> ToolResult:
-        """Stop the recording and look at the moments in which the view changed."""
         try:
             recording = await asyncio.to_thread(self._recorder.stop)
         except NoRecordingError as error:
@@ -123,7 +127,17 @@ class Camera(Plugin):
         image = ImagePart(sheet_url, ImageDetail.HIGH)
         return ToolResult((description, image))
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Look at a region of the last photo, or of a recorded moment, at full "
+            "resolution.\n\n"
+            "Give the region as fractions of the picture from its top left corner: "
+            "left=0.5, top=0, width=0.5, height=0.5 is the top right quarter. Give "
+            "moment, its number on the last recording's overview, to zoom into "
+            "that moment instead of the last photo."
+        ),
+        readonly=True,
+    )
     async def zoom_photo(
         self,
         left: Fraction,
@@ -132,13 +146,6 @@ class Camera(Plugin):
         height: Extent,
         moment: Annotated[int, Field(ge=1)] | None = None,
     ) -> ToolResult:
-        """Look at a region of the last photo, or of a recorded moment, at full resolution.
-
-        Give the region as fractions of the picture from its top left corner:
-        left=0.5, top=0, width=0.5, height=0.5 is the top right quarter. Give
-        moment, its number on the last recording's overview, to zoom into that
-        moment instead of the last photo.
-        """
         picture = self._picture(moment)
         region = Region(left=left, top=top, width=width, height=height)
         try:

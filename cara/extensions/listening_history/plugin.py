@@ -26,10 +26,7 @@ _DEFAULT_PROFILE_DAYS = 30
 
 
 class ListeningHistory(Plugin):
-    """Archive the user's Spotify plays for as long as Cara runs.
-
-    It provides the ``ListeningStore`` to the tools that look the plays up.
-    """
+    """Keep the conversation's Spotify archive open and refresh it while Cara runs."""
 
     def __init__(
         self, listening_store: ListeningStore, settings: ListeningSettings
@@ -40,7 +37,6 @@ class ListeningHistory(Plugin):
 
     async def setup(self, scope: PluginScope) -> None:
         await scope.enter(self._listening_store)
-        scope.provide(ListeningStore, self._listening_store)
         poll_interval = self._settings.spotify_poll_interval
         if poll_interval is None:
             return
@@ -61,28 +57,34 @@ class ListeningTools(Plugin):
     def instructions(self) -> str:
         return _INSTRUCTIONS
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "List the tracks the user played, most recent first.\n\n"
+            "since and until are ISO 8601 dates and times such as "
+            "2026-12-03T18:00; without an offset they are the device's local time."
+        ),
+        readonly=True,
+    )
     async def listening_history(
         self,
         since: str | None = None,
         until: str | None = None,
         limit: Annotated[int, Field(ge=1, le=100)] = 25,
     ) -> list[Play]:
-        """List the tracks the user played, most recent first.
-
-        since and until are ISO 8601 dates and times such as 2026-12-03T18:00;
-        without an offset they are the device's local time.
-        """
         return await self._listening_store.plays(
             since=_parse_time(since), until=_parse_time(until), limit=limit
         )
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Summarize the top artists, tracks and playlists of the last days and "
+            "when the user listens to music."
+        ),
+        readonly=True,
+    )
     async def listening_profile(
         self, days: Annotated[int, Field(ge=1, le=365)] = _DEFAULT_PROFILE_DAYS
     ) -> ListeningProfile:
-        """Summarize the top artists, tracks and playlists of the last days and
-        when the user listens to music."""
         since = _now() - timedelta(days=days)
         plays = await self._listening_store.plays(since=since)
         return listening_profile(plays, since)

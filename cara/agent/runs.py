@@ -1,33 +1,20 @@
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import AbstractAsyncContextManager
-from typing import Protocol
 
-from harnessed import Session, events
+from harnessed import Session
 from harnessed.errors import SessionStateError
+from harnessed.events import ApprovalNeededEvent, TextDeltaEvent
 from harnessed.events.stream import StreamItem, TurnResultEvent
 from harnessed.models import UserMessage
 from harnessed.runtime.handles import RunHandle
-from harnessed.sessions import SessionStore
-
-
-class SessionOpener(Protocol):
-    """Opens the sessions of one agent: standalone, or bound to a host."""
-
-    def session(
-        self,
-        *,
-        id: str | None = None,  # noqa: A002 -- the keyword harnessed sessions take
-        store: SessionStore | None = None,
-    ) -> AbstractAsyncContextManager[Session]: ...
 
 
 class StreamedText:
     """Keep distinct parts of an assistant message separate as they arrive."""
 
     def __init__(self) -> None:
-        self._previous: events.Text.DeltaEvent | None = None
+        self._previous: TextDeltaEvent | None = None
 
-    def format_delta(self, event: events.Text.DeltaEvent) -> str:
+    def format_delta(self, event: TextDeltaEvent) -> str:
         previous = self._previous
         self._previous = event
         if (
@@ -62,7 +49,7 @@ async def run_updates[T](
     session: Session, stream: AsyncIterator[StreamItem[T]]
 ) -> AsyncGenerator[StreamItem[T]]:
     async for event in stream:
-        if isinstance(event, events.Approval.NeededEvent):
+        if isinstance(event, ApprovalNeededEvent):
             await session.approvals.deny(event.request_id)
         elif isinstance(event, TurnResultEvent) and not event.result.completed:
             raise RuntimeError(f"Agent turn ended with {event.result.stop_reason}")

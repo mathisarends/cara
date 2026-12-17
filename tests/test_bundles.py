@@ -9,16 +9,15 @@ from harnessed.testing import ScriptedModel, call, reply
 from cara import run_channels
 from cara.extensions.bundles import BundleLibrary, Bundles
 
-_ECHO_PLUGIN = '''
+_ECHO_PLUGIN = """
 from harnessed import Plugin, tool
 
 
 class Echo(Plugin):
-    @tool(readonly=True)
+    @tool(description="Repeat the text.", readonly=True)
     async def echo(self, text: str) -> str:
-        """Repeat the text."""
         return text
-'''
+"""
 
 _ECHO_SKILL = """---
 name: echo
@@ -90,6 +89,10 @@ def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
     assert "echo" in enabled.text
     assert echoed.text == "hallo"
     request = model.requests[-1]
+    assert any(
+        tool.name == "echo" and tool.description == "Repeat the text."
+        for tool in request.tools
+    )
     assert "Echo politely." in _system_text(request)
     assert "Repeat what the user says." in _system_text(request)
 

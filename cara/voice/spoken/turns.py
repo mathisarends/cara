@@ -14,7 +14,11 @@ from datetime import datetime
 from functools import partial
 from uuid import uuid4
 
-from harnessed import events as agent_events
+from harnessed.events import (
+    TextDeltaEvent,
+    ToolCallFinishedEvent,
+    ToolCallRequestedEvent,
+)
 from harnessed.events.stream import StreamItem
 from harnessed.models import InputOrigin, UserMessage
 from harnessed.tracing import Span, traced
@@ -651,13 +655,13 @@ class SpokenTurns(VoiceBackend):
         streamed_text = StreamedText()
         async for event in stream:
             match event:
-                case agent_events.Text.DeltaEvent():
+                case TextDeltaEvent():
                     yield streamed_text.format_delta(event)
-                case agent_events.Tool.CallRequestedEvent(call=call):
+                case ToolCallRequestedEvent(call=call):
                     self._events.put_nowait(
                         models.AssistantToolStarted(turn, call.name)
                     )
-                case agent_events.Tool.CallFinishedEvent(call=call):
+                case ToolCallFinishedEvent(call=call):
                     self._events.put_nowait(
                         models.AssistantToolCompleted(turn, call.name)
                     )

@@ -21,15 +21,13 @@ from cara.threads import ThreadStore
 
 
 class Research(Plugin):
-    @tool(readonly=True)
+    @tool(description="Read the sources slowly.", readonly=True)
     async def read_sources(self) -> str:
-        """Read the sources slowly."""
         await asyncio.sleep(0.3)
         return "Drei Quellen gelesen."
 
-    @tool(readonly=True)
+    @tool(description="Compare the sources.", readonly=True)
     def compare_sources(self) -> str:
-        """Compare the sources."""
         return "Die Quellen stimmen überein."
 
 

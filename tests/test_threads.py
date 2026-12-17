@@ -5,7 +5,7 @@ from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host, is_conversation_notice
 from harnessed import Agent, Plugin, tool
-from harnessed.events import Text
+from harnessed.events import TextDeltaEvent
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
@@ -46,14 +46,16 @@ def test_a_continued_thread_learns_how_long_ago_the_last_conversation_ended(tmp_
 
 
 def test_a_thread_left_paused_by_a_crash_answers_after_a_restart(tmp_path):
+    model = ScriptedModel([reply("Hallo!")])
+
     async def run() -> list[str]:
-        model = ScriptedModel([reply("Hallo!")])
         agent = Agent(model=model)
         store = ThreadStore(tmp_path / "threads.sqlite3")
         async with asyncio.timeout(5), store:
             thread_id = await store.start_thread()
             async with agent.session(id=thread_id, store=store) as session:
                 await session.pause()
+                await session.submit("Old command that was never confirmed.")
             live_thread = LiveThread(agent, store, ALWAYS_CONTINUE)
             try:
                 answer = await live_thread.start("Hallo")
@@ -61,12 +63,14 @@ def test_a_thread_left_paused_by_a_crash_answers_after_a_restart(tmp_path):
                     return [
                         event.text
                         async for event in stream
-                        if isinstance(event, Text.DeltaEvent)
+                        if isinstance(event, TextDeltaEvent)
                     ]
             finally:
                 await live_thread.close()
 
     assert asyncio.run(run()) == ["Hallo!"]
+    (request,) = model.requests
+    assert _dialogue(request) == ["Hallo"]
 
 
 def test_a_thread_over_by_the_settings_starts_without_history(tmp_path):
@@ -201,9 +205,8 @@ class Lookup(Plugin):
         super().__init__()
         self._while_looking = while_looking
 
-    @tool(readonly=True)
+    @tool(description="Look up the weather.", readonly=True)
     def look_up(self) -> str:
-        """Look up the weather."""
         self._while_looking()
         return "trocken"
 

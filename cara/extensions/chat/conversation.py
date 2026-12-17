@@ -6,7 +6,12 @@ from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from harnessed import events
+from harnessed.events import (
+    ModelRequestedEvent,
+    TextDeltaEvent,
+    ToolCallFinishedEvent,
+    ToolCallRequestedEvent,
+)
 from harnessed.events.stream import StreamItem
 from harnessed.models import InputOrigin, ModelInfo, ModelRequest
 from harnessed.tracing import Span
@@ -295,21 +300,21 @@ class _ChatTurn:
 
     def _show(self, update: StreamItem[None]) -> None:
         match update:
-            case events.Model.RequestedEvent(request=request, model=model):
+            case ModelRequestedEvent(request=request, model=model):
                 self.last_request = request
                 self._model = _model_name(model)
                 self._steps.append([])
-            case events.Text.DeltaEvent():
+            case TextDeltaEvent():
                 text = self._streamed_text.format_delta(update)
                 if text.strip() and not self._answering:
                     self._begin_answer()
                 if self._steps:
                     self._steps[-1].append(text)
                 self._terminal.spoken(text)
-            case events.Tool.CallRequestedEvent(call=call):
+            case ToolCallRequestedEvent(call=call):
                 self._tool_calls += 1
                 self._terminal.tool_requested(call.name, dict(call.arguments))
-            case events.Tool.CallFinishedEvent(call=call, result=result):
+            case ToolCallFinishedEvent(call=call, result=result):
                 self._terminal.tool_finished(call.name, result.status, result.text)
 
     def _begin_answer(self) -> None:

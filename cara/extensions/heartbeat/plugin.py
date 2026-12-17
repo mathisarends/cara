@@ -13,7 +13,6 @@ logger = logging.getLogger(__name__)
 class HeartbeatChecks(Plugin):
     """Run the heartbeat's scheduled checks for as long as the agent runs.
 
-    It provides the ``Heartbeat`` to the plugins that pause and inspect it.
     Its run history must be readable once this plugin is set up.
     """
 
@@ -24,7 +23,6 @@ class HeartbeatChecks(Plugin):
         self._heartbeat = heartbeat
 
     async def setup(self, scope: PluginScope) -> None:
-        scope.provide(Heartbeat, self._heartbeat)
         checks = self._heartbeat.run(self._isolated_turns)
         task = asyncio.create_task(checks, name="heartbeat")
         task.add_done_callback(_report_failure)

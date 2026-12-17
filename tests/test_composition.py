@@ -2,14 +2,13 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from doubles import cara_host
 from harnessed import Agent
 from harnessed.testing import ScriptedModel
 
 from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
 from cara.extensions.chat import parse_chat_options
-from cara.extensions.heartbeat import Heartbeat, HeartbeatTools
+from cara.extensions.heartbeat import Heartbeat, HeartbeatChecks
 from cara.settings import CaraSettings
 
 
@@ -46,18 +45,20 @@ def test_channel_and_session_plugins(
         f"heartbeat:\n  schedule: {heartbeat_schedule}\n", encoding="utf-8"
     )
 
-    # Host.describe() covers host plugins. Capture the real agent's description
+    # Capture the conversation agent separately from the channel plugins
     # at assembly time so the test needs neither microphones nor network access.
-    session_plugins = set()
+    agents: list[Agent] = []
 
     def record_agent(**kwargs):
         agent = Agent(**kwargs)
-        session_plugins.update(plugin.name for plugin in agent.describe().plugins)
+        agents.append(agent)
         return agent
 
     monkeypatch.setattr(conversations, "Agent", record_agent)
     host = build_host(root)
-    host_plugins = {plugin.name for plugin in host.describe().plugins}
+    host_plugins = {type(plugin).__name__ for plugin in host}
+    (agent,) = agents
+    session_plugins = {plugin.name for plugin in agent.describe().plugins}
     assert {channel_plugin, "Conversations", "Automations"} <= host_plugins
     assert {
         "AutomationTools",
@@ -67,6 +68,14 @@ def test_channel_and_session_plugins(
     } <= session_plugins
     assert ("HeartbeatTools" in session_plugins) is heartbeat_tool
 
+    async def inspect_tools():
+        async with asyncio.timeout(10), agent.session() as session:
+            return {name: tool.description for name, tool in session.tools.items()}
+
+    tools = asyncio.run(inspect_tools())
+    assert {"switch_model", "start_background_task", "list_threads"} <= tools.keys()
+    assert not [name for name, description in tools.items() if not description.strip()]
+
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
@@ -75,12 +84,16 @@ def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
         tmp_path, settings, None, enable_heartbeat=enabled
     )
     model = ScriptedModel([])
-    host = cara_host(model, host_plugins=list(plugins.host_plugins))
+    agent = Agent(model=model, plugins=plugins.tools)
 
     async def inspect():
-        async with host:
-            return host.get(Heartbeat)
+        async with asyncio.timeout(5), agent.session() as session:
+            return session.scope.get(Heartbeat), "heartbeat_status" in session.tools
 
-    heartbeat = asyncio.run(inspect())
+    heartbeat, has_tool = asyncio.run(inspect())
     assert (heartbeat is not None) is enabled
-    assert any(isinstance(tool, HeartbeatTools) for tool in plugins.tools) is enabled
+    assert has_tool is enabled
+    assert (
+        any(isinstance(plugin, HeartbeatChecks) for plugin in plugins.host_plugins)
+        is enabled
+    )

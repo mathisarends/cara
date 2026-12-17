@@ -16,6 +16,12 @@ tests/                         offline test suite
 
 Which plugins Cara runs, and where, is wired in [the host factories](../cara/composition/hosts.py). [AGENTS.md](../AGENTS.md) holds the code conventions.
 
+## Plugin lifetimes
+
+The application installs channel and device plugins once in a Harnessed `Scope`. Each conversation and isolated turn opens its own `Agent` session. Pass shared resources to the agent explicitly with `Service` or a plugin constructor. Keep their cleanup in the application scope so closing one conversation leaves the other sessions running.
+
+Give every model-facing tool a description with `@tool(description="...")`. Harnessed 0.38 keeps docstrings for developers. For choices that depend on the current configuration, describe the options in the instructions or a listing tool and report invalid values with `ToolError`.
+
 ## Tests
 
 The tests and type checkers cover every integration, so install all extras:

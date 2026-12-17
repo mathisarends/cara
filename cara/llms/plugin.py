@@ -1,8 +1,6 @@
-from typing import Annotated
-
 from harnessed import Plugin, tool
 from harnessed.errors import ConfigError
-from harnessed.tools import ToolError, ToolParameter
+from harnessed.tools import ToolError
 from pydantic import BaseModel
 
 from .reasoning import ReasoningEffort
@@ -39,25 +37,26 @@ class ModelSwitching(Plugin):
     def instructions(self) -> str:
         return _INSTRUCTIONS
 
-    @tool(readonly=True)
+    @tool(
+        description="List the models you can switch to and mark the one you run on.",
+        readonly=True,
+    )
     async def list_models(self) -> list[LlmChoice]:
-        """List the models you can switch to and mark the one you run on."""
         return [self._choice(option) for option in self._switchable_model.options]
 
-    def _model_names(self) -> tuple[str, ...]:
-        return tuple(option.name for option in self._switchable_model.options)
-
-    @tool
+    @tool(
+        description=(
+            "Run on the model called name, at reasoning_effort, as list_models "
+            "shows.\n\n"
+            "Omit name to change only the reasoning effort of the current model. "
+            "Omit reasoning_effort to use the configured effort of the new model."
+        )
+    )
     async def switch_model(
         self,
-        name: Annotated[str | None, ToolParameter(choices=_model_names)] = None,
+        name: str | None = None,
         reasoning_effort: ReasoningEffort | None = None,
     ) -> LlmChoice:
-        """Run on the model called name, at reasoning_effort, as list_models shows.
-
-        Omit name to change only the reasoning effort of the current model.
-        Omit reasoning_effort to use the configured effort of the new model.
-        """
         if name is None and reasoning_effort is None:
             raise ToolError("Give a model name, a reasoning effort or both")
         if name is None:
@@ -65,7 +64,10 @@ class ModelSwitching(Plugin):
         try:
             option = self._switchable_model.select(name, reasoning_effort)
         except KeyError as error:
-            raise ToolError(f"No model is called {name}; use list_models") from error
+            names = ", ".join(option.name for option in self._switchable_model.options)
+            raise ToolError(
+                f"No model is called {name!r}. Choose from {names}."
+            ) from error
         # ConfigError is a ValueError, so it needs to come first.
         except ConfigError as error:
             raise ToolError(f"Cannot switch to {name}: {error}") from error

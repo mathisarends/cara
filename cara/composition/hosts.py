@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from harnessed import Host, Plugin
+from harnessed import Plugin
 
 from cara.audio import BufferedAudio, Devices
 from cara.extensions.acknowledgements import SpokenAcknowledgements
@@ -12,7 +12,6 @@ from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellation
 from cara.extensions.listening_history import (
     ListeningHistory,
     ListeningSettings,
-    ListeningStore,
 )
 from cara.extensions.memory import Dreamer, Dreaming
 from cara.extensions.nodes import NodeServer
@@ -40,7 +39,7 @@ from .fast_path import command_plugins
 from .plugins import present_plugins
 
 
-def create_host() -> Host:
+def create_host() -> list[Plugin]:
     """Cara as she runs at home: listening, speaking and working in the background."""
     root = Path.home() / ".cara"
     settings = load_settings(root / "cara.yml")
@@ -50,7 +49,6 @@ def create_host() -> Host:
         root, settings, devices.rooms, enable_heartbeat=True
     )
     conversations = build_conversations(settings, workspace, devices, automations.tools)
-    listening_store = ListeningStore(root / "listening.sqlite3")
     turn_taking = settings.turn_taking
 
     microphones = {
@@ -64,7 +62,7 @@ def create_host() -> Host:
     )
 
     # The host runs as long as Cara does: her conversations, devices, voice
-    # and background jobs. Every session opens on it.
+    # and background jobs. Sessions share the resources they need.
     plugins: list[Plugin | None] = [
         conversations,
         # Nodes join once the hub listens; their devices exist from the start.
@@ -92,22 +90,21 @@ def create_host() -> Host:
         _barge_in(settings.audio.barge_in),
         *automations.host_plugins,
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
-        _camera_recording(settings),
+        workspace.camera_recording,
         VoiceTurns(room_routing=devices.rooms),
         SkillReview(
             skill_reviewer,
             settings.skill_review,
             root / "skill-review" / "positions.json",
         ),
-        ListeningHistory(listening_store, _listening_settings(settings)),
+        ListeningHistory(workspace.listening_store, _listening_settings(settings)),
         # Voice turns and functions marked as traced outside the sessions.
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
     ]
-    host_plugins = present_plugins(plugins)
-    return Host(host_plugins)
+    return present_plugins(plugins)
 
 
-def create_chat_host(options: ChatOptions) -> Host:
+def create_chat_host(options: ChatOptions) -> list[Plugin]:
     """Cara with her tools and prompts, talking in the terminal instead of aloud.
 
     Reminders, routines and background tasks run as at home. The heartbeat,
@@ -135,7 +132,6 @@ def create_chat_host(options: ChatOptions) -> Host:
     conversations = build_conversations(
         chat_settings, workspace, devices, automations.tools
     )
-    listening_store = ListeningStore(root / "listening.sqlite3")
     text_chat = TextChat(
         terminal, request_path=root / "last-request.md", wait=options.wait
     )
@@ -146,13 +142,12 @@ def create_chat_host(options: ChatOptions) -> Host:
         _acknowledgements(chat_settings, workspace.model),
         # Due reminders and finished background tasks start turns in the chat.
         *automations.host_plugins,
-        _camera_recording(chat_settings),
-        ListeningHistory(listening_store, listening_settings),
+        workspace.camera_recording,
+        ListeningHistory(workspace.listening_store, listening_settings),
         text_chat,
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
     ]
-    host_plugins = present_plugins(plugins)
-    return Host(host_plugins)
+    return present_plugins(plugins)
 
 
 def _acknowledgements(
@@ -214,16 +209,6 @@ def _hue_activity(rules_path: Path) -> Plugin | None:
     from cara.extensions.hue import HueActivity
 
     return HueActivity(rules_path)
-
-
-def _camera_recording(settings: CaraSettings) -> Plugin | None:
-    # Without the "camera" extra Cara has no eyes; build_conversations then
-    # leaves out the camera tools as well.
-    if not installed(Extra.CAMERA):
-        return None
-    from cara.extensions.camera import CameraRecording
-
-    return CameraRecording(settings.camera)
 
 
 def _listening_settings(settings: CaraSettings) -> ListeningSettings:

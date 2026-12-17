@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from doubles import ScriptedPrompts, cara_host
-from harnessed import Host
+from harnessed import Plugin
 from harnessed.models import ModelRequest, SystemMessage
 from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
@@ -108,7 +108,7 @@ def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path)
 
 def _workspace_host(
     model: ScriptedModel, workspace: Path, prompts: ScriptedPrompts
-) -> Host:
+) -> list[Plugin]:
     local_workspace = LocalWorkspace(root=workspace)
     filesystem = Filesystem()
     memory_tool = MemoryTool(MemoryNotes(workspace))

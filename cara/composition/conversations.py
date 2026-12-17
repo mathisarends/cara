@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from harnessed import Agent, Plugin, StepLimit
+from harnessed import Agent, Limits, Plugin, Service
 from harnessed.context import Compaction, Context
 from harnessed.plugins import (
     Filesystem,
@@ -11,13 +11,13 @@ from harnessed.plugins import (
     ToolOutputPreview,
 )
 
-from cara.agent import Conversations, ToolLog
+from cara.agent import Conversations, ProactivePrompts, ToolLog
 from cara.audio import OutputSwitching
 from cara.extensions.bundles import BundleLibrary, Bundles
 from cara.extensions.clock import Clock
 from cara.extensions.guardrails import ReadBeforeOverwrite
 from cara.extensions.language import Language
-from cara.extensions.listening_history import ListeningTools
+from cara.extensions.listening_history import ListeningStore, ListeningTools
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
 from cara.extensions.progress_updates import ProgressUpdates
 from cara.extensions.skills import SkillFiles, WorkspaceSkills
@@ -30,7 +30,7 @@ from cara.extras import Extra, installed, require_extra
 from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Situation, SituationalAwareness
-from cara.threads import ThreadStore
+from cara.threads import CONVERSATIONS_DATABASE, ThreadStore
 from cara.voice import RoomAnnouncements, SpokenReplies
 
 from .devices import DeviceRouting
@@ -45,10 +45,13 @@ class ConversationWorkspace:
     memory_notes: MemoryNotes
     skill_files: SkillFiles
     tracing: Tracing | None
+    listening_store: ListeningStore
+    camera_recording: Plugin | None
+    camera_tools: Plugin | None
 
 
 def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace:
-    thread_store = ThreadStore(root / "threads.sqlite3")
+    thread_store = ThreadStore(root / CONVERSATIONS_DATABASE)
     llm_settings = settings.llms
     switchable_model = SwitchableModel(
         llm_settings.models,
@@ -69,6 +72,15 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         require_extra(Extra.TRACING, "tracing")
         workspace_tracing = Tracing(settings.tracing, root / "traces")
 
+    listening_store = ListeningStore(root / "listening.sqlite3")
+    camera_recording = None
+    camera_tools = None
+    if installed(Extra.CAMERA):
+        from cara.extensions.camera import CameraRecording
+
+        camera_recording = CameraRecording.create(settings.camera)
+        camera_tools = camera_recording.tools()
+
     return ConversationWorkspace(
         root,
         switchable_model,
@@ -76,6 +88,9 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         memory_notes,
         skill_files,
         workspace_tracing,
+        listening_store,
+        camera_recording,
+        camera_tools,
     )
 
 
@@ -87,6 +102,7 @@ def build_conversations(
 ) -> Conversations:
     root = workspace.root
     situation = Situation()
+    proactive_prompts = ProactivePrompts()
     # Bundles package skills, MCP servers and plugins that Cara can enable
     # while she runs; the enabled ones return in every conversation.
     bundles_dir = root / "bundles"
@@ -115,6 +131,7 @@ def build_conversations(
         Introspection(),
         WorkspaceSkills(workspace.skill_files, root),
         Bundles(bundle_library),
+        Service(ListeningStore, workspace.listening_store),
         ListeningTools(),
         MemoryTool(workspace.memory_notes),
         SettingsGuard(devices.settings_file, root),
@@ -123,9 +140,8 @@ def build_conversations(
     # The memory files change, so they come last and keep the prompt before
     # them cacheable.
     memory_plugin = Memory(root)
-    step_limit = StepLimit(max_steps=32)
+    limits = Limits(default_steps=32)
     plugins: list[Plugin | None] = [
-        step_limit,
         ToolLog(),
         # Everything the conversation says is read out.
         SpokenReplies(),
@@ -134,9 +150,11 @@ def build_conversations(
         WakeWordSwitching(devices.wake_word, devices.settings_file),
         OutputSwitching(devices.output, room_routing_enabled=devices.rooms is not None),
         ProgressUpdates(),
-        _camera(),
+        workspace.camera_tools,
+        Service(ThreadStore, workspace.threads),
         ThreadHistory(),
         *automation_tools,
+        Service(ProactivePrompts, proactive_prompts),
         RoomAnnouncements(devices.rooms) if devices.rooms is not None else None,
         memory_plugin,
     ]
@@ -145,20 +163,12 @@ def build_conversations(
         model=workspace.model,
         instructions=instructions,
         context=context,
+        limits=limits,
         plugins=conversation_plugins,
     )
     return Conversations(
         conversation_agent,
+        proactive_prompts,
         thread_store=workspace.threads,
         thread_settings=settings.threads,
     )
-
-
-def _camera() -> Plugin | None:
-    # The camera tools look through the camera the host's CameraRecording
-    # opens, which needs the "camera" extra.
-    if not installed(Extra.CAMERA):
-        return None
-    from cara.extensions.camera import Camera
-
-    return Camera()

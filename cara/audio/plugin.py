@@ -111,14 +111,17 @@ class OutputSwitching(Plugin):
     def instructions(self) -> str:
         return _INSTRUCTIONS
 
-    @tool(readonly=True)
+    @tool(
+        description="List the audio outputs you can speak through and mark the current one.",
+        readonly=True,
+    )
     async def list_audio_outputs(self) -> list[AudioOutputChoice]:
-        """List the audio outputs you can speak through and mark the current one."""
         return [self._choice(option) for option in self._switchable_output.options]
 
-    @tool
+    @tool(
+        description="Speak through the output called name, as list_audio_outputs shows."
+    )
     async def switch_audio_output(self, name: str) -> AudioOutputChoice:
-        """Speak through the output called name, as list_audio_outputs shows."""
         if self._room_routing_enabled and VOICE_ORIGIN.get() is None:
             raise ToolError("A background turn can send speech with announce_in_room")
         try:
@@ -132,25 +135,28 @@ class OutputSwitching(Plugin):
             raise ToolError(f"Cannot switch to {name}: {error}") from error
         return self._choice(option)
 
-    @tool(readonly=True)
+    @tool(
+        description="Read the volume of the output called name, by default the current one.",
+        readonly=True,
+    )
     async def get_output_volume(self, name: str | None = None) -> OutputVolume:
-        """Read the volume of the output called name, by default the current one."""
         name, volume_control = await self._volume_control(name)
         volume = await volume_control.get_volume()
         return OutputVolume(output=name, volume=volume)
 
-    @tool
+    @tool(
+        description=(
+            "Set the volume of the output called name, by default the current one.\n\n"
+            "Give volume in percent from 0 to 100, or change to raise or lower the "
+            "current volume by that many percentage points, such as 10 or -10."
+        )
+    )
     async def set_output_volume(
         self,
         volume: int | None = None,
         change: int | None = None,
         name: str | None = None,
     ) -> OutputVolume:
-        """Set the volume of the output called name, by default the current one.
-
-        Give volume in percent from 0 to 100, or change to raise or lower the
-        current volume by that many percentage points, such as 10 or -10.
-        """
         if volume is not None and change is not None:
             raise ToolError("Give either a volume or a change, not both")
         name, volume_control = await self._volume_control(name)

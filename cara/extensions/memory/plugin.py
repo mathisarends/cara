@@ -67,7 +67,7 @@ class Memory(Plugin, slot="memory"):
             for file in (*CHARACTER_LIMITS, DIARY)
         }
 
-    def instructions(self) -> tuple[str, Instructions]:
+    def instructions(self) -> tuple[str | Instructions, ...]:
         contents = Instructions.from_factory(
             factory=self._render_files, title="Workspace files"
         )

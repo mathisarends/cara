@@ -525,7 +525,11 @@ def _run(
     scheduler = _scheduler(directory, task_workers)
     host = cara_host(
         model,
-        plugins=[AutomationTools()],
+        plugins=[
+            Service(Scheduler, scheduler),
+            Service(BackgroundTasks, scheduler.background_tasks),
+            AutomationTools(),
+        ],
         host_plugins=[Automations(scheduler), prompts],
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,

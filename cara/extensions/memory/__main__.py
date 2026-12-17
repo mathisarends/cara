@@ -12,7 +12,7 @@ from pathlib import Path
 
 from cara.llms import SwitchableModel
 from cara.settings import load_settings
-from cara.threads import ThreadStore
+from cara.threads import CONVERSATIONS_DATABASE, ThreadStore
 
 from .dreamer import Dreamer
 from .notes import MemoryNotes
@@ -39,7 +39,7 @@ async def _dream(hours: float) -> None:
         llm_settings.default,
         service_tier=llm_settings.service_tier,
     )
-    thread_store = ThreadStore(cara_directory / "threads.sqlite3")
+    thread_store = ThreadStore(cara_directory / CONVERSATIONS_DATABASE)
     memory_notes = MemoryNotes(cara_directory)
     async with thread_store:
         dreamer = Dreamer(thread_store, switchable_model, memory_notes, cara_directory)

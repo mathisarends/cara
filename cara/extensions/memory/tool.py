@@ -27,7 +27,15 @@ class MemoryTool(Plugin):
         self._memory_notes = memory_notes
         self._on_edit = on_edit
 
-    @tool
+    @tool(
+        description=(
+            "Change durable memory and return the file as it is now.\n\n"
+            "add saves content as a new entry. patch replaces old_text, quoted "
+            "from one entry, with content. remove deletes the one entry containing "
+            "old_text. Each entry is one short line ending in (said) or "
+            "(inferred)."
+        )
+    )
     async def memory(
         self,
         action: MemoryAction,
@@ -35,12 +43,6 @@ class MemoryTool(Plugin):
         content: str | None = None,
         old_text: str | None = None,
     ) -> str:
-        """Change durable memory and return the file as it is now.
-
-        add saves content as a new entry. patch replaces old_text, quoted from
-        one entry, with content. remove deletes the one entry containing
-        old_text. Each entry is one short line ending in (said) or (inferred).
-        """
         workspace_file = WorkspaceFile(file)
         edit = await self._memory_notes.change(
             action, workspace_file, content=content, old_text=old_text

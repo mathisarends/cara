@@ -1,11 +1,17 @@
 import json
 from typing import Annotated
 
-from harnessed import Agent, Plugin, StepLimit, tool
-from harnessed.events import Message, Tool, Turn
-from harnessed.models import InputOrigin, Model, UserMessage
+from harnessed import Agent, Limits, Plugin, tool
+from harnessed.models import (
+    AssistantMessage,
+    InputOrigin,
+    Model,
+    ToolCall,
+    ToolMessage,
+    UserMessage,
+)
 from harnessed.models.values import to_dict
-from harnessed.sessions import JournalEntry
+from harnessed.sessions import HistoryEntry
 from pydantic import Field
 
 from cara.threads import CompletedThread, ThreadStore
@@ -34,11 +40,12 @@ class SkillReviewer:
             return
         evidence = _Evidence(self._thread_store, thread, lines)
         edits = SkillEdits(self._skill_files)
-        step_limit = StepLimit(max_steps=32)
+        limits = Limits(default_steps=32)
         reviewer = Agent(
             model=self._model,
             instructions=_INSTRUCTIONS,
-            plugins=[step_limit, edits, evidence],
+            limits=limits,
+            plugins=[edits, evidence],
         )
         prompt = UserMessage(
             f"Editable skills: {', '.join(names)}\n\n{_excerpt(lines)}"
@@ -72,13 +79,19 @@ class _Evidence(Plugin):
         self._lines = lines.copy()
         self._includes_history = False
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Read up to 6000 characters at one transcript sequence. Use sequence 0 "
+            "for an index of all reviewed and earlier dialogue, paged by character "
+            "offset."
+        ),
+        readonly=True,
+    )
     async def read_evidence(
         self,
         sequence: int,
         offset: Annotated[int, Field(ge=0)] = 0,
     ) -> str:
-        """Read up to 6000 characters at one journal sequence. Use sequence 0 for an index of all reviewed and earlier dialogue, paged by character offset."""
         if not self._includes_history and (
             sequence not in self._lines or sequence == 0
         ):
@@ -111,24 +124,31 @@ def _excerpt(lines: dict[int, str]) -> str:
     return "\n".join(pieces)
 
 
-def _transcript(entries: list[JournalEntry]) -> dict[int, str]:
+def _transcript(entries: list[HistoryEntry]) -> dict[int, str]:
     lines: dict[int, str] = {}
-    turn: dict[int, str] = {}
+    user_turn: str | None = None
+    calls: dict[str, ToolCall] = {}
     for entry in entries:
-        match entry.record:
-            case Turn.StartedEvent():
-                lines.update(turn)
-                turn = {}
-            case Message.UserEvent(message=message):
-                if message.origin is not InputOrigin.USER:
-                    continue
-                turn[entry.sequence] = f"User: {message.text}"
-            case Message.AssistantEvent(message=message) if turn and message.text:
-                turn[entry.sequence] = f"Cara: {message.text}"
-            case Tool.CallFinishedEvent(call=call, result=result) if turn:
+        if entry.observation is not None:
+            continue
+        # The model asks for line zero to page through the index.
+        sequence = entry.position + 1
+        message = entry.message
+        match message:
+            case UserMessage(origin=InputOrigin.USER):
+                user_turn = entry.turn_id
+                lines[sequence] = f"User: {message.text}"
+            case _ if user_turn is None or entry.turn_id != user_turn:
+                continue
+            case AssistantMessage():
+                calls = {call.id: call for call in message.tool_calls}
+                if message.text:
+                    lines[sequence] = f"Cara: {message.text}"
+            case ToolMessage(tool_call_id=call_id) if call_id in calls:
+                call = calls[call_id]
                 arguments = json.dumps(to_dict(call.arguments), ensure_ascii=False)
-                turn[entry.sequence] = (
-                    f"{call.name} {arguments} -> {result.status} (exit {result.exit_code}): {result.text}"
+                lines[sequence] = (
+                    f"{call.name} {arguments} -> {message.status} "
+                    f"(exit {message.exit_code}): {message.text}"
                 )
-    lines.update(turn)
     return lines

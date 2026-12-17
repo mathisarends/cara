@@ -4,7 +4,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack, aclosing
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from harnessed import Plugin, Session, hook
+from harnessed import Agent, Plugin, Session, hook
 from harnessed.events.stream import StreamItem
 from harnessed.hooks import Denial, Next, PreStep, StepDecision, ToolPolicy
 from harnessed.models import Decision, InputOrigin, UserMessage
@@ -14,7 +14,6 @@ from cara.situation import VOICE_ORIGIN
 from cara.threads import ThreadSettings, ThreadStore
 
 from .running_turn import RunningTurn
-from .runs import SessionOpener
 
 _STEERING_NOTICE = (
     "The user spoke during the last response. Apply their latest input "
@@ -78,7 +77,7 @@ class LiveThread:
 
     def __init__(
         self,
-        agent: SessionOpener,
+        agent: Agent,
         thread_store: ThreadStore | None = None,
         thread_settings: ThreadSettings | None = None,
     ) -> None:
@@ -235,8 +234,6 @@ class LiveThread:
             now = datetime.now().astimezone()
             manager, last_active_at = await self._open_session(now)
             session = await self._resources.enter_async_context(manager)
-            # A process that died while a turn was held left its thread paused.
-            await session.resume()
             notice = _conversation_notice(now, last_active_at)
             session.observe(notice, source="conversation_start")
             tool_gate = _ToolGate(self._tools_released)
@@ -265,7 +262,7 @@ class LiveThread:
             if latest.message_count:
                 last_active_at = latest.last_active_at
         self._thread_id = thread_id
-        return self._agent.session(id=thread_id, store=store), last_active_at
+        return store.session(self._agent, thread_id), last_active_at
 
     async def _begin(
         self, session: Session, prompt: UserMessage

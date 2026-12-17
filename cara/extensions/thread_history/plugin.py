@@ -40,9 +40,10 @@ class ThreadHistory(Plugin):
     def instructions(self) -> str:
         return _INSTRUCTIONS
 
-    @tool
+    @tool(
+        description="Start a new thread with the next user turn, without this history."
+    )
     async def new_thread(self) -> str:
-        """Start a new thread with the next user turn, without this history."""
         origin = VOICE_ORIGIN.get()
         scope = origin.thread_scope if origin is not None else None
         await self._thread_store.start_thread(scope=scope)
@@ -50,31 +51,37 @@ class ThreadHistory(Plugin):
             "The next turn starts a new thread. This one stays stored and searchable."
         )
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Find messages from all threads that contain the query's words.\n\n"
+            "Results are ranked by relevance. Words match inside compound words."
+        ),
+        readonly=True,
+    )
     async def search_threads(
         self, query: str, limit: Annotated[int, Field(ge=1, le=20)] = 8
     ) -> list[StoredMessage]:
-        """Find messages from all threads that contain the query's words.
-
-        Results are ranked by relevance. Words match inside compound words.
-        """
         return await self._thread_store.search(query, limit=limit)
 
-    @tool(readonly=True)
+    @tool(
+        description="List threads, most recently active first, with their opening message.",
+        readonly=True,
+    )
     async def list_threads(
         self, limit: Annotated[int, Field(ge=1, le=30)] = 10
     ) -> list[StoredThread]:
-        """List threads, most recently active first, with their opening message."""
         return await self._thread_store.recent_threads(limit)
 
-    @tool(readonly=True)
+    @tool(
+        description="Read a thread's messages in order, starting at offset.",
+        readonly=True,
+    )
     async def read_thread(
         self,
         thread_id: str,
         offset: Annotated[int, Field(ge=0)] = 0,
         limit: Annotated[int, Field(ge=1, le=50)] = 20,
     ) -> ThreadTranscript:
-        """Read a thread's messages in order, starting at offset."""
         thread = await self._thread_store.thread(thread_id)
         if thread is None:
             raise ToolError(f"No thread has the ID {thread_id}")
