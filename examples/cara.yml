@@ -7,10 +7,18 @@ llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.
   default: gpt-6-luna
-  # Optional. Ask OpenAI for priority processing on every request, whichever
-  # model is selected: faster answers at a higher price per token.
-  # Default: false.
-  priority: false
+  # Optional. The OpenAI service tier for every openai: model that sets none
+  # of its own below; openai-codex: models ignore it.
+  # - fast: faster answers at a higher price per token. priority is its
+  #   older name and means the same.
+  # - ultrafast: the fastest and most expensive, only on some models.
+  # - flex: cheaper but slow, and OpenAI may turn requests away when busy, so
+  #   it suits no voice conversation. Only on some models.
+  # - default: standard speed and price.
+  # - auto: the tier set for your OpenAI project.
+  # OpenAI's documentation lists the tiers of each model; Cara does not check
+  # them. Default: none, which OpenAI treats like auto.
+  # service_tier: fast
   # name is how you and Cara refer to a model. model is a Pydantic AI
   # identifier: openai:<model> bills OPENAI_API_KEY, openai-codex:<model> uses
   # the Codex CLI login of this device (run `codex login` once). Listing
@@ -22,6 +30,7 @@ llms:
   # minimal, low, medium, high, xhigh and max; reasoning_effort is the one
   # she starts with. Cara refuses to start with an effort the model rejects.
   # Leave both out to let the provider decide.
+  # service_tier on an openai: model replaces llms.service_tier for it.
   models:
     - name: gpt-6.2-sol
       model: openai:gpt-6.2-sol
@@ -30,6 +39,7 @@ llms:
       description: Most capable, for hard questions. OpenAI API.
       reasoning_efforts: [low, medium, high, xhigh, max]
       reasoning_effort: low
+      # service_tier: ultrafast
     - name: gpt-6.1-terra
       model: openai:gpt-6.1-terra
       max_context_window: 1050000
@@ -74,10 +84,11 @@ acknowledgements:
   # the effort none. Pick the one on the same account as llms.default, e.g.
   # codex-gpt-6-luna for a Codex default. Default: gpt-6-luna.
   model: gpt-6-luna
-  # Optional. Ask OpenAI for priority processing, which streams the sentence
-  # faster at a higher price per token, so it is more often ready before the
-  # answer begins. Default: false.
-  priority: false
+  # Optional. The OpenAI service tier for this sentence, see llms.service_tier,
+  # which does not apply here. fast streams it faster at a higher price per
+  # token, so it is more often ready before the answer begins. Needs an openai:
+  # model. Default: none.
+  # service_tier: fast
 audio:
   # What interrupts Cara while she speaks. speech lets you talk over her;
   # wake_word only stops her when you say the wake word. Use wake_word when

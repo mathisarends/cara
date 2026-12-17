@@ -19,7 +19,8 @@ from pydantic_ai.models.openai_codex import OpenAICodexModel
 from pydantic_ai.providers.openai_codex import OpenAICodexProvider
 
 from .codex import CodexCliCredentials, codex_auth_path
-from .reasoning import REASONING_EFFORT_SETTING, SERVICE_TIER_SETTING, ReasoningEffort
+from .reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
+from .service_tier import SERVICE_TIER_SETTING, ServiceTier, takes_service_tier
 from .settings import LlmOption
 
 
@@ -57,8 +58,8 @@ class SwitchableModel:
     another model, which keep their text and tool calls. This also covers a
     thread that continues after the default model changed.
 
-    With ``priority`` on, each request asks OpenAI for priority processing,
-    whichever model is selected.
+    Requests to an ``openai:`` model also carry its service tier, or
+    ``service_tier`` when the model sets none.
     """
 
     def __init__(
@@ -67,10 +68,10 @@ class SwitchableModel:
         default: str,
         *,
         model_factory: Callable[[LlmOption], Model] = _create_model,
-        priority: bool = False,
+        service_tier: ServiceTier | None = None,
     ) -> None:
         self._options = {option.name: option for option in options}
-        self._priority = priority
+        self._service_tier = service_tier
         self._model_factory = model_factory
         self._models: dict[str, Model] = {}
         self._selected = self._option(default)
@@ -125,8 +126,9 @@ class SwitchableModel:
         provider_options: dict[str, str] = {}
         if self._reasoning_effort is not None:
             provider_options[REASONING_EFFORT_SETTING] = self._reasoning_effort
-        if self._priority:
-            provider_options[SERVICE_TIER_SETTING] = "priority"
+        service_tier = self._selected.service_tier or self._service_tier
+        if service_tier is not None and takes_service_tier(self._selected.model):
+            provider_options[SERVICE_TIER_SETTING] = service_tier
         defaults = self._current.settings
         if not provider_options:
             return defaults

@@ -33,7 +33,12 @@ def _main() -> None:
 async def _dream(hours: float) -> None:
     cara_directory = Path.home() / ".cara"
     settings = load_settings(cara_directory / "cara.yml")
-    switchable_model = SwitchableModel(settings.llms.models, settings.llms.default)
+    llm_settings = settings.llms
+    switchable_model = SwitchableModel(
+        llm_settings.models,
+        llm_settings.default,
+        service_tier=llm_settings.service_tier,
+    )
     thread_store = ThreadStore(cara_directory / "threads.sqlite3")
     memory_notes = MemoryNotes(cara_directory)
     async with thread_store:
