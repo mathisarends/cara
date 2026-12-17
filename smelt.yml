@@ -61,7 +61,7 @@ architecture:
       speakers: {add_entries: [cara.extensions.speakers], imports: [sherpa_onnx]}
       spotify: {add_entries: [cara.extensions.listening_history], imports: [spotifyify]}
       tracing: {add_entries: [cara.extensions.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
-      typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe, typesafe_sdk]}
+      typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
   # The libraries of an extra stay behind the one package that integrates them.
   importers:
     camera:
@@ -97,7 +97,7 @@ architecture:
       only: [cara.extensions.tracing.**]
       reason: Only the tracing extension exports spans.
     typesafe:
-      dependencies: [pydantic_ai.models.typesafe, typesafe_sdk]
+      dependencies: [pydantic_ai.models.typesafe]
       only: [cara.llms.**]
       reason: Only the llms package builds the typed decision model.
   packages:
