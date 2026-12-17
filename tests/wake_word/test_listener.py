@@ -79,29 +79,51 @@ class _BufferedInput:
         self._running = bool(self._pending)
 
 
-def _listener(*, cooldown_chunks: int = 19) -> WakeWordListener:
-    listener = WakeWordListener.__new__(WakeWordListener)
-    listener._cooldown_chunks = cooldown_chunks
-    listener._last_detection_sequence = None
-    return listener
+def test_cooldown_counts_audio_chunks_between_detections(
+    detector_factory: Callable[..., list[_Detector]],
+    detection_result: _DetectionResult,
+) -> None:
+    detector_factory(detection_result, detection_result, detection_result)
+    buffered_input = _BufferedInput(
+        [
+            AudioFrame(sequence=56, pcm=b"wake word"),
+            AudioFrame(sequence=62, pcm=b"same utterance, 6 chunks later"),
+            AudioFrame(sequence=98, pcm=b"new utterance, 42 chunks later"),
+        ]
+    )
+    listener = WakeWordListener(
+        cast(BufferedAudioInput, buffered_input),
+        switchable_wake_word=SwitchableWakeWord(WakeWordSettings(cooldown=1.9)),
+    )
+
+    detections = asyncio.run(_collect(listener.detections()))
+
+    assert [item.sequence for item in detections] == [56, 98]
 
 
-def test_is_past_cooldown_blocks_detections_within_the_chunk_window() -> None:
-    listener = _listener(cooldown_chunks=19)
+def test_cooldown_survives_reopening_the_reader_after_an_overrun(
+    detector_factory: Callable[..., list[_Detector]],
+    detection_result: _DetectionResult,
+) -> None:
+    detector_factory(detection_result, detection_result, detection_result)
+    buffered_input = _BufferedInput(
+        [
+            AudioFrame(sequence=62, pcm=b"wake word"),
+            AudioOverrunError("reader fell behind"),
+        ],
+        [
+            AudioFrame(sequence=63, pcm=b"same utterance at the live tail"),
+            AudioFrame(sequence=200, pcm=b"new utterance"),
+        ],
+    )
+    listener = WakeWordListener(
+        cast(BufferedAudioInput, buffered_input),
+        switchable_wake_word=SwitchableWakeWord(WakeWordSettings(cooldown=1.9)),
+    )
 
-    assert listener._is_past_cooldown(56) is True
-    assert (
-        listener._is_past_cooldown(62) is False
-    )  # 6 chunks later - still same utterance
-    assert listener._is_past_cooldown(98) is True  # 36 chunks later - past cooldown
+    detections = asyncio.run(_collect(listener.detections()))
 
-
-def test_is_past_cooldown_survives_a_sequence_jump_after_an_overrun() -> None:
-    listener = _listener(cooldown_chunks=19)
-    listener._last_detection_sequence = 62
-
-    assert listener._is_past_cooldown(63) is False
-    assert listener._is_past_cooldown(200) is True
+    assert [item.sequence for item in detections] == [62, 200]
 
 
 def test_detects_configured_wake_word_and_applies_audio_cooldown(
