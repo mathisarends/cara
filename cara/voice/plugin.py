@@ -32,9 +32,10 @@ class RoomAnnouncements(Plugin):
         super().__init__()
         self._room_routing = room_routing
 
-    @tool
+    @tool(
+        description="Queue this exact spoken message in a room after the current conversation."
+    )
     async def announce_in_room(self, room_id: str, message: str) -> str:
-        """Queue this exact spoken message in a room after the current conversation."""
         try:
             self._room_routing.speech_output(room_id)
         except ValueError as error:

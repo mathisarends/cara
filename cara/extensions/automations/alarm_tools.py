@@ -43,7 +43,20 @@ class AlarmTools(Plugin):
     def instructions(self) -> str:
         return _ALARM_INSTRUCTIONS
 
-    @tool
+    @tool(
+        description=(
+            "Set a new alarm, or with alarm_id change an alarm for good.\n\n"
+            "time is the local time of day, such as 06:45. With days the alarm "
+            "rings on those weekdays every week; without days it rings once, on "
+            "date (an ISO date such as 2026-12-05) or else the next time the clock "
+            "shows time. wake_up says how to wake the user, such as which lights, "
+            "skills or music to use; without it you wake them with a few spoken "
+            "words. When changing an alarm, give only what changes: days makes it "
+            "weekly, date makes it ring once, and enabled false keeps it without "
+            "ringing until it is enabled again. Delete an alarm with "
+            "cancel_automation."
+        )
+    )
     async def set_alarm(
         self,
         time: str | None = None,
@@ -56,18 +69,6 @@ class AlarmTools(Plugin):
         room_id: str | None = None,
         alarm_id: str | None = None,
     ) -> Alarm:
-        """Set a new alarm, or with alarm_id change an alarm for good.
-
-        time is the local time of day, such as 06:45. With days the alarm
-        rings on those weekdays every week; without days it rings once, on
-        date (an ISO date such as 2026-12-05) or else the next time the clock
-        shows time. wake_up says how to wake the user, such as which lights,
-        skills or music to use; without it you wake them with a few spoken
-        words. When changing an alarm, give only what changes: days makes it
-        weekly, date makes it ring once, and enabled false keeps it without
-        ringing until it is enabled again. Delete an alarm with
-        cancel_automation.
-        """
         try:
             time_of_day = None if time is None else clock_time(time)
             once_on = None if date is None else _parse_date(date)
@@ -100,7 +101,17 @@ class AlarmTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
 
-    @tool
+    @tool(
+        description=(
+            "Change when the user is woken on one date, leaving the alarms as they "
+            "are.\n\n"
+            "date is an ISO date such as 2026-12-05. plan ring wakes the user at "
+            "time that day, off lets them sleep, and usual undoes an earlier "
+            "change for that day. Give alarm_id only when several alarms are "
+            "planned for the day. ring on a day without an alarm sets a one-time "
+            "alarm."
+        )
+    )
     async def set_alarm_for_day(
         self,
         date: str,
@@ -108,13 +119,6 @@ class AlarmTools(Plugin):
         time: str | None = None,
         alarm_id: str | None = None,
     ) -> Alarm:
-        """Change when the user is woken on one date, leaving the alarms as they are.
-
-        date is an ISO date such as 2026-12-05. plan ring wakes the user at
-        time that day, off lets them sleep, and usual undoes an earlier change
-        for that day. Give alarm_id only when several alarms are planned for
-        the day. ring on a day without an alarm sets a one-time alarm.
-        """
         try:
             day = _parse_date(date)
             rings_at = None if time is None else clock_time(time)
@@ -129,15 +133,18 @@ class AlarmTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "List the alarms and when each of the coming days_ahead days wakes the "
+            "user.\n\n"
+            "upcoming shows every ring in order; a day switched off has no time, "
+            "and changed marks a day that differs from its alarm's schedule."
+        ),
+        readonly=True,
+    )
     async def list_alarms(
         self, days_ahead: Annotated[int, Field(ge=1, le=31)] = 7
     ) -> AlarmOverview:
-        """List the alarms and when each of the coming days_ahead days wakes the user.
-
-        upcoming shows every ring in order; a day switched off has no time,
-        and changed marks a day that differs from its alarm's schedule.
-        """
         return await self._alarm_planner.alarm_overview(days_ahead)
 
 

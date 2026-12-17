@@ -65,7 +65,15 @@ class AutomationTools(Plugin):
         listed = ", ".join(workspaces)
         return f"{_INSTRUCTIONS} {_WORKSPACES.format(workspaces=listed)}"
 
-    @tool
+    @tool(
+        description=(
+            "Remind the user of message once, in in_minutes or at a local time.\n\n"
+            "Give exactly one of in_minutes and at. at is an ISO 8601 date and "
+            "time such as 2026-12-03T07:30; without an offset it is the device's "
+            "local time. When the reminder is due, you tell the user in the "
+            "current thread."
+        )
+    )
     async def remind(
         self,
         message: str,
@@ -73,17 +81,21 @@ class AutomationTools(Plugin):
         at: str | None = None,
         room_id: str | None = None,
     ) -> Automation:
-        """Remind the user of message once, in in_minutes or at a local time.
-
-        Give exactly one of in_minutes and at. at is an ISO 8601 date and time
-        such as 2026-12-03T07:30; without an offset it is the device's local
-        time. When the reminder is due, you tell the user in the current thread.
-        """
         due_at = resolve_time(in_minutes, at)
         destination = destination_room(self._room_routing, room_id)
         return await self._scheduler.remind(message, due_at, room_id=destination)
 
-    @tool
+    @tool(
+        description=(
+            "Carry out instruction repeatedly on a cron schedule.\n\n"
+            "cron has five fields: minute, hour, day of month, month and weekday, "
+            'for example "30 7 * * 1-5" for weekdays at 7:30. timezone is an IANA '
+            "name and defaults to the device's. Each run is a separate background "
+            "turn with your tools; afterwards you tell the user its result. A run "
+            "cannot ask the user anything, so settle open details such as the "
+            "place first and write them into instruction."
+        )
+    )
     async def schedule_routine(
         self,
         instruction: str,
@@ -91,15 +103,6 @@ class AutomationTools(Plugin):
         timezone: str | None = None,
         room_id: str | None = None,
     ) -> Automation:
-        """Carry out instruction repeatedly on a cron schedule.
-
-        cron has five fields: minute, hour, day of month, month and weekday,
-        for example "30 7 * * 1-5" for weekdays at 7:30. timezone is an IANA
-        name and defaults to the device's. Each run is a separate background
-        turn with your tools; afterwards you tell the user its result. A run
-        cannot ask the user anything, so settle open details such as the place
-        first and write them into instruction.
-        """
         try:
             destination = destination_room(self._room_routing, room_id)
             return await self._scheduler.add_routine(
@@ -108,22 +111,22 @@ class AutomationTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
 
-    @tool
+    @tool(
+        description=(
+            "Hand task to a background worker and return at once.\n\n"
+            "The worker is a coding agent that starts right away and knows nothing "
+            "of this conversation. Give it a complete brief with the goal, what "
+            "you already know and what the result should contain. It can search "
+            "the web, run programs and change files. Give workspace when the task "
+            "concerns one of the named workspaces. It can ask the user a question "
+            "through you. It cannot speak or schedule anything. When it is done, "
+            "tell the user its result in the current thread. The returned ID is "
+            "for message_background_task, background_task_progress and cancel_automation."
+        )
+    )
     async def start_background_task(
         self, task: str, workspace: str | None = None, room_id: str | None = None
     ) -> Automation:
-        """Hand task to a background worker and return at once.
-
-        The worker is a coding agent that starts right away and knows nothing
-        of this conversation. Write task as a complete brief: what to find out
-        or do, what you already know, and what the result should contain. It
-        can search the web, run programs and change files; give workspace when
-        the task concerns one of the named workspaces. It cannot speak or
-        schedule anything; it can ask the user a question through you. When it
-        is done, you tell the user its result in the current thread. The
-        returned ID is for message_background_task, background_task_progress
-        and cancel_automation.
-        """
         if not task.strip():
             raise ToolError("A background task needs a task")
         try:
@@ -134,18 +137,19 @@ class AutomationTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
 
-    @tool
+    @tool(
+        description=(
+            "Pass what the user said to a background task.\n\n"
+            "While the task runs, message changes its work or answers the question "
+            "it asked. Once it has finished, message is a follow-up: the task "
+            "works on it with everything it found before and reports again. Pass "
+            "the user's words with what they refer to, since the task does not "
+            "hear this conversation."
+        )
+    )
     async def message_background_task(
         self, automation_id: str, message: str
     ) -> Automation:
-        """Pass what the user said to a background task.
-
-        While the task runs, message changes its work or answers the question
-        it asked. Once it has finished, message is a follow-up: the task works
-        on it with everything it found before and reports again. Pass the
-        user's words with what they refer to, since the task does not hear
-        this conversation.
-        """
         if not message.strip():
             raise ToolError("A message to a background task needs text")
         try:
@@ -153,24 +157,32 @@ class AutomationTools(Plugin):
         except ValueError as error:
             raise ToolError(str(error)) from error
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Show how far a background task is: its steps, latest tools and note, "
+            "and an open question."
+        ),
+        readonly=True,
+    )
     async def background_task_progress(self, automation_id: str) -> TaskProgress:
-        """Show how far a background task is: its steps, latest tools and note, and an open question."""
         progress = await self._background_tasks.progress(automation_id)
         if progress is None:
             raise ToolError(f"No background task has the ID {automation_id}")
         return progress
 
-    @tool(readonly=True)
+    @tool(
+        description="List scheduled reminders, routines and alarms and running background tasks.",
+        readonly=True,
+    )
     async def list_automations(
         self, include_finished: bool = False
     ) -> list[Automation]:
-        """List scheduled reminders, routines and alarms and running background tasks."""
         return await self._scheduler.automations(include_finished=include_finished)
 
-    @tool
+    @tool(
+        description="Cancel a scheduled reminder, routine or alarm, or stop a running background task."
+    )
     async def cancel_automation(self, automation_id: str) -> Automation:
-        """Cancel a scheduled reminder, routine or alarm, or stop a running background task."""
         automation = await self._scheduler.cancel(automation_id)
         if automation is None:
             raise ToolError(f"No automation has the ID {automation_id}")

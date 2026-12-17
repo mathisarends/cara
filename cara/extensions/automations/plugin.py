@@ -5,18 +5,13 @@ from harnessed import Plugin, PluginScope, needs
 
 from cara.agent import IsolatedTurns, ProactivePrompts
 
-from .alarm_planner import AlarmPlanner
-from .background_tasks import BackgroundTasks
 from .scheduler import Scheduler
 
 logger = logging.getLogger(__name__)
 
 
 class Automations(Plugin):
-    """Carry out due automations for as long as the agent runs.
-
-    It provides the ``Scheduler`` to the plugins that schedule and inspect them.
-    """
+    """Run the scheduler shared with the conversation tools until shutdown."""
 
     _proactive_prompts = needs(ProactivePrompts)
     _isolated_turns = needs(IsolatedTurns)
@@ -27,9 +22,6 @@ class Automations(Plugin):
 
     async def setup(self, scope: PluginScope) -> None:
         await scope.enter(self._scheduler)
-        scope.provide(Scheduler, self._scheduler)
-        scope.provide(AlarmPlanner, self._scheduler.alarm_planner)
-        scope.provide(BackgroundTasks, self._scheduler.background_tasks)
         runner = self._scheduler.run(self._proactive_prompts, self._isolated_turns)
         task = asyncio.create_task(runner, name="automations")
         task.add_done_callback(_report_failure)

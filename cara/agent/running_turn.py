@@ -2,7 +2,8 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 
-from harnessed import Session, events
+from harnessed import Session
+from harnessed.events import ModelRequestedEvent
 from harnessed.events.stream import StreamItem
 from harnessed.models import UserMessage
 from harnessed.runtime.handles import RunStream
@@ -118,7 +119,7 @@ class RunningTurn:
 
 
 def _requests_with(event: StreamItem[None], message_id: str) -> bool:
-    return isinstance(event, events.Model.RequestedEvent) and any(
+    return isinstance(event, ModelRequestedEvent) and any(
         isinstance(message, UserMessage) and message.id == message_id
         for message in event.request.messages
     )

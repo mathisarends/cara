@@ -81,13 +81,23 @@ class WorkspaceSkills(Skills):
     def instructions(self) -> str:
         return _INSTRUCTIONS
 
-    @tool(readonly=True)
+    @tool(
+        description="List every skill with its description, also ones created just now.",
+        readonly=True,
+    )
     async def skills_list(self) -> list[SkillListing]:
-        """List every skill with its description, also ones created just now."""
         entries = self._catalog.entries
         return await asyncio.to_thread(self._listings, entries)
 
-    @tool
+    @tool(
+        description=(
+            "Create, change or delete one of your workspace skills.\n\n"
+            "create adds a skill from a complete SKILL.md with name and "
+            "description frontmatter. edit replaces SKILL.md, patch replaces one "
+            "passage of a skill file, delete removes the skill. write_file adds or "
+            "replaces a file the skill reads on demand, remove_file removes one."
+        )
+    )
     async def skill_manage(
         self,
         action: SkillAction,
@@ -116,13 +126,6 @@ class WorkspaceSkills(Skills):
             str | None, Field(description="For write_file: the file's complete text.")
         ] = None,
     ) -> str:
-        """Create, change or delete one of your workspace skills.
-
-        create adds a skill from a complete SKILL.md with name and description
-        frontmatter. edit replaces SKILL.md, patch replaces one passage of a
-        skill file, delete removes the skill. write_file adds or replaces a
-        file the skill reads on demand, remove_file removes one.
-        """
         entries = self._catalog.entries
         async with self._lock:
             if action == "create":

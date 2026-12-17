@@ -8,7 +8,8 @@ from types import TracebackType
 from typing import Self
 from uuid import uuid4
 
-from harnessed import Agent, Host, Plugin, events, hook, needs, tool
+from harnessed import Agent, Plugin, Service, hook, needs, tool
+from harnessed.events import TextDeltaEvent
 from harnessed.models import InputOrigin, Message, Model, ModelRequest, UserMessage
 
 from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
@@ -348,7 +349,7 @@ class ScriptedPrompts(Plugin):
                 [
                     update.text
                     async for update in stream
-                    if isinstance(update, events.Text.DeltaEvent)
+                    if isinstance(update, TextDeltaEvent)
                 ]
             )
         if self._on_reply is not None:
@@ -356,9 +357,8 @@ class ScriptedPrompts(Plugin):
 
 
 class Calculator(Plugin):
-    @tool(readonly=True)
+    @tool(description="Add two integers.", readonly=True)
     def add(self, left: int, right: int) -> int:
-        """Add two integers."""
         return left + right
 
 
@@ -415,10 +415,21 @@ def cara_host(
     host_plugins: Iterable[Plugin] = (),
     thread_store: ThreadStore | None = None,
     thread_settings: ThreadSettings | None = None,
-) -> Host:
+) -> list[Plugin]:
     """A host whose conversation runs ``plugins`` beside ``host_plugins``."""
-    conversation_agent = Agent(model=model, plugins=plugins)
+    proactive_prompts = ProactivePrompts()
+    session_plugins: list[Plugin] = [
+        Service(ProactivePrompts, proactive_prompts),
+        *plugins,
+    ]
+    if thread_store is not None:
+        thread_service = Service(ThreadStore, thread_store)
+        session_plugins.append(thread_service)
+    conversation_agent = Agent(model=model, plugins=session_plugins)
     conversations = Conversations(
-        conversation_agent, thread_store=thread_store, thread_settings=thread_settings
+        conversation_agent,
+        proactive_prompts,
+        thread_store=thread_store,
+        thread_settings=thread_settings,
     )
-    return Host(conversations, *host_plugins)
+    return [conversations, *host_plugins]

@@ -1,13 +1,15 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from harnessed import Plugin
+from harnessed import Plugin, Service
 
 from cara.extensions.automations import (
+    AlarmPlanner,
     AlarmTools,
     Automations,
     AutomationStore,
     AutomationTools,
+    BackgroundTasks,
     Scheduler,
 )
 from cara.extensions.codex import CodexTasks
@@ -40,7 +42,13 @@ def build_automation_plugins(
     automation_tools = AutomationTools(rooms, workspaces=codex_tasks.workspaces)
     alarm_tools = AlarmTools(rooms)
     host_plugins: list[Plugin] = [automations]
-    tools: list[Plugin] = [automation_tools, alarm_tools]
+    tools: list[Plugin] = [
+        Service(Scheduler, scheduler),
+        Service(AlarmPlanner, scheduler.alarm_planner),
+        Service(BackgroundTasks, scheduler.background_tasks),
+        automation_tools,
+        alarm_tools,
+    ]
     # A chat leaves the hourly heartbeat checks to Cara at home.
     heartbeat = (
         _heartbeat(settings, automation_store, root) if enable_heartbeat else None
@@ -49,7 +57,8 @@ def build_automation_plugins(
         heartbeat_checks = HeartbeatChecks(heartbeat)
         heartbeat_tools = HeartbeatTools()
         host_plugins.append(heartbeat_checks)
-        tools.append(heartbeat_tools)
+        heartbeat_service = Service(Heartbeat, heartbeat)
+        tools.extend((heartbeat_service, heartbeat_tools))
     return AutomationPlugins(tuple(host_plugins), tuple(tools))
 
 

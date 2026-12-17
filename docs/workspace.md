@@ -17,7 +17,7 @@ Cara keeps everything she knows in `~/.cara`:
 ├── skill-review/              review positions and earlier skill versions
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
-├── threads.sqlite3            conversations
+├── conversations.sqlite3      conversations
 ├── listening.sqlite3          tracks you played on Spotify
 ├── traces/                    turn log, one JSON line per turn (optional)
 └── automations.sqlite3        reminders, routines and notices from the checks
@@ -39,11 +39,13 @@ Each MCP server in a bundle's `bundle.yaml` can opt into two features. Set `skil
 
 Cara can check why a tool is unavailable with `explain_tool` and inspect the active plugins and services without running the tool. Long tool results include a preview and a path for reading more with `read_tool_output`. A preview alone never authorizes replacing a file.
 
-## Upgrading conversations to Harnessed 0.37
+## Upgrading conversations to Harnessed 0.38
 
-Stop Cara and back up `threads.sqlite3` before the first run with 0.37. Existing sessions open directly. Older versions cannot read the new records. Restore the backup if you roll back.
+Cara starts with an empty conversation history in `conversations.sqlite3` and leaves the old `threads.sqlite3` untouched. Memory files, skills, reminders and routines stay in place.
 
-New turns distinguish your words from prompts that Cara generates for timers, routines and background work. Those prompts remain available to the model but stay out of the index of your messages. Earlier sessions lack verified input origins, so the skill reviewer skips those older turns.
+After a restart Cara waits for a new request. She discards interrupted work when reopening the session so an unconfirmed voice command cannot run unexpectedly. Check the result of an interrupted action before asking her to repeat it.
+
+Only human input goes into the index of your messages. Prompts from timers, routines and background work remain available to the model. The skill reviewer reads completed user turns and their tool results.
 
 ## Nightly dream
 

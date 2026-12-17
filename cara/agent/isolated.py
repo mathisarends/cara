@@ -1,11 +1,11 @@
 from contextvars import ContextVar
 from typing import Any
 
-from harnessed import RunResult
+from harnessed import Agent, RunResult
 from harnessed.events.stream import TurnResultEvent
 from harnessed.models import UserMessage
 
-from .runs import SessionOpener, run_updates
+from .runs import run_updates
 
 # True while an isolated background turn runs, such as a routine or a check.
 ISOLATED_TURN = ContextVar[bool]("cara.isolated_turn", default=False)
@@ -19,7 +19,7 @@ class IsolatedTurns:
     plugins can keep what belongs to the user's thread out of it.
     """
 
-    def __init__(self, agent: SessionOpener) -> None:
+    def __init__(self, agent: Agent) -> None:
         self._agent = agent
 
     async def run(self, prompt: str) -> str:

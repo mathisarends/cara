@@ -39,12 +39,14 @@ class Clock(Plugin):
         self._situation.update("calendar", report)
         return await next_()
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Get the time on this device, or in a specified IANA timezone.\n\n"
+            "Today's date is in the calendar situation; this is for the time."
+        ),
+        readonly=True,
+    )
     async def local_datetime(self, timezone: str | None = None) -> LocalDateTime:
-        """Get the time on this device, or in a specified IANA timezone.
-
-        Today's date is in the calendar situation; this is for the time.
-        """
         try:
             zone = get_localzone() if timezone is None else ZoneInfo(timezone)
         except (ZoneInfoNotFoundError, ValueError) as error:

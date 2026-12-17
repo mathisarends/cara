@@ -1,7 +1,14 @@
 from .settings import ThreadSettings
-from .store import CompletedThread, StoredMessage, StoredThread, ThreadStore
+from .store import (
+    CONVERSATIONS_DATABASE,
+    CompletedThread,
+    StoredMessage,
+    StoredThread,
+    ThreadStore,
+)
 
 __all__ = [
+    "CONVERSATIONS_DATABASE",
     "CompletedThread",
     "StoredMessage",
     "StoredThread",

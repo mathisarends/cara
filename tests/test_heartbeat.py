@@ -125,8 +125,8 @@ def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -
     heartbeat_service = Service(Heartbeat, heartbeat)
     host = cara_host(
         model,
-        plugins=[HeartbeatTools()],
-        host_plugins=[Automations(scheduler), heartbeat_service, prompts],
+        plugins=[heartbeat_service, HeartbeatTools()],
+        host_plugins=[Automations(scheduler), prompts],
         thread_store=ThreadStore(directory / "threads.sqlite3"),
         thread_settings=ALWAYS_CONTINUE,
     )

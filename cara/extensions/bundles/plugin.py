@@ -48,12 +48,11 @@ class Bundle(Plugin):
         self._files = files
 
     @override
-    def instructions(self) -> tuple[Instructions, ...]:
+    def instructions(self) -> Instructions | tuple[()]:
         if self._files.instructions is None:
             return ()
         title = f"Bundle {self._files.name}"
-        section = Instructions(title=title, text=self._files.instructions)
-        return (section,)
+        return Instructions(title=title, text=self._files.instructions)
 
     @override
     def skills(self) -> Sequence[SkillSource]:
@@ -127,7 +126,7 @@ class Bundles(Plugin, slot="bundles"):
                 f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
                 f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
                 f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
-                "constructor takes no arguments, for tools of its own.\n"
+                "constructor takes no arguments. Give each @tool an explicit description.\n"
                 "Call enable_bundle to activate a bundle in this and every later "
                 "conversation. Its tools are available from the next step on. "
                 "Call enable_bundle again after you change a bundle's files, and "
@@ -151,9 +150,12 @@ class Bundles(Plugin, slot="bundles"):
                 # Bundle files and code come from Cara or the user and may be broken.
                 logger.warning("Bundle %s was not activated", name, exc_info=error)
 
-    @tool(action=BundleAction.LIST, readonly=True)
+    @tool(
+        description="List the bundles with their description and whether they are enabled.",
+        action=BundleAction.LIST,
+        readonly=True,
+    )
     async def list_bundles(self) -> list[BundleStatus]:
-        """List the bundles with their description and whether they are enabled."""
         enabled_names = await self._bundle_library.enabled()
         enabled = set(enabled_names)
         statuses: list[BundleStatus] = []
@@ -172,9 +174,11 @@ class Bundles(Plugin, slot="bundles"):
             statuses.append(status)
         return statuses
 
-    @tool(action=BundleAction.ENABLE)
+    @tool(
+        description="Activate a bundle now and in every later conversation, or reload its changed files.",
+        action=BundleAction.ENABLE,
+    )
     async def enable_bundle(self, name: BundleName) -> str:
-        """Activate a bundle now and in every later conversation, or reload its changed files."""
         try:
             added = await self._activate(name)
         except BundleError as error:
@@ -189,9 +193,14 @@ class Bundles(Plugin, slot="bundles"):
         tools = ", ".join(added) if added else "none"
         return f"Enabled bundle {name!r}. New tools from the next step on: {tools}."
 
-    @tool(action=BundleAction.DISABLE)
+    @tool(
+        description=(
+            "Remove a bundle with its tools, skills and instructions, also from "
+            "later conversations."
+        ),
+        action=BundleAction.DISABLE,
+    )
     async def disable_bundle(self, name: BundleName) -> str:
-        """Remove a bundle with its tools, skills and instructions, also from later conversations."""
         enabled = await self._bundle_library.enabled()
         if name not in self._active and name not in enabled:
             raise ToolError(f"Bundle {name!r} is not enabled")

@@ -16,17 +16,21 @@ class SkillEdits(Plugin):
         self._read_versions: dict[str, bytes] = {}
         self._lock = asyncio.Lock()
 
-    @tool(readonly=True, output_limit=None)
+    @tool(
+        description="Read a workspace SKILL.md, including the description used for discovery.",
+        readonly=True,
+        output_limit=None,
+    )
     async def read_instructions(self, name: SkillName) -> str:
-        """Read a workspace SKILL.md, including the description used for discovery."""
         async with self._lock:
             content = await asyncio.to_thread(self._skill_files.read, name)
             self._read_versions[name] = content
             return content.decode("utf-8")
 
-    @tool
+    @tool(
+        description="Replace one unique passage of a skill you have read. Empty new text removes it."
+    )
     async def edit_instructions(self, name: SkillName, old: str, new: str) -> str:
-        """Replace one unique passage of a skill you have read. Empty new text removes it."""
         async with self._lock:
             return await asyncio.to_thread(self._edit, name, old, new)
 

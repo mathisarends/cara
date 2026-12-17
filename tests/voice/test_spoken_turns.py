@@ -11,7 +11,7 @@ from doubles import (
     user_texts,
 )
 from harnessed import Agent, Plugin, hook, tool
-from harnessed.events import Inbox, Text, Turn
+from harnessed.events import InboxAddedEvent, TextDeltaEvent, TurnEndedEvent
 from harnessed.kernel import Scope
 from harnessed.models import (
     InputOrigin,
@@ -62,21 +62,20 @@ class _TrainSearch(Plugin):
         self._follow_up_admitted = asyncio.Event()
         self._hold_result = hold_result
 
-    @tool(readonly=True)
+    @tool(description="Find trains to Hamburg.", readonly=True)
     async def connections(self) -> str:
-        """Find trains to Hamburg."""
         self._started.set()
         await self._release.wait()
         return "08:00 direct, 09:00 with transfer"
 
     @hook(SessionAppended)
     async def _turn_finished(self, event: SessionAppended) -> None:
-        if isinstance(event.event, Turn.EndedEvent):
+        if isinstance(event.event, TurnEndedEvent):
             self._finished.set()
             if self._hold_result:
                 # The turn has committed, but its result handle is still pending.
                 await self._follow_up_admitted.wait()
-        elif isinstance(event.event, Inbox.AddedEvent) and self._finished.is_set():
+        elif isinstance(event.event, InboxAddedEvent) and self._finished.is_set():
             self._follow_up_admitted.set()
 
 
@@ -340,9 +339,8 @@ class _Lights(Plugin):
         super().__init__()
         self._switched_on = switched_on
 
-    @tool
+    @tool(description="Turn on the light in a room.")
     async def turn_on(self, room: str) -> str:
-        """Turn on the light in a room."""
         self._switched_on.append(room)
         return f"The {room} light is on."
 
@@ -428,7 +426,7 @@ def test_a_paused_turn_waits_for_the_correction_and_streams_only_the_revision() 
             draft = await live_thread.start("Find trains to Hamburg.")
             async with aclosing(draft) as stream:
                 async for event in stream:
-                    if isinstance(event, Text.DeltaEvent):
+                    if isinstance(event, TextDeltaEvent):
                         break
             assert live_thread.state is ThreadState.RUNNING
             with pytest.raises(RuntimeError, match="running"):
@@ -446,7 +444,7 @@ def test_a_paused_turn_waits_for_the_correction_and_streams_only_the_revision() 
                 spoken = [
                     event.text
                     async for event in stream
-                    if isinstance(event, Text.DeltaEvent)
+                    if isinstance(event, TextDeltaEvent)
                 ]
             assert spoken == ["The direct train ", "leaves at eight."]
             assert live_thread.state is ThreadState.IDLE

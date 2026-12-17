@@ -48,14 +48,15 @@ class WakeWordSwitching(Plugin):
     def instructions(self) -> str:
         return _INSTRUCTIONS
 
-    @tool(readonly=True)
+    @tool(
+        description="List the wake words you can listen for and mark the current one.",
+        readonly=True,
+    )
     async def list_wake_words(self) -> list[WakeWordChoice]:
-        """List the wake words you can listen for and mark the current one."""
         return [self._choice(wake_word) for wake_word in WakeWord]
 
-    @tool
+    @tool(description="Listen for wake_word from now on and save it in cara.yml.")
     async def switch_wake_word(self, wake_word: WakeWord) -> WakeWordChoice:
-        """Listen for wake_word from now on and save it in cara.yml."""
         try:
             await self._settings_writer.set_value(
                 "wake_word", "wake_word", wake_word.value

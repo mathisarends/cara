@@ -1,5 +1,7 @@
-from harnessed import Agent, AgentBinder, Host, Plugin, PluginScope, needs
-from harnessed.kernel import Emit
+from collections.abc import Iterable
+
+from harnessed import Agent, Plugin, PluginScope
+from harnessed.kernel import Emit, Scope
 
 from cara.threads import ThreadSettings, ThreadStore
 
@@ -12,36 +14,20 @@ class AgentStarted(Emit):
     """The configured channel can now accept input until shutdown."""
 
 
-class Channels:
-    """Start the channels through which the user reaches Cara, such as her voice."""
-
-    def __init__(self, scope: PluginScope) -> None:
-        self._scope = scope
-
-    async def run(self) -> None:
-        """Let every channel take input; return once the last one has ended."""
-        started = AgentStarted()
-        await self._scope.dispatch(started)
-
-
 class Conversations(Plugin):
-    """Keep Cara's conversations on the host: the live thread and isolated turns.
-
-    ``conversation_agent`` answers the user and runs the turns no thread records.
-    Every session opens on the host, so its plugins find the host's services.
-    """
-
-    _agent_binder = needs(AgentBinder)
+    """Keep the live thread and isolated turns available to Cara's channels."""
 
     def __init__(
         self,
         conversation_agent: Agent,
+        proactive_prompts: ProactivePrompts,
         *,
         thread_store: ThreadStore | None = None,
         thread_settings: ThreadSettings | None = None,
     ) -> None:
         super().__init__()
         self._conversation_agent = conversation_agent
+        self._proactive_prompts = proactive_prompts
         self._thread_store = thread_store
         self._thread_settings = thread_settings
 
@@ -49,20 +35,20 @@ class Conversations(Plugin):
         if self._thread_store is not None:
             await scope.enter(self._thread_store)
             scope.provide(ThreadStore, self._thread_store)
-        bound_agent = self._agent_binder.bind(self._conversation_agent)
-        live_thread = LiveThread(bound_agent, self._thread_store, self._thread_settings)
-        scope.effect(live_thread.close)
+        live_thread = LiveThread(
+            self._conversation_agent, self._thread_store, self._thread_settings
+        )
         scope.provide(LiveThread, live_thread)
-        isolated_turns = IsolatedTurns(bound_agent)
+        isolated_turns = IsolatedTurns(self._conversation_agent)
         scope.provide(IsolatedTurns, isolated_turns)
-        proactive_prompts = ProactivePrompts()
-        scope.provide(ProactivePrompts, proactive_prompts)
-        channels = Channels(scope)
-        scope.provide(Channels, channels)
+        scope.provide(ProactivePrompts, self._proactive_prompts)
 
 
-async def run_channels(host: Host) -> None:
-    """Start ``host`` and run Cara's channels on it until they end."""
-    async with host:
-        channels = host[Channels]
-        await channels.run()
+async def run_channels(host_plugins: Iterable[Plugin]) -> None:
+    """Own devices and background jobs for the lifetime of the channels."""
+    async with Scope() as scope:
+        await scope.install(host_plugins, strict=True, settle=True)
+        # Register last so the session closes before the services it shares.
+        scope.effect(scope[LiveThread].close)
+        started = AgentStarted()
+        await scope.dispatch(started)

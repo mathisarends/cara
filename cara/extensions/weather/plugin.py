@@ -49,21 +49,28 @@ class Weather(Plugin):
         )
         self._forecast = ProviderRing("weather", providers, timeout_seconds=8)
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Find coordinates for a town or postcode. Confirm the town for a bare "
+            "postcode, ambiguous matches or results inconsistent with the user's "
+            "location."
+        ),
+        readonly=True,
+    )
     async def find_place(self, place: str) -> list[Place]:
-        """Find coordinates for a town or postcode. Confirm the town for a bare postcode,
-        ambiguous matches or results inconsistent with the user's location.
-        """
         return await self._place_lookup(place)
 
-    @tool(readonly=True)
+    @tool(
+        description=(
+            "Get current weather and a three-day forecast in Celsius.\n\n"
+            "Use find_place for a named location whose coordinates you do not know "
+            "yet."
+        ),
+        readonly=True,
+    )
     async def weather_forecast(
         self, latitude: Latitude, longitude: Longitude
     ) -> WeatherReport:
-        """Get current weather and a three-day forecast in Celsius.
-
-        Use find_place for a named location whose coordinates you do not know yet.
-        """
         coordinates = Coordinates(latitude=latitude, longitude=longitude)
         provider, forecast = await self._forecast(coordinates)
         return WeatherReport(provider=provider, forecast=forecast)
