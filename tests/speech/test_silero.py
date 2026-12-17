@@ -1,17 +1,12 @@
-from unittest.mock import Mock
-
 from cara.speech import SileroVoiceActivityDetector
 
 
-def test_delegates_detection_and_reset_to_silero(silero_backend: Mock) -> None:
-    silero_backend.chunk_samples.return_value = 512
-    silero_backend.process_chunk.return_value = 0.75
+def test_bundled_model_reads_16_khz_windows_and_hears_no_speech_in_silence() -> None:
     detector = SileroVoiceActivityDetector()
+    silence = bytes(detector.window_samples * 2)
 
     assert detector.sample_rate == 16_000
     assert detector.window_samples == 512
-    assert detector.speech_probability(b"pcm") == 0.75
+    assert detector.speech_probability(silence) < 0.1
     detector.reset()
-
-    silero_backend.process_chunk.assert_called_once_with(b"pcm")
-    silero_backend.reset.assert_called_once_with()
+    assert detector.speech_probability(silence) < 0.1
