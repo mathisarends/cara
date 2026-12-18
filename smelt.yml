@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.26.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.27.0/smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
@@ -12,7 +12,7 @@
 #   say what a class is for.
 # - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
 #   Cara has no project exception or model base class.
-# - frameworks/forbidden-settings-default: Cara has no BaseSettings subclasses.
+# - pydantic/forbidden-settings-default: Cara has no BaseSettings subclasses.
 # - FastAPI and Dishka rules: Cara uses neither framework.
 # - Layer, third-party and test-mirror rules: extensions have no inner layers,
 #   and tests are grouped by topic rather than mirroring the source tree.
@@ -220,9 +220,9 @@ rules:
   idioms/loop-invariant-collection: hint
   idioms/redundant-getattr: warning
   idioms/conditional-dict-unpacking: warning
-  # frameworks
-  frameworks/prefer-secret-type: warning
-  frameworks/prefer-pydantic-model: hint
+  # pydantic
+  pydantic/prefer-secret-type: warning
+  pydantic/prefer-model: hint
   # tests
   tests/private-access: error
   tests/excess-patches: {severity: warning, max: 3}
