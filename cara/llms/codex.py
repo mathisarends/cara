@@ -3,8 +3,8 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
+from pydantic import JsonValue
 from pydantic_ai.providers.openai_codex import (
     OpenAICodexCredentials,
     OpenAICodexCredentialSource,
@@ -37,15 +37,17 @@ class CodexCliCredentials(OpenAICodexCredentialSource):
     async def save(self, credentials: OpenAICodexCredentials) -> None:
         await asyncio.to_thread(self._write, credentials)
 
-    def _read(self) -> dict[str, Any]:
+    def _read(self) -> dict[str, JsonValue]:
         return json.loads(self._auth_path.read_text(encoding="utf-8"))
 
     def _write(self, credentials: OpenAICodexCredentials) -> None:
         auth = self._read()
-        tokens = auth.setdefault("tokens", {})
+        stored_tokens = auth.get("tokens")
+        tokens = stored_tokens if isinstance(stored_tokens, dict) else {}
         tokens["access_token"] = credentials.access_token
         tokens["refresh_token"] = credentials.refresh_token
         tokens["account_id"] = credentials.account_id
+        auth["tokens"] = tokens
         auth["last_refresh"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         # Replace the file in one step, so the CLI never reads half a login.
         staging = self._auth_path.with_name(f"{self._auth_path.name}.cara.tmp")

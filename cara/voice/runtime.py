@@ -526,6 +526,10 @@ class VoiceRuntime:
         if self._stopped:
             return
         self._stopped = True
+        stop_microphones = [
+            (f"stop {name}", microphone.stop)
+            for name, microphone in self._microphones.items()
+        ]
         await _attempt_each(
             ("stop the session's tasks", self._supervisor.cancel),
             ("close prompt delivery", self._close_prompt_delivery),
@@ -533,10 +537,7 @@ class VoiceRuntime:
             ("stop capturing", self._capture.stop),
             ("stop the lifecycle observers", self._stop_observers),
             ("stop playback", self._playback.stop),
-            *(
-                (f"stop {name}", microphone.stop)
-                for name, microphone in self._microphones.items()
-            ),
+            *stop_microphones,
         )
 
     async def _close_prompt_delivery(self) -> None:

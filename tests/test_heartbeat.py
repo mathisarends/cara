@@ -82,9 +82,16 @@ def test_a_check_looks_at_reminders_that_could_not_be_delivered(tmp_path):
     assert pending == ["Die Tee-Erinnerung kam nicht an."]
 
 
-def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path):
+def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch):
     (tmp_path / "HEARTBEAT.md").write_text("- Paket verfolgen\n", encoding="utf-8")
     model = ScriptedModel([])
+    waits_for_next_check = asyncio.Event()
+
+    async def sleep(seconds: float) -> None:
+        waits_for_next_check.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
 
     async def exercise():
         scheduler, heartbeat = _automations(tmp_path)
@@ -100,9 +107,10 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path):
             isolated_turns = IsolatedTurns(Agent(model=model))
             runner = asyncio.create_task(heartbeat.run(isolated_turns))
             try:
-                # The first check is due at once, so a running one would
-                # have reached the model by now.
-                await asyncio.sleep(0.2)
+                # The first check is due at once, so a running one reaches the
+                # model before the heartbeat sleeps until the next.
+                async with asyncio.timeout(5):
+                    await waits_for_next_check.wait()
             finally:
                 runner.cancel()
                 await asyncio.gather(runner, return_exceptions=True)

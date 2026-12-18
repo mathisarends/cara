@@ -6,7 +6,7 @@ from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import httpx2
 import pytest
-from doubles import RecordingAudioOutput
+from doubles import RecordingAudioOutput, settle
 from harnessed.kernel import Scope
 from hueify.entertainment.dtls import DtlsPskConnection
 
@@ -242,11 +242,17 @@ def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
                 for path, body in bridge.writes
             )
             bridge.change(0, on={"on": False})
-            await asyncio.sleep(0.03)
+            await settle()
             previous = len(bridge.writes)
             await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
-            await asyncio.sleep(0.2)
+            await settle()
             assert len(bridge.writes) == previous
+            # Once the other lamp comes on, it is dimmed and the dark one is not.
+            bridge.change(1, on={"on": True})
+            await _until(lambda: len(bridge.writes) > previous)
+            assert {path for path, _ in bridge.writes[previous:]} == {
+                "light/" + bridge.lights[1]["id"]
+            }
 
     asyncio.run(run())
 
@@ -319,7 +325,7 @@ def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeypatch):
             await scope.dispatch(AssistantTurnStarted(turn))
             await _until(lambda: bridge.writes)
             bridge.events.messages.put_nowait(None)
-            await asyncio.sleep(0.05)
+            await settle()
             # A change made with the stream disconnected never arrives as an event.
             bridge.lights[0]["dimming"] = {"brightness": 18}
             await scope.dispatch(VoiceTurnInterrupted(turn))

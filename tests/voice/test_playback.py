@@ -1,9 +1,11 @@
 import asyncio
 from uuid import UUID
 
+import pytest
 from doubles import CHUNK, RecordingAudioOutput, settle
 
 from cara.audio import AudioFormat
+from cara.voice import playback
 from cara.voice.playback import (
     PlaybackController,
     PlaybackFinished,
@@ -73,7 +75,10 @@ def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() ->
     asyncio.run(run())
 
 
-def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering() -> None:
+def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
     output = RecordingAudioOutput()
     turn = TurnRef(UUID(int=22))
 
@@ -85,7 +90,7 @@ def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering() -> None:
         await settle()
         assert len(output.chunks) == 2
         # The released 106 ms play out before synthesis delivers more.
-        await asyncio.sleep(0.15)
+        clock.now += 0.15
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await settle()
         assert len(output.chunks) == 2
@@ -164,7 +169,11 @@ def test_interrupt_clears_the_output_and_drops_later_audio() -> None:
     assert output.clear_calls == 1
 
 
-def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> None:
+def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
+
     class BufferedSpeaker(RecordingAudioOutput):
         def __init__(self) -> None:
             super().__init__()
@@ -188,7 +197,7 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
         await settle()
         assert read_level(turn.id) == 1
         assert read_level(UUID(int=18)) == 0
-        await asyncio.sleep(0.23)
+        clock.now += 0.23
         assert read_level(turn.id) == 0
         await controller.accept(BackendAudioFrame(turn, loud))
         await controller.interrupt()
@@ -197,7 +206,11 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
     asyncio.run(run())
 
 
-def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None:
+def test_interrupt_reports_how_much_of_the_response_the_speaker_played(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
+
     class BufferedSpeaker(RecordingAudioOutput):
         def __init__(self) -> None:
             super().__init__()
@@ -215,7 +228,8 @@ def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None
         await controller.accept(BackendAudioFrame(turn, bytes(48_000)))
         await settle()
         speaker.fetched.set()
-        await asyncio.sleep(0.2)
+        await settle()
+        clock.now += 0.2
         played_while_playing = await controller.interrupt()
         speaker.fetched = asyncio.Event()
         second = TurnRef(UUID(int=20))
@@ -226,5 +240,5 @@ def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None
         return played_while_playing, played_before_playout
 
     played_while_playing, played_before_playout = asyncio.run(run())
-    assert 0.15 < played_while_playing < 0.5
+    assert played_while_playing == pytest.approx(0.2)
     assert played_before_playout == 0

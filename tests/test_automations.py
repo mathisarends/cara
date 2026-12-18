@@ -186,7 +186,7 @@ def test_a_follow_up_continues_the_finished_task_in_its_session(tmp_path):
     assert done.follow_up is None
 
 
-def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path):
+def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path, monkeypatch):
     async def exercise():
         added: list[str] = []
 
@@ -200,7 +200,9 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path):
 
         automation_store = AutomationStore(tmp_path / "automations.sqlite3")
         # The wait for the answer below is longer, but does not count.
-        settings = AutomationSettings(task_time_limit_minutes=0.005)
+        settings = AutomationSettings(
+            task_time_limit_minutes=1, task_question_wait_minutes=5
+        )
         workers = ScriptedWorkers(compare)
         scheduler = Scheduler(automation_store, settings, task_workers=workers)
         async with (
@@ -224,7 +226,8 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path):
                 async with asyncio.timeout(5):
                     question = await anext(prompts)
                     waiting = await tools.background_task_progress(task.automation_id)
-                    await asyncio.sleep(0.5)
+                _pass_minutes(monkeypatch, 4)
+                async with asyncio.timeout(5):
                     await tools.message_background_task(
                         task.automation_id, "unter 50 Euro"
                     )
@@ -506,6 +509,13 @@ class ScriptedWorkers:
 
     def worker(self, assignment: TaskAssignment) -> ScriptedWorker:
         return ScriptedWorker(self, assignment)
+
+
+def _pass_minutes(monkeypatch: pytest.MonkeyPatch, minutes: float) -> None:
+    """Move the running loop's clock ahead, so timers within ``minutes`` are due."""
+    loop = asyncio.get_running_loop()
+    loop_time = loop.time
+    monkeypatch.setattr(loop, "time", lambda: loop_time() + minutes * 60)
 
 
 def _answer(text: str) -> Callable[[ScriptedWorker, str], Awaitable[str]]:

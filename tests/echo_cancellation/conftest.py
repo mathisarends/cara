@@ -6,19 +6,6 @@ import pytest
 _VOICE_RATE = 16_000
 
 
-class _Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-@pytest.fixture
-def clock() -> _Clock:
-    return _Clock()
-
-
 @pytest.fixture
 def voice() -> Callable[[int, int], np.ndarray]:
     """Synthesize 16 kHz speech-like audio from a seed and a length in seconds."""

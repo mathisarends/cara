@@ -24,6 +24,7 @@ _HEADER = streaming_wav_header(_SAMPLE_RATE, 1, 2)
 class FakeAudioClipStream:
     def __init__(self, status: ClipStatus = ClipStatus.DONE) -> None:
         self.written = bytearray()
+        self._grown = asyncio.Condition()
         self.ended = False
         self.aborted = False
         self.closed = False
@@ -34,7 +35,13 @@ class FakeAudioClipStream:
         self.status = status
 
     async def write(self, data: bytes) -> None:
-        self.written.extend(data)
+        async with self._grown:
+            self.written.extend(data)
+            self._grown.notify_all()
+
+    async def wait_until_written(self, size: int) -> None:
+        async with self._grown:
+            await self._grown.wait_for(lambda: len(self.written) >= size)
 
     async def end(self) -> None:
         self.ended = True
@@ -180,6 +187,9 @@ def test_play_chunk_reaches_the_speaker_before_the_response_finishes() -> None:
 
 
 def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
+    spoken_bytes = len(_HEADER) + 4
+    half_a_second = _SAMPLE_RATE
+
     async def run() -> FakeAudioClipStream:
         client = FakeSonosClient()
         output = _output(client)
@@ -187,7 +197,9 @@ def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
         await output.play_chunk(b"\x01\x00\x02\x00")
         client.stream.requested.set()
         # Sonos cuts off a clip whose stream stalls, as while the answer is written.
-        await asyncio.sleep(0.5)
+        # One filling is shorter than half a second, so the clip must keep growing.
+        async with asyncio.timeout(3):
+            await client.stream.wait_until_written(spoken_bytes + half_a_second)
         await output.play_chunk(b"\x03\x00")
         return client.stream
 
@@ -197,8 +209,6 @@ def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
     assert pcm[:4] == b"\x01\x00\x02\x00"
     assert pcm[-2:] == b"\x03\x00"
     assert pcm[4:-2] == bytes(len(pcm) - 6)
-    # At least the half second of the pause stands between the two.
-    assert len(pcm) >= _SAMPLE_RATE
 
 
 def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:

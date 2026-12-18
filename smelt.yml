@@ -197,11 +197,14 @@ rules:
   typing/prefer-inline-type-parameters: warning
   typing/literal-duplicates-enum: hint
   typing/implicit-keyword-contract: warning
+  typing/untyped-dict-return: warning
+  typing/untyped-dict-field: warning
   # complexity
   complexity/excess-module-imports: hint
   complexity/excess-private-definitions: hint
   complexity/excess-attribute-depth: hint
   complexity/inline-call-argument: warning
+  complexity/forbidden-generator-unpacking: warning
   complexity/excess-positional-parameters: warning
   complexity/duplicate-function: warning
   complexity/forbidden-nested-conditional: hint
@@ -229,6 +232,8 @@ rules:
   tests/string-patch-target: error
   tests/vacuous-assertion: warning
   tests/unbounded-wait: warning
+  tests/real-time-wait: warning
+  tests/elapsed-time-assertion: warning
   tests/independent-case-loop: hint
   tests/missing-await-assertion: warning
   tests/nondeterministic-data: warning

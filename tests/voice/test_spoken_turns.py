@@ -8,6 +8,7 @@ from doubles import (
     MemoryRecorder,
     TextSynthesizer,
     TextTranscriber,
+    settle,
     user_texts,
 )
 from harnessed import Agent, Plugin, hook, tool
@@ -322,7 +323,7 @@ def test_revised_command_never_runs_the_tentative_action():
             request = backend.StartTurn(ActivationKind.MANUAL)
             await turns.start_turn(request)
             recognition.events.put_nowait(LikelyTranscript("Licht an"))
-            await asyncio.sleep(0.03)
+            await settle()
             recognition.events.put_nowait(SpeechResumed())
             recognition.events.put_nowait(FinalTranscript("Licht an, aber erst morgen"))
             audio = turns.output_audio()
@@ -380,7 +381,7 @@ def test_a_speculative_answer_acts_only_once_the_user_has_finished(
             while not model.requests:
                 await asyncio.sleep(0.01)
             # The tentative answer already asked for a tool, which must wait.
-            await asyncio.sleep(0.05)
+            await settle()
             assert switched_on == []
 
             final = "Turn on the light in the hallway" if user_went_on else likely
@@ -435,7 +436,7 @@ def test_a_paused_turn_waits_for_the_correction_and_streams_only_the_revision() 
             live_thread.pause()
             finish_draft.set()
             # The draft step completes, but the turn must not end without the user.
-            await asyncio.sleep(0.05)
+            await settle()
             assert live_thread.state is ThreadState.PAUSED
             assert len(model.requests) == 1
 
