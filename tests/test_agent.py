@@ -266,10 +266,10 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     ]
     client_count = 1 if share_client else 2
     expected_lifecycle = ["client opened"] * client_count
+    warmed_up_while_user_speaks = "synthesis connected"
     expected_lifecycle += [
         "synthesis connected",
-        # Every turn warms the connection up while the user speaks.
-        "synthesis connected",
+        warmed_up_while_user_speaks,
         "recognition stream closed",
         "synthesis stream closed",
         "synthesis connected",

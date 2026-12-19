@@ -1,5 +1,3 @@
-"""Exercise the same device transform and echo gate used with Sonos playback."""
-
 import asyncio
 from collections.abc import Callable
 from unittest.mock import patch
@@ -35,11 +33,13 @@ async def _capture(
     capture = devices.input.stream_chunks()
     cleaned = []
     confidence = []
+    speech_burst = 5 * _CHUNK
     with patch.object(echo_devices, "monotonic", lambda: pos / _RATE):
         for pos in range(0, microphone.size, _CHUNK):
-            # TTS delivers bursts of 400 ms while capture advances in 80 ms chunks.
-            if pos % (5 * _CHUNK) == 0:
-                await devices.output.play_chunk(_pcm(playback[pos : pos + 5 * _CHUNK]))
+            if pos % speech_burst == 0:
+                await devices.output.play_chunk(
+                    _pcm(playback[pos : pos + speech_burst])
+                )
             hardware_input.emit(_pcm(microphone[pos : pos + _CHUNK]))
             chunk = await anext(capture)
             cleaned.append(np.frombuffer(chunk, dtype="<i2").astype(float) / 32768)
@@ -106,7 +106,7 @@ def test_double_talk_survives_cancellation_and_the_default_voice_gate(
     cleaned, confidence = asyncio.run(_capture(playback, echo + speech))
 
     segment = slice(6 * _RATE, 9 * _RATE)
-    gain, correlation = _survival(cleaned, speech, segment)
+    gain, correlation = _gain_and_correlation(cleaned, speech, segment)
     admitted = np.mean(
         confidence[segment.start // _CHUNK : segment.stop // _CHUNK] < 0.5
     )
@@ -119,8 +119,6 @@ def test_double_talk_survives_cancellation_and_the_default_voice_gate(
 def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
     voice: Callable[[int, int], np.ndarray],
 ) -> None:
-    # Headphones, or a speaker in another room: the playback runs, but the
-    # only sound at the microphone is someone talking.
     playback = voice(11, 10)
     speech = 0.6 * voice(23, 10)
     rng = np.random.default_rng(5)
@@ -128,7 +126,7 @@ def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
     cleaned, confidence = asyncio.run(_capture(playback, microphone))
 
     segment = slice(2 * _RATE, 9 * _RATE)
-    gain, correlation = _survival(cleaned, speech, segment)
+    gain, correlation = _gain_and_correlation(cleaned, speech, segment)
     admitted = np.mean(
         confidence[segment.start // _CHUNK : segment.stop // _CHUNK] < 0.5
     )
@@ -138,16 +136,12 @@ def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
     assert admitted > 0.97, f"{admitted=:.0%}"
 
 
-def _survival(
+def _gain_and_correlation(
     cleaned: np.ndarray, speech: np.ndarray, segment: slice
 ) -> tuple[float, float]:
-    """How much of the near-end waveform survives, as gain and correlation.
-
-    The native filter has a short algorithmic delay, so the waveform is
-    located first. The gain keeps its absolute level.
-    """
     wanted = speech[segment]
-    search = cleaned[segment.start - 320 : segment.stop + 320]
+    max_filter_delay = 320
+    search = cleaned[segment.start - max_filter_delay : segment.stop + max_filter_delay]
     size = 1 << (search.size + wanted.size - 1).bit_length()
     spectrum = np.fft.rfft(search, size) * np.fft.rfft(wanted, size).conj()
     matches = np.fft.irfft(spectrum, size)[: search.size - wanted.size + 1]

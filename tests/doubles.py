@@ -1,5 +1,3 @@
-"""In-memory test doubles for agent plugins and voice ports."""
-
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from contextlib import aclosing, asynccontextmanager
@@ -47,12 +45,10 @@ async def settle() -> None:
 
 
 def is_conversation_notice(message: Message) -> bool:
-    """Whether the live thread wrote ``message`` to say that a conversation began."""
     return message.text.startswith("A new conversation began")
 
 
 def user_texts(request: ModelRequest) -> list[str]:
-    """The user messages of ``request``, without the note that a conversation began."""
     return [
         message.text
         for message in request.messages
@@ -87,9 +83,7 @@ class FakeVoiceBackend(VoiceBackend):
         self.commands: list[EndInput | Interrupt | PlaybackCompleted] = []
         self.input_error: Exception | None = None
         self.assistant_prompts: list[str] = []
-        # While true the backend refuses assistant turns, as when it still
-        # listens for a follow-up.
-        self.busy = False
+        self.listens_for_follow_up = False
         self.close_calls = 0
 
     @property
@@ -101,7 +95,6 @@ class FakeVoiceBackend(VoiceBackend):
         return AudioFormat(sample_rate=24_000)
 
     def emit(self, event: BackendEvent | Exception | None) -> None:
-        """Deliver an event; an exception fails the stream, ``None`` ends it."""
         self._events.put_nowait(event)
 
     def emit_audio(self, audio: BackendAudio | Exception | None) -> None:
@@ -133,7 +126,7 @@ class FakeVoiceBackend(VoiceBackend):
         follow_up: bool = True,
         verbatim: bool = False,
     ) -> StartedTurn:
-        if self.busy:
+        if self.listens_for_follow_up:
             raise TurnAlreadyActiveError("A voice turn is already active")
         turn = TurnRef(uuid4())
         self.assistant_prompts.append(prompt)
@@ -160,8 +153,6 @@ class FakeVoiceBackend(VoiceBackend):
 
 
 class StreamingAudioInput(AudioInput):
-    """A microphone whose chunks, failure and end the test controls."""
-
     def __init__(self) -> None:
         self._active = False
         self._chunks: asyncio.Queue[bytes | Exception | None] = asyncio.Queue()
@@ -202,8 +193,6 @@ class StreamingAudioInput(AudioInput):
 
 
 class RecordingAudioOutput(Speaker):
-    """A speaker that records what it is asked to play and how it is connected."""
-
     def __init__(self, name: str = "local") -> None:
         self._settings = AudioOutputSettings(name=name)
         self.chunks: list[bytes] = []
@@ -213,7 +202,6 @@ class RecordingAudioOutput(Speaker):
         self.stop_calls = 0
         self.connect_calls = 0
         self.disconnect_calls = 0
-        # Set to make connecting fail, as for a speaker that is unreachable.
         self.connect_error: Exception | None = None
         self.ducked = False
 
@@ -264,8 +252,6 @@ class RecordingAudioOutput(Speaker):
 
 
 class FakeAudioDevices:
-    """One microphone and one speaker that the test controls and inspects."""
-
     def __init__(self) -> None:
         self.input = StreamingAudioInput()
         self.output = RecordingAudioOutput()
@@ -314,8 +300,6 @@ class RecordingObserver(VoiceLifecycleObserver):
 
 
 class ScriptedPrompts(Plugin):
-    """Send prompts, then run ``proactive`` turns the assistant starts itself."""
-
     _live_thread = needs(LiveThread)
     _proactive_prompts = needs(ProactivePrompts)
 
@@ -363,11 +347,6 @@ class Calculator(Plugin):
 
 
 class TextTranscriber:
-    """Recognizes each audio frame as the text it is encoded from.
-
-    ``previous_replies`` keeps what Cara had said before each turn.
-    """
-
     def __init__(self) -> None:
         self.previous_replies: list[str | None] = []
 
@@ -385,8 +364,6 @@ class TextTranscriber:
 
 
 class TextSynthesizer:
-    """Synthesizes each phrase as its encoded text."""
-
     output_format = AudioFormat()
 
     def warm_up(self) -> None:
@@ -398,8 +375,6 @@ class TextSynthesizer:
 
 
 class MemoryRecorder:
-    """Keeps recordings in memory, at a location named after turn and role."""
-
     def __init__(self) -> None:
         self.recordings: list[VoiceRecording] = []
 
@@ -416,7 +391,6 @@ def cara_host(
     thread_store: ThreadStore | None = None,
     thread_settings: ThreadSettings | None = None,
 ) -> list[Plugin]:
-    """A host whose conversation runs ``plugins`` beside ``host_plugins``."""
     proactive_prompts = ProactivePrompts()
     session_plugins: list[Plugin] = [
         Service(ProactivePrompts, proactive_prompts),

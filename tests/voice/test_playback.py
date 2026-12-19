@@ -14,6 +14,8 @@ from cara.voice.playback import (
 )
 from cara.voice.spoken import BackendAudioEnd, BackendAudioFrame, TurnRef
 
+_CHUNK_SECONDS = len(CHUNK) / 2 / 24_000
+
 
 class _FailingOutput(RecordingAudioOutput):
     async def play_chunk(self, chunk: bytes) -> None:
@@ -54,8 +56,9 @@ def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() ->
     long_turn, short_turn = TurnRef(UUID(int=20)), TurnRef(UUID(int=21))
 
     async def run() -> None:
-        # CHUNK holds about 53 ms of audio at 24 kHz.
-        controller, signals = _controller(output, prebuffer_seconds=0.1)
+        controller, signals = _controller(
+            output, prebuffer_seconds=1.5 * _CHUNK_SECONDS
+        )
         await controller.select(long_turn)
         await controller.accept(BackendAudioFrame(long_turn, CHUNK))
         await settle()
@@ -83,14 +86,13 @@ def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering(
     turn = TurnRef(UUID(int=22))
 
     async def run() -> None:
-        controller, _ = _controller(output, prebuffer_seconds=0.1)
+        controller, _ = _controller(output, prebuffer_seconds=1.5 * _CHUNK_SECONDS)
         await controller.select(turn)
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await settle()
         assert len(output.chunks) == 2
-        # The released 106 ms play out before synthesis delivers more.
-        clock.now += 0.15
+        clock.now += 3 * _CHUNK_SECONDS
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await settle()
         assert len(output.chunks) == 2
@@ -188,7 +190,6 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio(
         read_level = controller.observe_speech()
         turn = TurnRef(UUID(int=17))
         await controller.select(turn)
-        # A network speaker accepts this entire packet before fetching the clip.
         loud = (12000).to_bytes(2, "little") * 4800
         await controller.accept(BackendAudioFrame(turn, loud + bytes(len(loud))))
         await settle()
@@ -224,7 +225,6 @@ def test_interrupt_reports_how_much_of_the_response_the_speaker_played(
         controller, _ = _controller(speaker)
         turn = TurnRef(UUID(int=19))
         await controller.select(turn)
-        # A whole second reaches a network speaker before it starts playing.
         await controller.accept(BackendAudioFrame(turn, bytes(48_000)))
         await settle()
         speaker.fetched.set()

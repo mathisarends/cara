@@ -28,13 +28,16 @@ def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path
         "Ich bin letzte Woche nach Köln gezogen.",
         "Ich trinke gar keinen Kaffee mehr.",
     )
+    refused_as_unmarked = _memory("add", "MEMORY.md", content="Mag Tee")
+    skipped_as_duplicate = _memory(
+        "add", "MEMORY.md", content="mag keinen koriander (said)"
+    )
     consolidator = ScriptedModel(
         [
             _memory("add", "MEMORY.md", content="Mag keinen Koriander (said)"),
             _memory("patch", "USER.md", old_text="Bonn", content="Köln"),
-            # The memory tool refuses an unmarked entry and skips a duplicate.
-            _memory("add", "MEMORY.md", content="Mag Tee"),
-            _memory("add", "MEMORY.md", content="mag keinen koriander (said)"),
+            refused_as_unmarked,
+            skipped_as_duplicate,
             _memory("remove", "MEMORY.md", old_text="Kaffee"),
             call(
                 "final_answer",
@@ -107,8 +110,6 @@ def test_a_missed_night_is_dreamed_at_startup():
 
 
 class _EditsMemoryOnce(ScriptedModel):
-    """Edit the memory file the way Cara would while the dream thinks."""
-
     def __init__(self, responses, memory: Path) -> None:
         super().__init__(responses)
         self._memory = memory

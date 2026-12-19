@@ -8,12 +8,10 @@ _VOICE_RATE = 16_000
 
 @pytest.fixture
 def voice() -> Callable[[int, int], np.ndarray]:
-    """Synthesize 16 kHz speech-like audio from a seed and a length in seconds."""
-    return _voice
+    return _speech_like_audio
 
 
-def _voice(seed: int, seconds: int) -> np.ndarray:
-    """Voiced harmonics, breath and a varying syllable envelope."""
+def _speech_like_audio(seed: int, seconds: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
     t = np.arange(seconds * _VOICE_RATE) / _VOICE_RATE
     changes = np.arange(0, seconds + 0.1, 0.1)

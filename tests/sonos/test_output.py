@@ -18,6 +18,7 @@ from cara.extensions.sonos import SonosSettings, SonosSpeaker
 from cara.extensions.sonos import speaker as sonos_speaker
 
 _SAMPLE_RATE = 16_000
+_QUARTER_SECOND_BYTES = _SAMPLE_RATE * 2 // 4
 _HEADER = streaming_wav_header(_SAMPLE_RATE, 1, 2)
 
 
@@ -29,7 +30,6 @@ class FakeAudioClipStream:
         self.aborted = False
         self.closed = False
         self.fetched = True
-        # Set once Sonos requests the stream and starts playing it.
         self.requested = asyncio.Event()
         self.finished = asyncio.Event()
         self.status = status
@@ -165,8 +165,7 @@ def test_start_opens_a_streaming_clip_and_writes_a_wav_header() -> None:
                 clip_type=ClipType.CUSTOM,
                 led_behavior=ClipLEDBehavior.WHITE_LED_QUICK_BREATHING,
             ),
-            # 0.25s of head start at 16 kHz mono 16-bit
-            "prebuffer_bytes": 8_000,
+            "prebuffer_bytes": _QUARTER_SECOND_BYTES,
         }
     ]
     assert bytes(client.stream.written) == _HEADER
@@ -188,7 +187,7 @@ def test_play_chunk_reaches_the_speaker_before_the_response_finishes() -> None:
 
 def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
     spoken_bytes = len(_HEADER) + 4
-    half_a_second = _SAMPLE_RATE
+    more_than_one_silence_fill = 2 * _QUARTER_SECOND_BYTES
 
     async def run() -> FakeAudioClipStream:
         client = FakeSonosClient()
@@ -196,10 +195,10 @@ def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
         await output.start(sample_rate=_SAMPLE_RATE, channels=1)
         await output.play_chunk(b"\x01\x00\x02\x00")
         client.stream.requested.set()
-        # Sonos cuts off a clip whose stream stalls, as while the answer is written.
-        # One filling is shorter than half a second, so the clip must keep growing.
         async with asyncio.timeout(3):
-            await client.stream.wait_until_written(spoken_bytes + half_a_second)
+            await client.stream.wait_until_written(
+                spoken_bytes + more_than_one_silence_fill
+            )
         await output.play_chunk(b"\x03\x00")
         return client.stream
 

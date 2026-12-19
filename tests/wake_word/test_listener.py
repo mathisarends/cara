@@ -239,8 +239,6 @@ def test_a_switched_wake_word_takes_over_from_the_next_frame(
 
 
 class _SwitchingReader(_Reader):
-    """Switches the wake word before it delivers the second frame."""
-
     def __init__(
         self,
         owner: "_BufferedInput",

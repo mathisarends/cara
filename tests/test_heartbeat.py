@@ -42,7 +42,7 @@ def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
         "- Sag Bescheid, wenn das Paket versendet wurde (bis 10.12.)\n",
         encoding="utf-8",
     )
-    _add_notice(tmp_path, "Der Waschgang ist fertig.")
+    _leave_notice_from_earlier_check(tmp_path, "Der Waschgang ist fertig.")
     check = ScriptedModel([call("final_answer", notice="Dein Paket ist unterwegs.")])
 
     asyncio.run(_check_once(tmp_path, check))
@@ -107,8 +107,6 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch
             isolated_turns = IsolatedTurns(Agent(model=model))
             runner = asyncio.create_task(heartbeat.run(isolated_turns))
             try:
-                # The first check is due at once, so a running one reaches the
-                # model before the heartbeat sleeps until the next.
                 async with asyncio.timeout(5):
                     await waits_for_next_check.wait()
             finally:
@@ -129,7 +127,6 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch
 
 def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> None:
     scheduler, heartbeat = _automations(directory)
-    # The heartbeat only delivers the notice here; its checks don't run.
     heartbeat_service = Service(Heartbeat, heartbeat)
     host = cara_host(
         model,
@@ -144,7 +141,6 @@ def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -
 async def _check_once(directory: Path, model: ScriptedModel) -> None:
     scheduler, heartbeat = _automations(directory)
     async with scheduler:
-        # The check runs with the same tools as a conversation.
         heartbeat_service = Service(Heartbeat, heartbeat)
         agent = Agent(model=model, plugins=[heartbeat_service, HeartbeatTools()])
         isolated_turns = IsolatedTurns(agent)
@@ -158,8 +154,7 @@ async def _check_once(directory: Path, model: ScriptedModel) -> None:
             await asyncio.gather(runner, return_exceptions=True)
 
 
-def _add_notice(directory: Path, text: str) -> None:
-    # A notice an earlier check left in the heartbeat's state.
+def _leave_notice_from_earlier_check(directory: Path, text: str) -> None:
     state = {
         "checked_at": None,
         "paused_until": None,
@@ -191,7 +186,6 @@ async def _fail_reminder(directory: Path, message: str) -> None:
 
 
 def _automations(directory: Path) -> tuple[Scheduler, Heartbeat]:
-    # The heartbeat shares the store that entering the scheduler opens.
     automation_store = AutomationStore(directory / "automations.sqlite3")
     scheduler = Scheduler(automation_store)
     heartbeat = Heartbeat(

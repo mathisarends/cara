@@ -5,9 +5,7 @@ import numpy as np
 import pytest
 
 
-class _Clock:
-    """Stands in for ``monotonic``; time passes only when the test moves ``now``."""
-
+class _ManualClock:
     def __init__(self) -> None:
         self.now = 0.0
 
@@ -16,8 +14,8 @@ class _Clock:
 
 
 @pytest.fixture
-def clock() -> _Clock:
-    return _Clock()
+def clock() -> _ManualClock:
+    return _ManualClock()
 
 
 @pytest.fixture
@@ -30,5 +28,4 @@ def pcm() -> Callable[..., bytes]:
 
 @pytest.fixture
 def example_skills() -> Path:
-    """The skills a new workspace copies into ``~/.cara/skills``."""
     return Path(__file__).parents[1] / "examples" / "skills"

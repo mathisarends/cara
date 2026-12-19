@@ -46,6 +46,8 @@ from cara.voice import (
 from cara.voice import spoken as backend
 from cara.voice.spoken import SpokenTurns
 
+_SPOKEN_CHARACTERS_PER_SECOND = 32_000
+
 
 class _TrainSearch(Plugin):
     def __init__(
@@ -74,7 +76,6 @@ class _TrainSearch(Plugin):
         if isinstance(event.event, TurnEndedEvent):
             self._finished.set()
             if self._hold_result:
-                # The turn has committed, but its result handle is still pending.
                 await self._follow_up_admitted.wait()
         elif isinstance(event.event, InboxAddedEvent) and self._finished.is_set():
             self._follow_up_admitted.set()
@@ -143,7 +144,6 @@ def test_spoken_corrections_steer_one_running_search(
             await started.wait()
             corrections = ["Direct only."]
             if committed_before_barge_in:
-                # The turn has committed, but the user still hears its answer.
                 release.set()
                 await finished.wait()
                 assert await anext(audio) == backend.BackendAudioFrame(
@@ -201,8 +201,6 @@ def test_spoken_corrections_steer_one_running_search(
 
 
 class _ScriptedRecognition:
-    """Recognition events that the test releases one by one."""
-
     def __init__(self) -> None:
         self.events: asyncio.Queue[RecognitionEvent] = asyncio.Queue()
 
@@ -380,7 +378,6 @@ def test_a_speculative_answer_acts_only_once_the_user_has_finished(
             recognition.events.put_nowait(LikelyTranscript(likely))
             while not model.requests:
                 await asyncio.sleep(0.01)
-            # The tentative answer already asked for a tool, which must wait.
             await settle()
             assert switched_on == []
 
@@ -435,7 +432,6 @@ def test_a_paused_turn_waits_for_the_correction_and_streams_only_the_revision() 
 
             live_thread.pause()
             finish_draft.set()
-            # The draft step completes, but the turn must not end without the user.
             await settle()
             assert live_thread.state is ThreadState.PAUSED
             assert len(model.requests) == 1
@@ -581,8 +577,6 @@ def test_stream_interrupt_follow_up_and_idle_conversation_boundary() -> None:
             started = await voice_backend.start_turn(request)
             frame = AudioFrame(0, b"pause")
             await voice_backend.send_input(started.turn, frame)
-            # The model waits for cancellation. First PCM must arrive while
-            # the prompt is still open, and thought chunks must stay silent.
             assert await anext(audio) == backend.BackendAudioFrame(
                 started.turn, b"Sitzung 1. "
             )
@@ -648,9 +642,7 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_notes_what_was_he
                     break
                 spoken.extend(chunk.pcm)
             assert spoken == answer.encode()
-            # All PCM has been generated, but only the start of it has played:
-            # the test synthesizer makes one byte per character, read at 32 kB/s.
-            played_seconds = len("Five. That is tw") / 32_000
+            played_seconds = len("Five. That is tw") / _SPOKEN_CHARACTERS_PER_SECOND
             barge_in = backend.Interruption(1, played_seconds)
             await turns.interrupt(first.turn, barge_in)
             interruption = backend.StartTurn(ActivationKind.BARGE_IN)
@@ -663,7 +655,6 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_notes_what_was_he
             assert await anext(audio) == backend.BackendAudioEnd(follow_up.turn)
             history = model.requests[-1].messages
             assert [m.text for m in history if isinstance(m, ToolMessage)] == ["5"]
-            # The thread keeps the whole answer and learns where the user cut in.
             assert any(m.text == answer for m in history)
             assert any(
                 isinstance(m, UserMessage)
@@ -679,15 +670,22 @@ def test_barge_in_after_model_completion_keeps_tool_result_and_notes_what_was_he
 
 
 @pytest.mark.parametrize(
-    ("heard_bytes", "notice"),
+    ("heard", "notice"),
     [
-        # The acknowledgement and the start of a word: none of the answer.
-        (len("Ich schau nach. Heu"), "before hearing any of your reply"),
-        (len("Ich schau nach. Heute bleibt e"), 'only up to "Heute bleibt"'),
+        pytest.param(
+            "Ich schau nach. Heu",
+            "before hearing any of your reply",
+            id="no whole word of the answer",
+        ),
+        pytest.param(
+            "Ich schau nach. Heute bleibt e",
+            'only up to "Heute bleibt"',
+            id="into the answer",
+        ),
     ],
 )
 def test_a_spoken_acknowledgement_is_not_part_of_the_heard_reply(
-    heard_bytes: int, notice: str
+    heard: str, notice: str
 ) -> None:
     async def run() -> None:
         question = "Regnet es heute?"
@@ -727,8 +725,8 @@ def test_a_spoken_acknowledgement_is_not_part_of_the_heard_reply(
             while not isinstance(await anext(audio), backend.BackendAudioEnd):
                 pass
 
-            # The test synthesizer makes one byte per character, read at 32 kB/s.
-            barge_in = backend.Interruption(1, heard_bytes / 32_000)
+            played_seconds = len(heard) / _SPOKEN_CHARACTERS_PER_SECOND
+            barge_in = backend.Interruption(1, played_seconds)
             await turns.interrupt(turn, barge_in)
             interruption = backend.StartTurn(ActivationKind.BARGE_IN)
             follow_up = (await turns.start_turn(interruption)).turn

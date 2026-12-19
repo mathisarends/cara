@@ -7,9 +7,6 @@
 #   idioms/prefer-callable-instance: advice that does not match how Cara is written.
 # - typing/prefer-unquoted-annotations: needs a future annotations import as long
 #   as Cara supports Python 3.13.
-# - layout/forbidden-comment and layout/forbidden-docstring (style.comments and
-#   style.docstrings): Cara keeps comments that explain why and docstrings that
-#   say what a class is for.
 # - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
 #   Cara has no project exception or model base class.
 # - pydantic/forbidden-settings-default: Cara has no BaseSettings subclasses.
@@ -128,6 +125,16 @@ style:
   dataclass_options: [frozen, slots]
   str_enum_values: explicit
   type_dispatch: {style: match}
+  comments: forbid
+  docstrings: forbid
+  module_docstrings: forbid
+
+# The tests carry no prose. The package still has to move its own into names,
+# types and tests; then this exemption goes.
+overrides:
+  cara:
+    match: cara
+    style: {comments: allow, docstrings: allow, module_docstrings: allow}
 
 tests:
   layout: none

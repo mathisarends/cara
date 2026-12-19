@@ -117,7 +117,6 @@ def test_reload_applies_an_outside_change_and_ignores_an_invalid_one(
 
     async def change(content: str, modified_ns: int) -> None:
         path.write_text(content, encoding="utf-8")
-        # Distinct times, since file systems with coarse ones would hide a change.
         os.utime(path, ns=(modified_ns, modified_ns))
         await settings_file.reload()
 

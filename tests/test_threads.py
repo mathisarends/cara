@@ -38,7 +38,6 @@ def test_a_continued_thread_learns_how_long_ago_the_last_conversation_ended(tmp_
     _run(first, tmp_path, ALWAYS_CONTINUE, "Heute Abend gibt es Lasagne.")
     _run(returning, tmp_path, ALWAYS_CONTINUE, "Was gibt es heute Abend?")
 
-    # The first conversation has no past; the second follows it within a minute.
     (began,) = _conversation_notices(first.requests[0])
     assert "ended" not in began
     (_, resumed) = _conversation_notices(returning.requests[0])
@@ -198,9 +197,7 @@ def _tool_results(request: ModelRequest) -> list[ToolMessage]:
     return [message for message in request.messages if isinstance(message, ToolMessage)]
 
 
-class Lookup(Plugin):
-    """A slow lookup, during which the voice layer speaks an acknowledgement."""
-
+class LookupWhileAcknowledging(Plugin):
     def __init__(self, while_looking) -> None:
         super().__init__()
         self._while_looking = while_looking
@@ -213,11 +210,17 @@ class Lookup(Plugin):
 
 def test_the_answer_after_a_tool_knows_what_the_user_already_heard():
     model = ScriptedModel(
-        [call(Lookup.look_up), reply("Es bleibt trocken."), reply("Gern.")]
+        [
+            call(LookupWhileAcknowledging.look_up),
+            reply("Es bleibt trocken."),
+            reply("Gern."),
+        ]
     )
 
     async def run() -> None:
-        lookup = Lookup(lambda: live_thread.acknowledged("Ich schau nach dem Regen."))
+        lookup = LookupWhileAcknowledging(
+            lambda: live_thread.acknowledged("Ich schau nach dem Regen.")
+        )
         agent = Agent(model=model, plugins=[lookup])
         live_thread = LiveThread(agent)
         try:
@@ -226,8 +229,8 @@ def test_the_answer_after_a_tool_knows_what_the_user_already_heard():
                 async with aclosing(answer) as stream:
                     async for _ in stream:
                         pass
-                # Spoken too late for its turn; it must not reach the next one.
-                live_thread.acknowledged("Ich schau nach.")
+                said_after_the_turn = "Ich schau nach."
+                live_thread.acknowledged(said_after_the_turn)
         finally:
             await live_thread.close()
 

@@ -1,5 +1,3 @@
-"""A node and Cara's hub over a real WebSocket on this machine."""
-
 import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
@@ -34,8 +32,6 @@ class _HalfEcho(EchoPresence):
 
 
 class _StuckSpeaker(RecordingAudioOutput):
-    """A speaker that accepts audio and never finishes playing it."""
-
     def __init__(self) -> None:
         super().__init__()
         self.finishing = asyncio.Event()

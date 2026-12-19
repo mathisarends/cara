@@ -5,8 +5,8 @@ import numpy as np
 from cara.speech.voice_effect import MetallicVoice
 
 SAMPLE_RATE = 24_000
-# The layer resonates at 300 Hz, which at 24 kHz puts an echo every 80 samples.
-PERIOD = 80
+RESONANCE_HZ = 300
+PERIOD = SAMPLE_RATE // RESONANCE_HZ
 
 
 def _pcm(samples: list[int]) -> bytes:
@@ -34,7 +34,6 @@ def test_chunk_borders_leave_no_trace_in_the_speech() -> None:
     whole = MetallicVoice(SAMPLE_RATE).apply(speech)
 
     chunked_voice = MetallicVoice(SAMPLE_RATE)
-    # Chunks shorter than an echo, and borders in the middle of a sample.
     borders = [0, 7, 8, 301, 1_500, len(speech)]
     chunks = [
         chunked_voice.apply(speech[start:end]) for start, end in pairwise(borders)

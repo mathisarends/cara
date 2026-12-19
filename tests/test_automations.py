@@ -186,7 +186,9 @@ def test_a_follow_up_continues_the_finished_task_in_its_session(tmp_path):
     assert done.follow_up is None
 
 
-def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path, monkeypatch):
+def test_a_running_task_waits_for_the_user_off_the_clock_and_takes_what_they_add(
+    tmp_path, monkeypatch
+):
     async def exercise():
         added: list[str] = []
 
@@ -199,7 +201,6 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path, monkeypa
             return "Bio-Sencha unter 50 Euro."
 
         automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        # The wait for the answer below is longer, but does not count.
         settings = AutomationSettings(
             task_time_limit_minutes=1, task_question_wait_minutes=5
         )
@@ -226,7 +227,7 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path, monkeypa
                 async with asyncio.timeout(5):
                     question = await anext(prompts)
                     waiting = await tools.background_task_progress(task.automation_id)
-                _pass_minutes(monkeypatch, 4)
+                _advance_loop_clock(monkeypatch, minutes=4)
                 async with asyncio.timeout(5):
                     await tools.message_background_task(
                         task.automation_id, "unter 50 Euro"
@@ -249,7 +250,6 @@ def test_a_running_task_asks_the_user_and_takes_what_they_add(tmp_path, monkeypa
     assert working.recent_tools == ("compare",)
     assert working.steps == 1
     assert working.latest_note == "Ich vergleiche Tee unter 50 Euro."
-    # The wait for the answer did not use up the time limit.
     (message,) = added
     assert "nur Bio" in message
     assert "is done" in report
@@ -316,7 +316,6 @@ def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
 def test_a_task_past_its_time_limit_reports_what_it_has_found(tmp_path):
     async def exercise():
         async def search(worker: ScriptedWorker, prompt: str) -> str:
-            # The time limit passes while the worker is still searching.
             message = await worker.next_message()
             return f"Bisher: Sencha ist mild. ({message})"
 
@@ -438,8 +437,6 @@ def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
 
 
 class ScriptedWorker:
-    """Work on a task as a script says, and keep what reached the work."""
-
     def __init__(self, workers: "ScriptedWorkers", assignment: TaskAssignment) -> None:
         self.assignment = assignment
         self._workers = workers
@@ -479,8 +476,6 @@ class ScriptedWorker:
 
 
 class ScriptedWorkers:
-    """Open scripted workers and record each run's assignment and prompt."""
-
     def __init__(
         self,
         work: Callable[[ScriptedWorker, str], Awaitable[str]],
@@ -511,8 +506,7 @@ class ScriptedWorkers:
         return ScriptedWorker(self, assignment)
 
 
-def _pass_minutes(monkeypatch: pytest.MonkeyPatch, minutes: float) -> None:
-    """Move the running loop's clock ahead, so timers within ``minutes`` are due."""
+def _advance_loop_clock(monkeypatch: pytest.MonkeyPatch, *, minutes: float) -> None:
     loop = asyncio.get_running_loop()
     loop_time = loop.time
     monkeypatch.setattr(loop, "time", lambda: loop_time() + minutes * 60)

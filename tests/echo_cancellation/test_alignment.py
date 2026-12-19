@@ -25,8 +25,6 @@ def test_finds_playback_without_a_latency_estimate(
         )
     ]
 
-    # In the middle of a playback one window is not enough to be sure. The
-    # lock follows once a window with entirely new audio agrees.
     assert references[0] == bytes(len(references[0]))
     assert references[-1] == pcm(
         *playback[heard_start + 3 * _CHUNK_SAMPLES : heard_start + 4 * _CHUNK_SAMPLES]
@@ -37,9 +35,6 @@ def test_finds_playback_without_a_latency_estimate(
 def test_holds_the_direct_path_of_voiced_playback_in_a_reverberant_room(
     voice: Callable[[int, int], np.ndarray],
 ) -> None:
-    # Voiced speech correlates with itself one pitch period on, and a room
-    # that reverberates more than it transmits directly puts the strongest
-    # plain correlation on a reflection. Neither may move the reference.
     sample_rate, chunk, delay = 16_000, 1_280, 400
     playback = np.round(voice(5, 6) * 32_768).astype("<i2")
     rng = np.random.default_rng(3)
@@ -65,10 +60,8 @@ def test_holds_the_direct_path_of_voiced_playback_in_a_reverberant_room(
         for position in range(0, len(far_end), 2 * chunk)
         if far_end[position : position + 2 * chunk] != silent
     )
-    # One uninterrupted run of the playback, leading the direct sound by the
-    # default 20 ms of filter headroom.
-    lead = 320
-    source = 2 * (locked // 2 - delay + lead)
+    filter_headroom_samples = 320
+    source = 2 * (locked // 2 - delay + filter_headroom_samples)
     assert locked < 2 * sample_rate
     assert (
         far_end[locked:] == playback.tobytes()[source : source + len(far_end) - locked]
@@ -161,7 +154,6 @@ def test_playback_shares_the_microphone_with_a_speaking_user(
         aligner.read(pcm(*heard))
         confidences.append(aligner.echo_confidence)
 
-    # The echo is still found, but no longer explains the whole window.
     assert aligner.is_aligned
     assert 0.5 < max(confidences) < 0.9
 
@@ -177,17 +169,22 @@ def test_recovers_from_an_alignment_that_stopped_matching(
         aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES]))
     assert aligner.is_aligned
 
-    # Playback jumps far beyond the tracking window, as a buffering network
-    # speaker does. The old lock can never explain these samples again.
-    jumped = 4 * _SAMPLE_RATE
+    beyond_tracking_window = 4 * _SAMPLE_RATE
     references = [
         aligner.read(pcm(*playback[start : start + _CHUNK_SAMPLES]))
-        for start in range(jumped, jumped + 5 * _CHUNK_SAMPLES, _CHUNK_SAMPLES)
+        for start in range(
+            beyond_tracking_window,
+            beyond_tracking_window + 5 * _CHUNK_SAMPLES,
+            _CHUNK_SAMPLES,
+        )
     ]
 
     assert aligner.echo_confidence > 0.9
     assert references[-1] == pcm(
-        *playback[jumped + 4 * _CHUNK_SAMPLES : jumped + 5 * _CHUNK_SAMPLES]
+        *playback[
+            beyond_tracking_window + 4 * _CHUNK_SAMPLES : beyond_tracking_window
+            + 5 * _CHUNK_SAMPLES
+        ]
     )
 
 
@@ -206,7 +203,6 @@ def test_keeps_the_alignment_across_a_pause_in_the_playback(
         confidences.append(aligner.echo_confidence)
         assert aligner.is_aligned or start < _CHUNK_SAMPLES
 
-    # The pause is reported as no echo without costing the alignment.
     assert min(confidences) == 0.0
     assert aligner.echo_confidence > 0.9
 
