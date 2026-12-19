@@ -72,9 +72,9 @@ class TurnLog(SpanExporter):
 
 # Traces kept open or remembered as written; older ones are dropped, such as
 # a trace whose root a crash never ended.
-_MAX_TRACES = 64
+_MAX_REMEMBERED_TRACES = 64
 
 
 def _forget_oldest[T](traces: OrderedDict[int, T]) -> None:
-    while len(traces) > _MAX_TRACES:
+    while len(traces) > _MAX_REMEMBERED_TRACES:
         traces.popitem(last=False)

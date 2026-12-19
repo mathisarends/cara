@@ -129,7 +129,7 @@ def test_an_entered_sonos_speaker_connects_plays_and_closes_its_connection(
 def test_listening_renews_and_releases_ducking_through_echo_cancellation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sonos_speaker, "_DUCK_SECONDS", 1)
+    monkeypatch.setattr(sonos_speaker, "_DUCK_EXPIRY_SECONDS", 1)
 
     async def run() -> None:
         client = FakeSonosClient()

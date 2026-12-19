@@ -6,7 +6,8 @@ from cara.extensions.echo_cancellation.ports import EchoCanceller
 
 _INT16_PEAK = 32768.0
 _EPS = 1e-12
-_FAR_END_FLOOR = 1e-3  # Below -60 dBFS there is no useful echo to learn.
+_QUIETEST_LEARNABLE_DBFS = -60
+_QUIETEST_LEARNABLE_PEAK = 10 ** (_QUIETEST_LEARNABLE_DBFS / 20)
 
 
 class NlmsEchoCanceller(EchoCanceller):
@@ -79,7 +80,7 @@ class NlmsEchoCanceller(EchoCanceller):
         residual = near - echo
         residual_spectrum = np.fft.rfft(np.concatenate([self._pad, residual]))
 
-        if np.max(np.abs(far)) < _FAR_END_FLOOR:
+        if np.max(np.abs(far)) < _QUIETEST_LEARNABLE_PEAK:
             self._gain = 0.5 * self._gain + 0.5
             return residual
 
@@ -97,19 +98,21 @@ class NlmsEchoCanceller(EchoCanceller):
         residual: np.ndarray,
     ) -> None:
         # Pull back a diverging filter before it amplifies the feedback loop.
-        if residual @ residual > 4 * (near @ near):
+        diverging = residual @ residual > 4 * (near @ near)
+        if diverging:
             self._weights *= 0.5
             return
 
         # Every delayed partition contributes to the gradient. Normalizing by
         # just the newest render block makes older, louder speech unstable
         # when playback falls quiet.
-        power = np.sum(np.abs(history) ** 2, axis=0)
-        self._power = 0.8 * self._power + 0.2 * power
-        step = self._step_size / (np.maximum(power, self._power) + _EPS)
-        self._weights += self._constrain(np.conj(history) * (step * residual_spectrum))
+        history_power = np.sum(np.abs(history) ** 2, axis=0)
+        self._power = 0.8 * self._power + 0.2 * history_power
+        step = self._step_size / (np.maximum(history_power, self._power) + _EPS)
+        gradient = np.conj(history) * (step * residual_spectrum)
+        self._weights += self._without_wrapped_taps(gradient)
 
-    def _constrain(self, gradient: np.ndarray) -> np.ndarray:
+    def _without_wrapped_taps(self, gradient: np.ndarray) -> np.ndarray:
         # Circular wrap-around is not a real tap and would make the filter noncausal.
         taps = np.fft.irfft(gradient, n=self._fft, axis=-1)
         taps[:, self._block :] = 0.0

@@ -6,6 +6,10 @@ import numpy as np
 
 from cara.audio import AudioFormat
 
+_QUIET_SPEECH_DBFS = -48
+_LOUD_SPEECH_DBFS = -12
+_SPEECH_RANGE_DB = _LOUD_SPEECH_DBFS - _QUIET_SPEECH_DBFS
+
 
 @dataclass(frozen=True, slots=True)
 class _LevelWindow:
@@ -35,7 +39,9 @@ class SpeechEnvelope:
             window = samples[offset : offset + self._window].astype(np.float32)
             power = float(window @ window) / (len(window) * 32768**2)
             # Map the useful speech range (-48 to -12 dBFS) to a gentle lift.
-            level = min(1.0, max(0.0, (10 * log10(max(power, 1e-10)) + 48) / 36))
+            loudness_dbfs = 10 * log10(max(power, 1e-10))
+            level = (loudness_dbfs - _QUIET_SPEECH_DBFS) / _SPEECH_RANGE_DB
+            level = min(1.0, max(0.0, level))
             start = self._end
             self._end += len(window) / self._samples_per_second
             level_window = _LevelWindow(start, self._end, level)

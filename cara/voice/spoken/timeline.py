@@ -7,7 +7,7 @@ from cara.voice.hooks import SpokenReply
 
 # Roughly how fast synthesized speech reads text out. While synthesis is still
 # behind, the pace measured so far overstates the real one, so this caps it.
-_NATURAL_CHARACTERS_PER_SECOND = 15.0
+_FASTEST_NATURAL_CHARACTERS_PER_SECOND = 15.0
 
 
 class SpeechTimeline:
@@ -80,7 +80,7 @@ class SpeechTimeline:
             return len(text)
         pace = len(text) / audio_seconds
         if not self._synthesized:
-            pace = min(pace, _NATURAL_CHARACTERS_PER_SECOND)
+            pace = min(pace, _FASTEST_NATURAL_CHARACTERS_PER_SECOND)
         length = min(len(text), math.floor(played_seconds * pace))
         return _word_boundary(text, length)
 

@@ -7,7 +7,7 @@ import numpy as np
 # Well above the pitch of a voice it sounds thin and metallic; at the pitch of
 # the voice it would flatten the melody of the speech instead.
 _RESONANCE_HZ = 300
-_LAYER_AMOUNT = 0.4
+_LAYER_LOUDNESS = 0.4
 # How many echoes follow each sound and how much quieter each one is than the
 # one before. More or louder echoes ring on like a pipe and blur the words.
 _ECHO_COUNT = 5
@@ -34,11 +34,11 @@ class MetallicVoice:
     def __init__(self, sample_rate: int) -> None:
         self._period = max(1, round(sample_rate / _RESONANCE_HZ))
         self._echo_gains = tuple(
-            _LAYER_AMOUNT * _ECHO_DECAY**echo for echo in range(1, _ECHO_COUNT + 1)
+            _LAYER_LOUDNESS * _ECHO_DECAY**echo for echo in range(1, _ECHO_COUNT + 1)
         )
         # Keeps the voice about as loud as without the layer.
         echo_power = sum(gain * gain for gain in self._echo_gains)
-        self._level = 1 / math.sqrt(1 + echo_power)
+        self._loudness_compensation = 1 / math.sqrt(1 + echo_power)
         self._tail = np.zeros(_ECHO_COUNT * self._period, dtype=np.float32)
         # A chunk may end in the middle of a sample.
         self._half_sample = b""
@@ -54,6 +54,6 @@ class MetallicVoice:
             start = len(self._tail) - echo * self._period
             mixed += gain * heard[start : start + len(speech)]
         self._tail = heard[-len(self._tail) :]
-        mixed *= self._level
+        mixed *= self._loudness_compensation
         # Loud passages that the layer lifts past full scale would wrap around.
         return np.clip(np.rint(mixed), -32768, 32767).astype("<i2").tobytes()

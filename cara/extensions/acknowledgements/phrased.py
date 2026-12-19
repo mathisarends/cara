@@ -114,12 +114,10 @@ class SpokenAcknowledgements(Plugin):
                 index = text_part.index if text_part is not None else None
                 # Some models write the sentence as a preamble and once more
                 # as their final answer, which starts a new text part.
-                if (
-                    part_index is not None
-                    and index is not None
-                    and index != part_index
-                    and written.strip()
-                ):
+                starts_new_part = (
+                    part_index is not None and index is not None and index != part_index
+                )
+                if starts_new_part and written.strip():
                     return _spoken(written, f"{written}\n{text}")
                 part_index = index
                 written += text

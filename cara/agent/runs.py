@@ -36,10 +36,11 @@ async def steer_running_turn(
         item = await session.inbox.steer(prompt, during_run=run.id)
     except SessionStateError:
         # A committed turn can still be notifying hooks before its handle resolves.
-        if not run.done() and not any(
+        committed = any(
             turn.closed and turn.start.input_id == run.id
             for turn in reversed(session.log.turns)
-        ):
+        )
+        if not run.done() and not committed:
             raise
         return None
     return item.id

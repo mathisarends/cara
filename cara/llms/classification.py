@@ -13,12 +13,14 @@ from harnessed.models import (
 from .reasoning import REASONING_EFFORT_SETTING
 
 # A label is decided in one quick step, without reasoning.
-_SETTINGS = GenerationSettings(provider_options={REASONING_EFFORT_SETTING: "none"})
+_WITHOUT_REASONING = GenerationSettings(
+    provider_options={REASONING_EFFORT_SETTING: "none"}
+)
 # A word is complete once something other than a letter follows it.
 _COMPLETE_WORD = re.compile(r"\W*(\w+)\W")
 _FIRST_WORD = re.compile(r"\W*(\w+)")
 # More than this and the model is not answering with a single word.
-_MAX_CHARACTERS = 80
+_MAX_SINGLE_WORD_CHARACTERS = 80
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +43,7 @@ async def classify[L: StrEnum](
     words = ", ".join(labels)
     system = SystemMessage(f"{instructions} Answer with exactly one word: {words}.")
     user = UserMessage(text)
-    request = ModelRequest(messages=(system, user), settings=_SETTINGS)
+    request = ModelRequest(messages=(system, user), settings=_WITHOUT_REASONING)
     written = ""
     part_index = None
     async with model.stream(request) as stream:
@@ -51,11 +53,15 @@ async def classify[L: StrEnum](
                 continue
             index = chunk.text_part.index if chunk.text_part is not None else None
             # Codex writes its answer as a preamble and then again in full.
-            if part_index is not None and index != part_index and written.strip():
+            starts_new_part = part_index is not None and index != part_index
+            if starts_new_part and written.strip():
                 break
             part_index = index
             written += text
-            if _COMPLETE_WORD.match(written) or len(written) > _MAX_CHARACTERS:
+            if (
+                _COMPLETE_WORD.match(written)
+                or len(written) > _MAX_SINGLE_WORD_CHARACTERS
+            ):
                 break
     label = _label(written, labels)
     return Classification(label, written)

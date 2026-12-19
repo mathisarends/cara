@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 # The wait also wakes at this interval, so a changed system clock or a
 # resumed machine delays a check by at most this long.
-_MAX_SLEEP_SECONDS = 60.0
+_CLOCK_CHANGE_CHECK_SECONDS = 60.0
 # The first check looks this far back for automation runs that went wrong.
 _FIRST_LOOKBACK = timedelta(days=1)
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -182,7 +182,7 @@ class _CheckReport(BaseModel):
 
 async def _sleep_until(due_at: datetime) -> None:
     while (remaining := (due_at - _now()).total_seconds()) > 0:
-        await asyncio.sleep(min(remaining, _MAX_SLEEP_SECONDS))
+        await asyncio.sleep(min(remaining, _CLOCK_CHANGE_CHECK_SECONDS))
 
 
 def _read_checklist(path: Path) -> str:

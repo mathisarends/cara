@@ -5,6 +5,7 @@ from contextlib import suppress
 from pydantic import ValidationError
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
+from websockets.frames import CloseCode
 
 from .errors import NodeOfflineError
 from .protocol import (
@@ -86,7 +87,7 @@ class NodeLink:
         hello = await _receive_hello(connection)
         if hello is None:
             logger.warning("Node %s did not introduce itself", self._node_id)
-            await connection.close(_PROTOCOL_VIOLATION, "expected hello")
+            await connection.close(CloseCode.POLICY_VIOLATION, "expected hello")
             return
         previous = self._connection
         if previous is not None:
@@ -95,7 +96,7 @@ class NodeLink:
             # timeout, which the new one must not wait for.
             self._release(previous)
             closing = asyncio.create_task(
-                previous.close(_REPLACED, "replaced by a new connection")
+                previous.close(CloseCode.NORMAL_CLOSURE, "replaced by a new connection")
             )
             self._replaced.add(closing)
             closing.add_done_callback(self._replaced.discard)
@@ -121,7 +122,7 @@ class NodeLink:
                 logger.warning(
                     "Node %s sent a malformed message: %s", self._node_id, error
                 )
-                await connection.close(_PROTOCOL_VIOLATION, "malformed message")
+                await connection.close(CloseCode.POLICY_VIOLATION, "malformed message")
                 return
 
     def _dispatch(self, data: str | bytes) -> None:
@@ -158,8 +159,6 @@ class NodeLink:
 _HELLO_TIMEOUT_SECONDS = 5.0
 # WebSocket close codes: a replaced connection ends normally, a node that
 # does not follow the protocol violates the policy.
-_REPLACED = 1000
-_PROTOCOL_VIOLATION = 1008
 
 
 async def _receive_hello(connection: ServerConnection) -> Hello | None:

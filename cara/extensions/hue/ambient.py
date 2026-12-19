@@ -111,7 +111,7 @@ class AmbientLighting:
                     self._level = 0.0
                     self._settled.set()
                 if targets:
-                    await self._dim_next(targets)
+                    await self._dim_least_recently_adjusted(targets)
                     await self._wait(_REST_INTERVAL_SECONDS)
                 elif self._state.ready and self._state.overlay_ids():
                     await self._wait(2)
@@ -132,7 +132,7 @@ class AmbientLighting:
                     logger.exception("Could not restore Hue light %s", light_id)
                 await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
-    async def _dim_next(self, targets: set[UUID]) -> None:
+    async def _dim_least_recently_adjusted(self, targets: set[UUID]) -> None:
         now = monotonic()
         level = self._intensity(now)
         # Serve the least recently adjusted lamp first, sampling the current
@@ -207,8 +207,8 @@ class AmbientLighting:
         try:
             while self._rules and self._state.ready:
                 self._changed.clear()
-                if self._state.area_releases(area.id) != releases:
-                    # The user or another app ended our session. Yield this phase.
+                ended_by_others = self._state.area_releases(area.id) != releases
+                if ended_by_others:
                     self._rules = []
                     break
                 if rendering.done():
@@ -250,14 +250,17 @@ def _paint(frame: Frame, palette: dict[int, tuple[RGB, float]], level: float) ->
 
 
 def _stream_color(lamp: m.Light) -> RGB | None:
+    if _shows_more_than_one_color(lamp):
+        return None
+    color = LightState.from_light(lamp).color
+    return color.rgb if color is not None else None
+
+
+def _shows_more_than_one_color(lamp: m.Light) -> bool:
     effect = lamp.effects_v2.status if lamp.effects_v2 else None
-    # A single RGB value cannot reproduce an active gradient or animated effect.
-    if (
+    return bool(
         (lamp.dynamics and lamp.dynamics.status == "dynamic_palette")
         or (lamp.gradient and len(lamp.gradient.points) > 1)
         or (lamp.effects and lamp.effects.status not in (None, "no_effect"))
         or (effect and effect.effect not in (None, "no_effect"))
-    ):
-        return None
-    color = LightState.from_light(lamp).color
-    return color.rgb if color is not None else None
+    )

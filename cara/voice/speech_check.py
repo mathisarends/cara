@@ -16,7 +16,7 @@ class SpeechRule(StrEnum):
     TIMESTAMP = "timestamp"
     EMOJI = "emoji"
     # Letters of another script, such as a stray word a model slipped in.
-    SCRIPT = "script"
+    FOREIGN_SCRIPT = "script"
     LENGTH = "length"
 
 
@@ -55,6 +55,17 @@ def check_speech(text: str) -> list[SpeechFinding]:
 _MAX_SPOKEN_WORDS = 70
 _WORDS_PER_SECOND = 2.5
 
+_CRON_SCHEDULE = r"(?<![\w*/])(?=[\d*/,\- ]*[*/])(?:[\d*/,-]+ ){4}[\d*/,-]+(?![\w*/])"
+_UUID = r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+_LONG_HEX_ID = r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b"
+_IP_ADDRESS = r"\b\d{1,3}(?:\.\d{1,3}){3}\b"
+_TIME_ZONE = (
+    r"\b(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)"
+    r"/[A-Za-z_]+\b"
+)
+_SNAKE_CASE_NAME = r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b"
+_MARKUP_TAG = r"</?[a-z_]+(?:\s[^<>]*)?>"
+
 _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
     (
         SpeechRule.MARKDOWN,
@@ -72,12 +83,7 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
     (SpeechRule.CODE, re.compile(r"`[^`\n]+`|```|[{}]")),
     (
         SpeechRule.CRON,
-        # Five schedule fields with at least one wildcard or step, or the word itself.
-        re.compile(
-            r"(?<![\w*/])(?=[\d*/,\- ]*[*/])(?:[\d*/,-]+ ){4}[\d*/,-]+(?![\w*/])"
-            r"|\bcron\w*",
-            re.IGNORECASE,
-        ),
+        re.compile(rf"{_CRON_SCHEDULE}|\bcron\w*", re.IGNORECASE),
     ),
     (
         SpeechRule.PATH,
@@ -92,15 +98,8 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
     (
         SpeechRule.IDENTIFIER,
         re.compile(
-            # UUIDs, long hex IDs, IP addresses, IANA time zones, snake_case
-            # tool or field names and the tags the runtime wraps messages in.
-            r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
-            r"|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b"
-            r"|\b\d{1,3}(?:\.\d{1,3}){3}\b"
-            r"|\b(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)"
-            r"/[A-Za-z_]+\b"
-            r"|\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b"
-            r"|</?[a-z_]+(?:\s[^<>]*)?>"
+            f"{_UUID}|{_LONG_HEX_ID}|{_IP_ADDRESS}|{_TIME_ZONE}"
+            f"|{_SNAKE_CASE_NAME}|{_MARKUP_TAG}"
         ),
     ),
     (
@@ -113,7 +112,7 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
     ),
     (SpeechRule.EMOJI, re.compile("[\U0001f300-\U0001faff☀-➿⭐]")),
     (
-        SpeechRule.SCRIPT,
+        SpeechRule.FOREIGN_SCRIPT,
         # A letter outside the Latin script, with the marks and letters after it.
         re.compile(
             r"[^\W\d_\x00-ɏḀ-ỿ]"  # noqa: RUF001 -- bounds of Unicode blocks

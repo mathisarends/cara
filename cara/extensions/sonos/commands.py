@@ -67,16 +67,21 @@ class SonosCommands(Plugin):
         await operation(speaker)
 
 
+_LOUDEST_WITHOUT_EXPLICIT_LEVEL = 60
+_VOLUME_STEP = 10
+
+
 async def _louder(speaker: SonosSpeaker) -> None:
     volume = await speaker.get_volume()
     # Match the Sonos skill's cap for requests without an explicit level.
-    if volume < 60:
-        await speaker.set_volume(min(volume + 10, 60))
+    if volume < _LOUDEST_WITHOUT_EXPLICIT_LEVEL:
+        louder = min(volume + _VOLUME_STEP, _LOUDEST_WITHOUT_EXPLICIT_LEVEL)
+        await speaker.set_volume(louder)
 
 
 async def _quieter(speaker: SonosSpeaker) -> None:
     volume = await speaker.get_volume()
-    await speaker.set_volume(max(volume - 10, 0))
+    await speaker.set_volume(max(volume - _VOLUME_STEP, 0))
 
 
 _CONTROLS = {

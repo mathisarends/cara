@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 _FIRST_LOOKBACK = timedelta(days=1)
 # The wait also wakes at this interval, so a changed system clock or a
 # resumed machine delays a dream by at most this long.
-_MAX_SLEEP_SECONDS = 60.0
+_CLOCK_CHANGE_CHECK_SECONDS = 60.0
 
 
 class Dreaming(Plugin):
@@ -63,7 +63,7 @@ class Dreaming(Plugin):
 
 async def _sleep_until(due_at: datetime) -> None:
     while (remaining := (due_at - _now()).total_seconds()) > 0:
-        await asyncio.sleep(min(remaining, _MAX_SLEEP_SECONDS))
+        await asyncio.sleep(min(remaining, _CLOCK_CHANGE_CHECK_SECONDS))
 
 
 def _read_checkpoint(path: Path) -> datetime | None:

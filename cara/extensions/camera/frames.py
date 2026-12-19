@@ -14,7 +14,15 @@ _JPEG_QUALITY = 90
 class Region(BaseModel):
     """A rectangle as fractions of a photo's width and height, from the top left."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        json_schema_extra={
+            "description": (
+                "A rectangle as fractions of a photo's width and height, "
+                "from the top left."
+            )
+        },
+    )
 
     left: float
     top: float

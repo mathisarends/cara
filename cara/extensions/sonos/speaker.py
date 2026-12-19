@@ -30,7 +30,7 @@ _BYTES_PER_SAMPLE = 2
 _MIN_CLIP_DURATION_SECONDS = 1.5
 _MAX_CLIP_VOLUME = 100
 # Sonos restores playback on expiry even if Cara disconnects mid-turn.
-_DUCK_SECONDS = 12
+_DUCK_EXPIRY_SECONDS = 12
 # Sonos cuts off a clip whose stream stops growing, as it does while the model
 # still works on the answer after an acknowledgement. Silence keeps this
 # much audio ahead of playout, which is also the most it delays late speech.
@@ -103,11 +103,13 @@ class SonosSpeaker(Speaker, VolumeControl):
         try:
             while not finished.is_set():
                 try:
-                    await self._client.duck(duration_millis=_DUCK_SECONDS * 1000)
+                    await self._client.duck(duration_millis=_DUCK_EXPIRY_SECONDS * 1000)
                 except Exception:
                     logger.exception("Could not duck Sonos playback while listening.")
                 try:
-                    await asyncio.wait_for(finished.wait(), timeout=_DUCK_SECONDS / 2)
+                    await asyncio.wait_for(
+                        finished.wait(), timeout=_DUCK_EXPIRY_SECONDS / 2
+                    )
                 except TimeoutError:
                     continue
         finally:

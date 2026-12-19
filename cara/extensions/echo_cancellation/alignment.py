@@ -22,17 +22,17 @@ _CHALLENGE_MARGIN = 0.15
 # How far the direct path has to stand out of the whitened correlation.
 # Playback in a room measures 6 to 20 here. Another voice usually stays
 # below, which is why a single window never moves a lock on its own.
-_DIRECT_PATH_SHARPNESS = 6.0
+_MIN_DIRECT_PATH_SHARPNESS = 6.0
 # The band in which a small loudspeaker and a voice both carry energy.
 _DIRECT_PATH_BAND_HZ = (200.0, 3_800.0)
 # The lock still counts as confirmed while the held delay is this strong
 # relative to the strongest arrival, so two comparable reflections cannot
 # take turns moving the reference.
-_HELD_PATH_SHARE = 0.7
+_HELD_PATH_MIN_PEAK_SHARE = 0.7
 # Clock drift below this is left to the adaptive filter.
-_SAME_PATH_SECONDS = 0.002
+_SAME_PATH_TOLERANCE_SECONDS = 0.002
 # Sightings older than this many windows describe a different moment.
-_SIGHTING_WINDOWS = 4
+_SIGHTING_EXPIRES_AFTER_WINDOWS = 4
 # A lock earns trust by being found again. One that never is, within this
 # time, was another sound that happened to resemble the playback.
 _PROVEN_AFTER_CONFIRMATIONS = 3
@@ -106,7 +106,9 @@ class ReferenceAligner(EchoPresence):
         self._interval_samples = round(interval_seconds * sample_rate)
         self._tracking_samples = round(tracking_seconds * sample_rate)
         self._filter_headroom_samples = round(filter_headroom_seconds * sample_rate)
-        self._same_path_samples = max(1, round(_SAME_PATH_SECONDS * sample_rate))
+        self._same_path_samples = max(
+            1, round(_SAME_PATH_TOLERANCE_SECONDS * sample_rate)
+        )
         self._probation_measurements = max(
             1, round(_PROBATION_SECONDS / interval_seconds)
         )
@@ -228,13 +230,14 @@ class ReferenceAligner(EchoPresence):
         if from_the_start:
             # The loudspeaker was silent before the playback began. Saying so
             # lets a window that is still half silence find its place.
-            reference = np.concatenate((np.zeros(self._window_samples), reference))
+            silence_before_playback = np.zeros(self._window_samples)
+            reference = np.concatenate((silence_before_playback, reference))
             first_sample = -self._window_samples
 
         predicted = self._next_reference_sample
         if predicted is None:
             return self._acquire(reference, first_sample, from_the_start)
-        return self._follow(reference, first_sample, predicted)
+        return self._hold_or_move(reference, first_sample, predicted)
 
     def _acquire(
         self, reference: np.ndarray, first_sample: int, from_the_start: bool
@@ -263,7 +266,7 @@ class ReferenceAligner(EchoPresence):
         logger.info("AEC reference acquired (correlation=%.2f)", correlation)
         return self._lock(direct.start, reference.size, first_sample)
 
-    def _follow(
+    def _hold_or_move(
         self, reference: np.ndarray, first_sample: int, predicted: int
     ) -> int | None:
         """Hold the lock, or move it once the playback provably went elsewhere.
@@ -356,7 +359,10 @@ class ReferenceAligner(EchoPresence):
         one. Only a window with entirely new audio is a second witness.
         """
         offset = direct_start + self._near_history.size - self._captured_samples
-        horizon = self._captured_samples - _SIGHTING_WINDOWS * self._window_samples
+        horizon = (
+            self._captured_samples
+            - _SIGHTING_EXPIRES_AFTER_WINDOWS * self._window_samples
+        )
         agreeing = [
             sighting
             for sighting in self._sightings
@@ -438,7 +444,7 @@ class ReferenceAligner(EchoPresence):
         floor = float(np.sqrt(np.mean(np.square(arrivals))))
         lag = int(np.argmax(arrivals))
         peak = float(arrivals[lag])
-        if peak < _DIRECT_PATH_SHARPNESS * floor:
+        if peak < _MIN_DIRECT_PATH_SHARPNESS * floor:
             return None
         if held_start is None:
             return _DirectPath(lower + lag, held=False)
@@ -448,7 +454,10 @@ class ReferenceAligner(EchoPresence):
             + self._same_path_samples
             + 1
         ]
-        held = around.size > 0 and float(np.max(around)) >= _HELD_PATH_SHARE * peak
+        held = (
+            around.size > 0
+            and float(np.max(around)) >= _HELD_PATH_MIN_PEAK_SHARE * peak
+        )
         return _DirectPath(lower + lag, held=held)
 
 

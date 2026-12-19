@@ -3,7 +3,7 @@ from time import monotonic
 
 _BYTES_PER_SAMPLE = 2
 # How long room reflections of finished playback can still reach the microphone.
-_DECAY_SECONDS = 0.5
+_ROOM_REFLECTION_SECONDS = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +55,7 @@ class PlaybackReference:
     def finish_playback(self) -> None:
         # Allow the device buffer and room reflections to decay, then stop
         # looking for old syllables in a new user's speech.
-        self._expires_at = monotonic() + _DECAY_SECONDS
+        self._expires_at = monotonic() + _ROOM_REFLECTION_SECONDS
 
     def write(self, chunk: bytes) -> None:
         if len(chunk) % _BYTES_PER_SAMPLE:

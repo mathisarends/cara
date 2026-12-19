@@ -20,7 +20,10 @@ from .notes import MemoryNotes
 
 def _main() -> None:
     parser = argparse.ArgumentParser(
-        description="Consolidate recent threads into USER.md and MEMORY.md now."
+        description=(
+            "Consolidate recent threads into USER.md and MEMORY.md now. "
+            "The next nightly dream still covers the same threads."
+        )
     )
     parser.add_argument(
         "--hours", type=float, default=24.0, help="How far back to read threads."

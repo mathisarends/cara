@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
+from websockets.frames import CloseCode
 
 from cara.audio import (
     AudioInput,
@@ -33,7 +34,6 @@ from .protocol import (
 logger = logging.getLogger(__name__)
 
 # WebSocket close code for a node whose own device failed.
-_INTERNAL_ERROR = 1011
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,7 +198,7 @@ class _SpeakerPlayback:
             # Cara waits for the end of this response; a new connection tells
             # her that it will not come.
             logger.exception("Could not play Cara's speech")
-            await self._connection.close(_INTERNAL_ERROR, "speaker failed")
+            await self._connection.close(CloseCode.INTERNAL_ERROR, "speaker failed")
 
     async def _announce_playing(self, speaker: AudioOutput, stream: int) -> None:
         await speaker.wait_for_playout()

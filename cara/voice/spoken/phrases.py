@@ -43,12 +43,16 @@ async def speakable_phrases(deltas: AsyncIterator[str]) -> AsyncGenerator[str]:
 
 
 _PUNCTUATION = re.compile(r"[.!?;:,\n](?:\s|$)")
+_EARLY_FIRST_PHRASE_LENGTH = (0, 56)
+_PROSODIC_PHRASE_LENGTH = (80, 220)
 
 
 def _phrase_boundary(text: str, first_phrase: bool) -> int:
     # After the first audio, larger phrases preserve prosody and conserve
     # the speech provider's flush budget.
-    minimum, maximum = (0, 56) if first_phrase else (80, 220)
+    minimum, maximum = (
+        _EARLY_FIRST_PHRASE_LENGTH if first_phrase else _PROSODIC_PHRASE_LENGTH
+    )
     punctuation = _PUNCTUATION.search(text, minimum, maximum)
     if punctuation:
         return punctuation.end()

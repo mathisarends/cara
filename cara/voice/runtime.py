@@ -70,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 # Speech synthesis arrives in bursts. Holding this much back before playing
 # costs some latency but keeps the voice from stuttering between phrases.
-_DEFAULT_SPEECH_PREBUFFER_SECONDS = 0.75
+_STUTTER_FREE_PREBUFFER_SECONDS = 0.75
 
 
 class VoiceRuntime:
@@ -91,7 +91,7 @@ class VoiceRuntime:
         scope: PluginScope,
         max_echo_confidence: float = 0.5,
         room_routing: RoomRouting | None = None,
-        speech_prebuffer_seconds: float = _DEFAULT_SPEECH_PREBUFFER_SECONDS,
+        speech_prebuffer_seconds: float = _STUTTER_FREE_PREBUFFER_SECONDS,
     ) -> None:
         self._backend = backend
         self._microphones = _microphone_buffers(audio_input, backend.input_format)

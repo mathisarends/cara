@@ -66,7 +66,7 @@ END;
 """
 
 # The trigram tokenizer cannot match shorter terms.
-_MIN_TERM_LENGTH = 3
+_TRIGRAM_LENGTH = 3
 
 
 class MessageRole(StrEnum):
@@ -401,9 +401,7 @@ def _spoken_messages(commit: SessionCommit) -> Iterator[_SpokenMessage]:
 
 
 def _match_expression(query: str) -> str | None:
-    words = [
-        word for word in re.findall(r"\w+", query) if len(word) >= _MIN_TERM_LENGTH
-    ]
+    words = [word for word in re.findall(r"\w+", query) if len(word) >= _TRIGRAM_LENGTH]
     if not words:
         return None
     return " OR ".join(f'"{word}"' for word in words)

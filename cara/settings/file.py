@@ -111,7 +111,7 @@ def _parsed(content: bytes) -> CaraSettings:
 
 
 def _with_value(content: bytes, section: str, key: str, value: str) -> bytes:
-    round_trip = _round_trip_yaml()
+    round_trip = _comment_preserving_yaml()
     try:
         data = round_trip.load(content) if content.strip() else None
     except RoundTripYAMLError as error:
@@ -132,7 +132,7 @@ def _with_value(content: bytes, section: str, key: str, value: str) -> bytes:
     return stream.getvalue().encode("utf-8")
 
 
-def _round_trip_yaml() -> YAML:
+def _comment_preserving_yaml() -> YAML:
     # Keeps comments, quotes and flow style. The indentation matches
     # examples/cara.yml, where list items sit two spaces under their key.
     round_trip = YAML()

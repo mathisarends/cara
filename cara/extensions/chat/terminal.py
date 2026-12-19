@@ -8,6 +8,7 @@ from typing import Any
 from rich.console import Console
 from rich.text import Text
 
+from cara.agent import one_line
 from cara.voice import SpeechFinding
 
 # Tool arguments and results are cut to this many characters on their line.
@@ -65,12 +66,13 @@ class ChatTerminal:
 
     def tool_requested(self, name: str, arguments: dict[str, Any]) -> None:
         self._end_line()
-        detail = _shortened(json.dumps(arguments, ensure_ascii=False))
+        encoded = json.dumps(arguments, ensure_ascii=False)
+        detail = one_line(encoded, _MAX_DETAIL_CHARACTERS)
         self._console.print(Text(f"  > {name} {detail}", style="dim"))
 
     def tool_finished(self, name: str, status: str, result: str) -> None:
         style = "dim" if status == "ok" else "red"
-        line = f"  < {name} {status}: {_shortened(result)}"
+        line = f"  < {name} {status}: {one_line(result, _MAX_DETAIL_CHARACTERS)}"
         self._console.print(Text(line, style=style))
 
     def findings(self, findings: Iterable[SpeechFinding]) -> None:
@@ -118,10 +120,3 @@ def _read_standard_input(
         loop.call_soon_threadsafe(lines.put_nowait, None)
     except RuntimeError:
         pass  # The chat has ended and closed its event loop.
-
-
-def _shortened(text: str) -> str:
-    flat = " ".join(text.split())
-    if len(flat) <= _MAX_DETAIL_CHARACTERS:
-        return flat
-    return flat[: _MAX_DETAIL_CHARACTERS - 3] + "..."

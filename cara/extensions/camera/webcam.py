@@ -6,7 +6,7 @@ from .frames import Frame
 from .settings import CameraSettings
 
 # Webcams adjust exposure and white balance over their first frames.
-_WARMUP_FRAMES = 15
+_EXPOSURE_WARMUP_FRAMES = 15
 
 
 class CameraUnavailableError(RuntimeError):
@@ -32,7 +32,7 @@ class CameraStream:
     def settle(self) -> None:
         """Skip the frames the camera takes to adjust to the light."""
         delivered_any = False
-        for _ in range(_WARMUP_FRAMES):
+        for _ in range(_EXPOSURE_WARMUP_FRAMES):
             delivered, _frame = self._capture.read()
             delivered_any = delivered_any or delivered
         if not delivered_any:

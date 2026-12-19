@@ -67,11 +67,11 @@ from .worktrees import TaskDirectories, TaskDirectory
 logger = logging.getLogger(__name__)
 
 # How many of the latest actions the progress names.
-_RECENT_ACTIONS = 5
+_MAX_RECENT_ACTIONS = 5
 _ACTION_LENGTH = 80
 _INTERRUPT_TIMEOUT_SECONDS = 10.0
 # The first word of an answer that allows what Codex asked for.
-_APPROVALS = frozenset({"yes", "y", "ja", "ok", "okay"})
+_APPROVING_FIRST_WORDS = frozenset({"yes", "y", "ja", "ok", "okay"})
 _INSTRUCTIONS = (
     "You work on a task that Cara, the user's voice assistant, handed off. "
     "The user is not watching. If the result depends on a decision only the "
@@ -98,7 +98,11 @@ _SHELL_WRAPPER = re.compile(
 class AskUserArguments(BaseModel):
     """What Codex passes to the ask_user tool."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={"description": "What Codex passes to the ask_user tool."},
+    )
 
     question: Annotated[
         str,
@@ -148,15 +152,15 @@ class CodexWorker:
         self._queued: list[str] = []
         self._ended = False
         self._steps = 0
-        self._recent_actions: deque[str] = deque(maxlen=_RECENT_ACTIONS)
+        self._recent_actions: deque[str] = deque(maxlen=_MAX_RECENT_ACTIONS)
         self._latest_note: str | None = None
         self._final_message: str | None = None
         # The text of the message Codex is writing now.
-        self._writing: list[str] = []
+        self._message_in_progress: list[str] = []
 
     @property
     def activity(self) -> TaskActivity:
-        writing = "".join(self._writing).strip()
+        writing = "".join(self._message_in_progress).strip()
         latest_note = writing or self._latest_note
         return TaskActivity(self._steps, tuple(self._recent_actions), latest_note)
 
@@ -195,9 +199,9 @@ class CodexWorker:
                     self._steps += 1
                     self._recent_actions.append(action)
             case AgentMessageDelta(params=DeltaParams(delta=delta)):
-                self._writing.append(delta)
+                self._message_in_progress.append(delta)
             case ItemCompleted(params=ItemParams(item=AgentMessage(text=text))):
-                self._writing.clear()
+                self._message_in_progress.clear()
                 if text.strip():
                     self._latest_note = text.strip()
                     self._final_message = text.strip()
@@ -375,7 +379,7 @@ def _tool_output(text: str, *, success: bool) -> ToolCallResult:
 
 def _approves(answer: str) -> bool:
     words = re.findall(r"\w+", answer.lower())
-    return bool(words) and words[0] in _APPROVALS
+    return bool(words) and words[0] in _APPROVING_FIRST_WORDS
 
 
 def _action(item: ThreadItem) -> str | None:

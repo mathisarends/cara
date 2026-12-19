@@ -260,7 +260,7 @@ class AutomationStore:
         if due_at is None:
             raise ValueError(f"Automation {automation.automation_id} is not due")
         async with self._write_lock:
-            return await self._claim(
+            return await self._claim_while_locked(
                 automation.automation_id, due_at, status, next_run_at
             )
 
@@ -283,7 +283,9 @@ class AutomationStore:
             status = AutomationStatus.SCHEDULED
             if schedule.once_on is not None and following is None:
                 status = AutomationStatus.DONE
-            return await self._claim(alarm.automation_id, due_at, status, following)
+            return await self._claim_while_locked(
+                alarm.automation_id, due_at, status, following
+            )
 
     async def add_alarm(
         self,
@@ -474,7 +476,7 @@ class AutomationStore:
         connection = self._require_connection()
         return await queries.last_run_at(connection, automation_id)
 
-    async def _claim(
+    async def _claim_while_locked(
         self,
         automation_id: str,
         due_at: datetime,

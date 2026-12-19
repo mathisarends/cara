@@ -6,10 +6,10 @@ import numpy as np
 from .frames import Frame, decode_jpeg, encode_jpeg
 
 # Frames are compared small and blurred, where a webcam's sensor noise fades.
-_THUMBNAIL_SIZE = (160, 90)
-_PIXEL_CHANGE = 24
+_NOISE_HIDING_SIZE = (160, 90)
+_CHANGED_PIXEL_BRIGHTNESS = 24
 """Difference in brightness from which a thumbnail pixel counts as changed."""
-_CHANGED_FRACTION = 0.01
+_DIFFERENT_MOMENT_SHARE = 0.01
 """Share of changed pixels from which two frames show different moments."""
 _MEAN_BRIGHTNESS = 128
 _MAX_CANDIDATES = 32
@@ -89,7 +89,7 @@ class MomentCollector:
                 break
             novelties = {index: _novelty(candidates, index, chosen) for index in rest}
             most_novel = max(rest, key=novelties.__getitem__)
-            if novelties[most_novel] < _CHANGED_FRACTION:
+            if novelties[most_novel] < _DIFFERENT_MOMENT_SHARE:
                 break
             chosen.append(most_novel)
         return [candidates[index].moment for index in sorted(chosen)]
@@ -97,8 +97,8 @@ class MomentCollector:
     def _drop_least_novel(self) -> None:
         # The first and the newest frame stay: the start and the reference
         # that the next frame is compared with.
-        inner = range(1, len(self._candidates) - 1)
-        least_novel = min(inner, key=self._neighbour_change)
+        between_first_and_newest = range(1, len(self._candidates) - 1)
+        least_novel = min(between_first_and_newest, key=self._neighbour_change)
         del self._candidates[least_novel]
 
     def _neighbour_change(self, index: int) -> float:
@@ -116,21 +116,21 @@ def _candidate(seconds: float, frame: Frame, thumbnail: np.ndarray) -> _Candidat
 
 def _thumbnail(frame: Frame) -> np.ndarray:
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    small = cv2.resize(gray, _THUMBNAIL_SIZE, interpolation=cv2.INTER_AREA)
+    small = cv2.resize(gray, _NOISE_HIDING_SIZE, interpolation=cv2.INTER_AREA)
     blurred = cv2.GaussianBlur(small, (5, 5), 0)
     # Auto exposure brightens or darkens the whole picture, most of all in the
     # first second; at one mean brightness only what changed in place counts.
-    gain = _MEAN_BRIGHTNESS / max(float(blurred.mean()), 1.0)
-    return cv2.convertScaleAbs(blurred, alpha=gain)
+    exposure_correction = _MEAN_BRIGHTNESS / max(float(blurred.mean()), 1.0)
+    return cv2.convertScaleAbs(blurred, alpha=exposure_correction)
 
 
 def _differs(thumbnail: np.ndarray, other: np.ndarray) -> bool:
-    return _changed(thumbnail, other) >= _CHANGED_FRACTION
+    return _changed(thumbnail, other) >= _DIFFERENT_MOMENT_SHARE
 
 
 def _changed(thumbnail: np.ndarray, other: np.ndarray) -> float:
     """The share of pixels that differ visibly between two thumbnails."""
-    return float((cv2.absdiff(thumbnail, other) > _PIXEL_CHANGE).mean())
+    return float((cv2.absdiff(thumbnail, other) > _CHANGED_PIXEL_BRIGHTNESS).mean())
 
 
 def _novelty(candidates: list[_Candidate], index: int, chosen: list[int]) -> float:

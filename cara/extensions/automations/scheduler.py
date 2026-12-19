@@ -29,9 +29,9 @@ logger = logging.getLogger(__name__)
 
 # The loop also wakes at this interval, so a changed system clock or a
 # resumed machine delays a run by at most this long.
-_MAX_SLEEP_SECONDS = 60.0
+_CLOCK_CHANGE_CHECK_SECONDS = 60.0
 # A routine run this late is skipped; a reminder this late mentions the delay.
-_ON_TIME = timedelta(minutes=5)
+_ON_TIME_TOLERANCE = timedelta(minutes=5)
 # An alarm that fell due while Cara was not running still wakes the user this
 # late; after that the moment to wake them has passed.
 _ALARM_CATCH_UP = timedelta(minutes=30)
@@ -188,7 +188,7 @@ class Scheduler:
         )
         if run_id is None:
             return
-        late_since = _due_at(reminder) if late_by > _ON_TIME else None
+        late_since = _due_at(reminder) if late_by > _ON_TIME_TOLERANCE else None
         prompt = reminder_prompt(reminder, late_since)
         scheduled = proactive_prompts.submit(prompt, room_id=reminder.room_id)
         tasks.create_task(self._finish_delivery(run_id, scheduled))
@@ -210,7 +210,7 @@ class Scheduler:
             logger.info("Alarm %s is too late to wake the user", alarm.automation_id)
             await self._automation_store.finish_run(run_id, RunOutcome.MISSED)
             return
-        late_since = due_at if late_by > _ON_TIME else None
+        late_since = due_at if late_by > _ON_TIME_TOLERANCE else None
         prompt = alarm_prompt(alarm, due_at, late_since)
         scheduled = proactive_prompts.submit(prompt, room_id=alarm.room_id)
         tasks.create_task(self._finish_delivery(run_id, scheduled))
@@ -231,7 +231,7 @@ class Scheduler:
         )
         if run_id is None:
             return
-        if now - _due_at(routine) > _ON_TIME:
+        if now - _due_at(routine) > _ON_TIME_TOLERANCE:
             # A routine is about its moment, so a late run is not worth having.
             logger.info("Skipping the late run of routine %s", routine.automation_id)
             await self._automation_store.finish_run(run_id, RunOutcome.MISSED)
@@ -278,10 +278,10 @@ class Scheduler:
 
     async def _sleep(self, now: datetime) -> None:
         next_run_at = await self._automation_store.next_run_at()
-        seconds = _MAX_SLEEP_SECONDS
+        seconds = _CLOCK_CHANGE_CHECK_SECONDS
         if next_run_at is not None:
             until_due = (next_run_at - now).total_seconds()
-            seconds = min(max(until_due, 0.0), _MAX_SLEEP_SECONDS)
+            seconds = min(max(until_due, 0.0), _CLOCK_CHANGE_CHECK_SECONDS)
         try:
             async with asyncio.timeout(seconds):
                 await self._changed.wait()

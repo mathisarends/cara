@@ -32,7 +32,7 @@ class WakeWordListener:
         self._switchable_wake_word = switchable_wake_word
         self._settings = switchable_wake_word.settings
         self._detector = create_detector(self._settings)
-        self._cooldown_chunks = self._chunks(self._settings.cooldown)
+        self._cooldown_chunks = self._audio_chunks_lasting(self._settings.cooldown)
         self._last_detection_sequence: int | None = None
         self._last_yield_at: float | None = None
 
@@ -97,7 +97,7 @@ class WakeWordListener:
     async def _switch(self, settings: WakeWordSettings) -> None:
         self._detector = await asyncio.to_thread(create_detector, settings)
         self._settings = settings
-        self._cooldown_chunks = self._chunks(settings.cooldown)
+        self._cooldown_chunks = self._audio_chunks_lasting(settings.cooldown)
         logger.debug('Detector switched to "%s"', settings.wake_word.phrase)
 
     def _is_past_cooldown(self, sequence: int) -> bool:
@@ -109,7 +109,7 @@ class WakeWordListener:
         self._last_detection_sequence = sequence
         return True
 
-    def _chunks(self, seconds: float) -> int:
+    def _audio_chunks_lasting(self, seconds: float) -> int:
         # Chunks, not seconds: wall-clock time can balloon relative to audio
         # content when something else stalls the event loop (e.g. a blocking
         # HTTP call), which would let a cooldown measured in wall-clock time

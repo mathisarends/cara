@@ -77,6 +77,8 @@ from .turn_recording import TurnRecording
 logger = logging.getLogger(__name__)
 
 _COMMAND_TIMEOUT_SECONDS = 4
+_SPEAKER_SAMPLE_SECONDS = 12
+_SPEAKER_SAMPLE_BYTES = _SPEAKER_SAMPLE_SECONDS * 16_000 * 2
 
 type NoticeInterruption = Callable[[SpokenReply], Awaitable[UserMessage | None]]
 
@@ -814,7 +816,7 @@ async def _microphone_frames(
         if sample is not None:
             sample.extend(frame)
             # Keep recent audio so a long wake/follow-up pause cannot fill the sample.
-            del sample[: -12 * 16_000 * 2]
+            del sample[:-_SPEAKER_SAMPLE_BYTES]
         if recording is not None:
             recording.add_audio(frame)
         yield frame

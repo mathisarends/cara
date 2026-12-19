@@ -28,7 +28,7 @@ _MAX_COMMAND_SECONDS = 3.2
 _MIN_CONFIDENCE = 0.90
 # Give common non-commands and corrections somewhere to land. A constrained
 # decoder otherwise tries to explain even "nein danke" using action words.
-_REJECTIONS = (
+_COMMON_NON_COMMANDS = (
     "[unk]",
     "ja",
     "nein",
@@ -113,7 +113,8 @@ class _LocalTurn:
                 break
             # Vosk can emit an isolated word from a longer phrase. Keep scene
             # and room fragments out of the grammar for very short utterances.
-            if not speech.finished and speech.short:
+            may_grow_longer = speech.short and not speech.finished
+            if may_grow_longer:
                 continue
             try:
                 if decoder is None:
@@ -149,11 +150,11 @@ class _LocalTurn:
 
 class _Decoder:
     def __init__(self, model: Model, commands: CommandCatalog, *, short: bool) -> None:
-        self._phrases = _spellings(model, commands, short=short)
+        self._phrases = _known_spellings(model, commands, short=short)
         vocabulary = list(self._phrases)
         vocabulary.extend(
             phrase
-            for phrase in _REJECTIONS
+            for phrase in _COMMON_NON_COMMANDS
             if all(model.vosk_model_find_word(word) >= 0 for word in phrase.split())
         )
         grammar = json.dumps(vocabulary, ensure_ascii=False)
@@ -171,12 +172,12 @@ class _Decoder:
             return None
         if any(word["conf"] < _MIN_CONFIDENCE for word in words):
             return None
-        if not speech.covered_by(words[0]["start"], words[-1]["end"]):
+        if not speech.fully_covered_by(words[0]["start"], words[-1]["end"]):
             return None
         return text
 
 
-def _spellings(
+def _known_spellings(
     model: Model, commands: CommandCatalog, *, short: bool
 ) -> dict[str, str | None]:
     # Vosk drops unknown words. Never shorten an unknown room or scene name
@@ -185,7 +186,7 @@ def _spellings(
     for phrase in commands.phrases:
         words = []
         for word in phrase.split():
-            spelling = _spelling(model, word)
+            spelling = _unambiguous_spelling(model, word)
             if spelling is None:
                 break
             words.append(spelling)
@@ -197,7 +198,7 @@ def _spellings(
     return phrases
 
 
-def _spelling(model: Model, word: str) -> str | None:
+def _unambiguous_spelling(model: Model, word: str) -> str | None:
     if model.vosk_model_find_word(word) >= 0:
         return word
     split = None
@@ -267,7 +268,7 @@ class _SpeechWindow:
     def pcm(self) -> bytes:
         return bytes(self._audio[self._offset :])
 
-    def covered_by(self, start: float, end: float) -> bool:
+    def fully_covered_by(self, start: float, end: float) -> bool:
         # A confident substring must not swallow a preceding or trailing clause.
         if self._start is None:
             return False
