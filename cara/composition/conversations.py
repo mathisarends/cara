@@ -9,6 +9,7 @@ from harnessed.plugins import (
     LocalWorkspace,
     Shell,
     ToolOutputPreview,
+    ToolSearch,
 )
 
 from cara.agent import Conversations, ProactivePrompts, ToolLog
@@ -101,9 +102,16 @@ def build_conversations(
     bundles_dir = root / "bundles"
     bundles_dir.mkdir(exist_ok=True)
     bundle_library = BundleLibrary(bundles_dir, root / "bundles.yaml")
-    instructions = None
+    instructions: list[str] = []
     if devices.rooms is not None:
-        instructions = devices.rooms.instructions(settings.audio.music_devices)
+        room_instructions = devices.rooms.instructions(settings.audio.music_devices)
+        instructions.append(room_instructions)
+    if settings.tool_search:
+        instructions.append(
+            "Use available tools directly. If a tool's schema is missing, search "
+            "for its exact name or English keywords from its description, even "
+            "when the user speaks another language."
+        )
     compaction = Compaction(trigger=workspace.model.reaches_compaction)
     context = Context(compaction=compaction)
 
@@ -119,6 +127,7 @@ def build_conversations(
         Shell(),
         ToolOutputPreview(),
         Introspection(),
+        ToolSearch() if settings.tool_search else None,
         WorkspaceSkills(workspace.skill_files, root),
         Bundles(bundle_library),
         Service(ListeningStore, workspace.listening_store),
@@ -148,7 +157,7 @@ def build_conversations(
     conversation_plugins = present_plugins(plugins)
     conversation_agent = Agent(
         model=workspace.model,
-        instructions=instructions,
+        instructions="\n\n".join(instructions) if instructions else None,
         context=context,
         limits=limits,
         plugins=conversation_plugins,

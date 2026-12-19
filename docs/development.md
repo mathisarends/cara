@@ -22,6 +22,16 @@ The application installs channel and device plugins once in a Harnessed `Scope`.
 
 Give every model-facing tool a description with `@tool(description="...")`. For choices that depend on the current configuration, describe the options in the instructions or a listing tool and report invalid values with `ToolError`.
 
+## Tool search
+
+Cara chooses which schemas can wait. [Harnessed 0.38](https://github.com/mathisarends/harnessed/blob/v0.38.0/docs/guides/tool-search.md) owns search, ranking, provider support and replay. The [conversation factory](../cara/composition/conversations.py) installs `ToolSearch` only when [explicitly enabled](setup.md#tool-search). Without it, Harnessed sends even tools marked `deferred=True` in full.
+
+For a rarely used Python tool, including one in a bundle, use `@tool(deferred=True, description="...")`. Keep common voice actions direct. Harnessed matches words in names, descriptions and parameters with BM25. Give tools distinctive names and describe what they do. A search for `wake word` can find `list_wake_words` even when the user asked in German. A German query alone may miss English descriptions.
+
+The model calls `search_tools` and can use the matching schemas on its next step. The original tool still runs under its own name with the usual checks. Search results in the conversation determine which schemas remain loaded. A compacted-away result may require a new search. Use `/prompt` in chat to see which schemas are still deferred. Compare input tokens, search steps and time to first audio on the same tasks before deciding whether search helps a home.
+
+[Hermes](https://hermesagent.com/docs/user-guide/features/tool-search) and [OpenClaw](https://docs.openclaw.ai/tools/tool-search) also keep frequently needed tools direct. Both offer separate operations to find, describe and invoke other tools. Cara uses Harnessed’s existing tool calls and leaves activation to the user. On [OpenAI Responses](https://developers.openai.com/api/docs/guides/tools-tool-search), a deferred function can still expose its name and description. Counting functions or measuring request bytes alone cannot establish token savings.
+
 ## Code and schema descriptions
 
 Use names, types and tests to explain behavior. Smelt rejects prose comments and module docstrings in `cara` and `tests`. Tests also forbid class and function docstrings. In `cara`, keep docstrings for interface contracts and descriptions that Pydantic includes in generated schemas. When changing a description, check the generated schema for the tool and any enums or nested types it uses.
