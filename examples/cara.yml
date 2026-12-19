@@ -225,6 +225,7 @@ deepgram:
 #     microphones: [local]
 #     speech_output: desk
 #     hue_room: Arbeitszimmer
+#     sensors: {presence: arbeitszimmer/radar}
 #   wohnzimmer:
 #     name: Wohnzimmer
 #     # microphones: [living_mic]  # Enable together with audio.inputs above.
@@ -233,6 +234,20 @@ deepgram:
 #     speech_output: wohnzimmer
 #     music_output: wohnzimmer
 #     hue_room: Wohnzimmer
+#     sensors:
+#       motion: wohnzimmer/tuer
+#       presence:
+#         - {device: wohnzimmer/sofa, area: Sofa}
+#         - {device: wohnzimmer/tisch, area: Esstisch}
+#   flur:
+#     name: Flur
+#     sensors: {motion: flur/tuer}
+# Room sensors enable the presence extra. Override the broker defaults only
+# when needed. Set MQTT_USERNAME and MQTT_PASSWORD in your environment.
+# presence:
+#   broker: mqtt://localhost:1883
+#   base_topic: zigbee2mqtt
+#   client_id: cara-presence
 threads:
   # Start a new thread after this many hours without activity.
   # null keeps the thread going however long the pause.

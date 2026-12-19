@@ -11,7 +11,7 @@ from hueify.clip import models as m
 from hueify.color import RGB
 
 from .rules import Activity, Ambient
-from .state import HueState
+from .state import HueState, RoomObserver
 
 logger = logging.getLogger(__name__)
 _FRAME_RATE = 25
@@ -20,10 +20,10 @@ _HANDSHAKE_TIMEOUT_SECONDS = 2
 
 
 class AmbientLighting:
-    def __init__(self) -> None:
+    def __init__(self, room_observer: RoomObserver | None = None) -> None:
         self._hue_bridge = Hue()
         self._changed = asyncio.Event()
-        self._state = HueState(self._hue_bridge, self._changed)
+        self._state = HueState(self._hue_bridge, self._changed, room_observer)
         self._settled = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
         self._rules: list[Ambient] = []

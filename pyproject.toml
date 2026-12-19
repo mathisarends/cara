@@ -37,6 +37,9 @@ hue = [
 local-commands = [
     "vosk==0.3.45",
 ]
+presence = [
+    "z2mify>=0.8,<0.9",
+]
 recordings = [
     "minio>=7.2",
     "urllib3>=2.0",
@@ -57,7 +60,7 @@ typesafe = [
     "pydantic-ai-slim[typesafe]>=2.67,<3",
 ]
 all = [
-    "cara[camera,hue,local-commands,recordings,sonos,speakers,spotify,tracing,typesafe]",
+    "cara[camera,hue,local-commands,presence,recordings,sonos,speakers,spotify,tracing,typesafe]",
 ]
 
 [build-system]

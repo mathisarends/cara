@@ -4,7 +4,14 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 type RoomLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -24,6 +31,30 @@ class VoiceOrigin:
 VOICE_ORIGIN = ContextVar[VoiceOrigin | None]("cara.voice_origin", default=None)
 
 
+class _RoomSensor(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    device: RoomLabel
+    area: RoomLabel | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _device_shorthand(cls, value: object) -> object:
+        return {"device": value} if isinstance(value, str) else value
+
+
+class _RoomSensors(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    motion: tuple[_RoomSensor, ...] = ()
+    presence: tuple[_RoomSensor, ...] = ()
+
+    @field_validator("motion", "presence", mode="before")
+    @classmethod
+    def _single_sensor(cls, value: object) -> object:
+        return (value,) if isinstance(value, str | dict | _RoomSensor) else value
+
+
 class RoomSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -32,6 +63,7 @@ class RoomSettings(BaseModel):
     speech_output: RoomLabel | None = None
     music_output: RoomLabel | None = None
     hue_room: RoomLabel | None = None
+    sensors: _RoomSensors = Field(default_factory=_RoomSensors)
 
 
 class RoomRouting:
@@ -75,7 +107,8 @@ class RoomRouting:
 
     def instructions(self, music_devices: Mapping[str, str]) -> str:
         rooms = {
-            key: room.model_dump(exclude_none=True) for key, room in self._rooms.items()
+            key: room.model_dump(exclude_none=True, exclude={"sensors"})
+            for key, room in self._rooms.items()
         }
         return (
             "Use the configured room directory for device routing. Each spoken turn "

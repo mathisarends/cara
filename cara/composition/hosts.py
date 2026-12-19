@@ -16,6 +16,7 @@ from cara.extensions.listening_history import (
 from cara.extensions.memory import Dreamer, Dreaming
 from cara.extensions.nodes import NodeServer
 from cara.extensions.openai_transcription import OpenAITranscription
+from cara.extensions.presence import Presence, PresenceTracker, room_sensors
 from cara.extensions.skills import SkillReview, SkillReviewer
 from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
 from cara.extensions.tracing import TracingSettings
@@ -43,6 +44,13 @@ def create_host() -> list[Plugin]:
     root = Path.home() / ".cara"
     settings = load_settings(root / "cara.yml")
     workspace = build_workspace(root, settings)
+    presence = None
+    presence_tracker = None
+    sensors = room_sensors(settings.rooms)
+    if sensors:
+        require_extra(Extra.PRESENCE, "presence sensors")
+        presence_tracker = PresenceTracker(workspace.situation)
+        presence = Presence(settings.presence, sensors, presence_tracker)
     devices = build_device_routing(root, settings)
     automations = build_automation_plugins(
         root, settings, devices.rooms, enable_heartbeat=True
@@ -67,7 +75,8 @@ def create_host() -> list[Plugin]:
         EchoCancellation(echo_settings),
         BufferedAudio(),
         Earcons(sounds_dir=root / "sounds"),
-        _hue_activity(root / "hue.yaml"),
+        presence,
+        _hue_activity(root / "hue.yaml", settings, presence_tracker),
         _deepgram(settings),
         _speech_recognition(settings),
         *command_plugins(root, settings, devices.output),
@@ -79,6 +88,7 @@ def create_host() -> list[Plugin]:
             turn_taking.speech_start_timeout_seconds,
             early_response=turn_taking.early_response,
             command_rules=devices.command_rules,
+            on_speech=presence_tracker.heard if presence_tracker is not None else None,
         ),
         WakeWordActivation(devices.wake_word),
         SettingsReload(devices.settings_file),
@@ -185,12 +195,23 @@ def _voice_recordings(settings: CaraSettings) -> VoiceRecordings | None:
     return VoiceRecordings(settings.voice_recordings)
 
 
-def _hue_activity(rules_path: Path) -> Plugin | None:
+def _hue_activity(
+    rules_path: Path, settings: CaraSettings, presence_tracker: PresenceTracker | None
+) -> Plugin | None:
     if not installed(Extra.HUE):
         return None
     from cara.extensions.hue import HueActivity
 
-    return HueActivity(rules_path)
+    if presence_tracker is None:
+        return HueActivity(rules_path)
+    selectors = {
+        room_id: room.hue_room
+        for room_id, room in settings.rooms.items()
+        if room.hue_room is not None
+    }
+    return HueActivity(
+        rules_path, rooms=selectors, on_light_change=presence_tracker.light_changed
+    )
 
 
 def _listening_settings(settings: CaraSettings) -> ListeningSettings:

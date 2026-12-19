@@ -53,6 +53,7 @@ architecture:
       camera: {add_entries: [cara.extensions.camera], imports: [cv2]}
       hue: {add_entries: [cara.extensions.hue], imports: [hueify]}
       local-commands: {add_entries: [cara.extensions.local_commands], imports: [vosk]}
+      presence: {add_entries: [cara.extensions.presence], imports: [z2mify]}
       recordings: {add_entries: [cara.extensions.voice_recordings], imports: [minio, urllib3]}
       sonos: {add_entries: [cara.extensions.sonos], imports: [sonosify]}
       speakers: {add_entries: [cara.extensions.speakers], imports: [sherpa_onnx]}
@@ -73,6 +74,10 @@ architecture:
       dependencies: [vosk]
       only: [cara.extensions.local_commands.**]
       reason: Only the local_commands extension recognizes commands offline.
+    presence:
+      dependencies: [z2mify]
+      only: [cara.extensions.presence.**]
+      reason: Only the presence extension reads Zigbee2MQTT sensors.
     recordings:
       dependencies: [minio, urllib3]
       only: [cara.extensions.voice_recordings.**]

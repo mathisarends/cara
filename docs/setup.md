@@ -11,6 +11,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | `camera`     | photos and recordings through the device camera      |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
 | `local-commands` | German voice commands with a local Vosk model |
+| `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `spotify`    | fetching the listening history from Spotify          |
 | `recordings` | voice recordings in an S3-compatible store           |
@@ -117,6 +118,49 @@ For example, from the office, “Play some jazz in the living room” uses the l
 For a second microphone, set `audio.inputs` to a mapping of microphone IDs to PortAudio input indices visible on the Cara host. A null index uses the system default. Local speech outputs can likewise specify a PortAudio `device_index`. The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Enrolled speakers can continue their thread across rooms. Unidentified voices resume the thread for their room.
 
 Reminders and routines remember the room where they were requested unless another destination is specified. If that room's output is unavailable, the delivery fails and the scheduler records the failure. Restart Cara after changing room or device assignments.
+
+## Room activity
+
+Add `--extra presence` to your usual `uv sync` command. Put each sensor in its room in `~/.cara/cara.yml` and restart Cara. One sensor is enough to enable the voice host's Zigbee2MQTT listener. Terminal chat never starts it.
+
+```yaml
+rooms:
+  office:
+    name: Office
+    microphones: [local]
+    speech_output: local
+    sensors: {presence: office/desk}
+  hall:
+    name: Hall
+    sensors: {motion: hall/pir}
+  kitchen:
+    name: Kitchen
+    hue_room: Kitchen
+    sensors:
+      motion: kitchen/door
+      presence:
+        - {device: kitchen/counter, area: counter}
+        - {device: "0x00158d0000000002", area: table}
+```
+
+Use the Zigbee2MQTT friendly name or a quoted IEEE address that survives a rename. Each device belongs to one room. Both `motion` and `presence` accept a single device or a list. Choose `motion` for a PIR and `presence` for a detector that can see a seated person, even if the device calls its reading `occupancy`. The optional area describes a spot within the room.
+
+The shared connection defaults to `mqtt://localhost:1883`. Only add the settings you need to change.
+
+```yaml
+presence:
+  broker: mqtt://homeserver:1883
+  base_topic: zigbee2mqtt
+  client_id: cara-presence
+```
+
+Use `mqtts://` for TLS and set `MQTT_USERNAME` and `MQTT_PASSWORD` in the environment if needed. Give Cara a unique client ID, read access to `zigbee2mqtt/#` and read/write access to its own `z2mify/sync/cara-presence` topic. Adjust those paths to match the base topic and client ID. Cara sends no Zigbee device commands. It can start while the broker is offline.
+
+Cara keeps up to 12 recent events for 30 seconds in memory. A positive presence reading stays relevant for up to five minutes or until the detector clears. Replayed messages, repeated values and changes to unrelated properties do not count as new movement. With the Hue extra and a configured `hue_room`, Cara also notices the first lamp turning on and the last lamp turning off. Light changes alone never locate a person.
+
+With speaker identification, Cara can estimate a room change for up to one minute after hearing a single recognized voice. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence. Each crossing has a 15-second window. Competing voices, conflicting occupancy or an outage invalidate the estimate. The next utterance from that speaker logs the predicted room, microphone room and whether they match. This compares against the microphone that heard the wake word, which can pick up speech through an open door.
+
+The next model step sees a short summary without speaker names or device addresses. Summaries can remain in conversation history and enabled traces. Observations never start a conversation or change where Cara speaks, sends reminders or controls devices. Explicit destinations and the microphone room keep their usual meaning.
 
 ## Nodes
 

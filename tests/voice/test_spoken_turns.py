@@ -28,6 +28,7 @@ from harnessed.testing import CallbackModel, ScriptedModel, call
 from cara import LiveThread, ThreadState
 from cara.audio import AudioFormat, AudioFrame
 from cara.extensions.acknowledgements import SpokenAcknowledgements
+from cara.situation import VoiceOrigin
 from cara.speech import (
     FinalTranscript,
     LikelyTranscript,
@@ -223,6 +224,7 @@ def test_direct_command_runs_once_and_is_remembered_on_follow_up(failed: bool):
     async def run():
         executed = []
         acknowledgements = []
+        heard = []
 
         async def execute():
             executed.append("office")
@@ -254,6 +256,7 @@ def test_direct_command_runs_once_and_is_remembered_on_follow_up(failed: bool):
             commands_for=commands_for,
             acknowledge=acknowledge,
             early_response=EarlyResponse.SPECULATE,
+            on_speech=heard.append,
         )
         async with asyncio.timeout(4), AsyncExitStack() as resources:
             resources.push_async_callback(turns.close)
@@ -270,6 +273,7 @@ def test_direct_command_runs_once_and_is_remembered_on_follow_up(failed: bool):
             assert executed == ["office"]
             assert model.requests == []
             assert acknowledgements == []
+            assert heard == [VoiceOrigin("office")]
 
             await turns.playback_completed(turn)
             recognition.events.put_nowait(FinalTranscript("In welchem Raum?"))

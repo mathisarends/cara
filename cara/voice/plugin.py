@@ -6,7 +6,7 @@ from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, LiveThread, ProactivePrompts
 from cara.audio import MICROPHONE_BUFFERS, AudioOutput, BufferedAudioInput
-from cara.situation import RoomRouting
+from cara.situation import RoomRouting, VoiceOrigin
 from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 
 from .acknowledgement import ACKNOWLEDGE
@@ -62,11 +62,13 @@ class SpokenConversation(Plugin):
         *,
         early_response: EarlyResponse = EarlyResponse.OFF,
         command_rules: Callable[[], tuple[CommandRule, ...]] = tuple,
+        on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         super().__init__()
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._early_response = early_response
         self._command_rules = command_rules
+        self._on_speech = on_speech
 
     async def setup(self, scope: PluginScope) -> None:
         backend = SpokenTurns(
@@ -82,6 +84,7 @@ class SpokenConversation(Plugin):
             command_recognition=self._command_recognition,
             recorder=self._recorder,
             notice_interruption=self._notice_interruption,
+            on_speech=self._on_speech,
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)

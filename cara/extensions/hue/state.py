@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections import deque
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from time import monotonic
 from uuid import UUID
@@ -31,6 +32,12 @@ class BrightnessWrite:
     changed_at: float
 
 
+@dataclass(frozen=True, slots=True)
+class RoomObserver:
+    selectors: Mapping[str, str]
+    changed: Callable[[str, bool], None]
+
+
 class _Echoes:
     def __init__(self) -> None:
         self._recent: deque[BrightnessWrite] = deque(maxlen=32)
@@ -51,9 +58,16 @@ class _Echoes:
 
 
 class HueState:
-    def __init__(self, hue_bridge: Hue, changed: asyncio.Event) -> None:
+    def __init__(
+        self,
+        hue_bridge: Hue,
+        changed: asyncio.Event,
+        room_observer: RoomObserver | None = None,
+    ) -> None:
         self._hue_bridge = hue_bridge
         self._changed = changed
+        self._room_observer = room_observer
+        self._members: dict[str, set[UUID]] = {}
         self._follower: asyncio.Task[None] | None = None
         self._lights: dict[UUID, m.Light] = {}
         self._rooms: list[m.Room] = []
@@ -91,13 +105,7 @@ class HueState:
                 if rule.kind == "light":
                     targets.add(select_resource(lights, target).id)
                     continue
-                room = select_resource(self._rooms, target)
-                children = {child.rid for child in room.children}
-                members = [
-                    lamp
-                    for lamp in lights
-                    if lamp.id in children or lamp.owner.rid in children
-                ]
+                members = self._room_lights(target)
                 if rule.lights is not None:
                     members = [
                         select_resource(members, lookup_key(selector))
@@ -246,6 +254,7 @@ class HueState:
                 rooms.raise_for_errors()
                 self._lights = {lamp.id: lamp for lamp in lights.data}
                 self._rooms = rooms.data
+                self._map_rooms()
                 await self._load_areas()
                 for light_id, overlay in list(self._overlays.items()):
                     lamp = self._lights.get(light_id)
@@ -264,6 +273,28 @@ class HueState:
             except Exception:
                 logger.exception("Could not refresh Hue light state")
                 await asyncio.sleep(_REFRESH_RETRY_SECONDS)
+
+    def _map_rooms(self) -> None:
+        self._members.clear()
+        if self._room_observer is None:
+            return
+        for room_id, selector in self._room_observer.selectors.items():
+            try:
+                target = lookup_key(selector)
+                members = self._room_lights(target)
+            except ValueError:
+                logger.warning("Cannot observe Hue room %r", selector)
+                continue
+            self._members[room_id] = {lamp.id for lamp in members}
+
+    def _room_lights(self, target: str | UUID) -> list[m.Light]:
+        room = select_resource(self._rooms, target)
+        children = {child.rid for child in room.children}
+        return [
+            lamp
+            for lamp in self._lights.values()
+            if lamp.id in children or lamp.owner.rid in children
+        ]
 
     async def _load_areas(self) -> None:
         self._areas = []
@@ -322,5 +353,20 @@ class HueState:
                 data[key].update(value)
             else:
                 data[key] = value
-        self._lights[event.id] = m.Light.model_validate(data)
+        updated = m.Light.model_validate(data)
+        self._lights[event.id] = updated
         self._changed.set()
+        power = updated.is_on
+        if (
+            self._room_observer is not None
+            and lamp.is_on is not None
+            and power is not None
+            and power != lamp.is_on
+        ):
+            for room_id, members in self._members.items():
+                if event.id in members and all(
+                    self._lights[key].is_on is False
+                    for key in members
+                    if key != event.id
+                ):
+                    self._room_observer.changed(room_id, power)
