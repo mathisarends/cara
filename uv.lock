@@ -20,6 +20,18 @@ wheels = [
 ]
 
 [[package]]
+name = "aiomqtt"
+version = "2.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "paho-mqtt" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/70/44/cfc58272783a11729462dc6df5adbfeabd084f840f609054ac772ae98c19/aiomqtt-2.5.1.tar.gz", hash = "sha256:25a0a47d157e8f158d2da1110ea4786c0615518751e94f7b04976c977a8ff20d", size = 86641, upload-time = "2026-03-05T18:28:56.421Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/01/9e/5089fa596220bf0dc73deeb23db27904e4b3504986caf08571f6f5cb84a8/aiomqtt-2.5.1-py3-none-any.whl", hash = "sha256:fd58c3593160e4d475d90ce911cdfc4239cd64de96b0ba22edf6c86bd7afa278", size = 16051, upload-time = "2026-03-05T18:28:55.14Z" },
+]
+
+[[package]]
 name = "aiosqlite"
 version = "0.22.1"
 source = { registry = "https://pypi.org/simple" }
@@ -220,6 +232,7 @@ all = [
     { name = "spotifyify" },
     { name = "urllib3" },
     { name = "vosk" },
+    { name = "z2mify" },
 ]
 camera = [
     { name = "opencv-python-headless" },
@@ -229,6 +242,9 @@ hue = [
 ]
 local-commands = [
     { name = "vosk" },
+]
+presence = [
+    { name = "z2mify" },
 ]
 recordings = [
     { name = "minio" },
@@ -263,7 +279,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
-    { name = "cara", extras = ["camera", "hue", "local-commands", "recordings", "sonos", "speakers", "spotify", "tracing", "typesafe"], marker = "extra == 'all'" },
+    { name = "cara", extras = ["camera", "hue", "local-commands", "presence", "recordings", "sonos", "speakers", "spotify", "tracing", "typesafe"], marker = "extra == 'all'" },
     { name = "croniter", specifier = ">=6.0.0" },
     { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = "==0.38.0" },
     { name = "harnessed", extras = ["otel"], marker = "extra == 'tracing'", specifier = "==0.38.0" },
@@ -292,8 +308,9 @@ requires-dist = [
     { name = "vosk", marker = "extra == 'local-commands'", specifier = "==0.3.45" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
     { name = "websockets", specifier = ">=17.0" },
+    { name = "z2mify", marker = "extra == 'presence'", specifier = ">=0.8,<0.9" },
 ]
-provides-extras = ["camera", "hue", "local-commands", "recordings", "sonos", "speakers", "spotify", "tracing", "typesafe", "all"]
+provides-extras = ["camera", "hue", "local-commands", "presence", "recordings", "sonos", "speakers", "spotify", "tracing", "typesafe", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1431,6 +1448,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a", size = 355877, upload-time = "2026-11-23T21:44:11.152Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2", size = 140049, upload-time = "2026-11-23T21:44:09.531Z" },
+]
+
+[[package]]
+name = "paho-mqtt"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/66/bba39edaac853235385c59e1e30600cd104b8779164c181780742d8095fc/paho_mqtt-2.2.0.tar.gz", hash = "sha256:bcf706f03f1f49e0fc3ae166dc7b67ee35463496f8bdfd7c9c36181f6ba635c9", size = 133751, upload-time = "2026-11-04T20:10:51.405Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bf/af/fea4b0ee14cee6149f18d180430a14be0963b9a4fbc7875421a7de75f831/paho_mqtt-2.2.0-py3-none-any.whl", hash = "sha256:3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d", size = 77202, upload-time = "2026-11-04T20:10:50.148Z" },
 ]
 
 [[package]]
@@ -2791,4 +2817,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/11/56/b0b07917f9c85a4d24a37300f4ae888bfa7c20f08902dd6a5c61a0d1b26f/websockets-17.4-cp314-cp314t-win_amd64.whl", hash = "sha256:5ec906bb21b35e66cfdcc2ea0133f249f52b7d89e3e45ec8d2bd2d84a0255d7d", size = 219260, upload-time = "2026-10-30T15:09:10.832Z" },
     { url = "https://files.pythonhosted.org/packages/19/a6/a63113909ea602d3d22b0f32a7a9950d8d18b725cfdce735eab9b5f5d198/websockets-17.4-cp314-cp314t-win_arm64.whl", hash = "sha256:c00f0c45851a2c61efffd03dde8fb4d594026b5cc18196c94e15460f1225f2ed", size = 219176, upload-time = "2026-10-30T15:09:12.444Z" },
     { url = "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl", hash = "sha256:c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9", size = 212900, upload-time = "2026-10-30T15:10:34.482Z" },
+]
+
+[[package]]
+name = "z2mify"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "aiomqtt" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5a/32/08bfe1533475eddd64174d6720871691cbd3f826ad6b8da9b9d6c336e645/z2mify-0.8.0.tar.gz", hash = "sha256:7af86aedb989bc2dea3e024617590433a3f45ae656fedc8b1260817ecbf774fa", size = 181572, upload-time = "2026-12-18T07:04:29.932Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cb/1d/cd46b57a30eb43e6da114af2604e68fc5be6eeef12a8fea1f98dd4edf184/z2mify-0.8.0-py3-none-any.whl", hash = "sha256:be59b108fec3540beab7dc6aa01e20b2ca24bd0b8532907c5c90abcfdf0242c2", size = 56592, upload-time = "2026-12-18T07:04:28.797Z" },
 ]

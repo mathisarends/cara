@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from harnessed import Agent, Limits, Plugin, Service
@@ -48,6 +48,7 @@ class ConversationWorkspace:
     listening_store: ListeningStore
     camera_recording: Plugin | None
     camera_tools: Plugin | None
+    situation: Situation = field(default_factory=Situation)
 
 
 def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace:
@@ -96,7 +97,7 @@ def build_conversations(
     automation_tools: tuple[Plugin, ...],
 ) -> Conversations:
     root = workspace.root
-    situation = Situation()
+    situation = workspace.situation
     proactive_prompts = ProactivePrompts()
     bundles_dir = root / "bundles"
     bundles_dir.mkdir(exist_ok=True)

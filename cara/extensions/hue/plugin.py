@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
 from uuid import UUID
@@ -25,14 +25,24 @@ from cara.voice.lifecycle import (
 from .actions import apply_action
 from .ambient import AmbientLighting
 from .rules import Activity, Ambient, load_rules
+from .state import RoomObserver
 
 logger = logging.getLogger(__name__)
 
 
 class HueActivity(Plugin):
-    def __init__(self, rules_path: Path) -> None:
+    def __init__(
+        self,
+        rules_path: Path,
+        *,
+        rooms: Mapping[str, str] | None = None,
+        on_light_change: Callable[[str, bool], None] | None = None,
+    ) -> None:
         super().__init__()
         self._rules_path = rules_path
+        self._room_observer = None
+        if rooms and on_light_change is not None:
+            self._room_observer = RoomObserver(rooms, on_light_change)
         self._ambient: AmbientLighting | None = None
         self._observe_speech: Callable[[], Callable[[UUID], float]] | None = None
         self._speech_level: Callable[[UUID], float] | None = None
@@ -48,18 +58,20 @@ class HueActivity(Plugin):
     async def _warm_cache(self, event: SessionStarted) -> None:
         try:
             rules = await asyncio.to_thread(load_rules, self._rules_path)
-            if any(
+            if self._room_observer is not None or any(
                 isinstance(action, Ambient)
                 for actions in rules.values()
                 for action in actions
             ):
                 await self._start_ambient()
+        except MissingCredentialsError:
+            logger.info("Skipping Hue observation without bridge credentials")
         except Exception:
             logger.exception("Could not prepare Hue ambient feedback")
 
     async def _start_ambient(self) -> AmbientLighting:
         if self._ambient is None:
-            ambient = AmbientLighting()
+            ambient = AmbientLighting(self._room_observer)
             try:
                 await ambient.start()
             except BaseException:

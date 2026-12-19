@@ -14,6 +14,7 @@ from cara.extensions.listening_history import ListeningSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.nodes import NodeSettings
 from cara.extensions.openai_transcription import OpenAITranscriptionSettings
+from cara.extensions.presence import PresenceSettings, room_sensors
 from cara.extensions.skills import SkillReviewSettings
 from cara.extensions.tracing import TracingSettings
 from cara.extensions.voice_recordings import VoiceRecordingSettings
@@ -50,6 +51,7 @@ class CaraSettings(BaseModel):
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
+    presence: PresenceSettings = Field(default_factory=PresenceSettings)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     heartbeat: HeartbeatSettings = Field(default_factory=HeartbeatSettings)
@@ -91,6 +93,18 @@ class CaraSettings(BaseModel):
             raise ValueError(
                 f"nodes without a token in nodes.tokens: {', '.join(sorted(unlisted))}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _check_sensors(self) -> Self:
+        assigned: dict[str, str] = {}
+        for sensor in room_sensors(self.rooms):
+            if sensor.device in assigned:
+                raise ValueError(
+                    f"Sensor {sensor.device!r} assigned more than once "
+                    f"({assigned[sensor.device]} and {sensor.room})"
+                )
+            assigned[sensor.device] = sensor.room
         return self
 
     @model_validator(mode="after")

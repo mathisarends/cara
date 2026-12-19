@@ -6,6 +6,7 @@ class Extra(StrEnum):
     CAMERA = "camera"
     HUE = "hue"
     LOCAL_COMMANDS = "local-commands"
+    PRESENCE = "presence"
     RECORDINGS = "recordings"
     SONOS = "sonos"
     SPEAKERS = "speakers"
@@ -37,6 +38,7 @@ _MODULES = {
     Extra.CAMERA: "cv2",
     Extra.HUE: "hueify",
     Extra.LOCAL_COMMANDS: "vosk",
+    Extra.PRESENCE: "z2mify",
     Extra.RECORDINGS: "minio",
     Extra.SONOS: "sonosify",
     Extra.SPEAKERS: "sherpa_onnx",

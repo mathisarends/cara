@@ -116,6 +116,7 @@ class SpokenTurns(VoiceBackend):
         command_recognition: CommandRecognition | None = None,
         recorder: VoiceRecorder | None = None,
         notice_interruption: NoticeInterruption = interruption_notice,
+        on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         if speaker_recognizer is not None and input_format != AudioFormat():
             raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
@@ -126,6 +127,7 @@ class SpokenTurns(VoiceBackend):
         self._command_recognition = command_recognition
         self._recorder = recorder
         self._notice_interruption = notice_interruption
+        self._on_speech = on_speech
         self._conversation: RecordedConversation | None = None
         self._input_format = input_format
         self._transcriber = transcriber
@@ -340,6 +342,9 @@ class SpokenTurns(VoiceBackend):
             else:
                 logger.info('Heard: "%s"', transcript)
             self._last_request_origin = reply.request_origin
+            origin = self._voice_origin(reply.request_origin)
+            if self._on_speech is not None and origin is not None:
+                self._on_speech(origin)
             if reply.command is not None:
                 await self._execute_command(
                     turn, reply, reply.command, started, turn_span
@@ -351,7 +356,7 @@ class SpokenTurns(VoiceBackend):
             else:
                 self._live_thread.confirm()
             self._note_thread(turn_span)
-            token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
+            token = VOICE_ORIGIN.set(origin)
             try:
                 await self._answer(
                     turn,

@@ -165,6 +165,33 @@ def _plugin(tmp_path):
     return HueActivity(rules)
 
 
+def test_observing_a_room_without_ambient_rules_reports_only_power_transitions(
+    tmp_path, monkeypatch
+):
+    bridge = _Bridge(monkeypatch)
+    changes = []
+    plugin = HueActivity(
+        tmp_path / "hue.yaml",
+        rooms={"study": "Office"},
+        on_light_change=lambda room, on: changes.append((room, on)),
+    )
+
+    async def run():
+        async with asyncio.timeout(5), Scope() as scope:
+            await scope.plugin(plugin)
+            await scope.dispatch(SessionStarted())
+            await _until(lambda: "entertainment" in bridge.reads)
+            bridge.change(0, dimming={"brightness": 20})
+            bridge.change(0, on={"on": False})
+            bridge.change(1, on={"on": False})
+            bridge.change(0, on={"on": True})
+            await _until(lambda: len(changes) >= 2)
+
+    asyncio.run(run())
+    assert changes == [("study", False), ("study", True)]
+    assert bridge.writes == []
+
+
 def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
     tmp_path, monkeypatch
 ):

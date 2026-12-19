@@ -54,6 +54,7 @@ Each integration is an extra, so you only install what your home has.
 | ------------ | ------------------------------------------------------------- |
 | `hue`        | Hue lights, including lights that follow her voice            |
 | `local-commands` | [local German command recognition](docs/setup.md#direct-voice-commands) |
+| `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
 | `spotify`    | your Spotify listening history                                |
 | `camera`     | photos and recordings                                         |
