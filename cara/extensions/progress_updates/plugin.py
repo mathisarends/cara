@@ -23,13 +23,6 @@ _NUDGE = (
 
 
 class ProgressUpdates(Plugin):
-    """Ask the model for a short status sentence once a turn has gone quiet too long.
-
-    A turn counts as quiet from its start, or from the last step whose text the
-    user heard, until a later step is requested. The nudge only joins that one
-    request, so it never lands in the thread history.
-    """
-
     def __init__(self, silence: timedelta = timedelta(seconds=15)) -> None:
         super().__init__()
         self._silence = silence.total_seconds()

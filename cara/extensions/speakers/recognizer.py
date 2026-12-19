@@ -23,8 +23,6 @@ _MODEL_SHA256 = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb
 
 
 class LocalSpeakerRecognizer:
-    """Compare speech with normalized, locally enrolled speaker embeddings."""
-
     def __init__(self, directory: Path) -> None:
         import sherpa_onnx  # pyright: ignore[reportMissingImports] -- the optional "speakers" extra
 
@@ -39,7 +37,6 @@ class LocalSpeakerRecognizer:
         self._inference_lock = Lock()
 
     def _embedding(self, pcm: bytes) -> np.ndarray | None:
-        # A cancelled turn's worker can briefly overlap the next turn.
         with self._inference_lock:
             self._voice_detector.reset()
             width = self._voice_detector.window_samples * 2

@@ -17,28 +17,13 @@ from .models import HeartbeatStatus, Notice, RunHistory
 
 logger = logging.getLogger(__name__)
 
-# The wait also wakes at this interval, so a changed system clock or a
-# resumed machine delays a check by at most this long.
 _CLOCK_CHANGE_CHECK_SECONDS = 60.0
-# The first check looks this far back for automation runs that went wrong.
 _FIRST_LOOKBACK = timedelta(days=1)
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-# Headings and empty bullets or checkboxes structure a checklist without
-# asking for anything.
 _STRUCTURE_LINE = re.compile(r"#.*|[-*+]\s*(\[\s?\])?")
 
 
 class Heartbeat:
-    """Work through Cara's checklist on a schedule without ever speaking.
-
-    Each check is an isolated turn over ``HEARTBEAT.md`` and the automation
-    runs that went wrong since the last check. Whatever the user should hear
-    becomes a notice that Cara sees the next time the user talks to her. With
-    neither checklist entries nor unsuccessful runs, a check is skipped without
-    calling the model. A check missed while Cara was not running is caught up
-    once at startup. ``run_history`` must be readable while the heartbeat runs.
-    """
-
     def __init__(
         self,
         run_history: RunHistory,
@@ -56,7 +41,6 @@ class Heartbeat:
         self._state: _State | None = None
 
     async def run(self, isolated_turns: IsolatedTurns) -> None:
-        """Check on schedule until cancelled."""
         last_attempt: datetime | None = None
         while True:
             due_at = self._due_at(last_attempt)
@@ -72,11 +56,9 @@ class Heartbeat:
             try:
                 await self._check(isolated_turns, now)
             except Exception:
-                # A failed check must not end the heartbeat; the next one retries.
                 logger.exception("The heartbeat check failed")
 
     def pause(self, until: datetime) -> HeartbeatStatus:
-        """Skip every check before ``until``."""
         state = replace(self._current_state(), paused_until=until)
         self._save(state)
         return self.status()
@@ -103,7 +85,6 @@ class Heartbeat:
         )
 
     def take_notices(self) -> list[Notice]:
-        """Return what the user has not heard yet and count it as delivered."""
         notices = list(self._current_state().notices)
         if notices:
             state = replace(self._current_state(), notices=())
@@ -129,7 +110,6 @@ class Heartbeat:
         self._save(state)
 
     def _add_notice(self, text: str, created_at: datetime) -> None:
-        # A notice already waiting for the user is not added again.
         state = self._current_state()
         if any(notice.text == text for notice in state.notices):
             return
@@ -138,7 +118,6 @@ class Heartbeat:
         self._save(state)
 
     def _due_at(self, last_attempt: datetime | None) -> datetime:
-        """The first scheduled check after the last one; never checked is due now."""
         checked_at = self._current_state().checked_at
         moments = [
             moment for moment in (checked_at, last_attempt) if moment is not None
@@ -166,7 +145,6 @@ class Heartbeat:
 class _State:
     checked_at: datetime | None = None
     paused_until: datetime | None = None
-    # What checks found that the user has not heard yet, oldest first.
     notices: tuple[Notice, ...] = ()
 
 

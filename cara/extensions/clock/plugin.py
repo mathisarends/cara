@@ -8,7 +8,6 @@ from tzlocal import get_localzone
 
 from cara.situation import Situation
 
-# Before SituationalAwareness shows the model the reports, so it sees today's.
 _BEFORE_SITUATION = -10
 
 
@@ -19,13 +18,6 @@ class LocalDateTime(BaseModel):
 
 
 class Clock(Plugin):
-    """Keep today's date in the situation and let Cara look up the time.
-
-    Knowing the date, the model resolves "yesterday evening" or "on Saturday"
-    without a tool call. The time changes too often for the situation, so the
-    model asks for it with local_datetime.
-    """
-
     def __init__(self, situation: Situation) -> None:
         super().__init__()
         self._situation = situation

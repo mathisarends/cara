@@ -8,12 +8,6 @@ logger = logging.getLogger(__name__)
 
 
 class LifecycleDispatcher:
-    """Delivers lifecycle events to observers in order, off the control path.
-
-    A slow observer, such as an earcon waiting for the output, delays later
-    observations but never the session it observes.
-    """
-
     def __init__(
         self, dispatch: Callable[[VoiceLifecycleEvent], Awaitable[None]]
     ) -> None:
@@ -33,7 +27,6 @@ class LifecycleDispatcher:
         self._queue.put_nowait(event)
 
     async def aclose(self) -> None:
-        """Deliver every published event, then stop."""
         if self._closed:
             return
         self._closed = True

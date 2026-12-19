@@ -30,14 +30,6 @@ class RecordingMetadata(BaseModel):
 
 
 class RecordingArchive:
-    """Stores each recording as a WAV file and its metadata in an S3 bucket.
-
-    One folder per conversation keeps a conversation's turns together, and
-    the user's and the assistant's side of a turn share the turn's ID:
-    ``2026-12-04/21-15-03_3f2a1b9c/21-15-04_7c1d2e3f_user.wav``. The folder's
-    ``conversation.wav`` holds all of its turns joined to listen through.
-    """
-
     def __init__(self, s3_client: Minio, bucket: str) -> None:
         self._s3_client = s3_client
         self._bucket = bucket
@@ -47,7 +39,6 @@ class RecordingArchive:
             self._s3_client.make_bucket(self._bucket)
 
     def store(self, recording: VoiceRecording) -> str:
-        """Upload the recording; return the key both files share, without extension."""
         key = object_key(recording)
         audio = _wav(recording)
         metadata = _metadata(recording)
@@ -56,7 +47,6 @@ class RecordingArchive:
         return key
 
     def store_conversation(self, recording: VoiceRecording, audio: bytes) -> None:
-        """Replace the joined audio of the recording's conversation."""
         folder = _conversation_folder(recording)
         self._put(f"{folder}/conversation.wav", audio, "audio/wav")
 
@@ -68,7 +58,6 @@ class RecordingArchive:
 
 
 def object_key(recording: VoiceRecording) -> str:
-    """The key the recording's WAV and JSON file share, without extension."""
     folder = _conversation_folder(recording)
     name = (
         f"{recording.started_at:%H-%M-%S}_{recording.turn_id.hex[:8]}_{recording.role}"

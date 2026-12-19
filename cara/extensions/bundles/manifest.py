@@ -23,7 +23,6 @@ class StdioServer(_McpServer):
 
     command: _Text
     args: tuple[str, ...] = ()
-    # Names only: the values come from Cara's environment, never from the bundle.
     env: tuple[_Text, ...] = ()
 
 

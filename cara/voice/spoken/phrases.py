@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator, AsyncIterator
 
 
 async def speakable_phrases(deltas: AsyncIterator[str]) -> AsyncGenerator[str]:
-    """Flush complete words on a pause without cancelling the model stream."""
     buffer = ""
     first_phrase = True
     deadline: float | None = None
@@ -48,8 +47,6 @@ _PROSODIC_PHRASE_LENGTH = (80, 220)
 
 
 def _phrase_boundary(text: str, first_phrase: bool) -> int:
-    # After the first audio, larger phrases preserve prosody and conserve
-    # the speech provider's flush budget.
     minimum, maximum = (
         _EARLY_FIRST_PHRASE_LENGTH if first_phrase else _PROSODIC_PHRASE_LENGTH
     )

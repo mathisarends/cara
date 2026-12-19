@@ -22,14 +22,11 @@ class LlmChoice(BaseModel):
     max_context_window: int
     compact_at: int
     reasoning_efforts: list[ReasoningEffort]
-    # The current effort of the selected model, otherwise its configured one.
     reasoning_effort: ReasoningEffort | None
     selected: bool
 
 
 class ModelSwitching(Plugin):
-    """Let Cara list the configured models and switch model or reasoning effort."""
-
     def __init__(self, switchable_model: SwitchableModel) -> None:
         super().__init__()
         self._switchable_model = switchable_model
@@ -68,7 +65,6 @@ class ModelSwitching(Plugin):
             raise ToolError(
                 f"No model is called {name!r}. Choose from {names}."
             ) from error
-        # ConfigError is a ValueError, so it needs to come first.
         except ConfigError as error:
             raise ToolError(f"Cannot switch to {name}: {error}") from error
         except ValueError as error:

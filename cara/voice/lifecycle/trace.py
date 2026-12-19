@@ -11,8 +11,6 @@ _MAX_VALUE_LENGTH = 60
 
 
 class LifecycleTrace(VoiceLifecycleObserver):
-    """Logs every lifecycle event at DEBUG in the order the session reached it."""
-
     async def on_lifecycle_event(self, event: VoiceLifecycleEvent) -> None:
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug("%s", _describe(event))

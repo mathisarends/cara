@@ -20,7 +20,6 @@ from cara.situation import RoomRouting
 
 @dataclass(frozen=True, slots=True)
 class AutomationPlugins:
-    # The heartbeat follows the automations, whose store it reads.
     host_plugins: tuple[Plugin, ...]
     tools: tuple[Plugin, ...]
 
@@ -33,7 +32,6 @@ def build_automation_plugins(
     enable_heartbeat: bool,
 ) -> AutomationPlugins:
     automation_store = AutomationStore(root / "automations.sqlite3")
-    # Background tasks run on Codex, in folders and worktrees of their own.
     codex_tasks = CodexTasks(settings.codex, root / "codex")
     scheduler = Scheduler(
         automation_store, settings.automations, task_workers=codex_tasks
@@ -49,7 +47,6 @@ def build_automation_plugins(
         automation_tools,
         alarm_tools,
     ]
-    # A chat leaves the hourly heartbeat checks to Cara at home.
     heartbeat = (
         _heartbeat(settings, automation_store, root) if enable_heartbeat else None
     )

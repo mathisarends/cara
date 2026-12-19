@@ -26,8 +26,6 @@ class ListenActivation:
     sequence: int | None = None
     speech_start_timeout_seconds: float | None = None
     kind: ActivationKind = ActivationKind.MANUAL
-    # Observers learn about the detection even when the runtime rejects the
-    # activation, for example while a turn is already active.
     detection: WakeWordDetection | None = None
     microphone: str | None = None
 
@@ -43,15 +41,12 @@ class ActivationSource(ABC):
 
 
 class ExternalActivationSource(ActivationSource):
-    """Activates on demand, for buttons, hotkeys and other out-of-band triggers."""
-
     def __init__(self) -> None:
         self._activations: asyncio.Queue[Activation] = asyncio.Queue()
 
     async def activate(
         self, *, speech_start_timeout_seconds: float | None = None
     ) -> None:
-        """Listen to the user, starting at live audio rather than at past history."""
         activation = ListenActivation(
             speech_start_timeout_seconds=speech_start_timeout_seconds
         )
@@ -63,8 +58,6 @@ class ExternalActivationSource(ActivationSource):
 
 
 class ProactivePromptActivations(ActivationSource):
-    """Turns the prompts of turns the assistant starts itself into activations."""
-
     def __init__(self, proactive_prompts: ProactivePrompts) -> None:
         self._proactive_prompts = proactive_prompts
 

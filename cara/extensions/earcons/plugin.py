@@ -18,8 +18,6 @@ class Earcon(StrEnum):
 
 
 class Earcons(Plugin):
-    """Acknowledge the wake word with a locally cached sound."""
-
     def __init__(self, *, sounds_dir: Path | None = None) -> None:
         super().__init__()
         self._sounds_dir = DEFAULT_SOUNDS_DIR if sounds_dir is None else sounds_dir

@@ -10,7 +10,7 @@ from cara.speech import SpeakerMatch
 
 @dataclass(frozen=True, slots=True)
 class VoiceLifecycleEvent(Emit):
-    """An ordered notification from the voice interaction."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,15 +38,11 @@ class WakeWordDetected(VoiceLifecycleEvent):
 
 @dataclass(frozen=True, slots=True)
 class UserTurnStarted(VoiceLifecycleEvent):
-    """The microphone is open for the user's part of a turn."""
-
     turn_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
 class UserSpeechStarted(VoiceLifecycleEvent):
-    """The backend heard the user speak, as opposed to an open microphone."""
-
     turn_id: UUID
 
 
@@ -58,8 +54,6 @@ class UserSpeechEnded(VoiceLifecycleEvent):
 
 @dataclass(frozen=True, slots=True)
 class AssistantTurnStarted(VoiceLifecycleEvent):
-    """The assistant is working on its response to the turn."""
-
     turn_id: UUID
 
 
@@ -82,15 +76,11 @@ class AssistantToolCompleted(VoiceLifecycleEvent):
 
 @dataclass(frozen=True, slots=True)
 class AssistantSpeechStarted(VoiceLifecycleEvent):
-    """The first chunk of the assistant's response reached the output."""
-
     turn_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
 class AssistantSpeechCompleted(VoiceLifecycleEvent):
-    """The output played the assistant's complete response."""
-
     turn_id: UUID
 
 

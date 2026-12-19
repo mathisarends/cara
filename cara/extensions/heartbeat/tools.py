@@ -28,8 +28,6 @@ _HEARTBEAT_INSTRUCTIONS = (
 
 
 class HeartbeatTools(Plugin):
-    """Let Cara pause her scheduled checks and hear what they found."""
-
     _heartbeat = needs(Heartbeat)
 
     def instructions(self) -> str:
@@ -39,12 +37,9 @@ class HeartbeatTools(Plugin):
     async def _show_notices(
         self, event: PreStep, next_: Next[StepDecision]
     ) -> StepDecision:
-        # A background turn would take the notices before the user hears them.
         if not ISOLATED_TURN.get():
             notices = self._heartbeat.take_notices()
             if notices:
-                # One message per step: a newer observation from the same
-                # source replaces one the model has not seen yet.
                 message = _notices_message(notices)
                 event.session.observe(message, source="heartbeat_notices")
         return await next_()

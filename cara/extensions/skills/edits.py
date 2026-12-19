@@ -8,8 +8,6 @@ from .files import SKILL_FILE, SkillFiles
 
 
 class SkillEdits(Plugin):
-    """Edit the existing workspace skills and retain each replaced version."""
-
     def __init__(self, skill_files: SkillFiles) -> None:
         super().__init__()
         self._skill_files = skill_files

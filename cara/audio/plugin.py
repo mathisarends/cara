@@ -31,13 +31,6 @@ _INSTRUCTIONS = (
 
 
 class Devices(Plugin):
-    """Provide Cara's microphones and the output she speaks through.
-
-    ``microphones`` maps each microphone's name to its input; a voice session
-    starts on the first one. ``speech_output`` stays connected for as long as
-    the host runs.
-    """
-
     def __init__(
         self,
         microphones: Mapping[str, AudioInput],
@@ -94,13 +87,10 @@ class AudioOutputChoice(BaseModel):
 
 class OutputVolume(BaseModel):
     output: str
-    # Percent of the output's full volume.
     volume: int
 
 
 class OutputSwitching(Plugin):
-    """Let Cara switch the output she speaks through and change its volume."""
-
     def __init__(
         self, switchable_output: SwitchableOutput, *, room_routing_enabled: bool = False
     ) -> None:
@@ -130,7 +120,6 @@ class OutputSwitching(Plugin):
             raise ToolError(
                 f"No audio output is called {name}; use list_audio_outputs"
             ) from error
-        # Each output strategy fails in its own way, such as an unreachable speaker.
         except Exception as error:
             raise ToolError(f"Cannot switch to {name}: {error}") from error
         return self._choice(option)
@@ -177,7 +166,6 @@ class OutputSwitching(Plugin):
             raise ToolError(
                 f"No audio output is called {name}; use list_audio_outputs"
             ) from error
-        # Each output strategy fails in its own way, such as an unreachable speaker.
         except Exception as error:
             raise ToolError(f"Cannot open {name}: {error}") from error
         if volume_control is None:
@@ -192,7 +180,5 @@ class OutputSwitching(Plugin):
 
 
 def _named(name: str, microphone: AudioInput) -> NamedMicrophone:
-    # A microphone that reports its own echo had it cancelled where it was
-    # captured, as on a node with a speaker of its own.
     echo_presence = microphone if isinstance(microphone, EchoPresence) else None
     return NamedMicrophone(name, microphone, echo_presence)

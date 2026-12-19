@@ -26,8 +26,6 @@ _SILENCE_SECONDS = 0.448
 _SHORT_SPEECH_SECONDS = 0.64
 _MAX_COMMAND_SECONDS = 3.2
 _MIN_CONFIDENCE = 0.90
-# Give common non-commands and corrections somewhere to land. A constrained
-# decoder otherwise tries to explain even "nein danke" using action words.
 _COMMON_NON_COMMANDS = (
     "[unk]",
     "ja",
@@ -58,8 +56,6 @@ _COMMON_NON_COMMANDS = (
 
 
 class LocalCommands(Plugin, provides=COMMAND_RECOGNITION):
-    """Load the acoustic model once. Each turn uses the current device vocabulary."""
-
     _audio_input = needs(BufferedAudioInput)
 
     def __init__(self, model_path: Path) -> None:
@@ -96,8 +92,6 @@ class _LocalTurn:
         previous_reply: str | None = None,
         keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
-        # Only the outer microphone reader records frames and samples the speaker.
-        # Replaying this prefix to general STT therefore never records it twice.
         prefix: list[bytes] = []
         speech = _SpeechWindow()
         decoder = None
@@ -111,8 +105,6 @@ class _LocalTurn:
                 yield SpeechDetected()
             if speech.too_long:
                 break
-            # Vosk can emit an isolated word from a longer phrase. Keep scene
-            # and room fragments out of the grammar for very short utterances.
             may_grow_longer = speech.short and not speech.finished
             if may_grow_longer:
                 continue
@@ -129,7 +121,6 @@ class _LocalTurn:
                     continue
                 text = await asyncio.to_thread(decoder.finish, speech)
             except Exception:
-                # The native decoder may reject this model or vocabulary.
                 logger.exception("Local decoding failed, using general recognition")
                 break
             if text is not None:
@@ -180,8 +171,6 @@ class _Decoder:
 def _known_spellings(
     model: Model, commands: CommandCatalog, *, short: bool
 ) -> dict[str, str | None]:
-    # Vosk drops unknown words. Never shorten an unknown room or scene name
-    # into another command. Split a German compound only if unambiguous.
     phrases: dict[str, str | None] = {}
     for phrase in commands.phrases:
         words = []
@@ -215,8 +204,6 @@ def _unambiguous_spelling(model: Model, word: str) -> str | None:
 
 
 class _SpeechWindow:
-    """Bound the local attempt by speech duration, excluding initial silence."""
-
     def __init__(self) -> None:
         self._detector = SileroVoiceActivityDetector()
         self._audio = bytearray()
@@ -269,7 +256,6 @@ class _SpeechWindow:
         return bytes(self._audio[self._offset :])
 
     def fully_covered_by(self, start: float, end: float) -> bool:
-        # A confident substring must not swallow a preceding or trailing clause.
         if self._start is None:
             return False
         return (

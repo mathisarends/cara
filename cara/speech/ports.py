@@ -15,14 +15,12 @@ class SpeechDetected:
 
 @dataclass(frozen=True, slots=True)
 class LikelyTranscript:
-    """The user probably finished speaking; a ``SpeechResumed`` may still follow."""
-
     text: str
 
 
 @dataclass(frozen=True, slots=True)
 class SpeechResumed:
-    """The user went on speaking after a ``LikelyTranscript``."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)

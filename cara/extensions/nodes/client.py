@@ -33,18 +33,9 @@ from .protocol import (
 
 logger = logging.getLogger(__name__)
 
-# WebSocket close code for a node whose own device failed.
-
 
 @dataclass(frozen=True, slots=True)
 class NodeDevices:
-    """The devices a node brings to Cara; it lacks whatever is None.
-
-    ``microphone`` delivers audio in the protocol's microphone format with the
-    echo of ``speaker`` already cancelled; ``echo_presence`` reports how much
-    remained.
-    """
-
     microphone: AudioInput | None = None
     speaker: AudioOutput | None = None
     echo_presence: EchoPresence | None = None
@@ -52,11 +43,6 @@ class NodeDevices:
 
 
 class NodeClient:
-    """Joins this device's microphone and speaker to Cara and keeps them joined.
-
-    ``url`` is the address of Cara's node hub, such as ``ws://cara:8765``.
-    """
-
     def __init__(
         self, url: str, *, node_id: str, token: str, devices: NodeDevices
     ) -> None:
@@ -65,10 +51,6 @@ class NodeClient:
         self._devices = devices
 
     async def run(self) -> None:
-        """Serve Cara until cancelled, reconnecting whenever the connection drops.
-
-        Raises when Cara turns the node away, as for a wrong token.
-        """
         headers = {"Authorization": f"Bearer {self._token}"}
         async for connection in connect(self._url, additional_headers=headers):
             logger.info("Connected to Cara at %s", self._url)
@@ -86,8 +68,6 @@ class NodeClient:
         await connection.send(hello.model_dump_json())
         playback = _SpeakerPlayback(connection, self._devices)
         try:
-            # A microphone that fails ends the node; a lost connection ends
-            # only this round.
             async with asyncio.TaskGroup() as tasks:
                 sending = tasks.create_task(self._send_microphone(connection))
                 await self._receive(connection, playback)
@@ -123,8 +103,6 @@ class NodeClient:
 
 
 class _SpeakerPlayback:
-    """Plays what Cara sends to this node's speaker, one response at a time."""
-
     def __init__(self, connection: ClientConnection, devices: NodeDevices) -> None:
         self._connection = connection
         self._speaker = devices.speaker
@@ -142,8 +120,6 @@ class _SpeakerPlayback:
             case SpeakerStart():
                 await self._start(message)
             case SpeakerFinish():
-                # Audio and its end arrive in order, so the end belongs to
-                # whatever currently plays.
                 if self._chunks is not None:
                     self._chunks.put_nowait(None)
             case SpeakerClear():
@@ -195,8 +171,6 @@ class _SpeakerPlayback:
         except ConnectionClosed:
             pass
         except Exception:
-            # Cara waits for the end of this response; a new connection tells
-            # her that it will not come.
             logger.exception("Could not play Cara's speech")
             await self._connection.close(CloseCode.INTERNAL_ERROR, "speaker failed")
 

@@ -4,8 +4,6 @@ from enum import StrEnum
 
 
 class SpeechRule(StrEnum):
-    """Something in a reply that sounds wrong when a voice reads it out."""
-
     MARKDOWN = "markdown"
     LIST = "list"
     CODE = "code"
@@ -15,7 +13,6 @@ class SpeechRule(StrEnum):
     IDENTIFIER = "identifier"
     TIMESTAMP = "timestamp"
     EMOJI = "emoji"
-    # Letters of another script, such as a stray word a model slipped in.
     FOREIGN_SCRIPT = "script"
     LENGTH = "length"
 
@@ -27,12 +24,6 @@ class SpeechFinding:
 
 
 def check_speech(text: str) -> list[SpeechFinding]:
-    """Find what a listener would stumble over if ``text`` were spoken.
-
-    Cara's replies go to speech synthesis as they are, so markup, lists, cron
-    expressions, file paths, IDs and machine timestamps are read out literally.
-    Each finding names one rule and the text that broke it, once per excerpt.
-    """
     findings: list[SpeechFinding] = []
     seen: set[tuple[SpeechRule, str]] = set()
     for rule, pattern in _PATTERNS:
@@ -51,7 +42,6 @@ def check_speech(text: str) -> list[SpeechFinding]:
     return findings
 
 
-# Beyond about half a minute of speech a listener loses the thread.
 _MAX_SPOKEN_WORDS = 70
 _WORDS_PER_SECOND = 2.5
 
@@ -113,7 +103,6 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
     (SpeechRule.EMOJI, re.compile("[\U0001f300-\U0001faff☀-➿⭐]")),
     (
         SpeechRule.FOREIGN_SCRIPT,
-        # A letter outside the Latin script, with the marks and letters after it.
         re.compile(
             r"[^\W\d_\x00-ɏḀ-ỿ]"  # noqa: RUF001 -- bounds of Unicode blocks
             r"[^\s\x00-˿Ḁ-ỿ -⁯]*"  # noqa: RUF001 -- bounds of Unicode blocks

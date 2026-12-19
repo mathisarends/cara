@@ -13,7 +13,6 @@ from .webcam import (
 
 logger = logging.getLogger(__name__)
 
-# One overview stays readable with six moments on it.
 _MAX_MOMENTS = 6
 
 
@@ -27,8 +26,6 @@ class NoRecordingError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class Recording:
-    """What a finished recording kept: the moments that differ most."""
-
     seconds: float
     frame_count: int
     moments: tuple[Moment, ...]
@@ -37,12 +34,6 @@ class Recording:
 
 
 class Recorder:
-    """Record from the camera in the background while the conversation goes on.
-
-    A recording keeps running across voice turns and sessions until it is
-    stopped or ``max_seconds`` have passed, after which it waits to be collected.
-    """
-
     def __init__(self, webcam: Webcam, max_seconds: float) -> None:
         self._webcam = webcam
         self._max_seconds = max_seconds
@@ -54,7 +45,6 @@ class Recorder:
         return self._max_seconds
 
     def start(self) -> None:
-        """Block until the camera runs, then record in a background thread."""
         with self._lock:
             if self._take is not None and self._take.running:
                 raise RecordingActiveError(
@@ -66,7 +56,6 @@ class Recorder:
             self._take = take
 
     def stop(self) -> Recording:
-        """End the running recording, or collect one that reached its limit."""
         with self._lock:
             take, self._take = self._take, None
         if take is None:
@@ -74,14 +63,12 @@ class Recorder:
         return take.finish()
 
     def last_frame(self) -> Frame | None:
-        """The newest frame of the running recording, while the camera is busy."""
         take = self._take
         if take is None or not take.running:
             return None
         return take.last_frame()
 
     def close(self) -> None:
-        """Stop a recording nobody collected, so the camera turns off."""
         with self._lock:
             take, self._take = self._take, None
         if take is not None:
@@ -89,8 +76,6 @@ class Recorder:
 
 
 class _Take:
-    """One recording's thread, which reads every frame the camera delivers."""
-
     def __init__(self, stream: CameraStream, max_seconds: float) -> None:
         self._stream = stream
         self._max_seconds = max_seconds

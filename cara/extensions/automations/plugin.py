@@ -11,8 +11,6 @@ logger = logging.getLogger(__name__)
 
 
 class Automations(Plugin):
-    """Run the scheduler shared with the conversation tools until shutdown."""
-
     _proactive_prompts = needs(ProactivePrompts)
     _isolated_turns = needs(IsolatedTurns)
 

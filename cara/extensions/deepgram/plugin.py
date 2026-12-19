@@ -8,14 +8,6 @@ from cara.speech import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
 
 
 class Deepgram(Plugin):
-    """Provide Deepgram Flux recognition and Aura or Flux synthesis.
-
-    ``eot_threshold`` is how confident Flux must be that the user finished
-    speaking before it ends the turn. With ``eager_eot_threshold``, Flux also
-    reports a likely end of turn at that lower confidence, which the voice layer
-    can use to prepare its answer early.
-    """
-
     def __init__(
         self,
         *,
@@ -59,7 +51,6 @@ class Deepgram(Plugin):
             scope.provide(STREAMING_STT_FACTORY, create_stt)
 
         if (tts_model := self._tts_model) is not None:
-            # Flux streams as text arrives. Each flush ends a synthesis turn.
             flush_on = "end" if tts_model.startswith("flux-") else "chunk"
 
             def create_tts(sample_rate: int) -> IncrementalTextToSpeech:

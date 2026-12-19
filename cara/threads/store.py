@@ -65,7 +65,6 @@ CREATE TRIGGER IF NOT EXISTS messages_indexed AFTER INSERT ON messages BEGIN
 END;
 """
 
-# The trigram tokenizer cannot match shorter terms.
 _TRIGRAM_LENGTH = 3
 
 
@@ -99,13 +98,6 @@ class CompletedThread:
 
 
 class ThreadStore:
-    """Persist Cara's threads in SQLite and index their messages for search.
-
-    Implements Harnessed's ``SessionStore``. Child sessions write through the
-    same store, but only sessions started with ``start_thread`` count as
-    threads. Enter the store before use; it holds one connection.
-    """
-
     def __init__(self, path: Path) -> None:
         self._path = path
         self._connection: aiosqlite.Connection | None = None
@@ -140,7 +132,6 @@ class ThreadStore:
             await connection.close()
 
     async def start_thread(self, *, scope: str | None = None) -> str:
-        """Start a thread that becomes the latest one, and return its ID."""
         connection = self._require_connection()
         thread_id = str(uuid.uuid4())
         now = time.time()
@@ -158,7 +149,6 @@ class ThreadStore:
         return thread_id
 
     async def latest_thread(self, *, scope: str | None = None) -> StoredThread | None:
-        """Return the most recently started thread, if there is one."""
         threads = await self._threads(
             "WHERE t.scope IS ? ORDER BY t.started_at DESC, t.rowid DESC LIMIT 1",
             (scope,),
@@ -170,7 +160,6 @@ class ThreadStore:
         return threads[0] if threads else None
 
     async def recent_threads(self, limit: int) -> list[StoredThread]:
-        """List threads with messages, most recently active first."""
         return await self._threads(
             "WHERE EXISTS (SELECT 1 FROM messages m WHERE m.session_id = t.session_id) "
             "ORDER BY t.last_active_at DESC LIMIT ?",
@@ -180,7 +169,6 @@ class ThreadStore:
     async def messages(
         self, thread_id: str, *, offset: int, limit: int
     ) -> list[StoredMessage]:
-        """Return a thread's messages in the order they were said."""
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
             "SELECT session_id, role, text, created_at FROM messages "
@@ -192,10 +180,6 @@ class ThreadStore:
     async def user_messages_between(
         self, after: datetime, until: datetime
     ) -> list[StoredMessage]:
-        """Return what the user said in threads after ``after`` up to ``until``.
-
-        Messages come oldest first and are dated by when they were stored.
-        """
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
             "SELECT m.session_id, m.role, m.text, m.created_at FROM messages m "
@@ -207,11 +191,6 @@ class ThreadStore:
         return [_message(*row) for row in rows]
 
     async def search(self, query: str, *, limit: int) -> list[StoredMessage]:
-        """Find thread messages that contain any of the query's words.
-
-        Words match inside longer words, so "lampe" finds "Schreibtischlampe".
-        Words shorter than three characters are ignored.
-        """
         expression = _match_expression(query)
         if expression is None:
             return []
@@ -229,11 +208,9 @@ class ThreadStore:
 
     @property
     def turn_activity(self) -> asyncio.Event:
-        """A one-shot signal for the next committed turn start or end."""
         return self._turn_activity
 
     async def idle_threads(self) -> list[CompletedThread]:
-        """Last completed boundary for each idle top-level thread."""
         connection = self._require_connection()
         async with self._write_lock:
             rows = await connection.execute_fetchall(
@@ -247,9 +224,7 @@ class ThreadStore:
     async def turn_evidence(
         self, thread_id: str, *, after: int, through: int
     ) -> list[HistoryEntry]:
-        """Messages in completed turns between two fixed review boundaries."""
         connection = self._require_connection()
-        # Reviews need the messages but never the attached images or spilled files.
         rows = await connection.execute_fetchall(
             "SELECT json_remove(m.document, '$.assets', '$.files') "
             "FROM session_messages m JOIN completed_turns t USING (session_id, turn_id) "
@@ -261,10 +236,7 @@ class ThreadStore:
 
     @asynccontextmanager
     async def session(self, agent: Agent, session_id: str) -> AsyncGenerator[Session]:
-        """Continue a conversation for a fresh request after a restart."""
         async with agent.session(id=session_id, store=self) as session:
-            # A new request supersedes interrupted work.
-            # In particular, never replay a tentative command after a crash.
             if session.status is SessionStatus.PAUSED:
                 await session.abort()
             yield session

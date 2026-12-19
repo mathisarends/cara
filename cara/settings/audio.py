@@ -12,8 +12,6 @@ type AnyAudioOutputSettings = Annotated[
     Field(discriminator="type"),
 ]
 type BargeInStrategy = Literal["speech", "wake_word"]
-# A microphone of this host by PortAudio input device index, null for the
-# host default, or "node" for the microphone of the node with the same name.
 type MicrophoneSource = (
     Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | None
 )
@@ -32,18 +30,14 @@ class AudioSettings(BaseModel):
     outputs: Annotated[tuple[AnyAudioOutputSettings, ...], Field(min_length=1)] = (
         LocalOutputSettings(),
     )
-    # What interrupts Cara while she speaks. Speech needs a microphone whose
-    # echo of her own voice can be cancelled; the wake word works with any.
     barge_in: BargeInStrategy = "speech"
 
     @property
     def music_devices(self) -> dict[str, str]:
-        """How Cara finds each output when she plays music on it, by name."""
         return {output.name: output.music_device for output in self.outputs}
 
     @property
     def node_names(self) -> set[str]:
-        """The nodes whose microphone or speaker Cara uses."""
         microphones = {name for name, source in self.inputs.items() if source == "node"}
         speakers = {
             output.name

@@ -47,17 +47,6 @@ _INSTRUCTIONS = (
 
 
 class Memory(Plugin, slot="memory"):
-    """Load Cara's persona, home notes, user profile, and memories into the system prompt.
-
-    The prompt holds the files as they were when the conversation opened, so
-    the cached prompt prefix survives a change. ``MemoryTool`` changes the
-    entry files; the file tools refuse them and the dream diary, so every
-    change keeps the entry rules and the character budgets.
-
-    ``workspace`` must be the root of the workspace that the filesystem tools
-    edit, so the file names in the prompt match the paths those tools expect.
-    """
-
     def __init__(self, workspace: Path) -> None:
         super().__init__()
         self._workspace = workspace

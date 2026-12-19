@@ -5,13 +5,10 @@ from zoneinfo import ZoneInfo
 from .models import Alarm, AlarmDay, AlarmSchedule, DayPlan, PlannedRing, Weekday
 
 _WEEK = tuple(Weekday)
-# How far past its last fixed date an alarm is searched for its next ring; a
-# weekly alarm rings within any seven days unless single days switch it off.
 _SEARCH_PAST_LAST_DATE = timedelta(days=7)
 
 
 def clock_time(text: str) -> time:
-    """Read a time of day such as 06:45 or 6:45; raises ``ValueError`` otherwise."""
     hours, separator, minutes = text.strip().partition(":")
     if not separator or not hours.isdigit() or not minutes.isdigit():
         raise ValueError(f"{text!r} is not a time of day such as 06:45")
@@ -21,13 +18,11 @@ def clock_time(text: str) -> time:
 
 
 def weekdays(days: Iterable[Weekday]) -> tuple[Weekday, ...]:
-    """The distinct ``days`` in the order of the week."""
     distinct = set(days)
     return tuple(day for day in _WEEK if day in distinct)
 
 
 def next_ring(schedule: AlarmSchedule, after: datetime) -> datetime | None:
-    """The first ring after ``after``, or ``None`` if the alarm will not ring."""
     if not schedule.enabled:
         return None
     start = local_date(after, schedule.timezone)
@@ -47,7 +42,6 @@ def next_ring(schedule: AlarmSchedule, after: datetime) -> datetime | None:
 
 
 def planned_rings(alarm: Alarm, now: datetime, days_ahead: int) -> list[PlannedRing]:
-    """The rings of ``alarm`` from now through the next ``days_ahead`` days."""
     schedule = alarm.schedule
     if not schedule.enabled:
         return []
@@ -62,10 +56,6 @@ def planned_rings(alarm: Alarm, now: datetime, days_ahead: int) -> list[PlannedR
 
 
 def alarm_moment(day: date, time_of_day: time, timezone: str) -> datetime:
-    """The moment ``time_of_day`` comes on ``day`` in ``timezone``, in local time.
-
-    A time that a clock change skips moves forward by the gap.
-    """
     zone = ZoneInfo(timezone)
     wall_clock = datetime.combine(day, time_of_day, tzinfo=zone)
     return wall_clock.astimezone(UTC).astimezone()
@@ -76,7 +66,6 @@ def local_date(moment: datetime, timezone: str) -> date:
 
 
 def rings_regularly(schedule: AlarmSchedule, day: date) -> bool:
-    """Whether the schedule rings on ``day`` before single days change it."""
     if schedule.once_on is not None:
         return schedule.once_on == day
     return _weekday_of(day) in schedule.days
@@ -94,7 +83,6 @@ def _planned_ring(alarm: Alarm, day: date, now: datetime) -> PlannedRing | None:
     exception = exception_on(schedule, day)
     rings_at = _ring_time(schedule, day)
     if rings_at is None:
-        # A day switched off is worth showing only where the alarm would ring.
         switched_off = exception is not None and exception.plan is DayPlan.OFF
         if not (switched_off and rings_regularly(schedule, day)):
             return None
@@ -111,7 +99,6 @@ def _planned_ring(alarm: Alarm, day: date, now: datetime) -> PlannedRing | None:
 
 
 def _ring_time(schedule: AlarmSchedule, day: date) -> time | None:
-    """When the alarm rings on ``day``, or ``None`` if it stays silent."""
     if not schedule.enabled:
         return None
     exception = exception_on(schedule, day)

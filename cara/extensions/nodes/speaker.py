@@ -23,14 +23,6 @@ _FULL_VOLUME = 100
 
 
 class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
-    """The speaker of a node, which buffers speech and plays it in real time.
-
-    The node reports when a response becomes audible and when it has played to
-    its end, so Cara knows what the room heard although the audio left her
-    earlier. Entering needs no connection: the node may come later, and
-    speaking through it while it is away fails that one playback.
-    """
-
     def __init__(self, settings: NodeSpeakerSettings, node_link: NodeLink) -> None:
         self._settings = settings
         self._node_link = node_link
@@ -99,7 +91,6 @@ class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
         if playout is None:
             return
         playout.finish()
-        # Clearing also runs during teardown, when the node may be gone.
         with suppress(NodeOfflineError):
             await self._node_link.send(SpeakerClear())
 
@@ -108,7 +99,6 @@ class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
 
     async def set_volume(self, volume: int) -> None:
         self._volume = clamp_volume(volume)
-        # The next response carries the volume to a node that is away now.
         with suppress(NodeOfflineError):
             await self._node_link.send(SpeakerVolume(volume=self._volume))
 
@@ -131,8 +121,6 @@ class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
 
 
 class _Playout:
-    """How far the node has come with playing one response."""
-
     def __init__(self, stream: int) -> None:
         self._stream = stream
         self._audible = asyncio.Event()

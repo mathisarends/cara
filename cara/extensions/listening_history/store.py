@@ -35,11 +35,6 @@ _PLAY_COLUMNS = (
 
 
 class ListeningStore:
-    """Archive the tracks the user played on Spotify in SQLite.
-
-    Enter the store before use; it holds one connection.
-    """
-
     def __init__(self, path: Path) -> None:
         self._path = path
         self._connection: aiosqlite.Connection | None = None
@@ -71,7 +66,6 @@ class ListeningStore:
             await connection.close()
 
     async def add_plays(self, plays: Iterable[Play]) -> int:
-        """Archive the plays not archived yet and return how many were new."""
         connection = self._require_connection()
         rows = [
             (
@@ -104,7 +98,6 @@ class ListeningStore:
         until: datetime | None = None,
         limit: int | None = None,
     ) -> list[Play]:
-        """The archived plays in the period, most recent first."""
         connection = self._require_connection()
         where, parameters = _period("played_at", since, until)
         query = f"SELECT {_PLAY_COLUMNS} FROM plays{where} ORDER BY played_at DESC"
@@ -115,10 +108,6 @@ class ListeningStore:
         return [_play(row) for row in rows]
 
     async def source_names(self, uris: Collection[str]) -> dict[str, str | None]:
-        """The names already looked up for these sources, by URI.
-
-        A URI that maps to ``None`` was looked up without revealing a name.
-        """
         connection = self._require_connection()
         if not uris:
             return {}

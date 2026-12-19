@@ -16,17 +16,13 @@ from .store import ListeningStore
 
 logger = logging.getLogger(__name__)
 
-# Spotify keeps its own token cache per profile, apart from other apps.
 SPOTIFY_CACHE_PROFILE = "cara"
 SPOTIFY_SCOPES = (SpotifyScope.USER_READ_RECENTLY_PLAYED,)
-# Spotify returns at most this many recently played tracks.
 _RECENTLY_PLAYED_LIMIT = 50
 _LIKED_SONGS = "Liked Songs"
 
 
 class ListeningRecorder:
-    """Archive the tracks Spotify reports as recently played, on a fixed interval."""
-
     def __init__(
         self, listening_store: ListeningStore, poll_interval: timedelta
     ) -> None:
@@ -34,7 +30,6 @@ class ListeningRecorder:
         self._poll_interval = poll_interval
 
     async def run(self) -> None:
-        """Poll until cancelled; stop early when the user has not signed in."""
         spotify = SpotifyClient(
             scopes=SPOTIFY_SCOPES, cache_profile=SPOTIFY_CACHE_PROFILE
         )
@@ -91,7 +86,6 @@ async def _playlist_name(spotify: SpotifyClient, uri: str) -> str | None:
     try:
         playlist = await spotify.playlists.get(playlist_id)
     except SpotifyError as error:
-        # Apps in Development Mode cannot read playlists made by Spotify.
         logger.info("Spotify did not reveal the name of %s: %s", uri, error)
         return None
     return playlist.name

@@ -22,32 +22,20 @@ logger = logging.getLogger(__name__)
 
 
 class NodeListener:
-    """What a remote device does when its node connects, sends or goes away.
-
-    The link calls these on the event loop; a device overrides what it needs.
-    """
-
     def node_connected(self) -> None:
-        """The node is reachable from now on."""
+        pass
 
     def node_disconnected(self) -> None:
-        """The node is gone until it connects again."""
+        pass
 
     def microphone_frame(self, frame: MicrophoneFrame) -> None:
-        """The node captured ``frame`` on its microphone."""
+        pass
 
     def node_message(self, message: NodeMessage) -> None:
-        """The node reported ``message`` about one of its devices."""
+        pass
 
 
 class NodeLink:
-    """Cara's end of the connection to one node, connected or not.
-
-    Remote devices hold the link from startup and learn through it when their
-    node comes and goes, so a node may connect long after Cara started and
-    return after an outage.
-    """
-
     def __init__(self, node_id: str) -> None:
         self._node_id = node_id
         self._connection: ServerConnection | None = None
@@ -64,7 +52,6 @@ class NodeLink:
         return self._connection is not None
 
     def has(self, capability: NodeCapability) -> bool:
-        """Whether the connected node brings ``capability``; never while offline."""
         return capability in self._capabilities
 
     def listen(self, listener: NodeListener) -> None:
@@ -74,16 +61,13 @@ class NodeLink:
         self._listeners.remove(listener)
 
     async def send(self, message: HubMessage) -> None:
-        """Send ``message`` to the node. Raises ``NodeOfflineError`` while offline."""
         payload = message.model_dump_json()
         await self._send(payload)
 
     async def send_audio(self, pcm: bytes) -> None:
-        """Send speech to the node. Raises ``NodeOfflineError`` while offline."""
         await self._send(pcm)
 
     async def serve(self, connection: ServerConnection) -> None:
-        """Take over ``connection`` for this node and serve it until it closes."""
         hello = await _receive_hello(connection)
         if hello is None:
             logger.warning("Node %s did not introduce itself", self._node_id)
@@ -91,9 +75,6 @@ class NodeLink:
             return
         previous = self._connection
         if previous is not None:
-            # A node that lost its network reconnects before the old
-            # connection times out. Closing a dead connection takes until its
-            # timeout, which the new one must not wait for.
             self._release(previous)
             closing = asyncio.create_task(
                 previous.close(CloseCode.NORMAL_CLOSURE, "replaced by a new connection")
@@ -106,7 +87,6 @@ class NodeLink:
         logger.info("Node %s connected with %s", self._node_id, capabilities)
         for listener in self._listeners:
             listener.node_connected()
-        # A network failure ends the connection like a regular close.
         with suppress(ConnectionClosed):
             try:
                 await self._receive(connection)
@@ -118,7 +98,6 @@ class NodeLink:
             try:
                 self._dispatch(data)
             except ValueError as error:
-                # Covers pydantic's ValidationError too.
                 logger.warning(
                     "Node %s sent a malformed message: %s", self._node_id, error
                 )
@@ -157,8 +136,6 @@ class NodeLink:
 
 
 _HELLO_TIMEOUT_SECONDS = 5.0
-# WebSocket close codes: a replaced connection ends normally, a node that
-# does not follow the protocol violates the policy.
 
 
 async def _receive_hello(connection: ServerConnection) -> Hello | None:

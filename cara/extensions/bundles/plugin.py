@@ -41,8 +41,6 @@ logger = logging.getLogger(__name__)
 
 
 class Bundle(Plugin):
-    """One bundle's instructions, skills and MCP servers."""
-
     def __init__(self, files: BundleFiles) -> None:
         super().__init__(name=f"bundle:{files.name}")
         self._files = files
@@ -69,8 +67,6 @@ class Bundle(Plugin):
 
 
 class BundleAction(StrEnum):
-    """Stable keys that approvals and hooks use to select the bundle tools."""
-
     LIST = "list_bundles"
     ENABLE = "enable_bundle"
     DISABLE = "disable_bundle"
@@ -91,15 +87,6 @@ class _ActiveBundle(NamedTuple):
 
 
 class Bundles(Plugin, slot="bundles"):
-    """Activate the bundles in Cara's workspace while she runs.
-
-    A bundle is a folder that packages one capability: instructions, skills,
-    MCP servers and an optional plugin of its own. Enabled bundles are
-    activated in every session, so they survive new conversations and restarts.
-    A bundle's plugin.py runs in this process with Cara's privileges; gate
-    ``BundleAction.ENABLE`` with approvals where that matters.
-    """
-
     _mounts = needs(SessionMounts)
     _session = needs(SessionContext)
     _active = PluginState[dict[str, _ActiveBundle]](dict)
@@ -142,12 +129,10 @@ class Bundles(Plugin, slot="bundles"):
 
     @hook(SessionOpened)
     async def restore(self, event: SessionOpened) -> None:
-        """Activate the enabled bundles; a broken bundle never blocks the session."""
         for name in await self._bundle_library.enabled():
             try:
                 await self._activate(name)
             except Exception as error:
-                # Bundle files and code come from Cara or the user and may be broken.
                 logger.warning("Bundle %s was not activated", name, exc_info=error)
 
     @tool(
@@ -184,7 +169,6 @@ class Bundles(Plugin, slot="bundles"):
         except BundleError as error:
             raise ToolError(str(error)) from error
         except Exception as error:
-            # Activation runs code that Cara or the user wrote; report it to the model.
             raise ToolError(
                 f"Bundle {name!r} could not be activated: "
                 f"{type(error).__name__}: {error}"
@@ -210,11 +194,9 @@ class Bundles(Plugin, slot="bundles"):
         return f"Disabled bundle {name!r}. Its tools are gone from the next step on."
 
     async def _activate(self, name: str) -> list[str]:
-        """Mount the bundle's current files, replacing an active version of it."""
         files = await self._bundle_library.read(name)
         loaded = None
         if files.plugin is not None:
-            # A plugin.py that fails to import leaves the active version in place.
             loaded = await run_sync(partial(load_plugin, name, files.plugin))
         if name in self._active:
             await self._deactivate(name)

@@ -9,8 +9,6 @@ from harnessed.runtime.handles import RunHandle
 
 
 class StreamedText:
-    """Keep distinct parts of an assistant message separate as they arrive."""
-
     def __init__(self) -> None:
         self._previous: TextDeltaEvent | None = None
 
@@ -31,11 +29,9 @@ class StreamedText:
 async def steer_running_turn(
     session: Session, run: RunHandle[None], prompt: UserMessage
 ) -> str | None:
-    """Add ``prompt`` to the running turn; return its message id, or None once it ended."""
     try:
         item = await session.inbox.steer(prompt, during_run=run.id)
     except SessionStateError:
-        # A committed turn can still be notifying hooks before its handle resolves.
         committed = any(
             turn.closed and turn.start.input_id == run.id
             for turn in reversed(session.log.turns)

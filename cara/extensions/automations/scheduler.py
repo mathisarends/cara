@@ -27,23 +27,12 @@ from .store import AutomationStore
 
 logger = logging.getLogger(__name__)
 
-# The loop also wakes at this interval, so a changed system clock or a
-# resumed machine delays a run by at most this long.
 _CLOCK_CHANGE_CHECK_SECONDS = 60.0
-# A routine run this late is skipped; a reminder this late mentions the delay.
 _ON_TIME_TOLERANCE = timedelta(minutes=5)
-# An alarm that fell due while Cara was not running still wakes the user this
-# late; after that the moment to wake them has passed.
 _ALARM_CATCH_UP = timedelta(minutes=30)
 
 
 class Scheduler:
-    """Run due automations and own the store and worker lifetimes.
-
-    Changes to schedules wake the loop. Each claimed run executes in the
-    loop's task group so shutdown finishes before the store closes.
-    """
-
     def __init__(
         self,
         automation_store: AutomationStore,
@@ -66,9 +55,7 @@ class Scheduler:
     async def __aenter__(self) -> Self:
         await self._resources.enter_async_context(self._automation_store)
         if self._task_workers is not None:
-            await self._resources.enter_async_context(
-                self._task_workers  # ty: ignore[invalid-argument-type] -- ty cannot match a protocol whose __aenter__ returns Self
-            )
+            await self._resources.enter_async_context(self._task_workers)
         return self
 
     async def __aexit__(
@@ -104,7 +91,6 @@ class Scheduler:
         *,
         room_id: str | None = None,
     ) -> Automation:
-        """Schedule a routine; raises ``ValueError`` for an invalid schedule."""
         if timezone is None:
             timezone = get_localzone_name()
         next_run_at = _next_occurrence(cron, timezone, _now())
@@ -125,7 +111,6 @@ class Scheduler:
         )
 
     async def cancel(self, automation_id: str) -> Automation | None:
-        """Cancel a scheduled automation or stop a running background task."""
         automation = await self._background_tasks.cancel_running(automation_id)
         if automation is None:
             automation = await self._automation_store.cancel(automation_id)
@@ -135,7 +120,6 @@ class Scheduler:
     async def run(
         self, proactive_prompts: ProactivePrompts, isolated_turns: IsolatedTurns
     ) -> None:
-        """Carry out due automations until cancelled."""
         await self._automation_store.interrupt_unfinished_runs()
         async with asyncio.TaskGroup() as running:
             while True:
@@ -232,7 +216,6 @@ class Scheduler:
         if run_id is None:
             return
         if now - _due_at(routine) > _ON_TIME_TOLERANCE:
-            # A routine is about its moment, so a late run is not worth having.
             logger.info("Skipping the late run of routine %s", routine.automation_id)
             await self._automation_store.finish_run(run_id, RunOutcome.MISSED)
             return

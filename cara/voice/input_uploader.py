@@ -9,8 +9,6 @@ logger = logging.getLogger(__name__)
 
 
 class TurnInputUploader:
-    """Streams one turn's captured audio to the backend, then ends its input."""
-
     def __init__(
         self,
         backend: VoiceBackend,

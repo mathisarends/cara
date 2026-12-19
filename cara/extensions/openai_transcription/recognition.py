@@ -8,14 +8,10 @@ from cara.speech import FinalTranscript, RecognitionEvent, SpeechDetected
 
 from .settings import OpenAITranscriptionSettings
 
-# The end of Cara's reply that goes into the prompt; it usually holds the
-# question the user answers.
 _REPLY_CONTEXT_CHARACTERS = 400
 
 
 class RealtimeRecognition:
-    """Provide Cara's conversation context to one Vocalbin transcription turn."""
-
     def __init__(
         self,
         transcription_settings: OpenAITranscriptionSettings,
@@ -66,6 +62,5 @@ def _reply_end(reply: str) -> str:
     if len(reply) <= _REPLY_CONTEXT_CHARACTERS:
         return reply
     end = reply[-_REPLY_CONTEXT_CHARACTERS:]
-    # Start at a word, not in the middle of one.
     _, _, words = end.partition(" ")
     return words or end

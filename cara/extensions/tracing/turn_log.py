@@ -13,14 +13,6 @@ logger = logging.getLogger(__name__)
 
 
 class TurnLog(SpanExporter):
-    """Write each finished trace as one JSON line, with the full context of every model call.
-
-    Lines go to ``turns-<date>.jsonl`` in ``directory``, one file per day the
-    trace started; ``TraceRecord`` describes a line. A trace is written once
-    its root span ends: the voice turn, or the agent turn of work without
-    one. An agent turn that ends after its root follows in a line of its own.
-    """
-
     def __init__(self, directory: Path) -> None:
         self._directory = directory
         self._open_traces: OrderedDict[int, list[ReadableSpan]] = OrderedDict()
@@ -70,8 +62,6 @@ class TurnLog(SpanExporter):
                 log.write(line + "\n")
 
 
-# Traces kept open or remembered as written; older ones are dropped, such as
-# a trace whose root a crash never ended.
 _MAX_REMEMBERED_TRACES = 64
 
 

@@ -11,11 +11,6 @@ logger = logging.getLogger(__name__)
 
 
 class HeartbeatChecks(Plugin):
-    """Run the heartbeat's scheduled checks for as long as the agent runs.
-
-    Its run history must be readable once this plugin is set up.
-    """
-
     _isolated_turns = needs(IsolatedTurns)
 
     def __init__(self, heartbeat: Heartbeat) -> None:

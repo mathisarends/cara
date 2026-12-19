@@ -13,14 +13,6 @@ logger = logging.getLogger(__name__)
 
 
 class ToolLog(Plugin):
-    """Log each tool call with its arguments, then its result and how long it took.
-
-    Arguments and results are shortened to one line. Calls from isolated
-    background turns, such as routines and checks, are marked, so they stand
-    apart from the conversation.
-    """
-
-    # Outside the guards, so a call that a guard refuses is logged with its reason.
     @hook(ExecuteTool, priority=Priority.GUARD)
     async def _log_call(
         self, event: ExecuteTool, next_: Next[ToolResult]
@@ -56,5 +48,4 @@ def one_line(text: str, max_characters: int) -> str:
 
 
 _BACKGROUND_PREFIX = "[background] "
-# Enough for a search query or a sentence of a result, still one line.
 _MAX_DETAIL_CHARACTERS = 200

@@ -13,20 +13,11 @@ from .settings import DreamingSettings
 
 logger = logging.getLogger(__name__)
 
-# The first dream covers this much of the history before it.
 _FIRST_LOOKBACK = timedelta(days=1)
-# The wait also wakes at this interval, so a changed system clock or a
-# resumed machine delays a dream by at most this long.
 _CLOCK_CHANGE_CHECK_SECONDS = 60.0
 
 
 class Dreaming(Plugin):
-    """Let Cara dream once a night for as long as the agent runs.
-
-    Each dream covers the threads since the last dream that succeeded, which
-    ``checkpoint_path`` records. A failed dream is retried the next night.
-    """
-
     def __init__(
         self, dreamer: Dreamer, settings: DreamingSettings, checkpoint_path: Path
     ) -> None:
@@ -80,7 +71,6 @@ def _write_checkpoint(path: Path, dreamed_until: datetime) -> None:
 
 
 def _now() -> datetime:
-    # A fixed UTC offset would shift the dream when the clocks change overnight.
     return datetime.now(get_localzone())
 
 

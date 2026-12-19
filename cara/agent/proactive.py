@@ -16,12 +16,6 @@ class PromptActivation:
 
 
 class ProactivePrompts:
-    """Prompts for turns the assistant starts on its own, such as a due reminder.
-
-    Producers submit prompts at any time; the channel that runs the live
-    thread takes them in order once it can start a turn.
-    """
-
     def __init__(self) -> None:
         self._prompts: asyncio.Queue[PromptActivation] = asyncio.Queue()
 

@@ -12,21 +12,16 @@ from harnessed.models import (
 
 from .reasoning import REASONING_EFFORT_SETTING
 
-# A label is decided in one quick step, without reasoning.
 _WITHOUT_REASONING = GenerationSettings(
     provider_options={REASONING_EFFORT_SETTING: "none"}
 )
-# A word is complete once something other than a letter follows it.
 _COMPLETE_WORD = re.compile(r"\W*(\w+)\W")
 _FIRST_WORD = re.compile(r"\W*(\w+)")
-# More than this and the model is not answering with a single word.
 _MAX_SINGLE_WORD_CHARACTERS = 80
 
 
 @dataclass(frozen=True, slots=True)
 class Classification[L: StrEnum]:
-    """The label a model gave, None when it gave none of them, and what it wrote."""
-
     label: L | None
     written: str
 
@@ -34,12 +29,6 @@ class Classification[L: StrEnum]:
 async def classify[L: StrEnum](
     model: Model, instructions: str, text: str, labels: type[L]
 ) -> Classification[L]:
-    """Ask ``model`` which of ``labels`` fits ``text``, answering in one word.
-
-    Only the first word counts, and reading stops once it is complete, so a
-    model that runs on after it costs no time. The model must accept the
-    reasoning effort none.
-    """
     words = ", ".join(labels)
     system = SystemMessage(f"{instructions} Answer with exactly one word: {words}.")
     user = UserMessage(text)
@@ -52,7 +41,6 @@ async def classify[L: StrEnum](
             if not text:
                 continue
             index = chunk.text_part.index if chunk.text_part is not None else None
-            # Codex writes its answer as a preamble and then again in full.
             starts_new_part = part_index is not None and index != part_index
             if starts_new_part and written.strip():
                 break

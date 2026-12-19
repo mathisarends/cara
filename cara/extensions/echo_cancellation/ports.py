@@ -6,7 +6,7 @@ class EchoCanceller(ABC):
     def process(self, near_end: bytes, far_end: bytes) -> bytes: ...
 
     def reset(self) -> None:
-        """Reset the filter history if the filter maintains one."""
+        pass
 
     def reference_moved(self) -> None:
-        """Note that the far end no longer lines up with the echo as it did."""
+        pass

@@ -4,8 +4,6 @@ from cara.agent import PromptActivation
 
 
 class PromptDelivery:
-    """Track queued and playing prompts until the voice channel confirms delivery."""
-
     def __init__(self) -> None:
         self._waiting: deque[PromptActivation] = deque()
         self._active: PromptActivation | None = None

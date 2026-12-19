@@ -1,11 +1,3 @@
-"""What a node and Cara's hub send each other over their one WebSocket.
-
-Control messages are JSON text frames; audio travels in binary frames. A node
-sends its microphone audio as frames of one echo confidence byte followed by
-PCM in ``MICROPHONE_FORMAT``. The hub sends speech as bare PCM in the format
-the preceding ``speaker.start`` named.
-"""
-
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -14,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from cara.audio import AudioFormat
 
-# What Cara's speech recognition takes, so no node has to describe its audio.
 MICROPHONE_FORMAT = AudioFormat(sample_rate=16_000, channels=1)
 
 _MAX_CONFIDENCE_BYTE = 255
@@ -57,7 +48,6 @@ class SpeakerStart(_Message):
     stream: int
     sample_rate: int = Field(gt=0)
     channels: int = Field(gt=0)
-    # Percent of the speaker's full volume.
     volume: int = Field(ge=0, le=100)
 
 
@@ -94,17 +84,14 @@ _HUB_MESSAGES: TypeAdapter[HubMessage] = TypeAdapter(HubMessage)
 @dataclass(frozen=True, slots=True)
 class MicrophoneFrame:
     pcm: bytes
-    # The share of the node's own playback in this audio, in 0..1.
     echo_confidence: float = 0.0
 
 
 def parse_node_message(text: str) -> NodeMessage:
-    """Read a message a node sent. Raises ``ValidationError`` for anything else."""
     return _NODE_MESSAGES.validate_json(text)
 
 
 def parse_hub_message(text: str) -> HubMessage:
-    """Read a message the hub sent. Raises ``ValidationError`` for anything else."""
     return _HUB_MESSAGES.validate_json(text)
 
 

@@ -70,25 +70,16 @@ _COLUMNS = (
     "id, kind, instruction, status, next_run_at, created_at, cron, timezone, "
     "room_id, follow_up, workspace"
 )
-# Columns added after the first release, with their type.
 _ADDED_COLUMNS = {"room_id": "TEXT", "follow_up": "TEXT", "workspace": "TEXT"}
 
 _ALARM_COLUMNS = (
     "a.id, a.timezone, a.room_id, a.next_run_at, s.label, s.wake_up, "
     "s.time_of_day, s.days, s.once_on, s.enabled"
 )
-# An alarm without a label stands in the automation list as this.
 _UNLABELLED_ALARM = "Wake-up alarm"
 
 
 class AutomationStore:
-    """Persist automations and a log of their runs.
-
-    Claiming a run commits the automation's next state before the run starts,
-    so a run that Cara does not finish is never repeated. Enter the store
-    before use; it holds one connection.
-    """
-
     def __init__(self, path: Path) -> None:
         self._path = path
         self._connection: aiosqlite.Connection | None = None
@@ -165,7 +156,6 @@ class AutomationStore:
         return automation
 
     async def cancel(self, automation_id: str) -> Automation | None:
-        """Cancel a scheduled automation; ``None`` if none has this ID."""
         connection = self._require_connection()
         async with self._write_lock:
             await connection.execute(
@@ -179,7 +169,6 @@ class AutomationStore:
     async def finish(
         self, automation_id: str, status: AutomationStatus
     ) -> Automation | None:
-        """Move a running background task to its final status."""
         connection = self._require_connection()
         async with self._write_lock:
             await connection.execute(
@@ -193,10 +182,6 @@ class AutomationStore:
     async def follow_up(
         self, automation_id: str, message: str, at: datetime
     ) -> Automation | None:
-        """Schedule a finished background task to work on ``message`` next.
-
-        Returns ``None`` unless the automation is a task that has finished.
-        """
         connection = self._require_connection()
         async with self._write_lock:
             cursor = await connection.execute(
@@ -222,7 +207,6 @@ class AutomationStore:
         return automations[0] if automations else None
 
     async def automations(self, *, include_finished: bool = False) -> list[Automation]:
-        """List automations by their next run, then running tasks and the finished ones."""
         where = "" if include_finished else "WHERE status IN ('scheduled', 'running')"
         return await self._automations(
             f"{where} ORDER BY next_run_at IS NULL, next_run_at, created_at DESC", ()
@@ -251,11 +235,6 @@ class AutomationStore:
         status: AutomationStatus,
         next_run_at: datetime | None,
     ) -> int | None:
-        """Move a due automation to its next state and log the run as started.
-
-        Returns the run's ID, or ``None`` if the automation is no longer
-        scheduled, for example because the user cancelled it.
-        """
         due_at = automation.next_run_at
         if due_at is None:
             raise ValueError(f"Automation {automation.automation_id} is not due")
@@ -265,12 +244,6 @@ class AutomationStore:
             )
 
     async def claim_alarm(self, alarm: Automation, now: datetime) -> int | None:
-        """Move a due alarm on to its next ring and log the ring as started.
-
-        A one-time alarm is done once it has rung. Returns the run's ID, or
-        ``None`` if the alarm is no longer due, for example because the user
-        moved or cancelled it.
-        """
         due_at = alarm.next_run_at
         if due_at is None:
             raise ValueError(f"Alarm {alarm.automation_id} is not due")
@@ -331,10 +304,6 @@ class AutomationStore:
         room_id: str | None,
         now: datetime,
     ) -> Alarm | None:
-        """Replace an alarm's schedule; its single-day changes stay.
-
-        Returns ``None`` unless ``alarm_id`` is a scheduled alarm.
-        """
         connection = self._require_connection()
         async with self._write_lock:
             try:
@@ -362,11 +331,6 @@ class AutomationStore:
     async def plan_alarm_day(
         self, alarm_id: str, change: AlarmDay, now: datetime
     ) -> Alarm | None:
-        """Set how an alarm departs from its schedule on one date.
-
-        A change for the same date replaces the earlier one. Returns ``None``
-        unless ``alarm_id`` is a scheduled alarm.
-        """
         connection = self._require_connection()
         rings_at = None
         if change.rings_at is not None:
@@ -391,10 +355,6 @@ class AutomationStore:
     async def clear_alarm_day(
         self, alarm_id: str, day: date, now: datetime
     ) -> Alarm | None:
-        """Let an alarm ring on ``day`` as its schedule says again.
-
-        Returns ``None`` unless ``alarm_id`` is a scheduled alarm.
-        """
         connection = self._require_connection()
         async with self._write_lock:
             if not await self._alarms("AND a.id = ?", (alarm_id,)):
@@ -412,12 +372,10 @@ class AutomationStore:
         return await self._open_alarm(alarm_id)
 
     async def alarm(self, alarm_id: str) -> Alarm | None:
-        """The scheduled alarm with this ID; ``None`` once it rang or was cancelled."""
         alarms = await self._alarms("AND a.id = ?", (alarm_id,))
         return alarms[0] if alarms else None
 
     async def alarms(self) -> list[Alarm]:
-        """The scheduled alarms, the next to ring first."""
         return await self._alarms("", ())
 
     async def finish_run(
@@ -432,10 +390,6 @@ class AutomationStore:
             await connection.commit()
 
     async def interrupt_unfinished_runs(self) -> None:
-        """Mark runs that an earlier process left unfinished as interrupted.
-
-        The background tasks among them have no result and count as failed.
-        """
         connection = self._require_connection()
         async with self._write_lock:
             await connection.execute(
@@ -454,8 +408,6 @@ class AutomationStore:
         return await queries.runs(connection, automation_id)
 
     async def describe_unsuccessful_runs(self, since: datetime) -> list[str]:
-        """One line per run started since ``since`` that failed, was missed or
-        was interrupted, naming the automation and what went wrong."""
         connection = self._require_connection()
         lines = []
         for run in await queries.unsuccessful_runs(connection, since):
@@ -483,7 +435,6 @@ class AutomationStore:
         status: AutomationStatus,
         next_run_at: datetime | None,
     ) -> int | None:
-        # The caller holds the write lock.
         connection = self._require_connection()
         following = None if next_run_at is None else next_run_at.timestamp()
         try:
@@ -536,7 +487,6 @@ class AutomationStore:
         )
 
     async def _reschedule_alarm(self, automation_id: str, now: datetime) -> None:
-        # Forgets single-day changes that have passed and sets the next ring.
         connection = self._require_connection()
         (alarm,) = await self._alarms("AND a.id = ?", (automation_id,))
         today = local_date(now, alarm.schedule.timezone)

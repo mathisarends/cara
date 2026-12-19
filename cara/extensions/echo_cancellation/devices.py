@@ -64,8 +64,6 @@ class ReferenceTapOutput(AudioOutput):
             raise RuntimeError("Audio output format is not configured.")
         converter.validate_chunk(chunk)
         interrupt_count = self._interrupt_count
-        # A network speaker can accept a whole TTS response before the room
-        # hears the first word. Reserve half the history for acoustic delay.
         for start in range(0, len(chunk), self._chunk_bytes):
             part = chunk[start : start + self._chunk_bytes]
             duration = len(part) / self._bytes_per_second
@@ -126,8 +124,6 @@ class _ReferenceConverter:
         if self._source_rate == self._target_rate:
             return mono.astype("<i2").tobytes()
 
-        # Integer phase is measured in fractions of a source sample. A point
-        # between chunks waits until its right-hand neighbour actually arrives.
         last = (len(mono) - 1) * self._target_rate
         positions = np.arange(self._phase, last + 1, self._source_rate)
         self._phase += (
@@ -142,7 +138,6 @@ class _ReferenceConverter:
         return result.astype("<i2").tobytes()
 
     def finish(self) -> bytes:
-        # At EOF, hold the last sample for any remaining fractional instants.
         count = max(0, -self._phase + self._source_rate - 1) // self._source_rate
         self._phase += count * self._source_rate
         return np.full(count, self._previous, dtype="<i2").tobytes()

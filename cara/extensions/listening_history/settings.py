@@ -9,9 +9,6 @@ class ListeningSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # How often Cara fetches the recently played tracks from Spotify. Spotify
-    # only returns the last 50, so stay well below the time 50 tracks take.
-    # ``None`` disables the listening history.
     spotify_poll_minutes: Annotated[float, Field(gt=0)] | None = 20.0
 
     @property

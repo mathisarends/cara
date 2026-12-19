@@ -4,12 +4,6 @@ from pathlib import Path
 
 
 class CodexThreads:
-    """Remember which Codex thread each task session works in.
-
-    Codex keeps the threads themselves, so a follow-up resumes the thread its
-    task worked in before, also after a restart.
-    """
-
     def __init__(self, path: Path) -> None:
         self._path = path
         self._lock = asyncio.Lock()

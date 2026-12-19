@@ -39,21 +39,6 @@ class Speaker(AudioOutput):
 
 
 class SwitchableOutput(AudioOutput):
-    """The speaker Cara speaks through, which she can switch to another listed one.
-
-    Each speaker connects when it is first selected or its volume is asked
-    for, so a speaker that is unreachable or a sound card the host lacks does
-    not stop Cara until someone picks it. Connected speakers stay connected
-    until the switchable output closes.
-
-    A switch applies when the next playback starts: audio that is already
-    playing finishes on the previous speaker, which then stops.
-
-    While the user speaks, the selected speaker lowers its background
-    playback, and so does the speaker that plays music where the user is,
-    such as a Sonos next to a speakerphone Cara speaks through.
-    """
-
     def __init__(self, speakers: Iterable[Speaker], default: str) -> None:
         self._speakers = {speaker.settings.name: speaker for speaker in speakers}
         self._selected = self._speaker(default).settings
@@ -88,14 +73,6 @@ class SwitchableOutput(AudioOutput):
     async def select(
         self, name: str, music_output: str | None = None
     ) -> AudioOutputSettings:
-        """Play through the speaker called ``name`` from the next playback on.
-
-        ``music_output`` names the speaker that plays music where the user
-        listens; it is ducked along with ``name`` while the user speaks.
-
-        Raises ``KeyError`` for an unlisted name and whatever the speaker raises
-        when it cannot connect; the selection stays unchanged in both cases.
-        """
         if music_output is not None:
             self._speaker(music_output)
         speaker = await self.connect(name)
@@ -104,7 +81,6 @@ class SwitchableOutput(AudioOutput):
         return self._selected
 
     async def connect(self, name: str) -> Speaker:
-        """Use a named speaker without changing the current speech destination."""
         speaker = self._speaker(name)
         async with self._connect_lock:
             if name not in self._connected:
@@ -113,7 +89,6 @@ class SwitchableOutput(AudioOutput):
             return speaker
 
     async def volume_control(self, name: str) -> VolumeControl | None:
-        """Connect the speaker called ``name`` and return its volume, if it has one."""
         speaker = await self.connect(name)
         if isinstance(speaker, VolumeControl):
             return speaker
@@ -174,8 +149,6 @@ class SwitchableOutput(AudioOutput):
             return None
         try:
             return await self.connect(name)
-        # Each output strategy fails in its own way, such as an unreachable
-        # speaker; the user is heard all the same, only the music stays up.
         except Exception:
             logger.exception("Could not connect %s to lower its music", name)
             return None

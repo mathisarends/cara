@@ -12,12 +12,6 @@ from .terminal import ChatTerminal
 
 
 class TextChat(Plugin):
-    """Talk with Cara in the terminal: typed turns on the live thread instead of voice.
-
-    Once the agent has started, the chat runs until its input ends; then the
-    agent shuts down.
-    """
-
     _live_thread = needs(LiveThread)
     _proactive_prompts = needs(ProactivePrompts)
     _thread_store = needs(ThreadStore)

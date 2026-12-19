@@ -68,20 +68,10 @@ from .turn_state import Capturing, Playing, Ready, TurnState, WaitingForAssistan
 
 logger = logging.getLogger(__name__)
 
-# Speech synthesis arrives in bursts. Holding this much back before playing
-# costs some latency but keeps the voice from stuttering between phrases.
 _STUTTER_FREE_PREBUFFER_SECONDS = 0.75
 
 
 class VoiceRuntime:
-    """Owns a running voice session's turn state and drives its control flow.
-
-    Activation sources, the backend, barge-in and playback report to a single
-    control loop, which alone changes the turn state. Audio bypasses the loop:
-    the microphone streams through per-turn uploaders and the backend's audio
-    through the playback controller.
-    """
-
     def __init__(
         self,
         *,
@@ -121,10 +111,6 @@ class VoiceRuntime:
         self._finished = asyncio.Event()
 
     async def run(self) -> None:
-        """Run until a source ends, the backend closes, or ``stop`` is called.
-
-        Raises whatever failure ended the session.
-        """
         if self._started:
             raise RuntimeError("A voice runtime can only run once.")
         self._started = True
@@ -198,7 +184,6 @@ class VoiceRuntime:
     async def _on_activation(self, activation: Activation) -> None:
         match activation:
             case PromptActivation():
-                # Held until the session is free; the control loop starts it.
                 self._prompt_delivery.enqueue(activation)
             case ListenActivation(detection=detection):
                 if not self._allow_interruption and not isinstance(self._state, Ready):
@@ -254,7 +239,6 @@ class VoiceRuntime:
                     raise ValueError("Room configuration was removed")
                 microphones = await self._room_routing.select_room(scheduled.room_id)
             except Exception:
-                # Device-specific failures must never redirect a private announcement.
                 logger.exception(
                     "Cannot deliver announcement to room %s", scheduled.room_id
                 )
@@ -268,8 +252,6 @@ class VoiceRuntime:
                 verbatim=scheduled.verbatim,
             )
         except TurnAlreadyActiveError:
-            # The backend still listens for a follow-up or ends its turn; its
-            # next event brings the runtime back here.
             logger.debug("Holding the assistant's prompt until the backend is free")
             return False
         self._prompt_delivery.started()
@@ -291,7 +273,6 @@ class VoiceRuntime:
             case WaitingForAssistant() | Playing() as responding:
                 await self._interrupt(responding.turn, signal)
             case _:
-                # While the user holds the floor, their speech is the turn.
                 logger.debug(
                     "Ignoring barge-in at sequence %d: the assistant is not responding",
                     signal.sequence,
@@ -318,7 +299,6 @@ class VoiceRuntime:
             try:
                 room_id = await self._room_routing.accept_microphone(microphone)
             except Exception:
-                # Network outputs may be offline. Never answer on the previous speaker.
                 logger.exception("Cannot route speech for microphone %s", microphone)
                 return
         request = StartTurn(
@@ -421,8 +401,6 @@ class VoiceRuntime:
         self._publish(AssistantTurnStarted(turn_id=turn.id))
 
     def _on_user_speech(self, turn: TurnRef) -> None:
-        # Transcription is what distinguishes speech from an open microphone,
-        # so a follow-up turn only counts as speech once the backend hears it.
         match self._state:
             case Capturing(speech_detected=False) as capturing if (
                 capturing.turn == turn
@@ -464,7 +442,6 @@ class VoiceRuntime:
         await self._backend.playback_completed(turn)
 
     async def _fail_turn(self, turn: TurnRef, error: Exception) -> None:
-        # The backend would otherwise wait for this turn forever.
         self._publish(VoiceTurnFailed(turn_id=turn.id, message=str(error)))
         await self._backend.interrupt(turn, None)
         await self._end_turn(turn)
@@ -541,7 +518,6 @@ class VoiceRuntime:
         )
 
     async def _close_prompt_delivery(self) -> None:
-        # Pumps have stopped. A prompt may already be behind the stop signal.
         while not self._signals.empty():
             signal = self._signals.get_nowait()
             if isinstance(signal, ActivationReceived) and isinstance(
@@ -569,12 +545,10 @@ class VoiceRuntime:
 
 
 async def _attempt_each(*steps: tuple[str, Callable[[], Awaitable[None]]]) -> None:
-    """Run every cleanup step, even after an earlier one failed."""
     for description, step in steps:
         try:
             await step()
         except Exception:
-            # Each device has its own teardown errors; release the remaining devices.
             logger.exception("Could not %s", description)
 
 

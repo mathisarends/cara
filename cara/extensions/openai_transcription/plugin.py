@@ -15,12 +15,6 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAITranscription(Plugin, provides=SPEECH_RECOGNITION):
-    """Recognize the user's speech with an OpenAI Realtime transcription model.
-
-    OpenAI decides when the user has finished and writes down what they said,
-    so no other speech recognizer runs.
-    """
-
     _audio_input = needs(BufferedAudioInput)
 
     def __init__(

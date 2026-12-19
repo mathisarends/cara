@@ -1,9 +1,3 @@
-"""The span of a voice turn: what was heard and said, and where its audio is.
-
-The span opens through harnessed's tracer, so it records only while a tracer
-is installed. The agent turns that the voice turn starts become its children.
-"""
-
 import json
 from contextlib import AbstractContextManager
 from dataclasses import asdict
@@ -26,22 +20,15 @@ VOICE_SPEAKER = "cara.voice.speaker"
 VOICE_SPOKEN_TEXT = "cara.voice.spoken_text"
 VOICE_USER_AUDIO = "cara.voice.user_audio"
 VOICE_ASSISTANT_AUDIO = "cara.voice.assistant_audio"
-# From the final transcript, or the start of a turn Cara begins herself, to
-# the first synthesized audio: the wait the user hears.
 VOICE_FIRST_AUDIO_MS = "cara.voice.first_audio_ms"
-# From the same start to the first text ready to speak: the model's share of the wait.
 VOICE_FIRST_TEXT_MS = "cara.voice.first_text_ms"
 VOICE_COMMAND = "cara.voice.command"
 VOICE_COMMAND_FAILED = "cara.voice.command_failed"
 VOICE_COMMAND_MS = "cara.voice.command_ms"
-# What in the spoken text a listener would stumble over, as a JSON list.
 VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
-# What became of the acknowledgement, its text when known, and when it settled.
 VOICE_ACKNOWLEDGEMENT_OUTCOME = "cara.voice.acknowledgement_outcome"
 VOICE_ACKNOWLEDGEMENT = "cara.voice.acknowledgement"
 VOICE_ACKNOWLEDGEMENT_MS = "cara.voice.acknowledgement_ms"
-# On the span of the acknowledgement itself: what its model wrote, and why
-# that was used or not (usable, skip, stopped: <reason>).
 ACKNOWLEDGEMENT_RAW_TEXT = "cara.acknowledgement.raw_text"
 ACKNOWLEDGEMENT_VERDICT = "cara.acknowledgement.verdict"
 
@@ -53,7 +40,6 @@ def voice_turn_span(
     room_id: str | None,
     initiated_by: RecordingRole,
 ) -> AbstractContextManager[Span]:
-    """Open the span that the voice turn and the agent turns it starts run in."""
     attributes: dict[str, Any] = {
         "openinference.span.kind": "CHAIN",
         VOICE_TURN_ID: str(turn_id),
@@ -73,12 +59,10 @@ def record_heard(turn_span: Span, transcript: str, speaker: str | None) -> None:
 
 
 def record_thread(turn_span: Span, thread_id: str) -> None:
-    # Phoenix groups traces into sessions by this attribute.
     turn_span.set_attribute("session.id", thread_id)
 
 
 def record_spoken(turn_span: Span, text: str) -> list[SpeechFinding]:
-    """Note what Cara said aloud and what in it a listener would stumble over."""
     findings = check_speech(text)
     turn_span.set_attribute(VOICE_SPOKEN_TEXT, text)
     turn_span.set_attribute("output.value", text)
@@ -95,7 +79,6 @@ def record_acknowledgement(
     text: str | None,
     settled_ms: float,
 ) -> None:
-    """Note what became of the turn's acknowledgement, ``settled_ms`` after it began."""
     turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_OUTCOME, outcome.value)
     turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_MS, round(settled_ms))
     if text is not None:

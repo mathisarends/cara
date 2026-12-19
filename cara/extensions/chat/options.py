@@ -8,24 +8,16 @@ from pathlib import Path
 
 @dataclass(frozen=True, slots=True)
 class ChatOptions:
-    """How a text chat with Cara runs, as given on the command line."""
-
-    # The Cara directory the chat runs in, seeded from source.
     home: Path
     source: Path
     reset: bool
-    # A model name from cara.yml to start with instead of the configured default.
     model: str | None
-    # Messages sent in order instead of reading the terminal.
     messages: tuple[str, ...]
-    # How long to stay for reminders and background results after the last message.
     wait: timedelta
-    # Whether a person answers at the terminal, so the chat can ask them.
     interactive: bool
 
 
 def parse_chat_options(argv: Sequence[str]) -> ChatOptions:
-    """Read the options of ``python -m cara chat`` from ``argv``."""
     parser = argparse.ArgumentParser(
         prog="python -m cara chat",
         description=(

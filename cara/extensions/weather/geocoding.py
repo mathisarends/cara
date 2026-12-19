@@ -20,13 +20,6 @@ class _Places(BaseModel):
 
 
 class OpenMeteoGeocoding:
-    """Look up places by name or postcode.
-
-    Open-Meteo searches names only, so "Freiburg, Deutschland" finds nothing.
-    The words after the first comma narrow the town's matches by region or
-    country instead; when none fits, every match comes back.
-    """
-
     def __init__(
         self, *, http_client: httpx2.AsyncClient, language: str | None = None
     ) -> None:

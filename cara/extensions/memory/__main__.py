@@ -1,9 +1,3 @@
-"""Dream now over recent threads: ``python -m cara.extensions.memory --hours 24``.
-
-This run does not move the nightly checkpoint, so the next nightly dream still
-covers the same threads; entries it already added are not added twice.
-"""
-
 import argparse
 import asyncio
 import logging

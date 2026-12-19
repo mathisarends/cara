@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class AudioOverrunError(RuntimeError):
-    """Raised when a consumer falls behind the bounded capture history."""
+    pass
 
 
 class AudioReader:
@@ -50,8 +50,6 @@ class AudioReader:
 
 
 class BufferedAudioInput(AudioFrameSource):
-    """Buffers one audio input and exposes independent readers over its frames."""
-
     def __init__(
         self,
         input_device: AudioInput,
@@ -89,7 +87,6 @@ class BufferedAudioInput(AudioFrameSource):
 
     @property
     def chunk_seconds(self) -> float:
-        """Audio duration one chunk represents, unaffected by processing delays."""
         return self._input.frames_per_chunk / self._format.sample_rate
 
     @property
@@ -119,7 +116,6 @@ class BufferedAudioInput(AudioFrameSource):
             self._condition.notify_all()
 
     async def wait_stopped(self) -> None:
-        """Return once capture has stopped, raising the error that stopped it."""
         async with self._condition:
             while self._running:
                 await self._condition.wait()
@@ -144,12 +140,6 @@ class BufferedAudioInput(AudioFrameSource):
         from_sequence: int | None = None,
         pre_roll_seconds: float = 0.0,
     ) -> AudioReader:
-        """Open a reader on the live tail, or on ``from_sequence`` minus pre-roll.
-
-        A start older than the retained history is clamped to the oldest frame.
-        Retained start frames are copied into the reader so provider startup cannot
-        evict them before consumption begins.
-        """
         async with self._condition:
             if from_sequence is None:
                 return AudioReader(self, self._next_sequence)

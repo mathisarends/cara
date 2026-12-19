@@ -14,8 +14,6 @@ logger = logging.getLogger(__name__)
 
 
 class WakeWordActivationSource(ActivationSource):
-    """Activates on every wake word detection."""
-
     def __init__(
         self, listener: WakeWordListener, microphone: str | None = None
     ) -> None:

@@ -14,7 +14,7 @@ _MAX_COOLDOWN_SECONDS = 3600
 
 
 class ProviderError(RuntimeError):
-    """A provider is unavailable or returned an unusable response."""
+    pass
 
 
 @dataclass(slots=True)
@@ -36,13 +36,6 @@ def _cooldown_seconds(failures: int, retry_after: float | None) -> float:
 
 
 class ProviderRing[Name: StrEnum, Result, **Params]:
-    """Calls providers in priority order and skips the ones whose circuit is open.
-
-    A failing provider stays closed for a cooldown that doubles with each consecutive
-    failure (or follows the provider's Retry-After), so quota-limited providers are
-    probed rarely while the next provider in line serves the traffic.
-    """
-
     def __init__(
         self,
         purpose: str,
@@ -88,7 +81,6 @@ class ProviderRing[Name: StrEnum, Result, **Params]:
                 return provider_name, result
             finally:
                 circuit.probing = False
-            # Replace the state so older in-flight requests cannot reopen a recovered circuit.
             if self._circuits[index] is circuit:
                 failures = circuit.failures + 1
                 cooldown = _cooldown_seconds(failures, retry_after)

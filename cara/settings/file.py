@@ -20,17 +20,10 @@ type SettingsListener = Callable[[CaraSettings], Awaitable[None]]
 
 
 class SettingsError(ValueError):
-    """Content of cara.yml that Cara cannot run with."""
+    pass
 
 
 class SettingsFile:
-    """cara.yml while Cara runs: each change is checked, then applied live.
-
-    ``listeners`` receive the settings after every valid change and apply the
-    parts that can change while Cara runs. A listener that raises rejects the
-    change like invalid content does, and the file keeps its previous text.
-    """
-
     def __init__(self, path: Path, listeners: Sequence[SettingsListener]) -> None:
         self._path = path
         self._listeners = tuple(listeners)
@@ -42,11 +35,6 @@ class SettingsFile:
         return self._path
 
     async def set_value(self, section: str, key: str, value: str) -> None:
-        """Set ``key`` in ``section`` and apply it, keeping the file's comments.
-
-        Raises ``SettingsError`` and leaves the file unchanged when the new
-        value breaks the settings.
-        """
         async with self._lock:
             previous = await asyncio.to_thread(_read, self._path)
             content = _with_value(previous, section, key, value)
@@ -57,11 +45,6 @@ class SettingsFile:
 
     @asynccontextmanager
     async def edit(self) -> AsyncGenerator[None]:
-        """Let the caller change the file, then apply the change or undo it.
-
-        Raises ``SettingsError`` once the previous content is back in place
-        when the change breaks the settings.
-        """
         async with self._lock:
             previous = await asyncio.to_thread(_read, self._path)
             yield
@@ -76,11 +59,6 @@ class SettingsFile:
             self._modified = _modified(self._path)
 
     async def reload(self) -> None:
-        """Apply the file if it changed since Cara last read it.
-
-        An invalid file is logged and ignored, so Cara keeps listening as
-        before until it is fixed.
-        """
         async with self._lock:
             modified = _modified(self._path)
             if modified == self._modified:
@@ -97,7 +75,6 @@ class SettingsFile:
         for listener in self._listeners:
             try:
                 await listener(settings)
-            # Each listener fails in its own way, such as a model that does not load.
             except Exception as error:
                 raise SettingsError(f"Cannot apply the settings: {error}") from error
 
@@ -133,8 +110,6 @@ def _with_value(content: bytes, section: str, key: str, value: str) -> bytes:
 
 
 def _comment_preserving_yaml() -> YAML:
-    # Keeps comments, quotes and flow style. The indentation matches
-    # examples/cara.yml, where list items sit two spaces under their key.
     round_trip = YAML()
     round_trip.preserve_quotes = True
     round_trip.width = 4096
@@ -144,7 +119,6 @@ def _comment_preserving_yaml() -> YAML:
 
 
 def _represent_null(representer: RoundTripRepresenter, _value: None) -> object:
-    # ruamel writes None as an empty value; cara.yml spells it null.
     return representer.represent_scalar("tag:yaml.org,2002:null", "null")
 
 

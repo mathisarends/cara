@@ -8,7 +8,6 @@ type ReasoningEffort = Literal[
     "none", "minimal", "low", "medium", "high", "xhigh", "max"
 ]
 
-# The model setting that carries the effort for both providers.
 REASONING_EFFORT_SETTING = "openai_reasoning_effort"
 
 _PROFILES = {
@@ -20,11 +19,6 @@ _PROFILES = {
 def reasoning_effort_error(
     model: str, efforts: tuple[ReasoningEffort, ...]
 ) -> str | None:
-    """Explain why ``model`` rejects some of ``efforts``, or return ``None``.
-
-    ``model`` is a Pydantic AI identifier. The check reads the model profile
-    that Pydantic AI keeps for each OpenAI model, so it needs no network.
-    """
     provider, _, model_name = model.partition(":")
     model_profile = _PROFILES.get(provider)
     if model_profile is None:

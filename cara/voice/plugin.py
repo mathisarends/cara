@@ -101,8 +101,6 @@ class SpokenConversation(Plugin):
 
 
 class VoiceTurns(Plugin):
-    """Run the voice session, including the turns the assistant starts itself."""
-
     _microphones = needs(MICROPHONE_BUFFERS)
     _audio_output = needs(AudioOutput)
     _backend = needs(VoiceBackend)

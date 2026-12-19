@@ -12,14 +12,6 @@ _FULL_SCALE = 32_768.0
 
 
 class SpeechBargeIn:
-    """Interrupts once the user speaks over the assistant for long enough.
-
-    Frames arrive echo-cancelled, but only the room decides how well that
-    worked, so leaked playback can still look like speech. A run of voiced
-    windows therefore only counts while the assistant's own sound is not
-    what the microphone is hearing.
-    """
-
     def __init__(
         self,
         frames: AudioFrameSource,
@@ -68,7 +60,6 @@ class SpeechBargeIn:
                 previous_sequence is not None
                 and frame.sequence != previous_sequence + 1
             ):
-                # Speech cannot be sustained across audio this strategy missed.
                 self._buffer = np.zeros(0, dtype=np.int16)
                 self._end_speech()
             previous_sequence = frame.sequence
@@ -92,8 +83,6 @@ class SpeechBargeIn:
 
     def _score_window(self, window: np.ndarray, frame: AudioFrame) -> int | None:
         if frame.echo_confidence >= self._max_echo_confidence:
-            # Whatever the detector would make of this window, the assistant
-            # is not allowed to take its own voice for an interruption.
             self._end_speech()
             return None
         if not self._is_speech(window):
@@ -121,8 +110,6 @@ class SpeechBargeIn:
             return
         self._speech_start = None
         self._voiced_samples = 0
-        # Windows below the gate never reach the detector, so its context
-        # would otherwise carry across the gap.
         self._detector.reset()
 
 

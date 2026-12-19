@@ -40,11 +40,6 @@ _WORKSPACES = (
 
 
 class AutomationTools(Plugin):
-    """Let Cara schedule reminders and routines and hand off background tasks.
-
-    ``workspaces`` names the workspaces that background tasks can work in.
-    """
-
     _scheduler = needs(Scheduler)
     _background_tasks = needs(BackgroundTasks)
 

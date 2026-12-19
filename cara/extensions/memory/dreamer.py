@@ -17,9 +17,7 @@ from .workspace import DIARY, WorkspaceFile
 
 logger = logging.getLogger(__name__)
 
-# Older threads indexed scheduler prompts as user messages.
 _AUTOMATION_PREFIX = "[Automation]"
-# The files a dream consolidates into.
 _DREAM_FILES = (WorkspaceFile.USER, WorkspaceFile.MEMORY)
 _QUOTE_LENGTH = 200
 
@@ -52,9 +50,7 @@ _INSTRUCTIONS = (
 @dataclass(frozen=True, slots=True)
 class MemoryChange:
     file: WorkspaceFile
-    # The entry as it reads now, or ``None`` for a removed entry.
     entry: str | None
-    # The entry it replaced or removed, or ``None`` for an added entry.
     replaced: str | None
     evidence: tuple[StoredMessage, ...]
 
@@ -73,15 +69,6 @@ class _DreamReport(BaseModel):
 
 
 class Dreamer:
-    """Consolidate what the user said in recent threads into USER.md and MEMORY.md.
-
-    The dream changes the files only through the memory tool, so it follows
-    the same entry rules and budgets as Cara in a conversation, and it shares
-    ``memory_notes`` with her, so neither overwrites the other's changes.
-    Every change is listed in DREAMS.md with the messages it rests on.
-    ``workspace`` must be the root that holds the memory files.
-    """
-
     def __init__(
         self,
         thread_store: ThreadStore,
@@ -95,7 +82,6 @@ class Dreamer:
         self._workspace_files = LocalFilesystem(workspace)
 
     async def dream(self, since: datetime, until: datetime) -> list[MemoryChange]:
-        """Consolidate the user's messages after ``since`` up to ``until``."""
         stored = await self._thread_store.user_messages_between(since, until)
         messages = [m for m in stored if not m.text.startswith(_AUTOMATION_PREFIX)]
         if not messages:

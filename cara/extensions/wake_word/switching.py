@@ -28,14 +28,11 @@ class SettingsWriter(Protocol):
 
 class WakeWordChoice(BaseModel):
     name: WakeWord
-    # What the user says to wake Cara with this wake word.
     phrase: str
     selected: bool
 
 
 class WakeWordSwitching(Plugin):
-    """Let Cara change her wake word while she runs and keep it in cara.yml."""
-
     def __init__(
         self,
         switchable_wake_word: SwitchableWakeWord,

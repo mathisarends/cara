@@ -28,13 +28,10 @@ from .store import AutomationStore
 
 logger = logging.getLogger(__name__)
 
-# A task's worker session has this ID prefix followed by the automation ID.
 _TASK_SESSION_PREFIX = "task-"
 
 
 class BackgroundTasks:
-    """Own active workers, their deadlines and pending questions."""
-
     def __init__(
         self,
         automation_store: AutomationStore,
@@ -51,7 +48,6 @@ class BackgroundTasks:
 
     @property
     def workspaces(self) -> tuple[str, ...]:
-        """The named workspaces a background task can work in."""
         if self._task_workers is None:
             return ()
         return self._task_workers.workspaces
@@ -63,11 +59,6 @@ class BackgroundTasks:
         workspace: str | None = None,
         room_id: str | None = None,
     ) -> Automation:
-        """Hand off a background task that starts at once.
-
-        Raises ``ValueError`` without task workers, for an unknown workspace
-        and while too many tasks are waiting or running.
-        """
         if self._task_workers is None:
             raise ValueError("No background worker is configured")
         if workspace is not None and workspace not in self.workspaces:
@@ -85,12 +76,6 @@ class BackgroundTasks:
         return task
 
     async def tell(self, automation_id: str, message: str) -> Automation:
-        """Pass the user's words to a background task.
-
-        They answer the question the task waits on, or change its running
-        work. A task that has finished takes them as a follow-up and continues
-        in its session. Raises ``ValueError`` when the task cannot take them.
-        """
         question = self._questions.get(automation_id)
         working = self._working.get(automation_id)
         if question is not None and not question.answer.done():
@@ -107,11 +92,6 @@ class BackgroundTasks:
         return automation
 
     async def _ask_user(self, automation_id: str, question: str) -> str | None:
-        """Ask the user ``question`` for the running task ``automation_id``.
-
-        Returns the answer, or ``None`` when none came in time. The wait does
-        not count towards the task's time limit.
-        """
         working = self._working.get(automation_id)
         if working is None:
             raise ValueError("Only a running background task can ask the user")
@@ -137,7 +117,6 @@ class BackgroundTasks:
             del self._questions[automation_id]
 
     async def progress(self, automation_id: str) -> TaskProgress | None:
-        """Where a background task stands; ``None`` if no task has this ID."""
         automation = await self._automation_store.automation(automation_id)
         if automation is None or automation.kind is not AutomationKind.TASK:
             return None
@@ -163,7 +142,6 @@ class BackgroundTasks:
         )
 
     async def cancel_running(self, automation_id: str) -> Automation | None:
-        """Stop a running worker, returning None when it has no active work."""
         working = self._working.pop(automation_id, None)
         if working is None:
             return None
@@ -225,7 +203,6 @@ class BackgroundTasks:
             return
         automation_id = task.automation_id
         if self._task_workers is None:
-            # A task handed off while workers were configured cannot run now.
             await self._automation_store.finish(automation_id, AutomationStatus.FAILED)
             await self._automation_store.finish_run(
                 run_id, RunOutcome.FAILED, "No background worker is configured"
@@ -264,7 +241,6 @@ class BackgroundTasks:
         try:
             report = await self._work_on(task, worker, deadline)
         finally:
-            # The work has ended, so cancelling can no longer stop the report.
             self._working.pop(task.automation_id, None)
         await self._automation_store.finish(task.automation_id, report.status)
         scheduled = proactive_prompts.submit(report.prompt, room_id=task.room_id)
@@ -273,7 +249,6 @@ class BackgroundTasks:
             outcome = RunOutcome.COMPLETED
         detail = report.detail
         if scheduled.delivery is not None and not await scheduled.delivery:
-            # The result stays with the run, so a heartbeat check can pass it on.
             outcome = RunOutcome.FAILED
             detail = (
                 f"Could not deliver speech to room {scheduled.room_id!r}. "
@@ -292,7 +267,6 @@ class BackgroundTasks:
             failure = task_failure(task, "ran out of time")
             return _TaskReport(AutomationStatus.FAILED, failure, "Ran out of time")
         except Exception as error:
-            # Whatever broke the work, the user is still waiting to hear back.
             logger.exception("Background task %s failed", task.automation_id)
             failure = task_failure(task, "failed with an error")
             return _TaskReport(AutomationStatus.FAILED, failure, str(error))
@@ -307,7 +281,6 @@ class _TaskWork:
     work: asyncio.Task[None]
     worker: TaskWorker
     deadline: TaskDeadline
-    # Where the task's questions go.
     proactive_prompts: ProactivePrompts
     started_at: datetime
 
@@ -321,9 +294,7 @@ class _OpenQuestion:
 @dataclass(frozen=True, slots=True)
 class _TaskReport:
     status: AutomationStatus
-    # What Cara is asked to tell the user.
     prompt: str
-    # The task's result or the failure message, kept with the run.
     detail: str
 
 

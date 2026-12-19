@@ -9,8 +9,6 @@ _FRAMES_PER_SECOND = 100
 
 
 class WebRtcEchoCanceller(EchoCanceller):
-    """AEC3 with a linear echo estimate to protect a second, quieter talker."""
-
     def __init__(self, sample_rate: int, *, stream_delay_ms: int = 0) -> None:
         self._processor = AudioProcessor(
             sample_rate=sample_rate,
@@ -41,8 +39,6 @@ class WebRtcEchoCanceller(EchoCanceller):
         near, far = near[:complete], far[:complete]
         capture = np.frombuffer(near, dtype="<i2")
         render = np.frombuffer(far, dtype="<i2")
-        # Until the first matched playback, the microphone carries only room
-        # audio. Preserve it exactly, including before the first wake word.
         room_before_playback = b""
         if not self._heard_render:
             active = np.flatnonzero(render)
@@ -56,7 +52,6 @@ class WebRtcEchoCanceller(EchoCanceller):
         output = self._processor.process(capture, render)
         residual = self._linear_canceller.process(near, far)
         linear = np.frombuffer(residual, dtype="<i2")
-        # Both paths must represent the same instant during a crossfade.
         timeline = np.concatenate((self._linear_delay, linear))
         delayed = timeline[: linear.size]
         self._linear_delay = timeline[linear.size :].copy()
@@ -72,8 +67,6 @@ class WebRtcEchoCanceller(EchoCanceller):
         return room_before_playback + output.tobytes()
 
     def reference_moved(self) -> None:
-        # The linear filter learned the echo at the old delay. Until it has
-        # proven itself again, its residual is playback, not a second talker.
         self._double_talk.distrust()
 
     def reset(self) -> None:
@@ -98,8 +91,6 @@ _INDEPENDENT_OF_ECHO_CORRELATION = 0.4
 
 
 class _DoubleTalkProtection:
-    """Use linear subtraction when it has learned the room and independent sound remains."""
-
     def __init__(self) -> None:
         self._moments = np.zeros(4)
         self._verified = False
@@ -125,7 +116,6 @@ class _DoubleTalkProtection:
         observation = np.array(
             [near @ near, residual @ residual, echo @ echo, residual @ echo]
         )
-        # About 80 ms of evidence, independent of how the caller splits PCM.
         self._moments = (
             _EVIDENCE_KEPT_PER_FRAME * self._moments
             + (1 - _EVIDENCE_KEPT_PER_FRAME) * observation
@@ -133,8 +123,6 @@ class _DoubleTalkProtection:
         near_power, residual_power, echo_power, cross = self._moments
         audible = near_power > _AUDIBLE_RMS**2 * near.size
         if audible and residual_power < _CONVERGED_RESIDUAL_SHARE * near_power:
-            # Require sustained convergence (11 dB for 150 ms). A single
-            # quiet residual at a syllable boundary cannot establish a path.
             self._converged_frames += 1
             if self._converged_frames >= _CONVERGED_AFTER_FRAMES:
                 self._verified = True
@@ -147,12 +135,6 @@ class _DoubleTalkProtection:
             if self._silent_frames >= _UNVERIFIED_AFTER_SILENT_FRAMES:
                 self._verified = False
 
-        # A substantial residual that varies independently of the predicted
-        # echo is evidence of double talk. AEC3 alone can gate that voice.
-        # Substantial means well above what the filter leaves on its own: a
-        # converged filter still slips to 8 or 10 dB on reverberation, noise
-        # and loudspeaker distortion, and a threshold next to the convergence
-        # test would hand exactly that playback to the listener as a voice.
         double_talk = (
             self._verified
             and echo_power > _NOTICEABLE_ECHO_SHARE * near_power
@@ -168,8 +150,6 @@ class _DoubleTalkProtection:
 
 
 def _measured_processing_delay(processor: AudioProcessor, frame_samples: int) -> int:
-    # AEC3 framing and its internal resamplers add rate-dependent latency.
-    # Measure that digital path once, before it sees microphone audio.
     impulse = np.zeros(6 * frame_samples, dtype=np.int16)
     position = 2 * frame_samples
     impulse[position] = 8192

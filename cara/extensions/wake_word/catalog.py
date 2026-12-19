@@ -14,7 +14,6 @@ class WakeWord(StrEnum):
     HEY_JARVIS = "hey_jarvis"
     ALEXA = "alexa"
     HEY_MARVIN = "hey_marvin"
-    # Models in resources/, see the README there.
     HEY_CARA = "hey_cara"
     OK_JARVIS = "ok_jarvis"
     HEY_FRIDAY = "hey_friday"
@@ -23,12 +22,10 @@ class WakeWord(StrEnum):
 
     @property
     def phrase(self) -> str:
-        """What the user says to wake Cara."""
         return _PHRASES[self]
 
     @property
     def model(self) -> BuiltinWakeWord | CustomWakeWord:
-        """The detection model, built into wakewordkit or shipped with Cara."""
         builtin = _BUILTIN_MODELS.get(self)
         if builtin is not None:
             return builtin

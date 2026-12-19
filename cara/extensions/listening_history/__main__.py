@@ -1,11 +1,3 @@
-"""Sign Cara in to Spotify: ``python -m cara.extensions.listening_history login``.
-
-Cara reads the recently played tracks with this grant. It needs
-SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET and an HTTP loopback
-SPOTIFY_REDIRECT_URI such as http://127.0.0.1:8888/callback, registered in
-the Spotify developer dashboard, in the environment or a .env file.
-"""
-
 import argparse
 import asyncio
 import secrets

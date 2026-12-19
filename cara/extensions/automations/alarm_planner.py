@@ -17,8 +17,6 @@ from .store import AutomationStore
 
 
 class AlarmPlanner:
-    """Edit wake-up schedules and notify the scheduler after committing changes."""
-
     def __init__(
         self,
         automation_store: AutomationStore,
@@ -36,13 +34,6 @@ class AlarmPlanner:
         alarm_id: str | None = None,
         room_id: str | None = None,
     ) -> Alarm:
-        """Change when the user is woken on ``day``, leaving the schedules as they are.
-
-        ``plan`` ``None`` lets the alarm ring as its schedule says again.
-        Without ``alarm_id`` the change applies to the one alarm planned for
-        that day; ringing on a day without one sets a one-time alarm. Raises
-        ``ValueError`` when the change does not fit.
-        """
         now = datetime.now().astimezone()
         if plan is DayPlan.RING and rings_at is None:
             raise ValueError("Give the time to ring at that day")
@@ -85,11 +76,6 @@ class AlarmPlanner:
         wake_up: str | None = None,
         room_id: str | None = None,
     ) -> Alarm:
-        """Set an alarm that rings on ``days`` every week, or else once.
-
-        A one-time alarm rings on ``once_on``, or else the next time the clock
-        shows ``time_of_day``. Raises ``ValueError`` for a time that has passed.
-        """
         if days and once_on is not None:
             raise ValueError("Give either days or a date, not both")
         timezone = get_localzone_name()
@@ -118,11 +104,6 @@ class AlarmPlanner:
         enabled: bool | None = None,
         room_id: str | None = None,
     ) -> Alarm:
-        """Change an alarm for good; what is ``None`` or empty stays as it is.
-
-        ``days`` makes the alarm weekly and ``once_on`` makes it ring once.
-        Raises ``ValueError`` for an unknown alarm or a time that has passed.
-        """
         if days and once_on is not None:
             raise ValueError("Give either days or a date, not both")
         alarm = await self._alarm(alarm_id)
@@ -151,7 +132,6 @@ class AlarmPlanner:
         return changed
 
     async def alarm_overview(self, days_ahead: int) -> AlarmOverview:
-        """The alarms and when they ring over the next ``days_ahead`` days."""
         alarms = await self._automation_store.alarms()
         now = datetime.now().astimezone()
         upcoming = []
@@ -168,8 +148,6 @@ class AlarmPlanner:
         return alarm
 
     async def _alarms_planned_on(self, day: date, plan: DayPlan | None) -> list[Alarm]:
-        # Undoing a change concerns the alarms changed that day; any other
-        # change concerns the alarms that would ring or were changed that day.
         planned = []
         for alarm in await self._automation_store.alarms():
             schedule = alarm.schedule

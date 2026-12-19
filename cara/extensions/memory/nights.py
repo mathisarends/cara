@@ -7,10 +7,6 @@ def next_dream_at(
     last_attempt: datetime | None,
     now: datetime,
 ) -> datetime:
-    """When the next dream is due; a night missed since the last one is due now.
-
-    Without a previous dream or attempt, the next one waits for ``dreams_at``.
-    """
     previous = max(
         (moment for moment in (dreamed_until, last_attempt) if moment is not None),
         default=now,

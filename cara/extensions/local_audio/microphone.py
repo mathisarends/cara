@@ -13,11 +13,6 @@ _INPUT_OVERFLOW_ERRNOS = (-9988, -9983)
 
 
 class LocalMicrophone(AudioInput):
-    """A microphone of this host, captured continuously through PortAudio.
-
-    ``device_index`` is the PortAudio input device; None is the host's default.
-    """
-
     def __init__(
         self,
         device_index: int | None = None,

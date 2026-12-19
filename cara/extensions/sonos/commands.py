@@ -14,8 +14,6 @@ type _Operation = Callable[[SonosSpeaker], Awaitable[None]]
 
 
 class SonosCommands(Plugin):
-    """Control the music output even when speech uses a different speaker."""
-
     def __init__(
         self, audio_output: SwitchableOutput, rooms: Mapping[str, RoomSettings]
     ) -> None:
@@ -73,7 +71,6 @@ _VOLUME_STEP = 10
 
 async def _louder(speaker: SonosSpeaker) -> None:
     volume = await speaker.get_volume()
-    # Match the Sonos skill's cap for requests without an explicit level.
     if volume < _LOUDEST_WITHOUT_EXPLICIT_LEVEL:
         louder = min(volume + _VOLUME_STEP, _LOUDEST_WITHOUT_EXPLICIT_LEVEL)
         await speaker.set_volume(louder)

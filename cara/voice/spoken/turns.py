@@ -91,14 +91,11 @@ class _RequestOrigin:
 
 @dataclass(frozen=True, slots=True)
 class _Reply:
-    """What a reply to one transcript needs before its answer can play."""
-
     transcript: str
     speaker: SpeakerMatch | None
     request_origin: _RequestOrigin
     steering: bool
     acknowledgement: asyncio.Task[str | None] | None
-    # A tentative answer, when it was started before the end of the turn.
     answer: AsyncGenerator[StreamItem[None]] | None
     command: VoiceCommand | None = None
 
@@ -141,7 +138,6 @@ class SpokenTurns(VoiceBackend):
             synthesizer, self._events, self._audio, self._start_recording
         )
         self._turn: TurnRef | None = None
-        # What the active turn's response said aloud; None for announcements.
         self._timeline: SpeechTimeline | None = None
         self._input: asyncio.Queue[bytes] | None = None
         self._input_ended = False
@@ -150,7 +146,6 @@ class SpokenTurns(VoiceBackend):
         self._room_id: str | None = None
         self._last_request_origin: _RequestOrigin | None = None
         self._follow_up = True
-        # What Cara said before the user's next turn, which it likely answers.
         self._previous_reply: str | None = None
         self._closed = False
 
@@ -199,7 +194,6 @@ class SpokenTurns(VoiceBackend):
         turn = TurnRef(uuid4())
         self._turn = turn
         self._input = None
-        # An announcement is read out as given; the thread never sees it.
         timeline = None if verbatim else self._start_timeline()
         origin = VoiceOrigin(room_id) if room_id is not None else None
         token = VOICE_ORIGIN.set(origin)
@@ -212,7 +206,6 @@ class SpokenTurns(VoiceBackend):
     async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
         microphone = self._input
         if self._turn == turn and microphone is not None:
-            # The recognizer may finish while the uploader is waiting.
             with contextlib.suppress(asyncio.QueueShutDown):
                 await microphone.put(frame.pcm)
 
@@ -233,7 +226,6 @@ class SpokenTurns(VoiceBackend):
             self._events.put_nowait(models.ConversationStarted())
 
     def _listen(self, *, barge_in: bool = False) -> TurnRef:
-        # The user is still speaking, so the speech connection can reopen unnoticed.
         self._synthesizer.warm_up()
         turn = TurnRef(uuid4())
         microphone: asyncio.Queue[bytes] = asyncio.Queue(maxsize=16)
@@ -304,8 +296,6 @@ class SpokenTurns(VoiceBackend):
 
             early_reply = _EarlyReply(prepare_early, self._discard)
         try:
-            # Interruptions steer the running turn. In particular, "Stopp" during
-            # Cara's reply must not unexpectedly stop music in the room.
             transcriber = self._transcriber
             if not barge_in and self._commands_for is not None:
                 try:
@@ -313,7 +303,6 @@ class SpokenTurns(VoiceBackend):
                     if self._command_recognition is not None and commands.phrases:
                         transcriber = self._command_recognition(commands, transcriber)
                 except Exception:
-                    # A provider failed before any action or audio consumption.
                     logger.exception("Could not prepare voice commands")
                     commands = CommandCatalog()
             transcript = await self._transcribe(
@@ -400,12 +389,6 @@ class SpokenTurns(VoiceBackend):
         *,
         speculate: bool,
     ) -> _Reply:
-        """Identify the speaker and prepare the acknowledgement and tentative answer.
-
-        Confirmation releases a tentative answer for playback and tool use.
-        Preparation can begin before the user finishes and be discarded if they
-        keep speaking.
-        """
         speaker = await self._identify(turn, sample)
         name = speaker.name if speaker is not None else None
         request_origin = _RequestOrigin(self._room_id, name)
@@ -413,7 +396,6 @@ class SpokenTurns(VoiceBackend):
             return _Reply(
                 transcript, speaker, request_origin, False, None, None, command
             )
-        # A withdrawn tentative answer may have ended the turn the user spoke over.
         steering = (
             barge_in
             and self._last_request_origin == request_origin
@@ -427,7 +409,6 @@ class SpokenTurns(VoiceBackend):
         reply = _Reply(
             transcript, speaker, request_origin, steering, acknowledgement, None
         )
-        # A correction steers the running turn, which cannot be taken back.
         if not speculate or steering:
             return reply
         try:
@@ -435,7 +416,6 @@ class SpokenTurns(VoiceBackend):
         except BaseException:
             if acknowledgement is not None:
                 acknowledgement.cancel()
-            # Cancelled once the tentative turn had begun, so it must not stay.
             if self._live_thread.state is ThreadState.RUNNING:
                 await self._live_thread.withdraw()
             raise
@@ -459,8 +439,6 @@ class SpokenTurns(VoiceBackend):
                 async with asyncio.timeout(_COMMAND_TIMEOUT_SECONDS):
                     await command.execute()
             except Exception:
-                # A timeout can follow a successful write. Never replay a skip
-                # or a volume change through the agent after attempting it.
                 logger.exception("Voice command failed: %s", command.summary)
                 summary = f"Could not confirm execution of {command.summary}."
                 failed = True
@@ -526,7 +504,6 @@ class SpokenTurns(VoiceBackend):
     async def _respond(
         self, turn: TurnRef, prompt: str, timeline: SpeechTimeline | None
     ) -> None:
-        """Answer ``prompt`` in the thread, or without a timeline read it out as is."""
         with self._voice_turn_span(turn, RecordingRole.ASSISTANT) as turn_span:
             try:
                 started = asyncio.get_running_loop().time()
@@ -648,7 +625,6 @@ class SpokenTurns(VoiceBackend):
     ) -> None:
         record_acknowledgement(turn_span, outcome, text, elapsed_ms(started))
         if outcome is AcknowledgementOutcome.SPOKEN and text:
-            # The answer's next step learns what the user already heard.
             self._live_thread.acknowledged(text)
 
     async def _text_deltas(
@@ -723,7 +699,6 @@ class SpokenTurns(VoiceBackend):
             await self._end_conversation("interrupted")
         elif timeline is not None:
             reply = timeline.reply(turn.id)
-            # The user spoke over Cara, so only what played reached them.
             self._previous_reply = reply.heard
             notice = await self._notice_interruption(reply)
             if notice is not None:
@@ -753,8 +728,6 @@ class SpokenTurns(VoiceBackend):
 
 
 class _EarlyReply:
-    """The reply prepared for a likely transcript while the user may go on speaking."""
-
     def __init__(
         self,
         prepare: Callable[[str], Coroutine[None, None, _Reply]],
@@ -771,7 +744,6 @@ class _EarlyReply:
         self._preparation = asyncio.create_task(self._prepare(transcript))
 
     async def take(self, transcript: str) -> _Reply | None:
-        """The reply prepared for ``transcript``; None when there is none for it."""
         preparation = self._preparation
         if preparation is None or self._transcript != transcript:
             await self.withdraw()
@@ -781,14 +753,12 @@ class _EarlyReply:
         return await preparation
 
     async def withdraw(self) -> None:
-        """Drop the prepared reply, finished or not."""
         preparation = self._preparation
         self._preparation = None
         self._transcript = None
         if preparation is None:
             return
         preparation.cancel()
-        # Unlike awaiting the task, this never mistakes our own cancellation for its.
         await asyncio.wait((preparation,))
         if preparation.cancelled():
             return
@@ -815,7 +785,6 @@ async def _microphone_frames(
             return
         if sample is not None:
             sample.extend(frame)
-            # Keep recent audio so a long wake/follow-up pause cannot fill the sample.
             del sample[:-_SPEAKER_SAMPLE_BYTES]
         if recording is not None:
             recording.add_audio(frame)

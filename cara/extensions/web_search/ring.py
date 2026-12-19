@@ -26,7 +26,6 @@ class SearchResult(BaseModel):
 
 class SearchRing:
     def __init__(self, http_client: httpx2.AsyncClient) -> None:
-        # Best results first. Firecrawl comes last because its keyless quota is the scarcest.
         best_providers_first: tuple[tuple[SearchProvider, _Search], ...] = (
             (SearchProvider.EXA, providers.Exa(http_client=http_client)),
             (SearchProvider.KEENABLE, providers.Keenable(http_client=http_client)),

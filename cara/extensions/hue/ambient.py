@@ -69,21 +69,6 @@ class AmbientLighting:
             await self._state.close()
             await self._hue_bridge.close()
 
-    def _intensity(self, now: float) -> float:
-        if self._activity == Activity.SPEAKING and self._speech_level is not None:
-            target = self._speech_level()
-        elif self._activity == Activity.THINKING:
-            target = 0.42 + 0.33 * cos(tau * (now - self._phase_start) / 3.6)
-        elif self._activity == Activity.LISTENING:
-            target = 0.4
-        else:
-            target = 0.0
-        elapsed = now - self._last_sample
-        self._last_sample = now
-        smoothing = 0.055 if target > self._level else 0.20
-        self._level += (target - self._level) * (1 - exp(-elapsed / smoothing))
-        return self._level
-
     async def _run(self) -> None:
         while True:
             self._changed.clear()
@@ -135,8 +120,6 @@ class AmbientLighting:
     async def _dim_least_recently_adjusted(self, targets: set[UUID]) -> None:
         now = monotonic()
         level = self._intensity(now)
-        # Serve the least recently adjusted lamp first, sampling the current
-        # envelope for each write. There is no queue of obsolete brightnesses.
         commands = []
         for light_id in targets:
             lamp = self._state.light(light_id)
@@ -157,7 +140,6 @@ class AmbientLighting:
         if commands:
             _, light_id, brightness = min(commands)
             await self._state.dim(light_id, brightness, 0.28)
-            # Even events arriving from our own writes cannot exceed this budget.
             await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
     async def _wait(self, seconds: float) -> None:
@@ -184,7 +166,6 @@ class AmbientLighting:
     async def _stream(
         self, area: m.EntertainmentConfiguration, channels: dict[int, UUID]
     ) -> None:
-        # Restoration may have yielded to a switch, a new turn or a disconnect.
         if self._state.stream_area(self._state.targets(self._rules)) != (
             area,
             channels,
@@ -193,8 +174,6 @@ class AmbientLighting:
         releases = self._state.area_releases(area.id)
         streamed_area = self._hue_bridge.entertainment.by_id(area.id)
         stream = streamed_area.stream(rate=_FRAME_RATE)
-        # A dropped UDP handshake must not hold subsequent lifecycle events
-        # through all the DTLS retransmissions.
         async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
             await stream.open()
         palette = {}
@@ -226,7 +205,6 @@ class AmbientLighting:
             rendering.cancel()
             await asyncio.gather(rendering, return_exceptions=True)
             try:
-                # Put the latest user settings on the wire before releasing the area.
                 baseline = self._palette(channels)
                 if (
                     self._state.ready
@@ -238,6 +216,21 @@ class AmbientLighting:
                     await asyncio.sleep(2 / _FRAME_RATE)
             finally:
                 await stream.close()
+
+    def _intensity(self, now: float) -> float:
+        if self._activity == Activity.SPEAKING and self._speech_level is not None:
+            target = self._speech_level()
+        elif self._activity == Activity.THINKING:
+            target = 0.42 + 0.33 * cos(tau * (now - self._phase_start) / 3.6)
+        elif self._activity == Activity.LISTENING:
+            target = 0.4
+        else:
+            target = 0.0
+        elapsed = now - self._last_sample
+        self._last_sample = now
+        smoothing = 0.055 if target > self._level else 0.20
+        self._level += (target - self._level) * (1 - exp(-elapsed / smoothing))
+        return self._level
 
 
 def _brightness(base: float, level: float) -> float:

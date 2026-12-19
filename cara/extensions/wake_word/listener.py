@@ -16,12 +16,6 @@ logger = logging.getLogger(__name__)
 
 
 class WakeWordListener:
-    """Detects the wake word on one microphone.
-
-    It follows ``switchable_wake_word``: when the settings change, the next
-    frame goes to a detector for the new wake word.
-    """
-
     def __init__(
         self,
         buffered_audio_input: BufferedAudioInput,
@@ -110,9 +104,5 @@ class WakeWordListener:
         return True
 
     def _audio_chunks_lasting(self, seconds: float) -> int:
-        # Chunks, not seconds: wall-clock time can balloon relative to audio
-        # content when something else stalls the event loop (e.g. a blocking
-        # HTTP call), which would let a cooldown measured in wall-clock time
-        # expire early and let the same utterance's tail re-trigger.
         chunk_seconds = self._buffered_audio_input.chunk_seconds
         return max(1, math.ceil(seconds / chunk_seconds))

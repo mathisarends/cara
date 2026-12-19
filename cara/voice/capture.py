@@ -12,11 +12,6 @@ _PRE_ROLL_SECONDS = 0.16
 
 
 class CaptureController:
-    """Streams the capturing turn's microphone audio to the backend.
-
-    The output stays ducked while the user speaks.
-    """
-
     def __init__(
         self,
         backend: VoiceBackend,
@@ -52,8 +47,6 @@ class CaptureController:
             max_echo_confidence=self._max_echo_confidence,
             end_after=end_after,
         )
-        # A follow-up turn opens the microphone before anyone speaks: keep the
-        # music up until the user does.
         user_speaking = asyncio.Event()
         if not follow_up:
             user_speaking.set()

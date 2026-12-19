@@ -12,12 +12,6 @@ from .runs import run_updates, steer_running_turn
 
 
 class RunningTurn:
-    """One session run and its observation, which lasts as long as the run.
-
-    The run is observed even while nobody listens, so its approvals stay
-    answered and the session never drops a listener that fell behind.
-    """
-
     def __init__(self, session: Session, prompt: UserMessage) -> None:
         self._session = session
         self._run: RunStream[None] | None = None
@@ -33,13 +27,11 @@ class RunningTurn:
         return self._observation.done()
 
     async def admitted(self) -> None:
-        """Wait until the session accepted the prompt, raising what rejected it."""
         await self._admitted.wait()
         if self._run is None and self._failure is not None:
             raise self._failure
 
     async def events(self) -> AsyncGenerator[StreamItem[None]]:
-        """Yield what the run did since it began or was last corrected."""
         queue = self._events
         while True:
             try:
@@ -51,15 +43,12 @@ class RunningTurn:
             raise self._failure
 
     def hold(self) -> None:
-        """Ask the session to wait at its next step boundary."""
         if self.ended or self._hold is not None:
             return
-        # Started eagerly, so the request is in line before a later resume.
         loop = asyncio.get_running_loop()
         self._hold = asyncio.eager_task_factory(loop, self._session.pause())
 
     async def steer(self, correction: UserMessage) -> bool:
-        """Give the held run the correction; False when the run already ended."""
         await self._admitted.wait()
         run = self._run
         if run is None or run.done():
@@ -67,14 +56,12 @@ class RunningTurn:
         correction_id = await steer_running_turn(self._session, run, correction)
         if correction_id is None:
             return False
-        # Playback of the earlier steps was interrupted. Only the revised ones count.
         self._events = asyncio.Queue()
         self._correction_id = correction_id
         await self._release()
         return True
 
     async def stop(self) -> None:
-        """Cancel the run and end its observation."""
         try:
             await self._admitted.wait()
             await self._release()

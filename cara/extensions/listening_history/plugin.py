@@ -26,8 +26,6 @@ _DEFAULT_PROFILE_DAYS = 30
 
 
 class ListeningHistory(Plugin):
-    """Keep the conversation's Spotify archive open and refresh it while Cara runs."""
-
     def __init__(
         self, listening_store: ListeningStore, settings: ListeningSettings
     ) -> None:
@@ -40,7 +38,6 @@ class ListeningHistory(Plugin):
         poll_interval = self._settings.spotify_poll_interval
         if poll_interval is None:
             return
-        # Fetching plays needs the "spotify" extra; the archive works without it.
         from .listening import ListeningRecorder
 
         recorder = ListeningRecorder(self._listening_store, poll_interval)
@@ -50,8 +47,6 @@ class ListeningHistory(Plugin):
 
 
 class ListeningTools(Plugin):
-    """Let Cara look up and summarize the archived plays."""
-
     _listening_store = needs(ListeningStore)
 
     def instructions(self) -> str:
@@ -97,7 +92,6 @@ def _parse_time(value: str | None) -> datetime | None:
         moment = datetime.fromisoformat(value)
     except ValueError as error:
         raise ToolError(f"{value!r} is not an ISO 8601 date and time") from error
-    # A naive time is the device's local time.
     return moment.astimezone()
 
 

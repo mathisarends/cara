@@ -17,13 +17,6 @@ _BEARER = "Bearer "
 
 
 class NodeHub:
-    """Accepts the connections of Cara's nodes and hands each to its link.
-
-    Every node listed in the settings has a link from the start. A node
-    connects to ``/nodes/<name>`` with its token as bearer authorization; an
-    unknown name or a wrong token is turned away before a WebSocket opens.
-    """
-
     def __init__(self, settings: NodeSettings) -> None:
         self._settings = settings
         self._links = {node_id: NodeLink(node_id) for node_id in settings.tokens}
@@ -52,14 +45,12 @@ class NodeHub:
 
     @property
     def port(self) -> int:
-        """The port the hub listens on, which the system picks for port 0."""
         if self._server is None:
             return self._settings.port
         listening_socket = self._server.sockets[0]
         return listening_socket.getsockname()[1]
 
     def link(self, node_id: str) -> NodeLink:
-        """The link of the node called ``node_id``. Raises ``KeyError`` if unlisted."""
         return self._links[node_id]
 
     def _authorize(
