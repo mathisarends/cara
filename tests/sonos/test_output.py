@@ -18,23 +18,30 @@ from cara.extensions.sonos import SonosSettings, SonosSpeaker
 from cara.extensions.sonos import speaker as sonos_speaker
 
 _SAMPLE_RATE = 16_000
+_QUARTER_SECOND_BYTES = _SAMPLE_RATE * 2 // 4
 _HEADER = streaming_wav_header(_SAMPLE_RATE, 1, 2)
 
 
 class FakeAudioClipStream:
     def __init__(self, status: ClipStatus = ClipStatus.DONE) -> None:
         self.written = bytearray()
+        self._grown = asyncio.Condition()
         self.ended = False
         self.aborted = False
         self.closed = False
         self.fetched = True
-        # Set once Sonos requests the stream and starts playing it.
         self.requested = asyncio.Event()
         self.finished = asyncio.Event()
         self.status = status
 
     async def write(self, data: bytes) -> None:
-        self.written.extend(data)
+        async with self._grown:
+            self.written.extend(data)
+            self._grown.notify_all()
+
+    async def wait_until_written(self, size: int) -> None:
+        async with self._grown:
+            await self._grown.wait_for(lambda: len(self.written) >= size)
 
     async def end(self) -> None:
         self.ended = True
@@ -158,8 +165,7 @@ def test_start_opens_a_streaming_clip_and_writes_a_wav_header() -> None:
                 clip_type=ClipType.CUSTOM,
                 led_behavior=ClipLEDBehavior.WHITE_LED_QUICK_BREATHING,
             ),
-            # 0.25s of head start at 16 kHz mono 16-bit
-            "prebuffer_bytes": 8_000,
+            "prebuffer_bytes": _QUARTER_SECOND_BYTES,
         }
     ]
     assert bytes(client.stream.written) == _HEADER
@@ -180,14 +186,19 @@ def test_play_chunk_reaches_the_speaker_before_the_response_finishes() -> None:
 
 
 def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
+    spoken_bytes = len(_HEADER) + 4
+    more_than_one_silence_fill = 2 * _QUARTER_SECOND_BYTES
+
     async def run() -> FakeAudioClipStream:
         client = FakeSonosClient()
         output = _output(client)
         await output.start(sample_rate=_SAMPLE_RATE, channels=1)
         await output.play_chunk(b"\x01\x00\x02\x00")
         client.stream.requested.set()
-        # Sonos cuts off a clip whose stream stalls, as while the answer is written.
-        await asyncio.sleep(0.5)
+        async with asyncio.timeout(3):
+            await client.stream.wait_until_written(
+                spoken_bytes + more_than_one_silence_fill
+            )
         await output.play_chunk(b"\x03\x00")
         return client.stream
 
@@ -197,8 +208,6 @@ def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
     assert pcm[:4] == b"\x01\x00\x02\x00"
     assert pcm[-2:] == b"\x03\x00"
     assert pcm[4:-2] == bytes(len(pcm) - 6)
-    # At least the half second of the pause stands between the two.
-    assert len(pcm) >= _SAMPLE_RATE
 
 
 def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:

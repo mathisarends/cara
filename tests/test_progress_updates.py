@@ -49,7 +49,6 @@ def test_a_quiet_turn_is_nudged_once_until_the_user_hears_progress(tmp_path):
     opening, after_slow_tool, after_progress = model.requests
     assert not _nudges(opening)
     assert len(_nudges(after_slow_tool)) == 1
-    # The status sentence resets the silence, and the nudge never joins history.
     assert not _nudges(after_progress)
 
 

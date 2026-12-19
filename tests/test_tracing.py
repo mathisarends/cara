@@ -96,7 +96,6 @@ def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
     turns: list[backend.TurnRef] = []
 
     async def run() -> None:
-        # Cara's voice loop runs in a hook of the runtime scope, as here.
         conversation = _Conversation(converse, turns)
         async with asyncio.timeout(_TIMEOUT_SECONDS), Scope() as scope:
             await scope.install([tracing.runtime_tracer(), conversation], strict=True)
@@ -135,7 +134,6 @@ class _Conversation(Plugin):
         turns: list[backend.TurnRef],
     ) -> None:
         super().__init__()
-        # Passed in, since harnessed activates its own instance from these arguments.
         self._converse = converse
         self._turns = turns
 

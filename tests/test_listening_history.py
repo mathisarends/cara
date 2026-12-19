@@ -37,7 +37,6 @@ def test_listening_profile_ranks_artists_and_sources_and_splits_by_time():
 
     assert profile.plays == 3
     assert profile.top_artists == (Count("Tycho", 2), Count("Bonobo", 1))
-    # A source Spotify does not name is left out.
     assert profile.top_sources == (Count("playlist Deep Focus", 2),)
     assert set(profile.plays_by_time) == {
         Count("evening (18-22)", 2),

@@ -1,9 +1,11 @@
 import asyncio
 from uuid import UUID
 
+import pytest
 from doubles import CHUNK, RecordingAudioOutput, settle
 
 from cara.audio import AudioFormat
+from cara.voice import playback
 from cara.voice.playback import (
     PlaybackController,
     PlaybackFinished,
@@ -11,6 +13,8 @@ from cara.voice.playback import (
     PlaybackStarted,
 )
 from cara.voice.spoken import BackendAudioEnd, BackendAudioFrame, TurnRef
+
+_CHUNK_SECONDS = len(CHUNK) / 2 / 24_000
 
 
 class _FailingOutput(RecordingAudioOutput):
@@ -52,8 +56,9 @@ def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() ->
     long_turn, short_turn = TurnRef(UUID(int=20)), TurnRef(UUID(int=21))
 
     async def run() -> None:
-        # CHUNK holds about 53 ms of audio at 24 kHz.
-        controller, signals = _controller(output, prebuffer_seconds=0.1)
+        controller, signals = _controller(
+            output, prebuffer_seconds=1.5 * _CHUNK_SECONDS
+        )
         await controller.select(long_turn)
         await controller.accept(BackendAudioFrame(long_turn, CHUNK))
         await settle()
@@ -73,19 +78,21 @@ def test_holds_speech_back_until_the_prebuffer_is_full_or_the_response_ends() ->
     asyncio.run(run())
 
 
-def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering() -> None:
+def test_buffers_again_after_the_output_ran_dry_instead_of_stuttering(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
     output = RecordingAudioOutput()
     turn = TurnRef(UUID(int=22))
 
     async def run() -> None:
-        controller, _ = _controller(output, prebuffer_seconds=0.1)
+        controller, _ = _controller(output, prebuffer_seconds=1.5 * _CHUNK_SECONDS)
         await controller.select(turn)
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await settle()
         assert len(output.chunks) == 2
-        # The released 106 ms play out before synthesis delivers more.
-        await asyncio.sleep(0.15)
+        clock.now += 3 * _CHUNK_SECONDS
         await controller.accept(BackendAudioFrame(turn, CHUNK))
         await settle()
         assert len(output.chunks) == 2
@@ -164,7 +171,11 @@ def test_interrupt_clears_the_output_and_drops_later_audio() -> None:
     assert output.clear_calls == 1
 
 
-def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> None:
+def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
+
     class BufferedSpeaker(RecordingAudioOutput):
         def __init__(self) -> None:
             super().__init__()
@@ -179,7 +190,6 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
         read_level = controller.observe_speech()
         turn = TurnRef(UUID(int=17))
         await controller.select(turn)
-        # A network speaker accepts this entire packet before fetching the clip.
         loud = (12000).to_bytes(2, "little") * 4800
         await controller.accept(BackendAudioFrame(turn, loud + bytes(len(loud))))
         await settle()
@@ -188,7 +198,7 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
         await settle()
         assert read_level(turn.id) == 1
         assert read_level(UUID(int=18)) == 0
-        await asyncio.sleep(0.23)
+        clock.now += 0.23
         assert read_level(turn.id) == 0
         await controller.accept(BackendAudioFrame(turn, loud))
         await controller.interrupt()
@@ -197,7 +207,11 @@ def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio() -> 
     asyncio.run(run())
 
 
-def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None:
+def test_interrupt_reports_how_much_of_the_response_the_speaker_played(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
+
     class BufferedSpeaker(RecordingAudioOutput):
         def __init__(self) -> None:
             super().__init__()
@@ -211,11 +225,11 @@ def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None
         controller, _ = _controller(speaker)
         turn = TurnRef(UUID(int=19))
         await controller.select(turn)
-        # A whole second reaches a network speaker before it starts playing.
         await controller.accept(BackendAudioFrame(turn, bytes(48_000)))
         await settle()
         speaker.fetched.set()
-        await asyncio.sleep(0.2)
+        await settle()
+        clock.now += 0.2
         played_while_playing = await controller.interrupt()
         speaker.fetched = asyncio.Event()
         second = TurnRef(UUID(int=20))
@@ -226,5 +240,5 @@ def test_interrupt_reports_how_much_of_the_response_the_speaker_played() -> None
         return played_while_playing, played_before_playout
 
     played_while_playing, played_before_playout = asyncio.run(run())
-    assert 0.15 < played_while_playing < 0.5
+    assert played_while_playing == pytest.approx(0.2)
     assert played_before_playout == 0

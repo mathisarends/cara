@@ -72,7 +72,6 @@ class _Harness:
             audio_input=BufferedAudioInput(self.microphone),
             audio_output=self.output,
             scope=self.scope.plugin_scope,
-            # These tests follow the turn flow; playback buffering is tested apart.
             speech_prebuffer_seconds=0.0,
         )
         self._run: asyncio.Task[None] | None = None
@@ -169,7 +168,6 @@ def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> 
 
             assert harness.output.start_formats == []
             assert harness.backend.commands == []
-            # The session is free again for the next request.
             await harness.activate(sequence=1)
             assert len(harness.backend.start_requests) == 2
 
@@ -223,13 +221,12 @@ def test_a_prompted_turn_waits_until_the_backend_is_free() -> None:
             await harness.respond(turn)
             harness.backend.emit_audio(BackendAudioEnd(turn))
             await settle()
-            # Like the real backend, which listens for a follow-up by now.
-            harness.backend.busy = True
+            harness.backend.listens_for_follow_up = True
             harness.backend.emit(TurnCompleted(turn))
             await settle()
             assert harness.backend.assistant_prompts == []
 
-            harness.backend.busy = False
+            harness.backend.listens_for_follow_up = False
             harness.backend.emit(ConversationEnded("inactivity"))
             await settle()
             assert harness.backend.assistant_prompts == ["Remind them of the tea."]

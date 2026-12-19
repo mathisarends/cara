@@ -33,8 +33,6 @@ from cara.voice.lifecycle import (
     reason="opt-in Windows speech synthesis and model download",
 )
 def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
-    # Enrollment and playback use different sentences. All three voices say
-    # the exact same test sentences, so the words cannot distinguish them.
     script = Path(__file__).with_name("synthesize.ps1")
     subprocess.run(
         ["powershell", "-NoProfile", "-File", str(script), str(tmp_path)],

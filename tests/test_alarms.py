@@ -131,7 +131,6 @@ def _today():
 
 
 def _make_due(tmp_path, automation_id):
-    # A ring that fell due a minute ago, as if the clock had just reached it.
     due_at = (
         datetime.now().astimezone() - timedelta(minutes=1)
     )  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.

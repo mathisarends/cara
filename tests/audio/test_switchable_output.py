@@ -60,7 +60,6 @@ def test_a_speaker_that_fails_to_connect_keeps_the_selection():
             sonos.connect_error = None
             await switchable_output.select("sonos")
             assert switchable_output.selected.name == "sonos"
-        # Only the connection that succeeded is released at shutdown.
         assert sonos.disconnect_calls == 1
 
     asyncio.run(run())

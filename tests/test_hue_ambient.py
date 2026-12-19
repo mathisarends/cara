@@ -6,7 +6,7 @@ from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import httpx2
 import pytest
-from doubles import RecordingAudioOutput
+from doubles import RecordingAudioOutput, settle
 from harnessed.kernel import Scope
 from hueify.entertainment.dtls import DtlsPskConnection
 
@@ -21,6 +21,8 @@ from cara.voice.lifecycle import (
 )
 from cara.voice.playback import PlaybackController
 from cara.voice.spoken import BackendAudioFrame, TurnRef
+
+_MORE_EVENTS_THAN_A_WATCH_BUFFERS = 300
 
 
 class _Events(httpx2.AsyncByteStream):
@@ -127,7 +129,6 @@ class _Bridge:
         monkeypatch.setattr(DtlsPskConnection, "connect", connect)
 
     def send(self, packet):
-        # Decode the actual HueStream v2 RGB datagram produced by Hueify.
         assert packet[:9] == b"HueStream"
         assert packet[16:52].decode() == self.area_id
         self.frames.append(
@@ -140,9 +141,12 @@ class _Bridge:
     def close(self):
         pass
 
+    def change_unnoticed(self, index, **fields):
+        self.lights[index].update(fields)
+
     def change(self, index, **fields):
+        self.change_unnoticed(index, **fields)
         lamp = self.lights[index]
-        lamp.update(fields)
         payload = [{"data": [{"id": lamp["id"], "type": "light", **fields}]}]
         self.events.messages.put_nowait(f"data: {json.dumps(payload)}\n\n".encode())
 
@@ -206,7 +210,6 @@ def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
             ]
             assert sorted(bridge.reads) == [
                 "entertainment",
-                # Once for the area's channels and once more when the stream opens.
                 "entertainment_configuration",
                 "entertainment_configuration",
                 "light",
@@ -242,11 +245,16 @@ def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
                 for path, body in bridge.writes
             )
             bridge.change(0, on={"on": False})
-            await asyncio.sleep(0.03)
+            await settle()
             previous = len(bridge.writes)
             await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
-            await asyncio.sleep(0.2)
+            await settle()
             assert len(bridge.writes) == previous
+            bridge.change(1, on={"on": True})
+            await _until(lambda: len(bridge.writes) > previous)
+            assert {path for path, _ in bridge.writes[previous:]} == {
+                "light/" + bridge.lights[1]["id"]
+            }
 
     asyncio.run(run())
 
@@ -319,9 +327,8 @@ def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeypatch):
             await scope.dispatch(AssistantTurnStarted(turn))
             await _until(lambda: bridge.writes)
             bridge.events.messages.put_nowait(None)
-            await asyncio.sleep(0.05)
-            # A change made with the stream disconnected never arrives as an event.
-            bridge.lights[0]["dimming"] = {"brightness": 18}
+            await settle()
+            bridge.change_unnoticed(0, dimming={"brightness": 18})
             await scope.dispatch(VoiceTurnInterrupted(turn))
             await _until(lambda: bridge.reads.count("entertainment") == 2)
         assert bridge.lights[0]["dimming"]["brightness"] == 18
@@ -339,8 +346,7 @@ def test_a_burst_of_events_does_not_freeze_the_light_settings(tmp_path, monkeypa
             await scope.dispatch(SessionStarted())
             await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
             await _until(lambda: bridge.frames)
-            # More than one watch buffers, so Cara has to start over.
-            for brightness in range(300):
+            for brightness in range(_MORE_EVENTS_THAN_A_WATCH_BUFFERS):
                 bridge.change(0, dimming={"brightness": brightness % 100})
             await _until(lambda: bridge.reads.count("light") == 2)
             bridge.change(0, dimming={"brightness": 10})

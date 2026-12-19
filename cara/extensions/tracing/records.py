@@ -1,8 +1,9 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Any, Self
+from typing import Self
 
 from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.util.types import AttributeValue
 from pydantic import BaseModel, ConfigDict, Field
 
 from cara.voice import (
@@ -113,7 +114,8 @@ class ModelCallRecord(BaseModel):
         return cls.model_validate(
             {
                 **attributes,
-                **_timing(span),
+                "started_at": _started_at(span),
+                "duration_ms": _duration_ms(span),
                 "status": span.status.status_code.name,
                 "messages": messages,
                 "response": responses[0] if responses else None,
@@ -140,7 +142,13 @@ class ToolCallRecord(BaseModel):
 
     @classmethod
     def from_span(cls, span: ReadableSpan) -> Self:
-        return cls.model_validate({**_attributes(span), **_timing(span)})
+        return cls.model_validate(
+            {
+                **_attributes(span),
+                "started_at": _started_at(span),
+                "duration_ms": _duration_ms(span),
+            }
+        )
 
 
 class AgentTurnRecord(BaseModel):
@@ -174,7 +182,8 @@ class AgentTurnRecord(BaseModel):
         return cls.model_validate(
             {
                 **attributes,
-                **_timing(turn),
+                "started_at": _started_at(turn),
+                "duration_ms": _duration_ms(turn),
                 "usage": usage,
                 "model_calls": model_calls,
                 "tool_calls": tool_calls,
@@ -245,11 +254,16 @@ class VoiceTurnRecord(BaseModel):
         cls, turn: ReadableSpan, acknowledgement: ReadableSpan | None
     ) -> Self:
         """Assemble the turn from its span and that of its acknowledgement, if any."""
-        acknowledged: Mapping[str, Any] = {}
+        acknowledged: Mapping[str, AttributeValue] = {}
         if acknowledgement is not None:
             acknowledged = _attributes(acknowledgement)
         return cls.model_validate(
-            {**acknowledged, **_attributes(turn), **_timing(turn)}
+            {
+                **acknowledged,
+                **_attributes(turn),
+                "started_at": _started_at(turn),
+                "duration_ms": _duration_ms(turn),
+            }
         )
 
 
@@ -290,7 +304,7 @@ class TraceRecord(BaseModel):
             voice = VoiceTurnRecord.from_spans(voice_turn, acknowledgement)
         return cls(
             trace_id=format(trace_id, "032x"),
-            started_at=_moment(_start_time(ordered[0])),
+            started_at=_started_at(ordered[0]),
             voice=voice,
             agent_turns=tuple(agent_turns),
         )
@@ -305,15 +319,19 @@ class _ToolSchema(BaseModel):
     name: str
 
 
-def _attributes(span: ReadableSpan) -> Mapping[str, Any]:
+def _attributes(span: ReadableSpan) -> Mapping[str, AttributeValue]:
     return span.attributes or {}
 
 
-def _timing(span: ReadableSpan) -> dict[str, Any]:
-    duration_ms = None
-    if span.start_time is not None and span.end_time is not None:
-        duration_ms = (span.end_time - span.start_time) // _NANOSECONDS_PER_MILLISECOND
-    return {"started_at": _moment(_start_time(span)), "duration_ms": duration_ms}
+def _started_at(span: ReadableSpan) -> datetime:
+    seconds = _start_time(span) / _NANOSECONDS_PER_SECOND
+    return datetime.fromtimestamp(seconds).astimezone()
+
+
+def _duration_ms(span: ReadableSpan) -> int | None:
+    if span.start_time is None or span.end_time is None:
+        return None
+    return (span.end_time - span.start_time) // _NANOSECONDS_PER_MILLISECOND
 
 
 def _inside_turn(
@@ -326,14 +344,14 @@ def _inside_turn(
     ]
 
 
-def _offered_tools(attributes: Mapping[str, Any]) -> list[str]:
+def _offered_tools(attributes: Mapping[str, AttributeValue]) -> list[str]:
     # llm.tools.<index>.tool.json_schema
     keys = [key for key in attributes if key.startswith(_TOOLS_PREFIX)]
     keys.sort(key=_tool_index)
     names = []
     for key in keys:
         try:
-            schema = _ToolSchema.model_validate_json(attributes[key])
+            schema = _ToolSchema.model_validate_json(str(attributes[key]))
         except ValueError:
             # A schema longer than the content limit arrives cut off.
             continue
@@ -348,8 +366,3 @@ def _tool_index(key: str) -> int:
 
 def _start_time(span: ReadableSpan) -> int:
     return span.start_time or 0
-
-
-def _moment(nanoseconds: int) -> datetime:
-    seconds = nanoseconds / _NANOSECONDS_PER_SECOND
-    return datetime.fromtimestamp(seconds).astimezone()

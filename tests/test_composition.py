@@ -45,19 +45,17 @@ def test_channel_and_session_plugins(
         f"heartbeat:\n  schedule: {heartbeat_schedule}\n", encoding="utf-8"
     )
 
-    # Capture the conversation agent separately from the channel plugins
-    # at assembly time so the test needs neither microphones nor network access.
-    agents: list[Agent] = []
+    conversation_agents: list[Agent] = []
 
     def record_agent(**kwargs):
         agent = Agent(**kwargs)
-        agents.append(agent)
+        conversation_agents.append(agent)
         return agent
 
     monkeypatch.setattr(conversations, "Agent", record_agent)
     host = build_host(root)
     host_plugins = {type(plugin).__name__ for plugin in host}
-    (agent,) = agents
+    (agent,) = conversation_agents
     session_plugins = {plugin.name for plugin in agent.describe().plugins}
     assert {channel_plugin, "Conversations", "Automations"} <= host_plugins
     assert {

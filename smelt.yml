@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.26.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.27.0/smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
@@ -7,12 +7,9 @@
 #   idioms/prefer-callable-instance: advice that does not match how Cara is written.
 # - typing/prefer-unquoted-annotations: needs a future annotations import as long
 #   as Cara supports Python 3.13.
-# - layout/forbidden-comment and layout/forbidden-docstring (style.comments and
-#   style.docstrings): Cara keeps comments that explain why and docstrings that
-#   say what a class is for.
 # - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
 #   Cara has no project exception or model base class.
-# - frameworks/forbidden-settings-default: Cara has no BaseSettings subclasses.
+# - pydantic/forbidden-settings-default: Cara has no BaseSettings subclasses.
 # - FastAPI and Dishka rules: Cara uses neither framework.
 # - Layer, third-party and test-mirror rules: extensions have no inner layers,
 #   and tests are grouped by topic rather than mirroring the source tree.
@@ -128,6 +125,16 @@ style:
   dataclass_options: [frozen, slots]
   str_enum_values: explicit
   type_dispatch: {style: match}
+  comments: forbid
+  docstrings: forbid
+  module_docstrings: forbid
+
+# The tests carry no prose. The package still has to move its own into names,
+# types and tests; then this exemption goes.
+overrides:
+  cara:
+    match: cara
+    style: {comments: allow, docstrings: allow, module_docstrings: allow}
 
 tests:
   layout: none
@@ -197,11 +204,14 @@ rules:
   typing/prefer-inline-type-parameters: warning
   typing/literal-duplicates-enum: hint
   typing/implicit-keyword-contract: warning
+  typing/untyped-dict-return: warning
+  typing/untyped-dict-field: warning
   # complexity
   complexity/excess-module-imports: hint
   complexity/excess-private-definitions: hint
   complexity/excess-attribute-depth: hint
   complexity/inline-call-argument: warning
+  complexity/forbidden-generator-unpacking: warning
   complexity/excess-positional-parameters: warning
   complexity/duplicate-function: warning
   complexity/forbidden-nested-conditional: hint
@@ -220,15 +230,17 @@ rules:
   idioms/loop-invariant-collection: hint
   idioms/redundant-getattr: warning
   idioms/conditional-dict-unpacking: warning
-  # frameworks
-  frameworks/prefer-secret-type: warning
-  frameworks/prefer-pydantic-model: hint
+  # pydantic
+  pydantic/prefer-secret-type: warning
+  pydantic/prefer-model: hint
   # tests
   tests/private-access: error
   tests/excess-patches: {severity: warning, max: 3}
   tests/string-patch-target: error
   tests/vacuous-assertion: warning
   tests/unbounded-wait: warning
+  tests/real-time-wait: warning
+  tests/elapsed-time-assertion: warning
   tests/independent-case-loop: hint
   tests/missing-await-assertion: warning
   tests/nondeterministic-data: warning

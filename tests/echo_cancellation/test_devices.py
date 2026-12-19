@@ -49,9 +49,7 @@ def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> No
     asyncio.run(run())
 
 
-class _CleanedWhereCaptured(StreamingAudioInput, EchoPresence):
-    """A microphone that cancels the echo of the speaker next to it itself."""
-
+class _SelfCancellingMicrophone(StreamingAudioInput, EchoPresence):
     @property
     def echo_confidence(self) -> float:
         return 0.0
@@ -59,7 +57,7 @@ class _CleanedWhereCaptured(StreamingAudioInput, EchoPresence):
 
 def test_only_microphones_that_did_not_cancel_their_own_echo_are_filtered() -> None:
     plain = StreamingAudioInput()
-    cleaned = _CleanedWhereCaptured()
+    cleaned = _SelfCancellingMicrophone()
     microphones = {"desk": plain, "node": cleaned}
     devices = Devices(microphones, RecordingAudioOutput())
     cancellation = EchoCancellation(EchoCancellationSettings())
@@ -150,11 +148,11 @@ def test_large_tts_burst_keeps_audible_samples_in_history(monkeypatch, clock) ->
         -16384, 16384, 6 * _SAMPLE_RATE, dtype="<i2"
     )
     checked = []
+    listener_delay_seconds = 0.75
 
     async def advance(seconds: float) -> None:
         clock.now += seconds
-        # A listener hears the stream 750 ms after the acoustic clock started.
-        index = int((clock.now - 0.75) * _SAMPLE_RATE)
+        index = int((clock.now - listener_delay_seconds) * _SAMPLE_RATE)
         if index >= 0:
             assert reference.read(index, 160) == data[index : index + 160].tobytes()
             checked.append(index)

@@ -1,5 +1,3 @@
-"""A node and Cara's hub over a real WebSocket on this machine."""
-
 import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
@@ -34,9 +32,12 @@ class _HalfEcho(EchoPresence):
 
 
 class _StuckSpeaker(RecordingAudioOutput):
-    """A speaker that accepts audio and never finishes playing it."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.finishing = asyncio.Event()
 
     async def finish_response(self) -> None:
+        self.finishing.set()
         await asyncio.Event().wait()
 
 
@@ -144,7 +145,8 @@ def test_an_interruption_stops_the_speech_on_the_node():
 
 
 def test_speech_fails_when_the_node_goes_away_before_it_has_played():
-    devices = NodeDevices(speaker=_StuckSpeaker())
+    node_speaker = _StuckSpeaker()
+    devices = NodeDevices(speaker=node_speaker)
 
     async def run() -> None:
         async with _hub() as hub, _speaker(hub) as speaker:
@@ -153,7 +155,8 @@ def test_speech_fails_when_the_node_goes_away_before_it_has_played():
                 await speaker.start(sample_rate=24_000, channels=1)
                 await speaker.play_chunk(b"speech")
                 finishing = asyncio.create_task(speaker.finish_response())
-                await asyncio.sleep(0.05)
+                async with asyncio.timeout(_WAIT_SECONDS):
+                    await node_speaker.finishing.wait()
             await _until(lambda: not link.is_connected)
 
             with pytest.raises(NodeOfflineError):

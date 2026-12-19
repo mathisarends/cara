@@ -58,8 +58,6 @@ def test_a_clock_change_neither_shifts_nor_repeats_a_dream(tmp_path, monkeypatch
 
 
 class _NotesWhenItDreams(Dreamer):
-    """Note when Cara dreams without consolidating anything."""
-
     def __init__(self, nights: int) -> None:
         self.dreamed_at: list[datetime] = []
         self.finished = asyncio.Event()

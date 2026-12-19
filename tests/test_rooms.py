@@ -146,7 +146,6 @@ def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
                 assert office.chunks == [CHUNK]
                 backend.emit(TurnCompleted(announced))
                 await settle()
-                # The output-only announcement does not move the kitchen microphone.
                 activations.activate(ListenActivation(microphone="kitchen_mic"))
                 await settle()
                 assert outputs.selected.name == "kitchen"

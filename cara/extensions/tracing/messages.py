@@ -2,16 +2,15 @@ import json
 from collections.abc import Mapping
 from typing import Annotated, Any
 
+from opentelemetry.util.types import AttributeValue
 from pydantic import (
     AliasPath,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
-    SerializerFunctionWrapHandler,
     TypeAdapter,
     field_validator,
-    model_serializer,
 )
 
 
@@ -29,17 +28,17 @@ def _parse_json_text(value: Any) -> Any:
 type JsonText = Annotated[Any, BeforeValidator(_parse_json_text)]
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class ContentPart(BaseModel):
     """Text, or an image whose data stays in Phoenix."""
 
     model_config = ConfigDict(frozen=True)
 
     type: str
-    text: str | None = None
-
-    @model_serializer(mode="wrap")
-    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        return _without_none(handler(self))
+    text: str | None = Field(default=None, exclude_if=_is_none)
 
 
 class RequestedToolCall(BaseModel):
@@ -58,18 +57,20 @@ class LoggedMessage(BaseModel):
     """A message as the model saw it, with the tool calls it carries.
 
     A message holds either plain ``content`` or a list of ``parts``, such as
-    text beside an image.
+    text beside an image. The log leaves out what a message does not have.
     """
 
     model_config = ConfigDict(frozen=True)
 
     role: str
-    content: str | None = None
+    content: str | None = Field(default=None, exclude_if=_is_none)
     parts: tuple[ContentPart, ...] | None = Field(
-        default=None, validation_alias="contents"
+        default=None, validation_alias="contents", exclude_if=_is_none
     )
-    tool_calls: tuple[RequestedToolCall, ...] | None = None
-    tool_call_id: str | None = None
+    tool_calls: tuple[RequestedToolCall, ...] | None = Field(
+        default=None, exclude_if=_is_none
+    )
+    tool_call_id: str | None = Field(default=None, exclude_if=_is_none)
 
     @field_validator("parts", mode="before")
     @classmethod
@@ -85,13 +86,9 @@ class LoggedMessage(BaseModel):
             return _unwrapped(value, "tool_call")
         return value
 
-    @model_serializer(mode="wrap")
-    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        return _without_none(handler(self))
-
 
 def messages_from_attributes(
-    attributes: Mapping[str, Any], prefix: str
+    attributes: Mapping[str, AttributeValue], prefix: str
 ) -> tuple[LoggedMessage, ...]:
     """Rebuild the messages that OpenInference flattened into numbered attributes.
 
@@ -121,7 +118,3 @@ def _unwrapped(numbered: dict[str, Any], wrapper: str) -> list[Any]:
     """The entries of a numbered mapping in order, each taken out of its wrapper."""
     indices = sorted(numbered, key=int)
     return [numbered[index].get(wrapper, {}) for index in indices]
-
-
-def _without_none(fields: dict[str, Any]) -> dict[str, Any]:
-    return {name: value for name, value in fields.items() if value is not None}

@@ -50,7 +50,6 @@ def test_local_speaker_plays_volume_adjusted_pcm_and_releases_the_device(
             await speaker.start(sample_rate=16_000, channels=1)
             await speaker.play_chunk(struct.pack("<2h", 100, -100))
             await speaker.stop()
-            # Stopping keeps the device for the next playback.
             assert not backend.terminated
 
     asyncio.run(run())

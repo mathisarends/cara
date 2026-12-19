@@ -54,17 +54,16 @@ def test_speech_strategy_does_not_sustain_speech_across_missed_frames() -> None:
 
 
 def test_speech_strategy_never_interrupts_on_the_assistants_own_voice() -> None:
-    # Loud, and speech by every measure the detector has - but it is the
-    # assistant's own playback leaking through an imperfect canceller.
-    frames = [_frame(sequence, echo_confidence=0.8) for sequence in (1, 2, 3, 4)]
+    leaked_playback = [
+        _frame(sequence, echo_confidence=0.8) for sequence in (1, 2, 3, 4)
+    ]
 
-    assert _signals(_AlwaysSpeech(), frames) == []
+    assert _signals(_AlwaysSpeech(), leaked_playback) == []
 
 
 def test_speech_strategy_interrupts_once_the_room_is_no_longer_just_playback() -> None:
     frames = [
         _frame(1, echo_confidence=0.8),
-        # The user speaks up, so the playback no longer explains the window.
         _frame(2, echo_confidence=0.2),
         _frame(3, echo_confidence=0.2),
     ]

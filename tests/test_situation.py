@@ -29,7 +29,6 @@ def test_the_model_sees_each_situation_change_once_across_conversations(tmp_path
     assert _reports(first.requests[0]) == opening
     assert _reports(first.requests[1]) == opening
     assert _reports(returning.requests[0]) == [*opening, "Die Musik ist pausiert."]
-    # Reports join the history without a model request of their own.
     assert len(first.requests) == 2
     assert len(returning.requests) == 1
 
@@ -39,7 +38,6 @@ def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
     model = ScriptedModel([reply("Gestern war Donnerstag.")])
     clock = Clock(situation)
 
-    # The clock reports first although it is mounted after the situation.
     _run(model, tmp_path, situation, "Welcher Tag war gestern?", clock=clock)
 
     today = (

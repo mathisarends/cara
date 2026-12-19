@@ -5,6 +5,19 @@ import numpy as np
 import pytest
 
 
+class _ManualClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock() -> _ManualClock:
+    return _ManualClock()
+
+
 @pytest.fixture
 def pcm() -> Callable[..., bytes]:
     def encode(*samples: int) -> bytes:
@@ -15,5 +28,4 @@ def pcm() -> Callable[..., bytes]:
 
 @pytest.fixture
 def example_skills() -> Path:
-    """The skills a new workspace copies into ``~/.cara/skills``."""
     return Path(__file__).parents[1] / "examples" / "skills"
