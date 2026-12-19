@@ -13,65 +13,36 @@ logger = logging.getLogger(__name__)
 _INT16_PEAK = 32_768.0
 _SILENCE_DBFS = -120.0
 _EPSILON = 1e-12
-# A held lock that still explains this much of the microphone needs no
-# second opinion, even while a second talker blurs the direct path.
 _TRUSTED_LOCK_CORRELATION = 0.5
-# A match elsewhere has to beat the held lock by this much before it is
-# examined: speech resembles its own neighbouring syllables.
 _CHALLENGE_MARGIN = 0.15
-# How far the direct path has to stand out of the whitened correlation.
-# Playback in a room measures 6 to 20 here. Another voice usually stays
-# below, which is why a single window never moves a lock on its own.
-_DIRECT_PATH_SHARPNESS = 6.0
-# The band in which a small loudspeaker and a voice both carry energy.
+_MIN_DIRECT_PATH_SHARPNESS = 6.0
 _DIRECT_PATH_BAND_HZ = (200.0, 3_800.0)
-# The lock still counts as confirmed while the held delay is this strong
-# relative to the strongest arrival, so two comparable reflections cannot
-# take turns moving the reference.
-_HELD_PATH_SHARE = 0.7
-# Clock drift below this is left to the adaptive filter.
-_SAME_PATH_SECONDS = 0.002
-# Sightings older than this many windows describe a different moment.
-_SIGHTING_WINDOWS = 4
-# A lock earns trust by being found again. One that never is, within this
-# time, was another sound that happened to resemble the playback.
+_HELD_PATH_MIN_PEAK_SHARE = 0.7
+_SAME_PATH_TOLERANCE_SECONDS = 0.002
+_SIGHTING_EXPIRES_AFTER_WINDOWS = 4
 _PROVEN_AFTER_CONFIRMATIONS = 3
 _PROBATION_SECONDS = 1.0
 
 
 @dataclass(frozen=True, slots=True)
 class _DirectPath:
-    """Where the loudspeaker's direct sound arrives in the reference."""
-
     start: int
     held: bool
 
 
 @dataclass(frozen=True, slots=True)
 class _Sighting:
-    """A direct path one window found, not yet believed."""
-
     captured_samples: int
     offset: int
 
 
 @dataclass(frozen=True, slots=True)
 class _Support:
-    """What earlier windows say about a direct path this window found."""
-
     repeated: bool
     independent: bool
 
 
 class ReferenceAligner(EchoPresence):
-    """Finds which known playback samples are present in microphone audio.
-
-    The delay between the reference and the microphone belongs to the room
-    and the output device, not to a window of audio. It is measured once per
-    playback and then held; it only moves when the direct path itself turns
-    up somewhere else, as after a stalled or buffering output.
-    """
-
     def __init__(
         self,
         reference: PlaybackReference,
@@ -106,7 +77,9 @@ class ReferenceAligner(EchoPresence):
         self._interval_samples = round(interval_seconds * sample_rate)
         self._tracking_samples = round(tracking_seconds * sample_rate)
         self._filter_headroom_samples = round(filter_headroom_seconds * sample_rate)
-        self._same_path_samples = max(1, round(_SAME_PATH_SECONDS * sample_rate))
+        self._same_path_samples = max(
+            1, round(_SAME_PATH_TOLERANCE_SECONDS * sample_rate)
+        )
         self._probation_measurements = max(
             1, round(_PROBATION_SECONDS / interval_seconds)
         )
@@ -122,31 +95,16 @@ class ReferenceAligner(EchoPresence):
 
     @property
     def shifts(self) -> int:
-        """How often an established lock moved or turned out to be wrong.
-
-        What a filter learned against the reference before such a shift no
-        longer describes the echo.
-        """
         return self._shifts
 
     @property
     def echo_confidence(self) -> float:
-        """How much of the recent microphone audio is our own playback, in 0..1.
-
-        The normalized correlation peak between the microphone window and the
-        reference where the playback is known to be. Near 1 the window is
-        almost purely echo; the more unrelated sound the room adds, the
-        further it falls. Before the playback has been located it stays at 0
-        until two windows in a row find the same direct path, because one
-        window of speech resembles some syllable of the playback too easily.
-        """
         return self._echo_confidence
 
     def reset(self) -> None:
         self._reset_for(-1)
 
     def residual_echo_confidence(self, cleaned: bytes) -> float:
-        """Check whether audible sound after cancellation still matches playback."""
         if self._next_reference_sample is None:
             return self._echo_confidence
         self._residual_history = np.concatenate(
@@ -155,8 +113,6 @@ class ReferenceAligner(EchoPresence):
         if _level_dbfs(self._residual_history) < self._min_level_dbfs:
             return self._echo_confidence
 
-        # AEC introduces a short processing delay and later room reflections
-        # can survive it. Search around the acoustic match for that leakage.
         width = self._residual_history.size
         radius = self._tracking_samples
         start = self._next_reference_sample - self._lead_samples - width - radius
@@ -226,15 +182,14 @@ class ReferenceAligner(EchoPresence):
         first_sample = snapshot.first_sample
         from_the_start = first_sample == 0
         if from_the_start:
-            # The loudspeaker was silent before the playback began. Saying so
-            # lets a window that is still half silence find its place.
-            reference = np.concatenate((np.zeros(self._window_samples), reference))
+            silence_before_playback = np.zeros(self._window_samples)
+            reference = np.concatenate((silence_before_playback, reference))
             first_sample = -self._window_samples
 
         predicted = self._next_reference_sample
         if predicted is None:
             return self._acquire(reference, first_sample, from_the_start)
-        return self._follow(reference, first_sample, predicted)
+        return self._hold_or_move(reference, first_sample, predicted)
 
     def _acquire(
         self, reference: np.ndarray, first_sample: int, from_the_start: bool
@@ -251,9 +206,6 @@ class ReferenceAligner(EchoPresence):
         if direct is None:
             return None
         support = self._support(direct.start)
-        # The first sound after the playback started is the playback: there
-        # is little else in so short a history to mistake it for. Later on,
-        # a talking user resembles some syllable of it often enough.
         opening = from_the_start and direct.start < self._window_samples
         if not opening and not support.independent:
             if support.repeated:
@@ -263,15 +215,9 @@ class ReferenceAligner(EchoPresence):
         logger.info("AEC reference acquired (correlation=%.2f)", correlation)
         return self._lock(direct.start, reference.size, first_sample)
 
-    def _follow(
+    def _hold_or_move(
         self, reference: np.ndarray, first_sample: int, predicted: int
     ) -> int | None:
-        """Hold the lock, or move it once the playback provably went elsewhere.
-
-        Re-deriving the delay from every window moves the reference by a
-        pitch period whenever a neighbouring peak happens to win, and no
-        adaptive filter converges on a reference that keeps moving.
-        """
         held_start = predicted - self._near_history.size - self._lead_samples
         self._echo_confidence = self._tracked_correlation(
             reference, first_sample, held_start
@@ -293,8 +239,6 @@ class ReferenceAligner(EchoPresence):
         self, reference: np.ndarray, first_sample: int, nearby: _DirectPath | None
     ) -> int | None:
         if nearby is not None:
-            # A stalled output or a drifting clock shifted the playback a
-            # little. Follow it so the filter keeps its taps.
             return self._move(nearby.start, reference.size, first_sample)
         if self._echo_confidence >= _TRUSTED_LOCK_CORRELATION:
             return None
@@ -315,7 +259,6 @@ class ReferenceAligner(EchoPresence):
         return self._move(elsewhere.start, reference.size, first_sample)
 
     def _doubt(self) -> None:
-        """Give up a lock that was never found again after it was taken."""
         if self._confirmations >= _PROVEN_AFTER_CONFIRMATIONS:
             return
         self._unconfirmed += 1
@@ -336,11 +279,6 @@ class ReferenceAligner(EchoPresence):
         return self._lock(direct_start, reference_size, first_sample)
 
     def _lock(self, direct_start: int, reference_size: int, first_sample: int) -> int:
-        # Put the direct path inside the adaptive filter's causal tail. The
-        # reference therefore leads the microphone echo slightly. A local
-        # output can have less latency than the requested headroom, and
-        # leading beyond the latest render sample would feed zeros into the
-        # adaptive filter at the end of every capture chunk.
         last_start = first_sample + reference_size - self._near_history.size
         measured = min(direct_start + self._filter_headroom_samples, last_start)
         self._lead_samples = measured - direct_start
@@ -350,13 +288,11 @@ class ReferenceAligner(EchoPresence):
         return measured
 
     def _support(self, direct_start: int) -> _Support:
-        """Compare a direct path with what earlier windows found, then note it.
-
-        Two windows that overlap share the syllable that fooled the first
-        one. Only a window with entirely new audio is a second witness.
-        """
         offset = direct_start + self._near_history.size - self._captured_samples
-        horizon = self._captured_samples - _SIGHTING_WINDOWS * self._window_samples
+        horizon = (
+            self._captured_samples
+            - _SIGHTING_EXPIRES_AFTER_WINDOWS * self._window_samples
+        )
         agreeing = [
             sighting
             for sighting in self._sightings
@@ -380,7 +316,6 @@ class ReferenceAligner(EchoPresence):
     def _tracked_correlation(
         self, reference: np.ndarray, first_sample: int, held_start: int
     ) -> float:
-        """How much of the microphone the playback explains where the lock holds."""
         lower = max(held_start - self._tracking_samples, first_sample)
         upper = min(
             held_start + self._tracking_samples + self._near_history.size,
@@ -402,14 +337,6 @@ class ReferenceAligner(EchoPresence):
         radius: int,
         held_start: int | None,
     ) -> _DirectPath | None:
-        """Find the loudspeaker's direct sound near ``center``, if it is there.
-
-        Plain correlation peaks wherever voiced speech repeats: on room
-        reflections as readily as on the direct sound, and on another voice
-        with a similar pitch. Whitening the spectrum first leaves the phase,
-        and only a real acoustic path delays every frequency by the same
-        amount. Its strongest arrival is the direct sound.
-        """
         size = self._near_history.size
         lower = max(center - radius, first_sample)
         upper = min(center + radius + size, first_sample + reference.size)
@@ -433,12 +360,11 @@ class ReferenceAligner(EchoPresence):
             return None
         whitened = np.zeros_like(cross)
         whitened[band] = cross[band] / magnitude[band]
-        # Only these lags compare the whole window with the reference.
         arrivals = np.abs(np.fft.irfft(whitened, fft_size))[:lags]
         floor = float(np.sqrt(np.mean(np.square(arrivals))))
         lag = int(np.argmax(arrivals))
         peak = float(arrivals[lag])
-        if peak < _DIRECT_PATH_SHARPNESS * floor:
+        if peak < _MIN_DIRECT_PATH_SHARPNESS * floor:
             return None
         if held_start is None:
             return _DirectPath(lower + lag, held=False)
@@ -448,7 +374,10 @@ class ReferenceAligner(EchoPresence):
             + self._same_path_samples
             + 1
         ]
-        held = around.size > 0 and float(np.max(around)) >= _HELD_PATH_SHARE * peak
+        held = (
+            around.size > 0
+            and float(np.max(around)) >= _HELD_PATH_MIN_PEAK_SHARE * peak
+        )
         return _DirectPath(lower + lag, held=held)
 
 
@@ -463,8 +392,6 @@ def _locate(
     if decimation == 1 or near.size < 2 * decimation:
         lag, correlation = _best_match(reference, near)
         return first_sample + lag, correlation
-    # Average before decimation so odd-sample delays survive the coarse search.
-    # Refine at the capture rate to avoid shifting the adaptive filter's taps.
     coarse_lag, _ = _best_match(
         _downsample(reference, decimation), _downsample(near, decimation)
     )
@@ -486,8 +413,6 @@ def _best_match(reference: np.ndarray, near: np.ndarray) -> tuple[int, float]:
     size = 1 << (reference.size + near.size - 1).bit_length()
     spectrum = np.fft.rfft(reference, size) * np.conj(np.fft.rfft(near, size))
     correlation = np.fft.irfft(spectrum, size)[:positions]
-    # Remove each candidate window's DC and ignore flat windows. A long
-    # silent section otherwise amplifies FFT round-off into a false lock.
     energy = (
         _sliding_sum(reference**2, near.size)
         - _sliding_sum(reference, near.size) ** 2 / near.size

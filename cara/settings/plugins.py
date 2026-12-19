@@ -25,11 +25,6 @@ _POLL_INTERVAL_SECONDS = 2.0
 
 
 class SettingsGuard(Plugin):
-    """Check every change the file tools make to cara.yml and apply it live.
-
-    ``workspace`` must be the root that the file tools resolve paths against.
-    """
-
     def __init__(self, settings_file: SettingsFile, workspace: Path) -> None:
         super().__init__()
         self._settings_file = settings_file
@@ -55,8 +50,6 @@ class SettingsGuard(Plugin):
 
 
 class SettingsReload(Plugin):
-    """Apply changes to cara.yml made outside Cara, such as in an editor."""
-
     def __init__(self, settings_file: SettingsFile) -> None:
         super().__init__()
         self._settings_file = settings_file

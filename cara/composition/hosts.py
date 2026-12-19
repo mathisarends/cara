@@ -40,7 +40,6 @@ from .plugins import present_plugins
 
 
 def create_host() -> list[Plugin]:
-    """Cara as she runs at home: listening, speaking and working in the background."""
     root = Path.home() / ".cara"
     settings = load_settings(root / "cara.yml")
     workspace = build_workspace(root, settings)
@@ -61,11 +60,8 @@ def create_host() -> list[Plugin]:
         workspace.model, workspace.threads, workspace.skill_files
     )
 
-    # The host runs as long as Cara does: her conversations, devices, voice
-    # and background jobs. Sessions share the resources they need.
     plugins: list[Plugin | None] = [
         conversations,
-        # Nodes join once the hub listens; their devices exist from the start.
         NodeServer(devices.node_hub) if settings.nodes.tokens else None,
         Devices(microphones, devices.output),
         EchoCancellation(echo_settings),
@@ -85,7 +81,6 @@ def create_host() -> list[Plugin]:
             command_rules=devices.command_rules,
         ),
         WakeWordActivation(devices.wake_word),
-        # Applies changes to cara.yml made outside Cara, such as in an editor.
         SettingsReload(devices.settings_file),
         _barge_in(settings.audio.barge_in),
         *automations.host_plugins,
@@ -98,25 +93,17 @@ def create_host() -> list[Plugin]:
             root / "skill-review" / "positions.json",
         ),
         ListeningHistory(workspace.listening_store, _listening_settings(settings)),
-        # Voice turns and functions marked as traced outside the sessions.
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
     ]
     return present_plugins(plugins)
 
 
 def create_chat_host(options: ChatOptions) -> list[Plugin]:
-    """Cara with her tools and prompts, talking in the terminal instead of aloud.
-
-    Reminders, routines and background tasks run as at home. The heartbeat,
-    the nightly dream, the skill review and the Spotify archive do not.
-    """
     root = options.home
     settings = load_settings(root / "cara.yml")
     llms = settings.llms
     if options.model is not None:
         llms = LlmSettings(default=options.model, models=llms.models)
-    # Every chat turn is traced, in a Phoenix project apart from the voice
-    # turns, as long as the "tracing" extra is installed.
     tracing = TracingSettings(
         endpoint=settings.tracing.endpoint,
         project=f"{settings.tracing.project}-chat",
@@ -135,12 +122,10 @@ def create_chat_host(options: ChatOptions) -> list[Plugin]:
     text_chat = TextChat(
         terminal, request_path=root / "last-request.md", wait=options.wait
     )
-    # The archive copied into the chat, without fetching new plays from Spotify.
     listening_settings = ListeningSettings(spotify_poll_minutes=None)
     plugins: list[Plugin | None] = [
         conversations,
         _acknowledgements(chat_settings, workspace.model),
-        # Due reminders and finished background tasks start turns in the chat.
         *automations.host_plugins,
         workspace.camera_recording,
         ListeningHistory(workspace.listening_store, listening_settings),
@@ -168,7 +153,6 @@ def _acknowledgements(
 def _deepgram(settings: CaraSettings) -> Deepgram:
     deepgram = settings.deepgram
     turn_taking = settings.turn_taking
-    # With OpenAI recognizing speech, Deepgram only speaks.
     stt_model = deepgram.stt_model if settings.openai_transcription is None else None
     return Deepgram(
         stt_model=stt_model,
@@ -188,7 +172,6 @@ def _speech_recognition(settings: CaraSettings) -> Plugin:
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:
-    # Recognizing who speaks needs speakers enrolled with the speakers CLI.
     if not (speakers / DATABASE_FILENAME).is_file():
         return None
     require_extra(Extra.SPEAKERS, "speaker identification")
@@ -203,7 +186,6 @@ def _voice_recordings(settings: CaraSettings) -> VoiceRecordings | None:
 
 
 def _hue_activity(rules_path: Path) -> Plugin | None:
-    # Homes without Hue lights leave out the "hue" extra.
     if not installed(Extra.HUE):
         return None
     from cara.extensions.hue import HueActivity
@@ -212,7 +194,6 @@ def _hue_activity(rules_path: Path) -> Plugin | None:
 
 
 def _listening_settings(settings: CaraSettings) -> ListeningSettings:
-    # Without the "spotify" extra Cara keeps the archive but fetches no new plays.
     if installed(Extra.SPOTIFY):
         return settings.listening_history
     return ListeningSettings(spotify_poll_minutes=None)

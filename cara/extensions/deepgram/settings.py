@@ -21,16 +21,11 @@ class DeepgramSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # The Flux model that recognizes what the user says.
     stt_model: str = Field(default="flux-general-multi", min_length=1)
-    # The languages the user speaks, as ISO 639-1 codes. They steer the
-    # multilingual model toward them; None lets it detect the language freely.
     stt_languages: Annotated[tuple[_LanguageCode, ...], Field(min_length=1)] | None = (
         None
     )
-    # Names and phrases to favor during speech recognition.
     stt_keyterms: tuple[_Keyterm, ...] = ()
-    # The Aura or Flux voice Cara speaks with. Pick one in her reply language.
     tts_model: str = Field(default="aura-2-viktoria-de", min_length=1)
 
     @model_validator(mode="after")

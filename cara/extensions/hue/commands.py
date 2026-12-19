@@ -19,8 +19,6 @@ _REFRESH_SECONDS = 60
 
 
 class HueCommands(Plugin):
-    """Keep bridge discovery off the speech path, including scene name changes."""
-
     def __init__(self, rooms: Mapping[str, RoomSettings]) -> None:
         super().__init__()
         self._rooms = rooms
@@ -63,7 +61,6 @@ class HueCommands(Plugin):
             try:
                 await self._discover(hue_bridge)
             except Exception:
-                # Disconnects and invalid bridge responses must not stop voice.
                 self._targets = {}
                 self._scenes = {}
                 logger.exception("Could not refresh Hue voice commands")
@@ -110,7 +107,6 @@ def _scene(event: CollectCommands, scene: Scene, room_id: str, name: str) -> Non
 def _scene_hint(
     event: CollectCommands, templates: tuple[str, ...], name: str, command: VoiceCommand
 ) -> str | None:
-    # Use the first unqualified template for recognition in this room.
     hint = next((p for p in templates if "{room}" not in p), None)
     if hint is None:
         return None
@@ -125,7 +121,6 @@ def _scene_hint(
 def _scene_variant(
     prefix: str, spelling: str, command: VoiceCommand, transcript: str
 ) -> VoiceCommand | None:
-    # Allow spelling variations only in the scene name, never in the request.
     if not transcript.startswith(prefix):
         return None
     heard = "".join(transcript.removeprefix(prefix).split())

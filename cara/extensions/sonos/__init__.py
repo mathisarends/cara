@@ -15,7 +15,6 @@ def __getattr__(name: str) -> object:
 
         return SonosCommands
 
-    # The speaker needs the "sonos" extra; cara.yml loads its settings without it.
     if name == "SonosSpeaker":
         from .speaker import SonosSpeaker
 

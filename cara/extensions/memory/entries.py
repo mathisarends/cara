@@ -5,8 +5,6 @@ from harnessed.tools import ToolError
 
 from .workspace import WorkspaceFile
 
-# The prompt carries these files in every request, so each has a budget. A
-# full file needs entries removed or merged before another fits.
 CHARACTER_LIMITS = {
     WorkspaceFile.TOOLS: 4_000,
     WorkspaceFile.USER: 2_500,
@@ -15,7 +13,6 @@ CHARACTER_LIMITS = {
 _MAX_ENTRY_LENGTH = 300
 _MARKERS = ("(said)", "(inferred)")
 _BULLET = "- "
-# Zero-width and direction-changing characters can hide text from the user.
 _INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 _INJECTION = re.compile(
     r"\b(ignore|disregard|forget)\b.{0,20}\b(previous|prior|above|earlier)\b"
@@ -27,27 +24,17 @@ _INJECTION = re.compile(
 
 @dataclass(frozen=True, slots=True)
 class EntryChange:
-    # The entry replaced or removed, or ``None`` for an added one.
     before: str | None
-    # The entry added or patched in, or ``None`` for a removed one.
     after: str | None
 
 
 class MemoryEntries:
-    """The entries of one memory file, each one marked line within a budget.
-
-    Lines that are blank or start with ``#`` are layout, not entries, and are
-    kept as they are. A change raises ``ToolError`` and leaves the entries
-    unchanged when it breaks a rule.
-    """
-
     def __init__(self, file: WorkspaceFile, text: str) -> None:
         self._file = file
         self._limit = CHARACTER_LIMITS[file]
         self._lines = text.splitlines()
 
     def add(self, entry: str) -> EntryChange | None:
-        """Append an entry; ``None`` when the file already holds it."""
         line = _entry_line(entry)
         key = comparable_entry(line)
         if any(comparable_entry(existing) == key for existing in self._entries()):
@@ -58,7 +45,6 @@ class MemoryEntries:
         return EntryChange(None, line)
 
     def patch(self, old_text: str, new_text: str) -> EntryChange:
-        """Replace ``old_text`` within the one entry that contains it."""
         index = self._index_of(old_text)
         before = self._lines[index]
         line = _entry_line(before.replace(old_text, new_text, 1))
@@ -70,7 +56,6 @@ class MemoryEntries:
         return EntryChange(before, line)
 
     def remove(self, old_text: str) -> EntryChange:
-        """Remove the one entry that contains ``old_text``."""
         index = self._index_of(old_text)
         before = self._lines.pop(index)
         return EntryChange(before, None)
@@ -109,7 +94,6 @@ class MemoryEntries:
 
 
 def comparable_entry(line: str) -> str:
-    """An entry reduced to what tells it apart: no bullet, no case."""
     return line.strip().removeprefix(_BULLET).strip().casefold()
 
 

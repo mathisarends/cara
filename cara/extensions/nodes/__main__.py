@@ -1,11 +1,3 @@
-"""Run this device as one of Cara's nodes: its microphone and speaker join her.
-
-    CARA_NODE_TOKEN=... uv run python -m cara.extensions.nodes ws://cara:8765 --name buero
-
-The name and the token are the ones listed under ``nodes.tokens`` in Cara's
-``cara.yml``. The node keeps reconnecting until it is stopped.
-"""
-
 import argparse
 import asyncio
 import contextlib
@@ -59,8 +51,6 @@ async def _run(arguments: argparse.Namespace, token: str) -> None:
     microphone = LocalMicrophone(arguments.input_device)
     output_settings = LocalOutputSettings(device_index=arguments.output_device)
     async with LocalSpeaker(output_settings) as speaker:
-        # Only this device hears its own speaker, so the echo is cancelled
-        # here before the audio leaves for Cara.
         echo_cancellation = EchoCancellation(EchoCancellationSettings())
         local_devices = AudioDevices(microphone, speaker)
         cancelled = echo_cancellation(local_devices)

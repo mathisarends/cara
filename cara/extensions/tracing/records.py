@@ -40,8 +40,6 @@ from .attributes import (
 )
 from .messages import JsonText, LoggedMessage, messages_from_attributes
 
-# Records read span attributes by their exported names and are written with
-# their own field names.
 _FROM_ATTRIBUTES = ConfigDict(frozen=True, validate_by_alias=True)
 
 
@@ -96,7 +94,6 @@ class ModelCallRecord(BaseModel):
     duration_ms: int | None
     status: str
     messages: tuple[LoggedMessage, ...]
-    # Older messages left out because the span ran out of attributes.
     messages_omitted: int = Field(
         default=0, validation_alias="harnessed.input_messages.omitted"
     )
@@ -156,7 +153,6 @@ class AgentTurnRecord(BaseModel):
 
     model_config = _FROM_ATTRIBUTES
 
-    # For the live conversation the session is the thread.
     session_id: str | None = Field(default=None, validation_alias=SESSION_ID)
     turn_id: str | None = Field(default=None, validation_alias="harnessed.turn_id")
     started_at: datetime
@@ -170,7 +166,6 @@ class AgentTurnRecord(BaseModel):
 
     @classmethod
     def from_spans(cls, turn: ReadableSpan, inner: Sequence[ReadableSpan]) -> Self:
-        """Assemble the turn from its span and the spans that ran inside it."""
         attributes = _attributes(turn)
         model_calls = [
             ModelCallRecord.from_span(span) for span in inner if span.name == MODEL_SPAN
@@ -217,12 +212,9 @@ class VoiceTurnRecord(BaseModel):
     assistant_audio: str | None = Field(
         default=None, validation_alias=VOICE_ASSISTANT_AUDIO
     )
-    # What in spoken_text would trip up a listener, such as a file path.
     speech_findings: JsonText = Field(
         default=None, validation_alias=VOICE_SPEECH_FINDINGS
     )
-    # What became of the acknowledgement: spoken, silent, late or failed; its
-    # text when known; and when it settled, from the final transcript.
     acknowledgement_outcome: str | None = Field(
         default=None, validation_alias=VOICE_ACKNOWLEDGEMENT_OUTCOME
     )
@@ -232,19 +224,15 @@ class VoiceTurnRecord(BaseModel):
     acknowledgement_ms: int | None = Field(
         default=None, validation_alias=VOICE_ACKNOWLEDGEMENT_MS
     )
-    # Why the acknowledgement model's words were used or not, such as skip or
-    # stopped, and what it wrote: the cause of a silent acknowledgement.
     acknowledgement_verdict: str | None = Field(
         default=None, validation_alias=ACKNOWLEDGEMENT_VERDICT
     )
     acknowledgement_raw_text: str | None = Field(
         default=None, validation_alias=ACKNOWLEDGEMENT_RAW_TEXT
     )
-    # From the final transcript to the first text ready to speak.
     first_text_ms: int | None = Field(
         default=None, validation_alias=VOICE_FIRST_TEXT_MS
     )
-    # From the final transcript to the first synthesized audio.
     first_audio_ms: int | None = Field(
         default=None, validation_alias=VOICE_FIRST_AUDIO_MS
     )
@@ -253,7 +241,6 @@ class VoiceTurnRecord(BaseModel):
     def from_spans(
         cls, turn: ReadableSpan, acknowledgement: ReadableSpan | None
     ) -> Self:
-        """Assemble the turn from its span and that of its acknowledgement, if any."""
         acknowledged: Mapping[str, AttributeValue] = {}
         if acknowledgement is not None:
             acknowledged = _attributes(acknowledgement)
@@ -337,7 +324,6 @@ def _duration_ms(span: ReadableSpan) -> int | None:
 def _inside_turn(
     turn: ReadableSpan, spans: Sequence[ReadableSpan]
 ) -> list[ReadableSpan]:
-    """The model and tool spans of this turn, not of a turn nested in its tools."""
     turn_id = _attributes(turn).get("harnessed.turn_id")
     return [
         span for span in spans if _attributes(span).get("harnessed.turn_id") == turn_id
@@ -345,7 +331,6 @@ def _inside_turn(
 
 
 def _offered_tools(attributes: Mapping[str, AttributeValue]) -> list[str]:
-    # llm.tools.<index>.tool.json_schema
     keys = [key for key in attributes if key.startswith(_TOOLS_PREFIX)]
     keys.sort(key=_tool_index)
     names = []
@@ -353,7 +338,6 @@ def _offered_tools(attributes: Mapping[str, AttributeValue]) -> list[str]:
         try:
             schema = _ToolSchema.model_validate_json(str(attributes[key]))
         except ValueError:
-            # A schema longer than the content limit arrives cut off.
             continue
         names.append(schema.name)
     return names

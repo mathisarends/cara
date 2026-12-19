@@ -88,11 +88,6 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
         self._incremental_tts = incremental_tts
 
     def warm_up(self) -> None:
-        """Reopen the provider connection in the background if it has closed.
-
-        A cancelled response and the provider's idle timeout both close it, and
-        reopening it only once the answer is ready would delay the first audio.
-        """
         if self._connection is None or (
             self._connecting is not None and not self._connecting.done()
         ):
@@ -121,8 +116,6 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
                     "Text-to-speech requires raw mono PCM16 output at "
                     f"{self._output_format.sample_rate} Hz"
                 )
-            # Every stream gets its own layer, which remembers how the speech
-            # went on.
             metallic_voice: MetallicVoice | None = None
             if self._voice_effect is VoiceEffect.METALLIC:
                 metallic_voice = MetallicVoice(self._output_format.sample_rate)
@@ -132,8 +125,6 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
 
 async def _reconnect(connection: Connectable) -> None:
     try:
-        # Returns at once while the connection is open.
         await connection.connect()
     except Exception:
-        # The next response opens the connection itself and reports the failure.
         logger.warning("Could not reconnect text-to-speech", exc_info=True)

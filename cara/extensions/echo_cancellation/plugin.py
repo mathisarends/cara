@@ -48,8 +48,6 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
         reference: PlaybackReference,
         sample_rate: int,
     ) -> NamedMicrophone:
-        # A microphone that already reports its echo was cleaned where it was
-        # captured; this host cannot know what the speaker next to it played.
         if microphone.echo_presence is not None:
             return microphone
         filtered = self._filter(microphone.input, reference, sample_rate)
@@ -75,8 +73,6 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
             min_level_dbfs=alignment.min_level_dbfs,
             analysis_sample_rate=alignment.analysis_sample_rate,
         )
-        # AEC3 works in integer 10 ms frames. Keep the existing filter for
-        # custom microphone rates outside the native processor's contract.
         if 8_000 <= sample_rate <= 384_000 and sample_rate % 100 == 0:
             canceller = WebRtcEchoCanceller(
                 sample_rate,

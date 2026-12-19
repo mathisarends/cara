@@ -39,7 +39,6 @@ class CommandRule(BaseModel):
     def templates(
         self, source_room: str | None, target_room: str | None
     ) -> tuple[str, ...]:
-        """Only explicit targets can reach a device outside the source room."""
         if self.room is not None and self.room != target_room:
             return ()
         if target_room is None:
@@ -51,15 +50,11 @@ class CommandRule(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class VoiceCommand:
-    """A device operation bound to a specific target, still safe to discard."""
-
     summary: str
     execute: Callable[[], Awaitable[None]]
 
 
 class CommandCatalog:
-    """The phrases available for one turn, shared by speech and action selection."""
-
     def __init__(self) -> None:
         self._commands: dict[str, VoiceCommand | None] = {}
         self._keyterms: dict[str, None] = {}
@@ -76,19 +71,16 @@ class CommandCatalog:
             key = _normalize(phrase)
             if not key:
                 continue
-            # A collision stays ambiguous even if a third provider registers it.
             if self._commands.setdefault(key, command) is not command:
                 self._commands[key] = None
         if keyterm and len(self._keyterms) < _MAX_KEYTERMS:
             self._keyterms[keyterm] = None
 
     def add_variant(self, resolve: Callable[[str], VoiceCommand | None]) -> None:
-        """Resolve domain-specific transcription variants after exact matching."""
         self._variants.append(resolve)
 
     @property
     def keyterms(self) -> tuple[str, ...]:
-        """A bounded vocabulary of names for general speech recognition."""
         return tuple(self._keyterms)
 
     @property
@@ -112,8 +104,6 @@ class CommandCatalog:
 
 @dataclass(frozen=True, slots=True)
 class CollectCommands(Emit):
-    """Plugins contribute commands from cached device state before capture."""
-
     room_id: str | None
     catalog: CommandCatalog
     rules: tuple[CommandRule, ...]
@@ -127,5 +117,4 @@ COMMAND_RECOGNITION = Key[CommandRecognition]("cara.voice.command_recognition")
 
 
 def _normalize(text: str) -> str:
-    # Preserve questions, negation, extra clauses and word boundaries.
     return " ".join(text.strip().rstrip(".!").replace(",", " ").lower().split())

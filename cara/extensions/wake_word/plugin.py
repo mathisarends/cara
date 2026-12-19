@@ -10,8 +10,6 @@ from .switchable import SwitchableWakeWord
 
 
 class WakeWordActivation(Plugin):
-    """Wake Cara on every microphone with the wake word currently selected."""
-
     _microphones = needs(MICROPHONE_BUFFERS)
 
     def __init__(self, switchable_wake_word: SwitchableWakeWord) -> None:

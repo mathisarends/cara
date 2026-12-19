@@ -15,7 +15,6 @@ _FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
 def contact_sheet(moments: list[Moment]) -> Frame:
-    """The moments in reading order on one dark image, each under its number and time."""
     columns = math.ceil(math.sqrt(len(moments)))
     rows = math.ceil(len(moments) / columns)
     tile_width = (_SHEET_WIDTH - _GAP * (columns + 1)) // columns

@@ -1,5 +1,3 @@
-# Wire models narrow a field of their base, such as `type` to one literal, so a
-# discriminated union can pick them. The models are frozen, so this is sound.
 # pyright: reportIncompatibleVariableOverride=false
 
 from typing import Annotated, Any, ClassVar, Literal
@@ -14,10 +12,6 @@ from pydantic import (
     TypeAdapter,
 )
 from pydantic.alias_generators import to_camel
-
-# The subset of the Codex app-server protocol that Cara speaks. Codex spells
-# fields in camelCase; the models use snake_case and ignore fields Cara does
-# not read, so a newer Codex keeps working.
 
 type RequestId = int | str
 type SandboxMode = Literal["read-only", "workspace-write", "danger-full-access"]
@@ -36,9 +30,6 @@ class _Wire(BaseModel):
     )
 
 
-# Requests Cara sends, each with its method.
-
-
 class ClientRequest(_Wire):
     METHOD: ClassVar[str]
 
@@ -50,7 +41,6 @@ class ClientInfo(_Wire):
 
 
 class Capabilities(_Wire):
-    # Dynamic tools such as ask_user are part of the experimental API.
     experimental_api: bool
 
 
@@ -119,9 +109,6 @@ class TurnInterrupt(ClientRequest):
     turn_id: str
 
 
-# What Codex answers to Cara's requests.
-
-
 class Acknowledged(_Wire):
     """A result that Cara does not read."""
 
@@ -140,9 +127,6 @@ class TurnReference(_Wire):
 
 class TurnOpened(_Wire):
     turn: TurnReference
-
-
-# Items of a thread, told apart by their type.
 
 
 class AgentMessage(_Wire):
@@ -228,9 +212,6 @@ type ThreadItem = Annotated[
 ]
 
 
-# Notifications about a thread.
-
-
 class ThreadParams(_Wire):
     thread_id: str
 
@@ -285,9 +266,6 @@ class TurnCompleted(ThreadNotification):
 
 class OtherNotification(_Wire):
     method: str
-
-
-# Requests Codex sends to the listener of a thread, and Cara's answers.
 
 
 class ThreadRequest(_Wire):
@@ -391,9 +369,6 @@ class ElicitationDecline(_Wire):
     meta: None = Field(default=None, alias="_meta")
 
 
-# Responses to Cara's requests.
-
-
 class RpcError(_Wire):
     code: int
     message: str
@@ -428,9 +403,6 @@ type IncomingMessage = Annotated[
 ]
 
 
-# Messages Cara writes, around the requests and answers above.
-
-
 class OutgoingRequest(_Wire):
     id: int
     method: str
@@ -452,7 +424,6 @@ class ErrorReply(_Wire):
 
 
 def read_message(line: bytes) -> IncomingMessage:
-    """Parse one line from Codex; raises ``pydantic.ValidationError`` if it does not fit."""
     return _INCOMING.validate_json(line)
 
 
@@ -483,7 +454,6 @@ _REQUESTS = frozenset(
 
 
 def _message_kind(value: Any) -> str:
-    # JSON-RPC tells its messages apart by the members they have.
     match value:
         case {"method": str(method), "id": _}:
             return method if method in _REQUESTS else "request"

@@ -6,15 +6,20 @@ from pydantic import BaseModel, ConfigDict
 
 type Frame = np.ndarray
 
-# Below this many pixels per side a crop shows no more than the full photo.
 _MIN_CROP_PIXELS = 32
 _JPEG_QUALITY = 90
 
 
 class Region(BaseModel):
-    """A rectangle as fractions of a photo's width and height, from the top left."""
-
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        json_schema_extra={
+            "description": (
+                "A rectangle as fractions of a photo's width and height, "
+                "from the top left."
+            )
+        },
+    )
 
     left: float
     top: float
@@ -23,7 +28,6 @@ class Region(BaseModel):
 
 
 def crop(frame: Frame, region: Region) -> Frame:
-    """Cut ``region`` out of ``frame`` at full resolution."""
     if region.left + region.width > 1 or region.top + region.height > 1:
         raise ValueError("The region must lie inside the photo")
     frame_height, frame_width = frame.shape[:2]
@@ -40,7 +44,6 @@ def crop(frame: Frame, region: Region) -> Frame:
 
 
 def fit(frame: Frame, max_side: int) -> Frame:
-    """Shrink ``frame`` so its longer side has at most ``max_side`` pixels."""
     frame_height, frame_width = frame.shape[:2]
     scale = max_side / max(frame_width, frame_height)
     if scale >= 1:

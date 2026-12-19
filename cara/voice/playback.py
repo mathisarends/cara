@@ -23,15 +23,11 @@ _END = object()
 
 @dataclass(frozen=True, slots=True)
 class PlaybackStarted:
-    """The first chunk of the turn's response reached the output."""
-
     turn: TurnRef
 
 
 @dataclass(frozen=True, slots=True)
 class PlaybackFinished:
-    """The output played the turn's complete response, or failed to."""
-
     turn: TurnRef
     error: Exception | None = None
 
@@ -40,8 +36,6 @@ type PlaybackSignal = PlaybackStarted | PlaybackFinished
 
 
 class PlaybackController(AudioPlayback):
-    """Plays the selected turn's streamed response and clips on one output."""
-
     def __init__(
         self,
         output: AudioOutput,
@@ -65,7 +59,6 @@ class PlaybackController(AudioPlayback):
         self._metering = False
 
     def observe_speech(self) -> Callable[[UUID], float]:
-        """Enable the playback meter and return a reader scoped to a voice turn."""
         self._metering = True
         return self._speech_level
 
@@ -73,11 +66,8 @@ class PlaybackController(AudioPlayback):
         await self._player.play(audio)
 
     async def select(self, turn: TurnRef) -> None:
-        """Accept the response of ``turn`` and drop audio of every other turn."""
         if turn == self._selected:
             return
-        # Select before awaiting, so audio accepted meanwhile is judged
-        # against the new turn.
         self._selected = turn
         await self._cancel_response()
 
@@ -88,7 +78,6 @@ class PlaybackController(AudioPlayback):
         await self._cancel_response()
 
     async def accept(self, audio: BackendAudio) -> None:
-        """Queue backend audio, waiting while the output is behind."""
         if audio.turn != self._selected:
             return
         if self._response is None:
@@ -100,7 +89,6 @@ class PlaybackController(AudioPlayback):
                 await self._response.put(_END)
 
     async def interrupt(self) -> float:
-        """Stop playing and return how many seconds of the response had played."""
         response = self._response
         played_seconds = 0.0
         if response is not None:
@@ -195,19 +183,11 @@ class PlaybackController(AudioPlayback):
 
 @dataclass(frozen=True, slots=True)
 class _Span:
-    """Where one chunk of audio plays on the output's clock, in seconds."""
-
     start: float
     end: float
 
 
 class _PlayoutClock:
-    """How much of a response's audio has played, on the output's clock.
-
-    Audio handed to the output plays back to back from the moment the output
-    starts playing it. When the output ran dry, later audio starts on arrival.
-    """
-
     def __init__(self) -> None:
         self._origin: float | None = None
         self._end = 0.0
@@ -277,19 +257,10 @@ async def _jitter_buffered(
     audio_format: AudioFormat,
     prebuffer_bytes: int,
 ) -> AsyncGenerator[bytes]:
-    """Release a response once enough of it is ahead to play without gaps.
-
-    Synthesis delivers speech in bursts, phrase by phrase, so playing each
-    burst as it arrives stutters whenever the next one is late. Holding back
-    ``prebuffer_bytes`` first trades a little latency for a smooth voice. If
-    the output still runs dry, it waits for a full buffer again rather than
-    playing every late fragment on its own.
-    """
     bytes_per_second = _bytes_per_second(audio_format)
     pending: deque[bytes] = deque()
     pending_bytes = 0
     ended = False
-    # When the audio released so far has played out, or None while buffering.
     playable_until: float | None = None
 
     def keep(item: bytes | object) -> None:
@@ -309,8 +280,6 @@ async def _jitter_buffered(
             if playable_until is not None and monotonic() > playable_until:
                 logger.info("Speech output ran dry; buffering again")
                 playable_until = None
-        # Take everything that already arrived, so the lead can grow beyond
-        # the queue's bound while the output plays.
         while not ended and not queue.empty():
             keep(queue.get_nowait())
         if playable_until is None:

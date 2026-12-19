@@ -131,7 +131,6 @@ def _transcript(entries: list[HistoryEntry]) -> dict[int, str]:
     for entry in entries:
         if entry.observation is not None:
             continue
-        # The model asks for line zero to page through the index.
         sequence = entry.position + 1
         message = entry.message
         match message:

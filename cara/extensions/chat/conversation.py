@@ -35,7 +35,6 @@ from .terminal import ChatTerminal
 
 logger = logging.getLogger(__name__)
 
-# How long a turn's end waits for an acknowledgement the answer overtook.
 _LATE_ACKNOWLEDGEMENT_SECONDS = 5.0
 _HELP = (
     "/new starts a new thread, /prompt saves what the model saw in its latest "
@@ -44,18 +43,6 @@ _HELP = (
 
 
 class ChatConversation:
-    """Run typed turns and the turns Cara starts herself, one at a time.
-
-    A typed line stands in for the transcript of a voice turn: it runs on the
-    live thread inside a voice turn span, so the trace holds what was typed,
-    what Cara would have said aloud and what in it would sound wrong. As in a
-    voice turn, a short acknowledgement comes first when it is ready before
-    the answer. A due
-    reminder or a finished background task starts a turn of Cara's own
-    between typed lines. Once the input has ended, the conversation stays
-    ``wait`` long for such turns.
-    """
-
     def __init__(
         self,
         live_thread: LiveThread,
@@ -98,7 +85,6 @@ class ChatConversation:
             waiting = (next_line, next_prompt)
             await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
             if next_prompt.done():
-                # A line typed meanwhile stays pending for the next round.
                 if not next_line.done():
                     next_line.cancel()
                     next_line = None
@@ -129,7 +115,6 @@ class ChatConversation:
             next_prompt = asyncio.ensure_future(anext(prompts))
 
     async def _handle(self, line: str) -> bool:
-        """Act on a typed line; False ends the chat."""
         text = line.strip()
         if not text:
             return True
@@ -156,7 +141,6 @@ class ChatConversation:
     async def _prompted_turn(self, activation: PromptActivation) -> None:
         self._terminal.proactive(activation.prompt)
         if activation.verbatim:
-            # An announcement is read out as given; the thread never sees it.
             self._announce(activation.prompt)
             activation.finish(delivered=True)
             return
@@ -165,7 +149,6 @@ class ChatConversation:
         activation.finish(delivered=delivered)
 
     async def _turn(self, text: str, initiated_by: RecordingRole) -> bool:
-        """Run one turn on the live thread and show it; False when it failed."""
         turn = _ChatTurn(self._terminal, self._live_thread)
         try:
             with voice_turn_span(
@@ -226,8 +209,6 @@ class ChatConversation:
 
 
 class _ChatTurn:
-    """Show a turn's updates as they come and note in its span what was said."""
-
     def __init__(self, terminal: ChatTerminal, live_thread: LiveThread) -> None:
         self._terminal = terminal
         self._live_thread = live_thread
@@ -237,13 +218,11 @@ class _ChatTurn:
         self._first_text: float | None = None
         self._acknowledgement: asyncio.Task[str | None] | None = None
         self._acknowledged: str | None = None
-        # What became of the acknowledgement, its text and when it settled.
         self._acknowledgement_outcome: AcknowledgementOutcome | None = None
         self._acknowledgement_text: str | None = None
         self._acknowledgement_ms = 0.0
         self._answering = False
         self._streamed_text = StreamedText()
-        # The text of each model step, which voice reads out one after another.
         self._steps: list[list[str]] = []
         self._tool_calls = 0
         self._model: str | None = None
@@ -254,7 +233,6 @@ class _ChatTurn:
         updates: AsyncGenerator[StreamItem[None]],
         acknowledgement: asyncio.Task[str | None] | None,
     ) -> None:
-        """Show the updates; ``acknowledgement`` is spoken if it beats the answer."""
         self._acknowledgement = acknowledgement
         if acknowledgement is not None:
             acknowledgement.add_done_callback(self._speak_acknowledgement)
@@ -265,7 +243,6 @@ class _ChatTurn:
         finally:
             if acknowledgement is not None:
                 await _settled(acknowledgement)
-                # Still unfinished when the turn ended.
                 self._settle(AcknowledgementOutcome.LATE, None)
 
     def finish(self, turn_span: Span) -> None:
@@ -318,8 +295,6 @@ class _ChatTurn:
                 self._terminal.tool_finished(call.name, result.status, result.text)
 
     def _begin_answer(self) -> None:
-        # An acknowledgement that comes after this is late: voice would drop it.
-        # Unlike voice, the chat lets it finish to show what it would have said.
         self._answering = True
         if self._first_text is None:
             self._first_text = self._clock()
@@ -354,7 +329,6 @@ class _ChatTurn:
 
 
 async def _settled(acknowledgement: asyncio.Task[str | None]) -> None:
-    """Give a late acknowledgement a moment to finish, then cancel it."""
     await asyncio.wait({acknowledgement}, timeout=_LATE_ACKNOWLEDGEMENT_SECONDS)
     acknowledgement.cancel()
     await asyncio.gather(acknowledgement, return_exceptions=True)
@@ -365,7 +339,6 @@ def _acknowledgement_note(
 ) -> str:
     note = f"ack {outcome.value} {settled_ms / 1000:.1f} s"
     if outcome is AcknowledgementOutcome.LATE and text:
-        # What the answer beat, to judge whether it would have helped.
         note += f": {text}"
     return note
 

@@ -8,26 +8,18 @@ from typing import Any
 from rich.console import Console
 from rich.text import Text
 
+from cara.agent import one_line
 from cara.voice import SpeechFinding
 
-# Tool arguments and results are cut to this many characters on their line.
 _MAX_DETAIL_CHARACTERS = 220
 
 
 class ChatTerminal:
-    """The chat's input lines and how a turn shows up in the terminal.
-
-    Lines come from ``messages`` when given, otherwise from standard input.
-    Spoken text streams as it arrives; tool calls, findings and timings appear
-    as indented lines between and after it.
-    """
-
     def __init__(self, messages: Iterable[str] = (), *, interactive: bool) -> None:
         self._scripted = tuple(messages)
         self._interactive = interactive
         self._console = Console(highlight=False, soft_wrap=True)
         self._lines: asyncio.Queue[str | None] | None = None
-        # Whether the cursor sits after streamed text rather than at a line start.
         self._mid_line = False
 
     @property
@@ -35,14 +27,12 @@ class ChatTerminal:
         return self._interactive
 
     async def next_line(self) -> str | None:
-        """The next message or command; None once the input has ended."""
         lines = self._lines
         if lines is None:
             lines = self._open_lines()
         if self._interactive:
             self._end_line()
             self._console.print(Text("you> ", style="bold cyan"), end="")
-            # Until the line arrives; a turn of Cara's own first breaks the line.
             self._mid_line = True
         line = await lines.get()
         self._mid_line = False
@@ -65,12 +55,13 @@ class ChatTerminal:
 
     def tool_requested(self, name: str, arguments: dict[str, Any]) -> None:
         self._end_line()
-        detail = _shortened(json.dumps(arguments, ensure_ascii=False))
+        encoded = json.dumps(arguments, ensure_ascii=False)
+        detail = one_line(encoded, _MAX_DETAIL_CHARACTERS)
         self._console.print(Text(f"  > {name} {detail}", style="dim"))
 
     def tool_finished(self, name: str, status: str, result: str) -> None:
         style = "dim" if status == "ok" else "red"
-        line = f"  < {name} {status}: {_shortened(result)}"
+        line = f"  < {name} {status}: {one_line(result, _MAX_DETAIL_CHARACTERS)}"
         self._console.print(Text(line, style=style))
 
     def findings(self, findings: Iterable[SpeechFinding]) -> None:
@@ -101,7 +92,6 @@ class ChatTerminal:
             lines.put_nowait(None)
             return lines
         loop = asyncio.get_running_loop()
-        # input() blocks, so a daemon thread reads and never holds up the exit.
         reader = threading.Thread(
             target=_read_standard_input, args=(loop, lines), daemon=True
         )
@@ -117,11 +107,4 @@ def _read_standard_input(
             loop.call_soon_threadsafe(lines.put_nowait, line.rstrip("\r\n"))
         loop.call_soon_threadsafe(lines.put_nowait, None)
     except RuntimeError:
-        pass  # The chat has ended and closed its event loop.
-
-
-def _shortened(text: str) -> str:
-    flat = " ".join(text.split())
-    if len(flat) <= _MAX_DETAIL_CHARACTERS:
-        return flat
-    return flat[: _MAX_DETAIL_CHARACTERS - 3] + "..."
+        pass

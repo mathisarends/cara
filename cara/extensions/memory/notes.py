@@ -21,25 +21,13 @@ _MISSING_ARGUMENTS = {
 @dataclass(frozen=True, slots=True)
 class MemoryEdit:
     file: WorkspaceFile
-    # The entry replaced or removed; ``None`` for an added one.
     before: str | None
-    # The entry added or patched in; ``None`` for a removed one. Both are
-    # ``None`` when the file already held an added entry.
     after: str | None
-    # The whole file after the edit, and how much of its budget it uses.
     text: str
     usage: str
 
 
 class MemoryNotes:
-    """The memory files that Cara and her nightly dream change entry by entry.
-
-    Every change reads the file as it is now, checks it with
-    ``MemoryEntries`` and writes it back under one lock, so a dream and a
-    conversation never overwrite each other's changes. ``workspace`` must be
-    the root that holds the memory files.
-    """
-
     def __init__(self, workspace: Path) -> None:
         self._workspace_files = LocalFilesystem(workspace)
         self._lock = asyncio.Lock()
@@ -52,7 +40,6 @@ class MemoryNotes:
         content: str | None = None,
         old_text: str | None = None,
     ) -> MemoryEdit:
-        """Apply one change; a ``ToolError`` explains a change that breaks a rule."""
         async with self._lock:
             text = await self.read(file)
             entries = MemoryEntries(file, text)
@@ -75,7 +62,6 @@ class MemoryNotes:
         )
 
     async def read(self, file: WorkspaceFile) -> str:
-        """The file's text, empty when it does not exist yet."""
         try:
             return await self._workspace_files.read(Path(file))
         except FileNotFoundError:

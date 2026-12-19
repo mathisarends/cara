@@ -21,18 +21,11 @@ class ThreadSettings(BaseModel):
     @field_validator("day_starts_at", mode="before")
     @classmethod
     def _reject_sexagesimal(cls, value: object) -> object:
-        # YAML 1.1 reads an unquoted 4:00 as the base-60 integer 240.
         if isinstance(value, int):
-            # Pydantic reports ValueError, not TypeError, as a validation error.
             raise ValueError('quote the time, for example "04:00"')
         return value
 
     def starts_new_thread(self, last_active: datetime, now: datetime) -> bool:
-        """Whether a thread last active at ``last_active`` is over at ``now``.
-
-        Both datetimes must be timezone-aware; ``day_starts_at`` is read in the
-        timezone of ``now``.
-        """
         if self.idle_hours is not None:
             idle_limit = timedelta(hours=self.idle_hours)
             if now - last_active >= idle_limit:

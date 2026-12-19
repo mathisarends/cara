@@ -38,7 +38,6 @@ class DeviceRouting:
 
 
 def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
-    # Other devices join Cara through the hub with their microphone and speaker.
     node_hub = NodeHub(settings.nodes)
     speakers = [
         _speaker(output_settings, node_hub)

@@ -9,8 +9,6 @@ __all__ = ["Camera", "CameraRecording", "CameraSettings"]
 
 
 def __getattr__(name: str) -> object:
-    # The plugins need OpenCV from the "camera" extra; cara.yml loads the
-    # settings without it.
     match name:
         case "Camera":
             from .plugin import Camera

@@ -32,7 +32,6 @@ class BrightnessWrite:
 
 
 class _Echoes:
-    # Hue may coalesce our dimming writes and report them after restoration.
     def __init__(self) -> None:
         self._recent: deque[BrightnessWrite] = deque(maxlen=32)
 
@@ -45,7 +44,6 @@ class _Echoes:
             self._recent.popleft()
         for index, write in enumerate(self._recent):
             if abs(write.brightness - value) < 0.5:
-                # The stream is ordered, but one report can cover several writes.
                 for _ in range(index + 1):
                     self._recent.popleft()
                 return True
@@ -53,8 +51,6 @@ class _Echoes:
 
 
 class HueState:
-    """The user's current light settings, with Cara's temporary REST writes tracked separately."""
-
     def __init__(self, hue_bridge: Hue, changed: asyncio.Event) -> None:
         self._hue_bridge = hue_bridge
         self._changed = changed
@@ -186,7 +182,6 @@ class HueState:
         if light_id not in self._echoes:
             self._echoes[light_id] = _Echoes()
         self._echoes[light_id].record(now, brightness)
-        # A brightness-only write cannot switch a lamp back on in an off-event race.
         light = self._hue_bridge.lights.by_id(light_id)
         await light.set(brightness=brightness, fade=transition)
         if self._overlays.get(light_id) is not overlay:
@@ -208,8 +203,6 @@ class HueState:
                 self._ready = False
                 self._changed.set()
                 if mirror is not None:
-                    # Changes from before the outage must not overwrite the state
-                    # that the next mirror reads.
                     mirror.cancel()
                     await asyncio.wait([mirror])
                     mirror = None
@@ -219,8 +212,6 @@ class HueState:
     async def _mirror_changes(self) -> None:
         while True:
             try:
-                # Subscribe first, so that no change falls between reading and
-                # watching. One watch for all types keeps the bridge's order.
                 async with self._hue_bridge.watch() as changes:
                     await self._refresh()
                     async for change in changes:
@@ -239,7 +230,6 @@ class HueState:
                 case m.RoomEvent() | m.EntertainmentEvent():
                     await self._refresh()
         except Exception:
-            # One odd event must not end the loop that follows all the others.
             logger.exception("Could not apply a Hue %s event", event.type)
             await self._refresh()
 
@@ -285,7 +275,6 @@ class HueState:
             areas = await clip.entertainment.list()
             areas.raise_for_errors()
             if areas.data:
-                # Channel members reference entertainment services, not lamp IDs.
                 services = await clip.entertainment_services.list()
                 services.raise_for_errors()
                 self._service_owners = {
@@ -327,7 +316,6 @@ class HueState:
                 fields.pop("dimming", None)
             else:
                 self._overlays.pop(event.id, None)
-        # Resource events are patches; e.g. a name update omits the archetype.
         data = lamp.model_dump()
         for key, value in fields.items():
             if isinstance(value, dict) and isinstance(data.get(key), dict):

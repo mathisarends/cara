@@ -19,21 +19,16 @@ from cara.extras import Extra, require_extra
 
 @dataclass(frozen=True, slots=True)
 class Choice:
-    """A question with named options and descriptions for the model."""
-
     instructions: str
     options: Mapping[str, str] = field(kw_only=True)
 
 
 class DecisionClient:
-    """Ask a decision model for one typed choice per output field."""
-
     def __init__(self, decision_model: DecisionModel) -> None:
         self._decision_model = decision_model
 
     @classmethod
     def jev(cls, model_name: str = "jev-latest") -> Self:
-        """Use Jev with the credentials and endpoint from the environment."""
         require_extra(Extra.TYPESAFE, "Jev decision models")
         from pydantic_ai.models.typesafe import TypeSafeModel
 
@@ -47,7 +42,6 @@ class DecisionClient:
         output_type: type[Output],
         questions: Mapping[str, Choice],
     ) -> Output:
-        """Evaluate all named choices together and validate the resulting output."""
         choices = _choice_questions(output_type, questions)
         request = DecisionRequest(state=state, questions=dict(choices))
         settings = cast(DecisionModelSettings, self._decision_model.settings or {})

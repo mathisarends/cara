@@ -25,7 +25,5 @@ _INSTRUCTIONS = (
 
 
 class SpokenReplies(Plugin):
-    """Tell the model that every reply is spoken aloud, and how to write for the ear."""
-
     def instructions(self) -> str:
         return _INSTRUCTIONS

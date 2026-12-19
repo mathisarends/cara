@@ -22,17 +22,6 @@ class RecordedConversation:
 
 @dataclass(frozen=True, slots=True)
 class VoiceRecording:
-    """One side of a voice turn: what the recognizer heard or the user was told.
-
-    The user's audio is the input the recognizer received, after echo
-    cancellation, and ``text`` its transcript, empty when it heard nothing.
-    The assistant's audio is the synthesized speech and ``text`` the phrases
-    it was synthesized from. An interrupted recording ends where synthesis
-    or listening stopped, not where playback did. When the user spoke over
-    the assistant, ``heard_text`` estimates the part of ``text`` that played
-    before; it is None when nobody spoke over it or the estimate is unknown.
-    """
-
     role: RecordingRole
     conversation: RecordedConversation
     turn_id: UUID

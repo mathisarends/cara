@@ -20,7 +20,17 @@ Which plugins Cara runs, and where, is wired in [the host factories](../cara/com
 
 The application installs channel and device plugins once in a Harnessed `Scope`. Each conversation and isolated turn opens its own `Agent` session. Pass shared resources to the agent explicitly with `Service` or a plugin constructor. Keep their cleanup in the application scope so closing one conversation leaves the other sessions running.
 
-Give every model-facing tool a description with `@tool(description="...")`. Harnessed 0.38 keeps docstrings for developers. For choices that depend on the current configuration, describe the options in the instructions or a listing tool and report invalid values with `ToolError`.
+Give every model-facing tool a description with `@tool(description="...")`. For choices that depend on the current configuration, describe the options in the instructions or a listing tool and report invalid values with `ToolError`.
+
+## Code and schema descriptions
+
+Use names, types and tests to explain behavior. Smelt rejects prose comments and module docstrings in `cara` and `tests`. Tests also forbid class and function docstrings. In `cara`, keep docstrings for interface contracts and descriptions that Pydantic includes in generated schemas. When changing a description, check the generated schema for the tool and any enums or nested types it uses.
+
+## Audio streams
+
+Each node shares one WebSocket with the hub. The [node protocol](../cara/extensions/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM. In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.
+
+[Sonos](../cara/extensions/sonos/speaker.py) cuts off a clip when its stream stops growing. While Cara waits for the answer after an acknowledgement, she adds silence to keep the clip playing. The amount of silence queued ahead of playback also limits how long the next words have to wait. Cara renews the volume reduction while listening so that the speaker restores playback even if Cara disconnects.
 
 ## Tests
 
@@ -52,6 +62,8 @@ Each turn is traced like a voice turn, into the Phoenix project `<tracing.projec
 [examples/chat/acknowledgements.py](../examples/chat/acknowledgements.py) scores the acknowledgement prompt on utterances that should and should not get one: `uv run --env-file .env python examples/chat/acknowledgements.py --samples 3`.
 
 ## Tracing
+
+The [voice span](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/extensions/tracing/attributes.py). Use `session.id` to find the conversation thread and `cara.voice.turn_id` to find the matching recording.
 
 To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. A voice turn is the root of its trace: what the recognizer understood, who spoke, how long until the first audio, and with voice recordings on, links to the audio you spoke and the audio she answered with. Below it are recognition, speaker identification, opening the thread, synthesis and the agent turns, with each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result. Functions marked with harnessed's `@traced`, such as the web search and weather providers, add spans of their own. A recording's JSON file and its trace share the voice turn's ID. Secrets from environment variables named like `*KEY`, `*TOKEN`, `*SECRET` or `*PASSWORD` are redacted.
 
@@ -88,7 +100,10 @@ async def classify_message(text: str) -> MessageDecision:
     decision_client = DecisionClient.jev()
     intent = Choice(
         "What does the message ask for?",
-        options={"information": "An answer to a question", "action": "A task to perform"},
+        options={
+            "information": "An answer to a question",
+            "action": "A task to perform",
+        },
     )
     return await decision_client.decide(
         state=text,

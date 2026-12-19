@@ -30,8 +30,6 @@ logger = logging.getLogger(__name__)
 
 
 class HueActivity(Plugin):
-    """Apply the lighting rules in hue.yaml to Cara's voice lifecycle events."""
-
     def __init__(self, rules_path: Path) -> None:
         super().__init__()
         self._rules_path = rules_path

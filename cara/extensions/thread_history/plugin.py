@@ -33,8 +33,6 @@ class ThreadTranscript:
 
 
 class ThreadHistory(Plugin):
-    """Let Cara start a new thread and search or reread earlier ones."""
-
     _thread_store = needs(ThreadStore)
 
     def instructions(self) -> str:

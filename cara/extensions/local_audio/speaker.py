@@ -17,8 +17,6 @@ _BYTES_PER_SAMPLE = 2
 
 
 class LocalSpeaker(Speaker, VolumeControl):
-    """A sound device of this host, played through PortAudio as raw PCM."""
-
     def __init__(
         self,
         settings: LocalOutputSettings,
@@ -85,9 +83,6 @@ class LocalSpeaker(Speaker, VolumeControl):
             raise RuntimeError("Audio output is not active.")
         self._writing = True
         try:
-            # A PortAudio write occupies its worker until the hardware accepts
-            # it. Bound that interval so barge-in can drop the rest of a large
-            # synthesis packet and teardown cannot race an outstanding write.
             block_size = (
                 max(1, self._sample_rate // 50) * self._channels * _BYTES_PER_SAMPLE
             )

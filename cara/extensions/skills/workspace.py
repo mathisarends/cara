@@ -47,7 +47,6 @@ _DENIED = (
     "Skills change only through skill_manage, which checks them and keeps the "
     "previous version."
 )
-# SKILL.md is part of every request that loads it. Longer ones still work.
 _FOCUSED_LENGTH = 10_000
 
 
@@ -56,20 +55,10 @@ class SkillListing:
     name: str
     description: str
     source: SkillSource
-    # A skill created during this conversation loads from the next one on.
     loadable: bool
 
 
 class WorkspaceSkills(Skills):
-    """Cara's own skills: listed in her prompt, kept current, maintained by her.
-
-    Each change goes through ``SkillFiles``, which checks it and keeps the
-    previous version. The file tools refuse paths in the skills folder, so
-    no change bypasses that. Instructions loaded earlier in a thread are
-    refreshed from disk before every request, so a change applies at once.
-    ``workspace`` must be the root that the file tools resolve paths against.
-    """
-
     _catalog = needs(SkillCatalog)
 
     def __init__(self, skill_files: SkillFiles, workspace: Path) -> None:
@@ -177,7 +166,6 @@ class WorkspaceSkills(Skills):
         return await asyncio.to_thread(self._refreshed, request, entries)
 
     def _create(self, name: str, content: str, entries: tuple[SkillEntry, ...]) -> str:
-        # A workspace skill deleted during this conversation is still listed.
         if any(
             entry.info.name == name and not self._is_workspace_entry(entry)
             for entry in entries
@@ -263,7 +251,6 @@ class WorkspaceSkills(Skills):
                 continue
             name = entry.info.name
             directory = self._skill_files.skills_directory / name
-            # A skill deleted during this conversation keeps its loaded text.
             if not (directory / SKILL_FILE).is_file():
                 continue
             index = retained.get(f"skill:{name}")

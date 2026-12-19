@@ -10,8 +10,6 @@ _PCM_SAMPLE_WIDTH = 2
 
 
 class AudioPlayer:
-    """Serializes WAV and streaming PCM playback on one physical output."""
-
     def __init__(self, output: AudioOutput) -> None:
         self._output = output
         self._lock = asyncio.Lock()
@@ -60,7 +58,6 @@ class AudioPlayer:
         is_current: Callable[[], bool] | None = None,
         on_first_chunk: Callable[[], None] | None = None,
     ) -> None:
-        """Write raw PCM chunks to the output as they arrive."""
         await self._output.start(sample_rate=sample_rate, channels=channels)
         first = True
         try:
@@ -108,8 +105,6 @@ class AudioPlayer:
 
 
 class _WavPcmStream:
-    """Validates a WAV container and exposes its PCM frames as async chunks."""
-
     def __init__(self, audio: bytes) -> None:
         self._audio = audio
         with wave.open(io.BytesIO(audio), "rb") as wav_file:

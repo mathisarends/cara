@@ -12,11 +12,8 @@ class NodeSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # Nodes run on other devices, so the hub listens on every interface. It
-    # only starts once a node is listed in tokens.
     host: str = "0.0.0.0"
     port: int = Field(default=8765, ge=0, le=65_535)
-    # Node name to the token that node presents when it connects.
     tokens: dict[NodeName, Annotated[SecretStr, Field(min_length=16)]] = Field(
         default_factory=dict
     )

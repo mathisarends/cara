@@ -12,9 +12,7 @@ class TracingSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # OTLP/HTTP traces endpoint, such as http://localhost:6006/v1/traces for Phoenix.
     endpoint: str | None = None
-    # The Phoenix project the traces appear in.
     project: str = Field(default="cara", min_length=1)
     turn_log: bool = False
 

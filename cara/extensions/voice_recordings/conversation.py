@@ -8,21 +8,13 @@ from cara.voice import VoiceRecording
 
 
 class ConversationMix:
-    """Joins the turns of each conversation into one recording to listen through.
-
-    Both sides of every turn play one after another in the order they started,
-    with a short pause between them, at one shared sample rate.
-    """
-
     def __init__(self) -> None:
         self._recordings: dict[UUID, list[VoiceRecording]] = {}
 
     def add(self, recording: VoiceRecording) -> bytes:
-        """Add the recording; return its whole conversation so far as WAV."""
         conversation_id = recording.conversation.id
         recordings = self._recordings.pop(conversation_id, [])
         recordings.append(recording)
-        # Reinserting keeps the most recently active conversation last.
         self._recordings[conversation_id] = recordings
         while len(self._recordings) > _MAX_OPEN_CONVERSATIONS:
             oldest = next(iter(self._recordings))
@@ -31,14 +23,11 @@ class ConversationMix:
 
 
 _PAUSE_SECONDS = 0.4
-# Conversations whose audio is still kept for the next upload.
 _MAX_OPEN_CONVERSATIONS = 4
 
 
 def _joined_wav(recordings: list[VoiceRecording]) -> bytes:
     ordered = sorted(recordings, key=lambda recording: recording.started_at)
-    # The assistant's synthesized speech usually has the higher rate; the
-    # user's side is upsampled to it so neither loses quality.
     sample_rate = max(recording.audio_format.sample_rate for recording in ordered)
     pause = np.zeros(round(_PAUSE_SECONDS * sample_rate), dtype=np.int16)
     parts: list[np.ndarray] = []
@@ -56,7 +45,6 @@ def _joined_wav(recordings: list[VoiceRecording]) -> bytes:
 
 
 def _mono_samples(recording: VoiceRecording, sample_rate: int) -> np.ndarray:
-    """The recording as 16-bit mono samples at the given rate."""
     audio_format = recording.audio_format
     if audio_format.sample_width != 2:
         raise ValueError(

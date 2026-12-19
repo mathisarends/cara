@@ -5,7 +5,6 @@ from datetime import datetime
 from .models import Count, ListeningProfile, Play
 
 _TOP_ENTRIES = 10
-# The first hour of each part of the day, in local time.
 _DAYPARTS = (
     (22, "late evening (22-24)"),
     (18, "evening (18-22)"),
@@ -18,7 +17,6 @@ _SATURDAY = 5
 
 
 def listening_profile(plays: Sequence[Play], since: datetime) -> ListeningProfile:
-    """Summarize the user's taste and listening times from archived plays."""
     artists = Counter(play.artists[0] for play in plays if play.artists)
     tracks = Counter(_track_label(play) for play in plays)
     sources = Counter(

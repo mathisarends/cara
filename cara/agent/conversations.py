@@ -11,12 +11,10 @@ from .proactive import ProactivePrompts
 
 
 class AgentStarted(Emit):
-    """The configured channel can now accept input until shutdown."""
+    pass
 
 
 class Conversations(Plugin):
-    """Keep the live thread and isolated turns available to Cara's channels."""
-
     def __init__(
         self,
         conversation_agent: Agent,
@@ -45,10 +43,8 @@ class Conversations(Plugin):
 
 
 async def run_channels(host_plugins: Iterable[Plugin]) -> None:
-    """Own devices and background jobs for the lifetime of the channels."""
     async with Scope() as scope:
         await scope.install(host_plugins, strict=True, settle=True)
-        # Register last so the session closes before the services it shares.
         scope.effect(scope[LiveThread].close)
         started = AgentStarted()
         await scope.dispatch(started)

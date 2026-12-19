@@ -11,13 +11,6 @@ SKILL_FILE = "SKILL.md"
 
 
 class SkillFiles:
-    """The workspace skill folders, changed only through checked, versioned writes.
-
-    A SKILL.md is written only when its frontmatter is valid and names its
-    folder. Every file a change replaces or removes is kept by content hash
-    under ``versions_directory/<skill>/``, so a bad change can be undone.
-    """
-
     def __init__(self, skills_directory: Path, versions_directory: Path) -> None:
         self._skills_directory = skills_directory.resolve()
         self._versions_directory = versions_directory
@@ -27,7 +20,6 @@ class SkillFiles:
         return self._skills_directory
 
     def names(self) -> tuple[str, ...]:
-        """The workspace skills on disk, including ones made in this conversation."""
         paths = self._skills_directory.glob(f"*/{SKILL_FILE}")
         names = sorted(path.parent.name for path in paths)
         return tuple(names)
@@ -37,7 +29,6 @@ class SkillFiles:
         return path.read_bytes()
 
     def create(self, name: str, content: str) -> None:
-        """Add a skill folder with ``content`` as its SKILL.md."""
         directory = self._skills_directory / name
         if directory.exists():
             raise ToolError(f"A workspace skill called {name} already exists.")
@@ -54,11 +45,6 @@ class SkillFiles:
         *,
         expected: bytes | None = None,
     ) -> bytes | None:
-        """Replace or add one file of an existing skill and return what it replaced.
-
-        With ``expected``, the write fails unless the file still holds exactly
-        that content, so a change cannot overwrite one made meanwhile.
-        """
         directory = self._skill_directory(name)
         path = _inside(directory, file_path)
         if path.name == SKILL_FILE and path.parent == directory:
@@ -73,7 +59,6 @@ class SkillFiles:
         return previous
 
     def remove(self, name: str, file_path: str) -> None:
-        """Remove one resource file of a skill; its SKILL.md stays."""
         path = self._existing_file(name, file_path)
         if path == self._skill_directory(name) / SKILL_FILE:
             raise ToolError("SKILL.md cannot be removed; delete the whole skill.")
@@ -81,7 +66,6 @@ class SkillFiles:
         path.unlink()
 
     def delete(self, name: str) -> None:
-        """Remove a skill folder after keeping each of its files."""
         directory = self._skill_directory(name)
         for path in sorted(directory.rglob("*")):
             if path.is_file() and not path.is_symlink():
@@ -111,7 +95,6 @@ class SkillFiles:
 
 
 def _check_instructions(name: str, content: bytes) -> None:
-    """Raise a ToolError unless ``content`` is a valid SKILL.md for ``name``."""
     with TemporaryDirectory() as temporary:
         directory = Path(temporary) / name
         directory.mkdir()

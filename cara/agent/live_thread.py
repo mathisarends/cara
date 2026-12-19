@@ -32,13 +32,9 @@ _WITHDRAWN_NOTICE = (
     "Disregard that message and anything you did for it; their complete "
     "message follows."
 )
-# Observed, so the thread's stored messages stay what was said. An observation
-# follows the message that opens the conversation.
 _CONVERSATION_STARTED = (
     "A new conversation began with the latest message, at {now:%H:%M on %A}."
 )
-# Stated as the behavior to show, however short the pause: a conversation ends
-# when the user stops talking, so whatever they say next is a fresh request.
 _CONVERSATION_RESUMED = (
     "A new conversation began with the latest message, at {now:%H:%M on %A}. "
     "The previous one in this thread ended {pause} ago and is closed; the user "
@@ -56,25 +52,6 @@ class ThreadState(StrEnum):
 
 
 class LiveThread:
-    """The thread the assistant talks in, and the turn that runs on it.
-
-    A turn belongs to the thread, not to its listener: closing a turn's events
-    never ends it. ``pause`` holds the thread while the user speaks over it,
-    ``resume`` continues with what they said, and ``stop`` ends the turn.
-
-    A tentative turn starts before the user has surely finished speaking. It
-    thinks ahead, but holds its tool calls until ``confirm``; ``withdraw`` ends
-    it when the user went on speaking.
-
-    With a store, the live thread continues the latest stored thread unless the
-    settings say it is over, so the history survives closed voice conversations
-    and restarts. When a turn starts a new thread, the next turn opens it.
-
-    Each time the thread is opened, the model learns that a new conversation
-    begins, what time it is and how long ago the previous one ended, so a
-    continued thread does not read as one unbroken exchange.
-    """
-
     def __init__(
         self,
         agent: Agent,
@@ -92,15 +69,12 @@ class LiveThread:
         self._thread_scope: str | None = None
         self._turn: RunningTurn | None = None
         self._paused = False
-        # Cleared while a tentative turn is unconfirmed; see _ToolGate.
         self._tools_released = asyncio.Event()
         self._tools_released.set()
-        # What the voice layer said for the running turn; see _AcknowledgementNote.
         self._acknowledged: list[str] = []
 
     @property
     def thread_id(self) -> str | None:
-        """The open thread's ID, which is also its session's; None before a turn."""
         if self._session is None:
             return None
         return self._session.id
@@ -120,10 +94,6 @@ class LiveThread:
         tentative: bool = False,
         origin: InputOrigin = InputOrigin.USER,
     ) -> AsyncGenerator[StreamItem[None]]:
-        """Begin a turn on the idle thread and return its events.
-
-        A tentative turn runs no tool until ``confirm`` or ``withdraw``.
-        """
         self._expect(ThreadState.IDLE, "start a turn")
         session = await self._session_for_origin()
         if tentative:
@@ -136,7 +106,6 @@ class LiveThread:
             raise
 
     async def record_command(self, request: str, summary: str) -> None:
-        """Keep a direct action in its speaker's history without running a model."""
         self._expect(ThreadState.IDLE, "record a command")
         session = await self._session_for_origin()
         message = UserMessage(request, origin=InputOrigin.USER)
@@ -149,39 +118,22 @@ class LiveThread:
         await session.append_message(result)
 
     def acknowledged(self, text: str) -> None:
-        """Note that the user heard ``text`` while the running turn works.
-
-        Its next step learns of it, so the answer goes on from there instead
-        of saying the same again.
-        """
         if self.state is ThreadState.RUNNING:
             self._acknowledged.append(text)
 
     def confirm(self) -> None:
-        """Let the tentative turn run its tools; the user has finished speaking."""
         self._tools_released.set()
 
     async def withdraw(self) -> None:
-        """End the tentative turn because the user went on speaking."""
         await self.stop()
         await self.append_context(UserMessage(_WITHDRAWN_NOTICE))
 
     def pause(self) -> None:
-        """Hold the thread while the user speaks over it.
-
-        A running turn completes its current step and then waits. Nothing here
-        waits for that, so capturing the user is never delayed.
-        """
         self._paused = True
         if self._turn is not None:
             self._turn.hold()
 
     async def resume(self, correction: str) -> AsyncGenerator[StreamItem[None]]:
-        """Continue the paused thread with what the user said meanwhile.
-
-        A held turn applies the correction in its next step, and the returned
-        events begin there. A turn that already ended is followed by a new one.
-        """
         self._expect(ThreadState.PAUSED, "resume")
         session = await self._session_for_origin()
         notice = UserMessage(_STEERING_NOTICE)
@@ -203,7 +155,6 @@ class LiveThread:
             await self._resources.aclose()
 
     async def stop(self) -> None:
-        """End the running or held turn and return to idle."""
         turn = self._turn
         self._turn = None
         self._paused = False
@@ -211,7 +162,6 @@ class LiveThread:
             if turn is not None:
                 await turn.stop()
         finally:
-            # Released only now, so a held tool call of the stopped turn never runs.
             self._tools_released.set()
 
     async def append_context(self, message: UserMessage) -> None:
@@ -224,7 +174,6 @@ class LiveThread:
 
     @traced
     async def _session_for_origin(self) -> Session:
-        """The open session, or one opened in the origin's scope."""
         origin = VOICE_ORIGIN.get()
         thread_scope = origin.thread_scope if origin is not None else None
         if self._thread_scope != thread_scope:
@@ -246,7 +195,6 @@ class LiveThread:
     async def _open_session(
         self, now: datetime
     ) -> tuple[AbstractAsyncContextManager[Session], datetime | None]:
-        """The session to talk in and, when it continues an exchange, when that ended."""
         store = self._thread_store
         if store is None:
             return self._agent.session(), None
@@ -258,7 +206,6 @@ class LiveThread:
             thread_id = await store.start_thread(scope=self._thread_scope)
         else:
             thread_id = latest.thread_id
-            # A thread without messages, such as one new_thread started, has no past.
             if latest.message_count:
                 last_active_at = latest.last_active_at
         self._thread_id = thread_id
@@ -271,7 +218,6 @@ class LiveThread:
         if origin is not None:
             notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
             session.observe(notice, source="voice_room")
-        # Said for an earlier turn, it must not reach this one.
         self._acknowledged.clear()
         turn = RunningTurn(session, prompt)
         self._turn = turn
@@ -296,15 +242,8 @@ class LiveThread:
 
 
 class _ToolGate(Plugin):
-    """Hold every tool call of the live thread while a tentative turn is unconfirmed.
-
-    The model may already answer, but nothing acts on the world before the user
-    has finished speaking.
-    """
-
     def __init__(self, released: asyncio.Event) -> None:
         super().__init__()
-        # Passed in, since harnessed activates its own instance from these arguments.
         self._released = released
 
     @hook(ToolPolicy)
@@ -316,11 +255,8 @@ class _ToolGate(Plugin):
 
 
 class _AcknowledgementNote(Plugin):
-    """Tell the next step of the live thread what the user already heard for its turn."""
-
     def __init__(self, acknowledged: list[str]) -> None:
         super().__init__()
-        # Passed in, since harnessed activates its own instance from these arguments.
         self._acknowledged = acknowledged
 
     @hook(PreStep)
@@ -336,7 +272,6 @@ class _AcknowledgementNote(Plugin):
 
 
 def _conversation_notice(now: datetime, last_active_at: datetime | None) -> UserMessage:
-    """Tell the model when the conversation begins and how long the thread rested."""
     if last_active_at is None:
         return UserMessage(_CONVERSATION_STARTED.format(now=now))
     pause = _pause_length(now - last_active_at)

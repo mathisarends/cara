@@ -77,11 +77,9 @@ class LlmOption(BaseModel):
         return self
 
 
-# Compacting long before a million-token window keeps requests fast and cheap.
 _COMPACT_AT = 200_000
 
 _GPT_6_EFFORTS: tuple[ReasoningEffort, ...] = ("low", "medium", "high", "xhigh", "max")
-# GPT-6.1 Terra and GPT-6 Luna can also skip reasoning.
 _OPTIONAL_REASONING_EFFORTS: tuple[ReasoningEffort, ...] = ("none", *_GPT_6_EFFORTS)
 
 _DEFAULT_MODELS = (
@@ -159,12 +157,6 @@ class LlmSettings(BaseModel):
     def check_quick_model(
         self, name: str, role: str, service_tier: ServiceTier | None = None
     ) -> None:
-        """Reject ``name`` unless it is a listed model that can skip reasoning.
-
-        Quick side decisions, such as ``role``, run without reasoning, so the
-        model must accept the effort none or list no efforts. With a
-        ``service_tier`` it must also be a model that takes one.
-        """
         names = tuple(option.name for option in self.models)
         if name not in names:
             listed = ", ".join(names)

@@ -60,8 +60,6 @@ _SENTENCE_ENDS = (".", "!", "?", "…")
 
 
 class SpokenAcknowledgements(Plugin):
-    """Generate a short preamble from just this utterance, outside the agent thread."""
-
     def __init__(
         self,
         acknowledgement_model: Model,
@@ -86,7 +84,6 @@ class SpokenAcknowledgements(Plugin):
         )
 
     async def setup(self, scope: PluginScope) -> None:
-        # Keep the provider's HTTP connection pool warm between utterances.
         if isinstance(self._acknowledgement_model, AbstractAsyncContextManager):
             await scope.enter(self._acknowledgement_model)
         scope.provide(ACKNOWLEDGE, self._acknowledge)
@@ -112,20 +109,13 @@ class SpokenAcknowledgements(Plugin):
                     continue
                 text_part = chunk.text_part
                 index = text_part.index if text_part is not None else None
-                # Some models write the sentence as a preamble and once more
-                # as their final answer, which starts a new text part.
-                if (
-                    part_index is not None
-                    and index is not None
-                    and index != part_index
-                    and written.strip()
-                ):
+                starts_new_part = (
+                    part_index is not None and index is not None and index != part_index
+                )
+                if starts_new_part and written.strip():
                     return _spoken(written, f"{written}\n{text}")
                 part_index = index
                 written += text
-                # The model writes a single sentence. OpenAI ends the stream
-                # about half a second after its last word, so Cara speaks the
-                # sentence as soon as it is complete.
                 if written.rstrip().endswith(_SENTENCE_ENDS):
                     return _spoken(written, written)
             response = stream.response()
@@ -136,9 +126,7 @@ class SpokenAcknowledgements(Plugin):
 
 
 def _spoken(sentence: str, written: str) -> str | None:
-    """The sentence to speak, or None when the model chose to say nothing."""
     sentence = sentence.strip()
-    # A complete sentence and the silence marker can arrive in one chunk.
     before_skip = sentence.removesuffix("SKIP").rstrip()
     if before_skip.endswith(_SENTENCE_ENDS):
         sentence = before_skip
@@ -152,9 +140,4 @@ def _spoken(sentence: str, written: str) -> str | None:
 
 
 def _record_verdict(text: str, verdict: str) -> None:
-    """Note on the acknowledgement's span what the model wrote and what became of it.
-
-    ``text`` ends where Cara stopped reading. The turn log copies both into the
-    voice turn, so a silent or missing acknowledgement can be traced to its cause.
-    """
     record(**{ACKNOWLEDGEMENT_RAW_TEXT: text, ACKNOWLEDGEMENT_VERDICT: verdict})

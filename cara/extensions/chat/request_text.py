@@ -4,7 +4,6 @@ from harnessed.models import AssistantMessage, ModelRequest, SystemMessage
 
 
 def request_text(request: ModelRequest) -> str:
-    """What the model saw in ``request`` as Markdown: system prompt, tools, conversation."""
     sections: list[str] = []
     conversation: list[str] = []
     for message in request.messages:

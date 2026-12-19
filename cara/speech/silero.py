@@ -6,8 +6,6 @@ _SAMPLE_RATE = 16_000
 
 
 class SileroVoiceActivityDetector(VoiceActivityDetector):
-    """Silero VAD v5, running on onnxruntime with the bundled ONNX model."""
-
     def __init__(self) -> None:
         self._detector = _SileroDetector()
 

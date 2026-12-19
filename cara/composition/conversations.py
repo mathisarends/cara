@@ -58,12 +58,7 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         llm_settings.default,
         service_tier=llm_settings.service_tier,
     )
-    # Cara and her nightly dream change the memory files through the same notes,
-    # so neither overwrites the other's changes.
     memory_notes = MemoryNotes(root)
-    # Skills are workspace folders that Cara maintains through skill_manage and
-    # the background review. Harnessed rejects a missing skill folder, so an
-    # empty workspace starts with an empty one.
     skills_dir = root / "skills"
     skills_dir.mkdir(parents=True, exist_ok=True)
     skill_files = SkillFiles(skills_dir, root / "skill-review" / "versions")
@@ -103,19 +98,15 @@ def build_conversations(
     root = workspace.root
     situation = Situation()
     proactive_prompts = ProactivePrompts()
-    # Bundles package skills, MCP servers and plugins that Cara can enable
-    # while she runs; the enabled ones return in every conversation.
     bundles_dir = root / "bundles"
     bundles_dir.mkdir(exist_ok=True)
     bundle_library = BundleLibrary(bundles_dir, root / "bundles.yaml")
     instructions = None
     if devices.rooms is not None:
         instructions = devices.rooms.instructions(settings.audio.music_devices)
-    # The model Cara currently runs on sets when to compact.
     compaction = Compaction(trigger=workspace.model.reaches_compaction)
     context = Context(compaction=compaction)
 
-    # Tools for the workspace and the world around Cara.
     workspace_plugins: list[Plugin | None] = [
         Language(settings.language),
         WebSearch(),
@@ -125,7 +116,6 @@ def build_conversations(
         LocalWorkspace(root=root),
         Filesystem(),
         ReadBeforeOverwrite(),
-        # Runs any program, as Hermes Agent's terminal does.
         Shell(),
         ToolOutputPreview(),
         Introspection(),
@@ -137,13 +127,10 @@ def build_conversations(
         SettingsGuard(devices.settings_file, root),
         workspace.tracing.agent_tracer() if workspace.tracing is not None else None,
     ]
-    # The memory files change, so they come last and keep the prompt before
-    # them cacheable.
     memory_plugin = Memory(root)
     limits = Limits(default_steps=32)
     plugins: list[Plugin | None] = [
         ToolLog(),
-        # Everything the conversation says is read out.
         SpokenReplies(),
         *workspace_plugins,
         ModelSwitching(workspace.model),

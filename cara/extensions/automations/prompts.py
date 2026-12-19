@@ -12,7 +12,6 @@ _WORKING_ALONE = (
 
 
 def reminder_prompt(reminder: Automation, late_since: datetime | None) -> str:
-    """The prompt of a due reminder; ``late_since`` is when a late one was due."""
     set_at = reminder.created_at.strftime("%H:%M on %A")
     lines = [
         f"[Automation] A reminder the user set at {set_at} is due now.",
@@ -26,7 +25,6 @@ def reminder_prompt(reminder: Automation, late_since: datetime | None) -> str:
 
 
 def alarm_prompt(alarm: Alarm, due_at: datetime, late_since: datetime | None) -> str:
-    """The prompt of a ringing alarm; ``late_since`` is when a late one was due."""
     label = f" '{alarm.label}'" if alarm.label else ""
     ringing = (
         f"[Automation] The user's alarm{label} for {due_at:%H:%M} is ringing now "

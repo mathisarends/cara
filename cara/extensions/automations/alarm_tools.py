@@ -32,8 +32,6 @@ _PLANS = {"ring": DayPlan.RING, "off": DayPlan.OFF, "usual": None}
 
 
 class AlarmTools(Plugin):
-    """Let Cara wake the user on alarm schedules they can change day by day."""
-
     _alarm_planner = needs(AlarmPlanner)
 
     def __init__(self, room_routing: RoomRouting | None = None) -> None:

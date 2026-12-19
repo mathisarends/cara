@@ -38,7 +38,6 @@ class CaraSettings(BaseModel):
         | None
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
-    # None acknowledges only corrections, with the model Cara runs on.
     acknowledgements: AcknowledgementSettings | None = Field(
         default_factory=AcknowledgementSettings
     )
@@ -47,10 +46,7 @@ class CaraSettings(BaseModel):
     fast_path: FastPathSettings | None = Field(default_factory=FastPathSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
-    # Recognizes speech with an OpenAI model instead of Deepgram Flux; None
-    # keeps Flux.
     openai_transcription: OpenAITranscriptionSettings | None = None
-    # A sound laid over the synthesized voice; None leaves the voice plain.
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
@@ -134,7 +130,6 @@ class CaraSettings(BaseModel):
 
 
 def load_settings(path: Path) -> CaraSettings:
-    """Read and validate ``cara.yml``. A missing or empty file yields the defaults."""
     try:
         content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -143,11 +138,9 @@ def load_settings(path: Path) -> CaraSettings:
 
 
 def parse_settings(content: str) -> CaraSettings:
-    """Validate the text of ``cara.yml``. Empty text yields the defaults."""
     data = yaml.safe_load(content)
     if data is None:
         return CaraSettings()
     if isinstance(data, dict):
-        # Older configurations may still contain the retired phrase rules section.
         data.pop("commands", None)
     return CaraSettings.model_validate(data)

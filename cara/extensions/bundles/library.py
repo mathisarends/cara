@@ -24,13 +24,11 @@ type BundleName = Annotated[
 
 
 class BundleError(Exception):
-    """A bundle that does not exist or whose files cannot be read."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class BundleFiles:
-    """What one bundle folder contributes, read once when it is activated."""
-
     name: str
     manifest: BundleManifest
     instructions: str | None
@@ -45,13 +43,6 @@ class _EnabledBundles(BaseModel):
 
 
 class BundleLibrary:
-    """The bundle folders in Cara's workspace and which of them are enabled.
-
-    Each folder under the directory is one bundle. The enabled list lives in its
-    own file, so every new session activates the same bundles. One library is
-    shared by all sessions, so changes to that file do not overwrite each other.
-    """
-
     def __init__(self, directory: Path, enabled_file: Path) -> None:
         self._directory = directory
         self._enabled_file = enabled_file

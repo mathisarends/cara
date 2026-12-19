@@ -20,13 +20,6 @@ _OBSERVATION_PREFIX = "situation:"
 
 
 class SituationalAwareness(Plugin):
-    """Show the model the situation reports it has not seen yet, without starting a turn.
-
-    Before every model step, each report that differs from the one the model
-    history holds for its source is observed. Comparing with the history keeps
-    a continued thread from repeating reports and repeats them after compaction.
-    """
-
     def __init__(self, situation: Situation) -> None:
         super().__init__()
         self._situation = situation
@@ -49,7 +42,6 @@ class SituationalAwareness(Plugin):
 
 
 def _observed_texts(entries: Iterable[HistoryEntry]) -> dict[str, str]:
-    """The latest observation text per source that the model history still holds."""
     return {
         entry.observation.source: entry.message.text
         for entry in entries

@@ -26,9 +26,7 @@ _SILENCE_SECONDS = 0.448
 _SHORT_SPEECH_SECONDS = 0.64
 _MAX_COMMAND_SECONDS = 3.2
 _MIN_CONFIDENCE = 0.90
-# Give common non-commands and corrections somewhere to land. A constrained
-# decoder otherwise tries to explain even "nein danke" using action words.
-_REJECTIONS = (
+_COMMON_NON_COMMANDS = (
     "[unk]",
     "ja",
     "nein",
@@ -58,8 +56,6 @@ _REJECTIONS = (
 
 
 class LocalCommands(Plugin, provides=COMMAND_RECOGNITION):
-    """Load the acoustic model once. Each turn uses the current device vocabulary."""
-
     _audio_input = needs(BufferedAudioInput)
 
     def __init__(self, model_path: Path) -> None:
@@ -96,8 +92,6 @@ class _LocalTurn:
         previous_reply: str | None = None,
         keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
-        # Only the outer microphone reader records frames and samples the speaker.
-        # Replaying this prefix to general STT therefore never records it twice.
         prefix: list[bytes] = []
         speech = _SpeechWindow()
         decoder = None
@@ -111,9 +105,8 @@ class _LocalTurn:
                 yield SpeechDetected()
             if speech.too_long:
                 break
-            # Vosk can emit an isolated word from a longer phrase. Keep scene
-            # and room fragments out of the grammar for very short utterances.
-            if not speech.finished and speech.short:
+            may_grow_longer = speech.short and not speech.finished
+            if may_grow_longer:
                 continue
             try:
                 if decoder is None:
@@ -128,7 +121,6 @@ class _LocalTurn:
                     continue
                 text = await asyncio.to_thread(decoder.finish, speech)
             except Exception:
-                # The native decoder may reject this model or vocabulary.
                 logger.exception("Local decoding failed, using general recognition")
                 break
             if text is not None:
@@ -149,11 +141,11 @@ class _LocalTurn:
 
 class _Decoder:
     def __init__(self, model: Model, commands: CommandCatalog, *, short: bool) -> None:
-        self._phrases = _spellings(model, commands, short=short)
+        self._phrases = _known_spellings(model, commands, short=short)
         vocabulary = list(self._phrases)
         vocabulary.extend(
             phrase
-            for phrase in _REJECTIONS
+            for phrase in _COMMON_NON_COMMANDS
             if all(model.vosk_model_find_word(word) >= 0 for word in phrase.split())
         )
         grammar = json.dumps(vocabulary, ensure_ascii=False)
@@ -171,21 +163,19 @@ class _Decoder:
             return None
         if any(word["conf"] < _MIN_CONFIDENCE for word in words):
             return None
-        if not speech.covered_by(words[0]["start"], words[-1]["end"]):
+        if not speech.fully_covered_by(words[0]["start"], words[-1]["end"]):
             return None
         return text
 
 
-def _spellings(
+def _known_spellings(
     model: Model, commands: CommandCatalog, *, short: bool
 ) -> dict[str, str | None]:
-    # Vosk drops unknown words. Never shorten an unknown room or scene name
-    # into another command. Split a German compound only if unambiguous.
     phrases: dict[str, str | None] = {}
     for phrase in commands.phrases:
         words = []
         for word in phrase.split():
-            spelling = _spelling(model, word)
+            spelling = _unambiguous_spelling(model, word)
             if spelling is None:
                 break
             words.append(spelling)
@@ -197,7 +187,7 @@ def _spellings(
     return phrases
 
 
-def _spelling(model: Model, word: str) -> str | None:
+def _unambiguous_spelling(model: Model, word: str) -> str | None:
     if model.vosk_model_find_word(word) >= 0:
         return word
     split = None
@@ -214,8 +204,6 @@ def _spelling(model: Model, word: str) -> str | None:
 
 
 class _SpeechWindow:
-    """Bound the local attempt by speech duration, excluding initial silence."""
-
     def __init__(self) -> None:
         self._detector = SileroVoiceActivityDetector()
         self._audio = bytearray()
@@ -267,8 +255,7 @@ class _SpeechWindow:
     def pcm(self) -> bytes:
         return bytes(self._audio[self._offset :])
 
-    def covered_by(self, start: float, end: float) -> bool:
-        # A confident substring must not swallow a preceding or trailing clause.
+    def fully_covered_by(self, start: float, end: float) -> bool:
         if self._start is None:
             return False
         return (

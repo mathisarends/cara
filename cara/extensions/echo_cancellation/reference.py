@@ -2,8 +2,7 @@ from dataclasses import dataclass
 from time import monotonic
 
 _BYTES_PER_SAMPLE = 2
-# How long room reflections of finished playback can still reach the microphone.
-_DECAY_SECONDS = 0.5
+_ROOM_REFLECTION_SECONDS = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,8 +13,6 @@ class ReferenceSnapshot:
 
 
 class PlaybackReference:
-    """Retains the PCM sent to one playback, indexed by sample position."""
-
     def __init__(self, sample_rate: int = 24_000, *, history_seconds: float = 8.0):
         if sample_rate <= 0:
             raise ValueError("sample_rate must be positive")
@@ -53,9 +50,7 @@ class PlaybackReference:
         self._pcm.clear()
 
     def finish_playback(self) -> None:
-        # Allow the device buffer and room reflections to decay, then stop
-        # looking for old syllables in a new user's speech.
-        self._expires_at = monotonic() + _DECAY_SECONDS
+        self._expires_at = monotonic() + _ROOM_REFLECTION_SECONDS
 
     def write(self, chunk: bytes) -> None:
         if len(chunk) % _BYTES_PER_SAMPLE:

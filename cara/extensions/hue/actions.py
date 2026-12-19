@@ -85,7 +85,6 @@ async def _find[T](collection: _Collection[T], selector: Selector) -> T:
 def _matches(resource: _Resource, selector: str | UUID) -> bool:
     if isinstance(selector, UUID):
         return resource.id == selector
-    # Compare names like Hueify's own by_name(), which finds the action targets.
     return (
         resource.name is not None
         and resource.name.strip().casefold() == selector.strip().casefold()

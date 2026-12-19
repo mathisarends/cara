@@ -12,13 +12,6 @@ from .worktrees import TaskDirectories
 
 
 class CodexTasks:
-    """Run Cara's background tasks on the Codex CLI.
-
-    All tasks share one Codex app-server, which starts with the first task.
-    ``directory`` keeps the tasks' folders, worktrees and thread IDs. Enter
-    before use; leaving stops Codex.
-    """
-
     def __init__(self, settings: CodexSettings, directory: Path) -> None:
         self._settings = settings
         self._app_server = CodexAppServer(settings.command)

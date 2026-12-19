@@ -19,8 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 class SpokenOutput:
-    """Synthesize one turn's phrases and mark the end of its audio stream."""
-
     def __init__(
         self,
         synthesizer: SpeechSynthesis,
@@ -105,7 +103,6 @@ class SpokenOutput:
 async def _collected(
     phrases: AsyncIterator[str], spoken: list[str]
 ) -> AsyncGenerator[str]:
-    """Pass the phrases on and keep each one that synthesis took in ``spoken``."""
     async for phrase in phrases:
         if phrase.strip():
             spoken.append(phrase.strip())

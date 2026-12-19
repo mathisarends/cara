@@ -15,7 +15,6 @@ from .models import (
     Weekday,
 )
 
-# Runs that did not do what was asked.
 _UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 
 
@@ -28,7 +27,6 @@ async def runs(
 async def unsuccessful_runs(
     connection: aiosqlite.Connection, since: datetime
 ) -> list[AutomationRun]:
-    """Runs started since ``since`` that failed, were missed or were interrupted."""
     placeholders = ", ".join("?" for _ in _UNSUCCESSFUL)
     return await _read_runs(
         connection,
@@ -40,7 +38,6 @@ async def unsuccessful_runs(
 async def last_run_at(
     connection: aiosqlite.Connection, automation_id: str
 ) -> datetime | None:
-    """When the latest run of the automation started, or ``None`` before its first."""
     rows = await connection.execute_fetchall(
         "SELECT MAX(started_at) FROM runs WHERE automation_id = ?",
         (automation_id,),

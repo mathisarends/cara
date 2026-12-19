@@ -4,8 +4,6 @@ from .hub import NodeHub
 
 
 class NodeServer(Plugin):
-    """Keep the node hub listening for as long as Cara runs."""
-
     def __init__(self, node_hub: NodeHub) -> None:
         super().__init__()
         self._node_hub = node_hub

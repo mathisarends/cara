@@ -17,7 +17,6 @@ from .settings import CameraSettings
 from .sheets import contact_sheet
 from .webcam import CameraUnavailableError, Webcam
 
-# Enough for an overview while keeping each photo near a thousand tokens.
 _PHOTO_MAX_SIDE = 1280
 _ZOOM_MAX_SIDE = 1536
 
@@ -26,13 +25,6 @@ type Extent = Annotated[float, Field(gt=0, le=1)]
 
 
 class CameraRecording(Plugin):
-    """Own the camera and its recorder for as long as Cara runs.
-
-    A recording outlives the session that started it, so Cara can watch beyond
-    the end of a voice conversation. The camera turns off when Cara stops while
-    a recording still runs.
-    """
-
     def __init__(self, webcam: Webcam, recorder: Recorder) -> None:
         super().__init__()
         self._webcam = webcam
@@ -52,8 +44,6 @@ class CameraRecording(Plugin):
 
 
 class Camera(Plugin):
-    """Keep photos and zoom targets local to a session on the shared camera."""
-
     def __init__(self, webcam: Webcam, recorder: Recorder) -> None:
         super().__init__()
         self._webcam = webcam

@@ -10,13 +10,6 @@ type MemoryTarget = Literal["TOOLS.md", "USER.md", "MEMORY.md"]
 
 
 class MemoryTool(Plugin):
-    """The memory tool, the one way to change Cara's memory entries.
-
-    Cara uses it in conversations and her nightly dream uses it too, so both
-    follow the same entry rules and character budgets. ``on_edit`` sees each
-    edit that changed a file.
-    """
-
     def __init__(
         self,
         memory_notes: MemoryNotes,

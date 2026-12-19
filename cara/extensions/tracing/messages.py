@@ -15,7 +15,6 @@ from pydantic import (
 
 
 def _parse_json_text(value: Any) -> Any:
-    """Parse exported JSON; keep text that a length limit cut off as it is."""
     if not isinstance(value, str):
         return value
     try:
@@ -24,7 +23,6 @@ def _parse_json_text(value: Any) -> Any:
         return value
 
 
-# A span attribute that holds a JSON document, such as a tool's arguments.
 type JsonText = Annotated[Any, BeforeValidator(_parse_json_text)]
 
 
@@ -90,10 +88,6 @@ class LoggedMessage(BaseModel):
 def messages_from_attributes(
     attributes: Mapping[str, AttributeValue], prefix: str
 ) -> tuple[LoggedMessage, ...]:
-    """Rebuild the messages that OpenInference flattened into numbered attributes.
-
-    ``llm.input_messages.0.message.role`` becomes the role of the first message.
-    """
     tree: dict[str, Any] = {}
     start = f"{prefix}."
     for key, value in attributes.items():
@@ -115,6 +109,5 @@ def _insert(tree: dict[str, Any], path: list[str], value: Any) -> None:
 
 
 def _unwrapped(numbered: dict[str, Any], wrapper: str) -> list[Any]:
-    """The entries of a numbered mapping in order, each taken out of its wrapper."""
     indices = sorted(numbered, key=int)
     return [numbered[index].get(wrapper, {}) for index in indices]

@@ -31,7 +31,6 @@ from .protocol import (
 
 logger = logging.getLogger(__name__)
 
-# A notification can carry a whole diff or command output on one line.
 _LINE_LIMIT_BYTES = 64 * 1024 * 1024
 _CLIENT_INFO = ClientInfo(name="cara", title="Cara", version="1")
 _SERVER_ERROR = -32000
@@ -51,13 +50,6 @@ class ThreadListener(Protocol):
 
 
 class CodexAppServer:
-    """One ``codex app-server`` process that all of Cara's tasks share.
-
-    It speaks JSON-RPC over stdio. The process starts with the first request
-    and starts again after it stopped. Notifications and server requests go
-    to the listener of their thread. ``close`` stops the process.
-    """
-
     def __init__(self, command: str) -> None:
         self._command = command
         self._process: asyncio.subprocess.Process | None = None
@@ -71,10 +63,6 @@ class CodexAppServer:
     async def request[R: BaseModel](
         self, request: ClientRequest, response: type[R]
     ) -> R:
-        """Send ``request`` and read its result as ``response``.
-
-        Raises ``CodexError`` when Codex answers with an error.
-        """
         await self._start()
         result = await self._call(request)
         return response.model_validate(result)
@@ -209,7 +197,6 @@ class CodexAppServer:
         except CodexError as error:
             outcome = error
         except Exception:
-            # Codex waits for every answer, so a failure must still reply.
             logger.exception("Answering %s from Codex failed", request.method)
             outcome = CodexError(f"Cara could not answer {request.method}")
         await self._reply(request.id, outcome)
@@ -240,7 +227,6 @@ class CodexAppServer:
 
 
 async def _stop(process: asyncio.subprocess.Process) -> None:
-    # The app-server ends once its input closes.
     if process.stdin is not None:
         process.stdin.close()
     try:

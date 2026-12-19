@@ -7,7 +7,6 @@ from cara.tasks import TaskWorker
 
 from .models import TaskResult
 
-# How long a task may keep working after it was told to wrap up.
 _WRAP_UP_GRACE = timedelta(seconds=90)
 _WRAP_UP = (
     "<deadline>Your time for this task is up. Do not start further work. Give "
@@ -17,13 +16,6 @@ _WRAP_UP = (
 
 
 class TaskDeadline:
-    """Keep a background task's run within its time limit.
-
-    Once ``time_limit`` has passed, the worker is told to answer with what it
-    has; if it is still working a grace period later, the run is cancelled and
-    raises ``TimeoutError``. Time spent ``waiting`` for the user does not count.
-    """
-
     def __init__(self, time_limit: timedelta) -> None:
         self._time_limit = time_limit
         self._wrap_up_at = 0.0
@@ -33,7 +25,6 @@ class TaskDeadline:
         self._resumed.set()
 
     async def run(self, worker: TaskWorker, prompt: str) -> TaskResult:
-        """Let ``worker`` work on ``prompt`` until it answers or the time is up."""
         loop = asyncio.get_running_loop()
         self._wrap_up_at = loop.time() + self._time_limit.total_seconds()
         self._deadline_at = self._wrap_up_at + _WRAP_UP_GRACE.total_seconds()
@@ -51,7 +42,6 @@ class TaskDeadline:
 
     @asynccontextmanager
     async def waiting(self) -> AsyncGenerator[None]:
-        """Stop the clock while the work waits for the user."""
         loop = asyncio.get_running_loop()
         paused_at = loop.time()
         self._resumed.clear()

@@ -7,19 +7,10 @@ from pathlib import Path
 @dataclass(frozen=True, slots=True)
 class TaskDirectory:
     path: Path
-    # The branch the task works on; ``None`` for a task without a workspace.
     branch: str | None
 
 
 class TaskDirectories:
-    """Give each task a directory of its own below ``root``.
-
-    A task in a workspace works in a git worktree of that repository on the
-    branch ``cara/<session ID>``, so the user's checkout stays as it is. A task
-    without a workspace works in an empty folder. A follow-up gets the same
-    directory again.
-    """
-
     def __init__(self, root: Path, workspaces: Mapping[str, Path]) -> None:
         self._root = root
         self._workspaces = dict(workspaces)
@@ -39,8 +30,6 @@ class TaskDirectories:
 
 
 async def _open_worktree(repository: Path, directory: Path, branch: str) -> None:
-    # A worktree that is already there stays as it is, so a follow-up
-    # continues on it. A new branch starts at the repository's current commit.
     if directory.exists():
         return
     directory.parent.mkdir(parents=True, exist_ok=True)

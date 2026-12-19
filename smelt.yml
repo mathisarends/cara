@@ -129,12 +129,24 @@ style:
   docstrings: forbid
   module_docstrings: forbid
 
-# The tests carry no prose. The package still has to move its own into names,
-# types and tests; then this exemption goes.
 overrides:
   cara:
     match: cara
-    style: {comments: allow, docstrings: allow, module_docstrings: allow}
+    style:
+      docstrings: interfaces
+      docstring_readers: [pydantic.BaseModel]
+  turn-taking-schema:
+    match: cara.voice
+    style:
+      docstring_readers: [pydantic.BaseModel, enum.StrEnum]
+  wake-word-schema:
+    match: cara.extensions.wake_word
+    style:
+      docstring_readers: [pydantic.BaseModel, enum.StrEnum]
+  voice-effect-schema:
+    match: cara.speech
+    style:
+      docstring_readers: [pydantic.BaseModel, enum.StrEnum]
 
 tests:
   layout: none

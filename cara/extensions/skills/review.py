@@ -27,8 +27,6 @@ class SkillReviewSettings(BaseModel):
 
 
 class SkillReview(Plugin):
-    """Review completed turns after a pause, independently of the live session."""
-
     _thread_store = needs(ThreadStore)
 
     def __init__(
@@ -97,7 +95,6 @@ class SkillReview(Plugin):
                 positions = updated
                 retry_at.pop(thread.thread_id, None)
             except Exception:
-                # Model/provider, workspace and checkpoint failures leave this batch pending.
                 logger.exception("Skill review failed for thread %s", thread.thread_id)
                 retry_at[thread.thread_id] = time.time() + max(idle_delay_seconds, 60.0)
 

@@ -10,8 +10,6 @@ class Ready:
 
 @dataclass(frozen=True, slots=True)
 class Capturing:
-    """The user holds the floor and their audio streams to the backend."""
-
     turn: TurnRef
     speech_detected: bool = False
     follow_up: bool = False

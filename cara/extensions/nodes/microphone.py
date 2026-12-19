@@ -7,20 +7,11 @@ from cara.audio import AudioInput, EchoPresence
 from .link import NodeLink, NodeListener
 from .protocol import MICROPHONE_FORMAT, MicrophoneFrame, NodeCapability
 
-# The chunk length Cara's local microphones deliver, so wake word and speech
-# detection see every microphone in the same rhythm.
 _FRAMES_PER_CHUNK = 1_280
-# Audio nobody reads yet is only kept this long; older chunks give way.
 _MAX_BUFFERED_SECONDS = 2.0
 
 
 class RemoteMicrophone(AudioInput, EchoPresence, NodeListener):
-    """The microphone of a node, which is silent while the node is away.
-
-    The node cancels the echo of its own speaker before it sends, because only
-    it hears that speaker. Each frame carries how much echo remained.
-    """
-
     def __init__(self, node_link: NodeLink) -> None:
         self._node_link = node_link
         frame_bytes = MICROPHONE_FORMAT.channels * MICROPHONE_FORMAT.sample_width
@@ -80,13 +71,11 @@ class RemoteMicrophone(AudioInput, EchoPresence, NodeListener):
         self._changed.set()
 
     def node_disconnected(self) -> None:
-        # Half a chunk from before the outage does not belong to what follows.
         self._partial.clear()
         self._partial_echo_confidence = 0.0
         self._changed.set()
 
     def microphone_frame(self, frame: MicrophoneFrame) -> None:
-        # Nodes may send chunks of any length; Cara reads fixed ones.
         self._partial.extend(frame.pcm)
         self._partial_echo_confidence = max(
             self._partial_echo_confidence, frame.echo_confidence
@@ -108,8 +97,6 @@ class RemoteMicrophone(AudioInput, EchoPresence, NodeListener):
             if self._node_link.has(NodeCapability.MICROPHONE):
                 await self._changed.wait()
                 continue
-            # A node that is away sounds like a silent room, so whatever
-            # listens on this microphone keeps its sense of time.
             try:
                 async with asyncio.timeout(self._chunk_seconds):
                     await self._changed.wait()

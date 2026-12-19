@@ -5,8 +5,7 @@ import cv2
 from .frames import Frame
 from .settings import CameraSettings
 
-# Webcams adjust exposure and white balance over their first frames.
-_WARMUP_FRAMES = 15
+_EXPOSURE_WARMUP_FRAMES = 15
 
 
 class CameraUnavailableError(RuntimeError):
@@ -14,14 +13,11 @@ class CameraUnavailableError(RuntimeError):
 
 
 class CameraStream:
-    """An open camera that delivers its frames as they arrive until closed."""
-
     def __init__(self, capture: cv2.VideoCapture, device: int) -> None:
         self._capture = capture
         self._device = device
 
     def read(self) -> Frame:
-        """Block until the camera delivers its next frame."""
         delivered, frame = self._capture.read()
         if not delivered:
             raise CameraUnavailableError(
@@ -30,9 +26,8 @@ class CameraStream:
         return frame
 
     def settle(self) -> None:
-        """Skip the frames the camera takes to adjust to the light."""
         delivered_any = False
-        for _ in range(_WARMUP_FRAMES):
+        for _ in range(_EXPOSURE_WARMUP_FRAMES):
             delivered, _frame = self._capture.read()
             delivered_any = delivered_any or delivered
         if not delivered_any:
@@ -43,13 +38,10 @@ class CameraStream:
 
 
 class Webcam:
-    """Open the camera only while it is needed, so it stays off in between."""
-
     def __init__(self, settings: CameraSettings) -> None:
         self._settings = settings
 
     def capture(self) -> Frame:
-        """Block until the camera delivers a settled frame."""
         stream = self.open()
         try:
             return stream.read()
@@ -57,9 +49,6 @@ class Webcam:
             stream.close()
 
     def open(self) -> CameraStream:
-        """Block until the camera runs and has adjusted to the light."""
-        # Setting the resolution after opening reconfigures the camera once
-        # per property, which doubles the time a photo takes.
         resolution = [
             cv2.CAP_PROP_FRAME_WIDTH,
             self._settings.width,
@@ -82,7 +71,6 @@ class Webcam:
 
 
 def _backend() -> int:
-    # Media Foundation, OpenCV's default on Windows, fails to open some webcams.
     if sys.platform == "win32":
         return cv2.CAP_DSHOW
     return cv2.CAP_ANY

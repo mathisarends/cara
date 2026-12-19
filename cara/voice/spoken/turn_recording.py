@@ -19,11 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 class TurnRecording:
-    """Collects one side of a voice turn and hands it to the recorder once.
-
-    The turn's span learns where the audio is stored.
-    """
-
     def __init__(
         self,
         recorder: VoiceRecorder,
@@ -89,7 +84,6 @@ class TurnRecording:
             if location is not None:
                 record_audio(self._turn_span, self._role, location)
         except Exception:
-            # A recorder fault must never end the turn it records.
             logger.exception(
                 "Could not record the %s side of turn %s", self._role, self._turn.id
             )

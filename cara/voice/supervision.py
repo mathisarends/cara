@@ -8,8 +8,6 @@ logger = logging.getLogger(__name__)
 
 
 class PumpSupervisor:
-    """Runs a session's background pumps and asks to stop once one ends."""
-
     def __init__(self, notify: Callable[[StopRequested], None]) -> None:
         self._notify = notify
         self._tasks: set[asyncio.Task[None]] = set()

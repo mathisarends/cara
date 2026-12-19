@@ -69,21 +69,6 @@ class AmbientLighting:
             await self._state.close()
             await self._hue_bridge.close()
 
-    def _intensity(self, now: float) -> float:
-        if self._activity == Activity.SPEAKING and self._speech_level is not None:
-            target = self._speech_level()
-        elif self._activity == Activity.THINKING:
-            target = 0.42 + 0.33 * cos(tau * (now - self._phase_start) / 3.6)
-        elif self._activity == Activity.LISTENING:
-            target = 0.4
-        else:
-            target = 0.0
-        elapsed = now - self._last_sample
-        self._last_sample = now
-        smoothing = 0.055 if target > self._level else 0.20
-        self._level += (target - self._level) * (1 - exp(-elapsed / smoothing))
-        return self._level
-
     async def _run(self) -> None:
         while True:
             self._changed.clear()
@@ -111,7 +96,7 @@ class AmbientLighting:
                     self._level = 0.0
                     self._settled.set()
                 if targets:
-                    await self._dim_next(targets)
+                    await self._dim_least_recently_adjusted(targets)
                     await self._wait(_REST_INTERVAL_SECONDS)
                 elif self._state.ready and self._state.overlay_ids():
                     await self._wait(2)
@@ -132,11 +117,9 @@ class AmbientLighting:
                     logger.exception("Could not restore Hue light %s", light_id)
                 await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
-    async def _dim_next(self, targets: set[UUID]) -> None:
+    async def _dim_least_recently_adjusted(self, targets: set[UUID]) -> None:
         now = monotonic()
         level = self._intensity(now)
-        # Serve the least recently adjusted lamp first, sampling the current
-        # envelope for each write. There is no queue of obsolete brightnesses.
         commands = []
         for light_id in targets:
             lamp = self._state.light(light_id)
@@ -157,7 +140,6 @@ class AmbientLighting:
         if commands:
             _, light_id, brightness = min(commands)
             await self._state.dim(light_id, brightness, 0.28)
-            # Even events arriving from our own writes cannot exceed this budget.
             await asyncio.sleep(_REST_INTERVAL_SECONDS)
 
     async def _wait(self, seconds: float) -> None:
@@ -184,7 +166,6 @@ class AmbientLighting:
     async def _stream(
         self, area: m.EntertainmentConfiguration, channels: dict[int, UUID]
     ) -> None:
-        # Restoration may have yielded to a switch, a new turn or a disconnect.
         if self._state.stream_area(self._state.targets(self._rules)) != (
             area,
             channels,
@@ -193,8 +174,6 @@ class AmbientLighting:
         releases = self._state.area_releases(area.id)
         streamed_area = self._hue_bridge.entertainment.by_id(area.id)
         stream = streamed_area.stream(rate=_FRAME_RATE)
-        # A dropped UDP handshake must not hold subsequent lifecycle events
-        # through all the DTLS retransmissions.
         async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
             await stream.open()
         palette = {}
@@ -207,8 +186,8 @@ class AmbientLighting:
         try:
             while self._rules and self._state.ready:
                 self._changed.clear()
-                if self._state.area_releases(area.id) != releases:
-                    # The user or another app ended our session. Yield this phase.
+                ended_by_others = self._state.area_releases(area.id) != releases
+                if ended_by_others:
                     self._rules = []
                     break
                 if rendering.done():
@@ -226,7 +205,6 @@ class AmbientLighting:
             rendering.cancel()
             await asyncio.gather(rendering, return_exceptions=True)
             try:
-                # Put the latest user settings on the wire before releasing the area.
                 baseline = self._palette(channels)
                 if (
                     self._state.ready
@@ -239,6 +217,21 @@ class AmbientLighting:
             finally:
                 await stream.close()
 
+    def _intensity(self, now: float) -> float:
+        if self._activity == Activity.SPEAKING and self._speech_level is not None:
+            target = self._speech_level()
+        elif self._activity == Activity.THINKING:
+            target = 0.42 + 0.33 * cos(tau * (now - self._phase_start) / 3.6)
+        elif self._activity == Activity.LISTENING:
+            target = 0.4
+        else:
+            target = 0.0
+        elapsed = now - self._last_sample
+        self._last_sample = now
+        smoothing = 0.055 if target > self._level else 0.20
+        self._level += (target - self._level) * (1 - exp(-elapsed / smoothing))
+        return self._level
+
 
 def _brightness(base: float, level: float) -> float:
     return min(100, base + min(8, base * 0.25) * level)
@@ -250,14 +243,17 @@ def _paint(frame: Frame, palette: dict[int, tuple[RGB, float]], level: float) ->
 
 
 def _stream_color(lamp: m.Light) -> RGB | None:
+    if _shows_more_than_one_color(lamp):
+        return None
+    color = LightState.from_light(lamp).color
+    return color.rgb if color is not None else None
+
+
+def _shows_more_than_one_color(lamp: m.Light) -> bool:
     effect = lamp.effects_v2.status if lamp.effects_v2 else None
-    # A single RGB value cannot reproduce an active gradient or animated effect.
-    if (
+    return bool(
         (lamp.dynamics and lamp.dynamics.status == "dynamic_palette")
         or (lamp.gradient and len(lamp.gradient.points) > 1)
         or (lamp.effects and lamp.effects.status not in (None, "no_effect"))
         or (effect and effect.effect not in (None, "no_effect"))
-    ):
-        return None
-    color = LightState.from_light(lamp).color
-    return color.rgb if color is not None else None
+    )
