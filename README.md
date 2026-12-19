@@ -64,6 +64,7 @@ Each integration is an extra, so you only install what your home has.
 ## Learn more
 
 - [Setup](docs/setup.md): voice and wake word, rooms, extra devices and integrations
+- [Tool search](docs/setup.md#tool-search) for large tool catalogs
 - [Cara's workspace](docs/workspace.md): what she keeps in `~/.cara` and how she edits it
 - [Development](docs/development.md): tests, text chat, tracing and decision models
 

@@ -19,6 +19,7 @@ from harnessed import (
 )
 from harnessed.hooks import SessionOpened
 from harnessed.kernel import run_sync
+from harnessed.models import ToolKind
 from harnessed.plugins.mcp import MCP
 from harnessed.runtime.mounts import SessionMounts
 from harnessed.sessions import SessionContext
@@ -118,7 +119,7 @@ class Bundles(Plugin, slot="bundles"):
                 "conversation. Its tools are available from the next step on. "
                 "Call enable_bundle again after you change a bundle's files, and "
                 "disable_bundle to remove it. list_bundles shows every bundle. "
-                "If an expected tool is missing, use explain_tool to check why."
+                "Use explain_tool to check why a known tool is unavailable."
             ),
         )
 
@@ -174,6 +175,12 @@ class Bundles(Plugin, slot="bundles"):
                 f"{type(error).__name__}: {error}"
             ) from error
         await self._bundle_library.enable(name)
+        search = self._session.tools.get("search_tools")
+        if added and search is not None and search.kind is ToolKind.TOOL_SEARCH:
+            return (
+                f"Enabled bundle {name!r}. New tools: {len(added)}. "
+                "Use search_tools for tools whose schemas are not loaded."
+            )
         tools = ", ".join(added) if added else "none"
         return f"Enabled bundle {name!r}. New tools from the next step on: {tools}."
 
@@ -246,6 +253,7 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 env=_environment(bundle, server.env),
                 include_tools=server.include_tools,
                 readonly_tools=server.readonly_tools,
+                deferred=server.deferred,
                 skills=server.skills,
                 server_instructions=server.server_instructions,
             )
@@ -255,6 +263,7 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 url=server.url,
                 include_tools=server.include_tools,
                 readonly_tools=server.readonly_tools,
+                deferred=server.deferred,
                 skills=server.skills,
                 server_instructions=server.server_instructions,
             )
