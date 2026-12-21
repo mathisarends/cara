@@ -21,9 +21,7 @@ from cara.audio import (
 )
 from cara.speech import FinalTranscript, SpeechDetected
 from cara.threads import ThreadSettings, ThreadStore
-from cara.voice import VoiceRecording
-from cara.voice.activation import Activation, ActivationSource
-from cara.voice.hooks import BargeInSignal
+from cara.voice import Activation, ActivationSource, BargeInSignal, VoiceRecording
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
 from cara.voice.spoken import (
     BackendAudio,

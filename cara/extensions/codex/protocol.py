@@ -424,7 +424,7 @@ class ErrorReply(_Wire):
 
 
 def read_message(line: bytes) -> IncomingMessage:
-    return _INCOMING.validate_json(line)
+    return _INCOMING_ADAPTER.validate_json(line)
 
 
 _ITEM_TYPES = frozenset(
@@ -473,4 +473,4 @@ def _tag(value: Any, field: str, known: frozenset[str]) -> str:
             return "other"
 
 
-_INCOMING: TypeAdapter[IncomingMessage] = TypeAdapter(IncomingMessage)
+_INCOMING_ADAPTER: TypeAdapter[IncomingMessage] = TypeAdapter(IncomingMessage)

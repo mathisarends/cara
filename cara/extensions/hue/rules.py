@@ -73,7 +73,7 @@ class RecallScene(_Target):
 type LightAction = Pulse | FadeOff | _FadeOn
 type StaticAction = LightAction | RecallScene
 type HueAction = Annotated[StaticAction | Ambient, Field(discriminator="action")]
-_rules = TypeAdapter(dict[Activity, list[HueAction]])
+_rules_adapter = TypeAdapter(dict[Activity, list[HueAction]])
 
 
 def load_rules(path: Path) -> dict[Activity, list[HueAction]]:
@@ -81,7 +81,7 @@ def load_rules(path: Path) -> dict[Activity, list[HueAction]]:
         content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return {}
-    rules = _rules.validate_python(yaml.safe_load(content))
+    rules = _rules_adapter.validate_python(yaml.safe_load(content))
     for activity in (Activity.WAKE_WORD, Activity.IDLE):
         if any(isinstance(action, Ambient) for action in rules.get(activity, [])):
             raise ValueError(

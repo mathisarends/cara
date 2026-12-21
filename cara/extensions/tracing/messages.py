@@ -95,10 +95,10 @@ def messages_from_attributes(
             path = key.removeprefix(start).split(".")
             _insert(tree, path, value)
     messages = _unwrapped(tree, "message")
-    return _MESSAGES.validate_python(messages)
+    return _MESSAGES_ADAPTER.validate_python(messages)
 
 
-_MESSAGES = TypeAdapter(tuple[LoggedMessage, ...])
+_MESSAGES_ADAPTER = TypeAdapter(tuple[LoggedMessage, ...])
 
 
 def _insert(tree: dict[str, Any], path: list[str], value: Any) -> None:

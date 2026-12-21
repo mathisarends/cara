@@ -53,4 +53,6 @@ Each night after `dreaming.dreams_at`, Cara reads what you said in the day's thr
 
 ## Skill review
 
-After two quiet minutes in a thread, Cara's selected model reviews the completed user turns in the background. It sees a short transcript with tool calls and results, can read more of the thread, and decides whether to edit an existing workspace skill. Later turns can continue while the review runs. Replaced instructions are kept under `~/.cara/skill-review/versions/<skill>/`. Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or set it to `null` to disable reviews. Tracking starts with turns recorded by this version. Pending work resumes after a restart.
+After two quiet minutes in a thread, Cara's selected model reviews the completed user turns in the background. It sees a short transcript with tool calls and results, can read more of the thread, and decides whether to edit an existing workspace skill. Later turns can continue while the review runs.
+
+Replaced instructions are kept under `~/.cara/skill-review/versions/<skill>/`. Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or set it to `null` to disable reviews. Tracking starts with turns recorded by this version. Pending work resumes after a restart.

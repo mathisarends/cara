@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.27.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.31.0/smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
@@ -153,6 +153,18 @@ overrides:
     style:
       docstring_readers: [pydantic.BaseModel, enum.StrEnum]
 
+docs:
+  # Maintained documentation. review.md is a dated architecture review of one
+  # commit, not a page that grows with the code.
+  markdown: [README.md, AGENTS.md, "docs/*.md", "cara/**/README.md"]
+  budgets:
+    README.md: 800
+    AGENTS.md: 500
+    docs/development.md: 1800
+    docs/setup.md: 3500
+    docs/workspace.md: 800
+    cara/extensions/wake_word/resources/README.md: 300
+
 tests:
   layout: none
 
@@ -195,6 +207,8 @@ rules:
   layout/redundant-module-name: hint
   layout/misplaced-module-logger: warning
   layout/redundant-comment: hint
+  layout/duplicate-module-prefix: error
+  layout/excess-module-name-parts: error
   # visibility
   visibility/prefer-private-symbol: warning
   visibility/foreign-private-access: warning
@@ -250,6 +264,7 @@ rules:
   # pydantic
   pydantic/prefer-secret-type: warning
   pydantic/prefer-model: hint
+  pydantic/type-adapter-naming-convention: error
   # tests
   tests/private-access: error
   tests/excess-patches: {severity: warning, max: 3}
@@ -271,6 +286,8 @@ rules:
   tests/echoed-expectation: warning
   # docs: an AGENTS.md keeps what needs judgment; smelt.yml says the rest.
   docs/excess-instruction-words: {severity: error, max: 500}
+  docs/missing-document-budget: error
+  docs/excess-paragraph-words: {severity: error, max: 80}
   # meta
   meta/missing-tool-suppression-reason: warning
   meta/unused-allowance: hint
