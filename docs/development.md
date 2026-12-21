@@ -51,13 +51,21 @@ To try Cara without a microphone, or to let an agent dogfood her, chat with her 
 uv run --env-file .env python -m cara chat
 ```
 
-The chat runs the same model, tools, memory and acknowledgements as a voice turn, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. Its tools act on the real home, but it never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`), along with a snapshot of the listening history. Threads and automations start empty there, so a copied reminder never fires twice. `--reset` seeds the directory again.
+The chat runs the same model, tools, memory and acknowledgements as a voice turn, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. Its tools act on the real home, but it never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`), along with a snapshot of the listening history.
 
-- `-m TEXT` (repeatable) or piped lines script a conversation; Cara answers each in turn and the chat ends after them. `--wait SECONDS` keeps it open for reminders and background tasks that finish later. [examples/chat](../examples/chat) holds conversations to compare after a prompt change, for example `uv run --env-file .env python -m cara chat < examples/chat/lookups.txt`.
+Threads and automations start empty there, so a copied reminder never fires twice. `--reset` seeds the directory again.
+
+- `-m TEXT` (repeatable) or piped lines script a conversation; Cara answers each in turn and the chat ends after them. `--wait SECONDS` keeps it open for reminders and background tasks that finish later.
+
+  [examples/chat](../examples/chat) holds conversations to compare after a prompt change, for example `uv run --env-file .env python -m cara chat < examples/chat/lookups.txt`.
 - `--model` picks another model from `cara.yml`.
 - `/new` starts a new thread, `/prompt` writes the complete latest model request to `~/.cara-chat/last-request.md`, `/quit` ends the chat.
 
-Each turn is traced like a voice turn, into the Phoenix project `<tracing.project>-chat` and the turn log in `~/.cara-chat/traces/`. `spoken_text` holds what Cara would say and `speech_findings` what a listener would stumble over in it: Markdown, lists, code, cron expressions, paths, URLs, IDs, machine timestamps, emoji, letters of another script, or a reply longer than half a minute. `acknowledgement_outcome` tells what became of the short acknowledgement: `spoken` ahead of the answer, `silent` when its model chose to say nothing, `late` when the answer came first, or `failed`; the chat's summary line shows the same, with the sentence a late acknowledgement would have said. `acknowledgement_verdict` and `acknowledgement_raw_text` say why: what the acknowledgement model wrote, up to where Cara stopped reading, and whether it was `usable`, a `skip`, or `stopped` early by the provider. Voice turns record all of this as well.
+Each turn is traced like a voice turn, into the Phoenix project `<tracing.project>-chat` and the turn log in `~/.cara-chat/traces/`. `spoken_text` holds what Cara would say and `speech_findings` what a listener would stumble over in it: Markdown, lists, code, cron expressions, paths, URLs, IDs, machine timestamps, emoji, letters of another script, or a reply longer than half a minute.
+
+`acknowledgement_outcome` tells what became of the short acknowledgement: `spoken` ahead of the answer, `silent` when its model chose to say nothing, `late` when the answer came first, or `failed`; the chat's summary line shows the same, with the sentence a late acknowledgement would have said.
+
+`acknowledgement_verdict` and `acknowledgement_raw_text` say why: what the acknowledgement model wrote, up to where Cara stopped reading, and whether it was `usable`, a `skip`, or `stopped` early by the provider. Voice turns record all of this as well.
 
 [examples/chat/acknowledgements.py](../examples/chat/acknowledgements.py) scores the acknowledgement prompt on utterances that should and should not get one: `uv run --env-file .env python examples/chat/acknowledgements.py --samples 3`.
 
@@ -65,10 +73,18 @@ Each turn is traced like a voice turn, into the Phoenix project `<tracing.projec
 
 The [voice span](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/extensions/tracing/attributes.py). Use `session.id` to find the conversation thread and `cara.voice.turn_id` to find the matching recording.
 
-To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. A voice turn is the root of its trace: what the recognizer understood, who spoke, how long until the first audio, and with voice recordings on, links to the audio you spoke and the audio she answered with. Below it are recognition, speaker identification, opening the thread, synthesis and the agent turns, with each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result. Functions marked with harnessed's `@traced`, such as the web search and weather providers, add spans of their own. A recording's JSON file and its trace share the voice turn's ID. Secrets from environment variables named like `*KEY`, `*TOKEN`, `*SECRET` or `*PASSWORD` are redacted.
+To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. A voice turn is the root of its trace: what the recognizer understood, who spoke, how long until the first audio, and with voice recordings on, links to the audio you spoke and the audio she answered with.
+
+Below it are recognition, speaker identification, opening the thread, synthesis and the agent turns, with each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result.
+
+Functions marked with harnessed's `@traced`, such as the web search and weather providers, add spans of their own. A recording's JSON file and its trace share the voice turn's ID. Secrets from environment variables named like `*KEY`, `*TOKEN`, `*SECRET` or `*PASSWORD` are redacted.
 
 - **Phoenix**: start [Arize Phoenix](https://arize.com/docs/phoenix), for example `docker run -d -p 6006:6006 -e PHOENIX_WORKING_DIR=/mnt/data -v phoenix-data:/mnt/data arizephoenix/phoenix:latest`, and set `tracing.endpoint: http://localhost:6006/v1/traces` in `cara.yml`. Traces appear in the project `tracing.project` (default `cara`); the Sessions view groups them by thread. Phoenix's REST API returns the same spans, for example `curl 'http://localhost:6006/v1/projects/cara/spans?span_kind=LLM&limit=20'`.
-- **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished trace as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(.voice.transcript // "" | test("Hamburg"))' ~/.cara/traces/turns-*.jsonl`. A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, speaker, room, thread, `acknowledgement_outcome`, `acknowledgement`, `acknowledgement_ms`, `acknowledgement_verdict`, `acknowledgement_raw_text`, `first_text_ms`, `first_audio_ms`, `user_audio`, `spoken_text`, `speech_findings`, `assistant_audio`; null for background work) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`. An agent turn that ends after its voice turn, such as one you interrupted and continued, follows in a line of its own with the same `trace_id`. [records.py](../cara/extensions/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
+- **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished trace as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(.voice.transcript // "" | test("Hamburg"))' ~/.cara/traces/turns-*.jsonl`.
+
+  A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, speaker, room, thread, `acknowledgement_outcome`, `acknowledgement`, `acknowledgement_ms`, `acknowledgement_verdict`, `acknowledgement_raw_text`, `first_text_ms`, `first_audio_ms`, `user_audio`, `spoken_text`, `speech_findings`, `assistant_audio`; null for background work) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`.
+
+  An agent turn that ends after its voice turn, such as one you interrupted and continued, follows in a line of its own with the same `trace_id`. [records.py](../cara/extensions/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
 
 ## Voice command plugins
 

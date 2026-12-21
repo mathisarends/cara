@@ -77,8 +77,8 @@ type HubMessage = Annotated[
     Field(discriminator="type"),
 ]
 
-_NODE_MESSAGES: TypeAdapter[NodeMessage] = TypeAdapter(NodeMessage)
-_HUB_MESSAGES: TypeAdapter[HubMessage] = TypeAdapter(HubMessage)
+_NODE_MESSAGES_ADAPTER: TypeAdapter[NodeMessage] = TypeAdapter(NodeMessage)
+_HUB_MESSAGES_ADAPTER: TypeAdapter[HubMessage] = TypeAdapter(HubMessage)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,11 +88,11 @@ class MicrophoneFrame:
 
 
 def parse_node_message(text: str) -> NodeMessage:
-    return _NODE_MESSAGES.validate_json(text)
+    return _NODE_MESSAGES_ADAPTER.validate_json(text)
 
 
 def parse_hub_message(text: str) -> HubMessage:
-    return _HUB_MESSAGES.validate_json(text)
+    return _HUB_MESSAGES_ADAPTER.validate_json(text)
 
 
 def encode_microphone_frame(frame: MicrophoneFrame) -> bytes:

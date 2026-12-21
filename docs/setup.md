@@ -66,7 +66,9 @@ Active plugins pick up rule changes on the next turn after reload. Invalid edits
 
 ### Speech recognition
 
-For the German defaults, use a German-capable recognizer, for example `deepgram.stt_model: flux-general-multi` with `deepgram.stt_languages: [de]`. The cloud recognizer receives up to 24 scene phrases from the current room alongside your configured keyterms. Each dynamic scene rule uses its first phrase without `{room}` as a hint. If that phrase has a prefix followed by `{scene}`, as in “Mood {scene}”, Cara can recover joined or split words. It also accepts one substituted letter in a name of at least nine letters when exactly one scene in the room fits.
+For the German defaults, use a German-capable recognizer, for example `deepgram.stt_model: flux-general-multi` with `deepgram.stt_languages: [de]`. The cloud recognizer receives up to 24 scene phrases from the current room alongside your configured keyterms.
+
+Each dynamic scene rule uses its first phrase without `{room}` as a hint. If that phrase has a prefix followed by `{scene}`, as in “Mood {scene}”, Cara can recover joined or split words. It also accepts one substituted letter in a name of at least nine letters when exactly one scene in the room fits.
 
 To recognize short requests locally, install the `local-commands` extra alongside your other extras. Extract [vosk-model-small-de-0.15](https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip) under `~/.cara/models/`. Add the following to `~/.cara/cara.yml` and restart Cara.
 
@@ -75,7 +77,9 @@ fast_path:
   vosk_model: models/vosk-model-small-de-0.15
 ```
 
-The path is relative to `~/.cara` or absolute. The decoder uses 16 kHz mono PCM16 and a vocabulary built from the current room and scene names. It waits for about 450 ms of silence. A local match skips general speech recognition and the language model. Longer requests, low confidence and misses replay the buffered audio to your usual recognizer, which can add latency. General conversation and voice synthesis still need their configured providers. Optional voice recording applies to local commands as well.
+The path is relative to `~/.cara` or absolute. The decoder uses 16 kHz mono PCM16 and a vocabulary built from the current room and scene names. It waits for about 450 ms of silence.
+
+A local match skips general speech recognition and the language model. Longer requests, low confidence and misses replay the buffered audio to your usual recognizer, which can add latency. General conversation and voice synthesis still need their configured providers. Optional voice recording applies to local commands as well.
 
 ## Voice and wake word
 
@@ -83,7 +87,11 @@ Cara ignores the retired `commands` section when loading older `cara.yml` files.
 
 Set `deepgram.tts_model` to choose a voice. The example uses `flux-janine-de` for German. Use `flux-haley-en` for English or keep an Aura voice. See the [Deepgram Flux voice catalog](https://developers.deepgram.com/docs/flux-tts/voices). Set `voice_effect: metallic` to give the voice a slightly synthetic, metallic tint.
 
-Flux recognizes speech fast but often mishears German. Add an `openai_transcription` section to let OpenAI's `gpt-transcribe` recognize speech instead: in a Realtime session it hears when you have finished and writes down what you said, and Deepgram only speaks. On German test recordings it cut the word error rate from about 50 % to about 11 %, and Cara answered about two thirds of a second later. It uses `OPENAI_API_KEY`, the terms in `deepgram.stt_keyterms` and what Cara said just before, so a short answer to her question is understood in context. `eagerness` sets how soon OpenAI decides that you have finished; the `turn_taking` confidences and the early response apply to Flux only. `scripts/stt_experiment.py evaluate --openai gpt-transcribe` measures it on your own recordings.
+Flux recognizes speech fast but often mishears German. Add an `openai_transcription` section to let OpenAI's `gpt-transcribe` recognize speech instead: in a Realtime session it hears when you have finished and writes down what you said, and Deepgram only speaks.
+
+On German test recordings it cut the word error rate from about 50 % to about 11 %, and Cara answered about two thirds of a second later. It uses `OPENAI_API_KEY`, the terms in `deepgram.stt_keyterms` and what Cara said just before, so a short answer to her question is understood in context.
+
+`eagerness` sets how soon OpenAI decides that you have finished; the `turn_taking` confidences and the early response apply to Flux only. `scripts/stt_experiment.py evaluate --openai gpt-transcribe` measures it on your own recordings.
 
 Set `wake_word.wake_word` to choose the wake word: `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, Cara's own `hey_cara`, or one of the community models `ok_jarvis`, `hey_friday`, `alfred` and `mr_anderson`. Cara picks up a change to that section while she runs, and she switches it herself when you ask her, for example “use Hey Friday as your wake word”. `hey_cara` needs a `wake_word.sensitivity` of about 0.8, because it wakes Cara on ordinary German speech more easily than `hey_jarvis`; see the [measurements](../cara/extensions/wake_word/resources/README.md).
 
@@ -99,7 +107,9 @@ You can change a request while Cara is working. For example, ask her to look for
 
 Work that takes longer does not block the conversation. Ask “Research thoroughly which heat pump suits our house, and tell me what the weather will be like” and Cara answers the weather at once while the research runs in the background. When it is done, she tells you the result in the room where you asked, as soon as nobody is speaking. Ask her what she is working on, how far a task is, or to stop it.
 
-A running task can be changed: “Only models under 10,000 euros” reaches the research while it works. When the result depends on something only you can decide, the task asks you through Cara and waits up to `automations.task_question_wait_minutes` for your answer; without one it goes on with an assumption it names in its result. After a task has reported, a follow-up such as “Take a closer look at the second option” continues it with everything it found, for `automations.task_follow_up_hours` after its last work.
+A running task can be changed: “Only models under 10,000 euros” reaches the research while it works. When the result depends on something only you can decide, the task asks you through Cara and waits up to `automations.task_question_wait_minutes` for your answer; without one it goes on with an assumption it names in its result.
+
+After a task has reported, a follow-up such as “Take a closer look at the second option” continues it with everything it found, for `automations.task_follow_up_hours` after its last work.
 
 A task that is still running after `automations.task_time_limit_minutes` reports what it has found so far; time spent waiting for your answer does not count. A task that a restart interrupts is not repeated; the heartbeat check picks it up.
 
@@ -107,15 +117,21 @@ Background tasks run on the Codex CLI through `codex app-server`. Name the git r
 
 ## Heartbeat
 
-Every hour from 7:00 to 22:00, Cara runs a silent heartbeat check. She works through `HEARTBEAT.md`, where she notes what she promised to follow up on, and looks at reminders, routines and background tasks that failed or were missed. The check never speaks: what you should know is kept as a notice that she mentions the next time you talk to her. Without checklist entries or failed runs, the check is skipped without calling the model. Ask her to pause the checks, for example until tomorrow morning, or set `heartbeat.schedule`.
+Every hour from 7:00 to 22:00, Cara runs a silent heartbeat check. She works through `HEARTBEAT.md`, where she notes what she promised to follow up on, and looks at reminders, routines and background tasks that failed or were missed.
+
+The check never speaks: what you should know is kept as a notice that she mentions the next time you talk to her. Without checklist entries or failed runs, the check is skipped without calling the model. Ask her to pause the checks, for example until tomorrow morning, or set `heartbeat.schedule`.
 
 ## Rooms
 
-The default setup uses one microphone and the selected speech output. To enable room routing, uncomment the `rooms` example in [cara.yml](../examples/cara.yml). List each microphone in exactly one room. Give that room a `speech_output` for voice replies. A room can also have a `music_output` and a `hue_room`, and can receive commands from another room even if it has no microphone. While you speak, the room's `music_output` lowers its music, even when the room's `speech_output` is another speaker, such as a speakerphone next to a Sonos.
+The default setup uses one microphone and the selected speech output. To enable room routing, uncomment the `rooms` example in [cara.yml](../examples/cara.yml).
+
+List each microphone in exactly one room. Give that room a `speech_output` for voice replies. A room can also have a `music_output` and a `hue_room`, and can receive commands from another room even if it has no microphone. While you speak, the room's `music_output` lowers its music, even when the room's `speech_output` is another speaker, such as a speakerphone next to a Sonos.
 
 For example, from the office, “Play some jazz in the living room” uses the living room's music output and Cara confirms on the office speaker. “Lights off in here” addresses the office Hue room. Sonos music outputs use the speaker's configured IP. For local music outputs, use the Spotify Connect device name as the output name. “Tell the living room that dinner is ready” queues a spoken announcement there after the current conversation.
 
-For a second microphone, set `audio.inputs` to a mapping of microphone IDs to PortAudio input indices visible on the Cara host. A null index uses the system default. Local speech outputs can likewise specify a PortAudio `device_index`. The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Enrolled speakers can continue their thread across rooms. Unidentified voices resume the thread for their room.
+For a second microphone, set `audio.inputs` to a mapping of microphone IDs to PortAudio input indices visible on the Cara host. A null index uses the system default. Local speech outputs can likewise specify a PortAudio `device_index`.
+
+The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Enrolled speakers can continue their thread across rooms. Unidentified voices resume the thread for their room.
 
 Reminders and routines remember the room where they were requested unless another destination is specified. If that room's output is unavailable, the delivery fails and the scheduler records the failure. Restart Cara after changing room or device assignments.
 
@@ -158,7 +174,9 @@ Use `mqtts://` for TLS and set `MQTT_USERNAME` and `MQTT_PASSWORD` in the enviro
 
 Cara keeps up to 12 recent events for 30 seconds in memory. A positive presence reading stays relevant for up to five minutes or until the detector clears. Replayed messages, repeated values and changes to unrelated properties do not count as new movement. With the Hue extra and a configured `hue_room`, Cara also notices the first lamp turning on and the last lamp turning off. Light changes alone never locate a person.
 
-With speaker identification, Cara can estimate a room change for up to one minute after hearing a single recognized voice. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence. Each crossing has a 15-second window. Competing voices, conflicting occupancy or an outage invalidate the estimate. The next utterance from that speaker logs the predicted room, microphone room and whether they match. This compares against the microphone that heard the wake word, which can pick up speech through an open door.
+With speaker identification, Cara can estimate a room change for up to one minute after hearing a single recognized voice. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence. Each crossing has a 15-second window.
+
+Competing voices, conflicting occupancy or an outage invalidate the estimate. The next utterance from that speaker logs the predicted room, microphone room and whether they match. This compares against the microphone that heard the wake word, which can pick up speech through an open door.
 
 The next model step sees a short summary without speaker names or device addresses. Summaries can remain in conversation history and enabled traces. Observations never start a conversation or change where Cara speaks, sends reminders or controls devices. Explicit destinations and the microphone room keep their usual meaning.
 
@@ -181,7 +199,9 @@ The connection is not encrypted. Use it on your home network, or over a private 
 
 ## Integrations
 
-- **Hue lights**: install [huego](https://github.com/mathisarends/huego), which Cara switches lights with, through `go install github.com/mathisarends/huego@v0.3.0` and put it on `PATH`. Run `huego setup` once and press the bridge's link button. Then set `HUE_BRIDGE_IP` and `HUE_APP_KEY` to the `bridge_ip` and `app_key` it prints, so that lights can follow Cara's voice. Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](../examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set `HUE_CLIENT_KEY` to the `client_key` from the same setup and create a Hue Entertainment area containing exactly those lamps.
+- **Hue lights**: install [huego](https://github.com/mathisarends/huego), which Cara switches lights with, through `go install github.com/mathisarends/huego@v0.3.0` and put it on `PATH`. Run `huego setup` once and press the bridge's link button. Then set `HUE_BRIDGE_IP` and `HUE_APP_KEY` to the `bridge_ip` and `app_key` it prints, so that lights can follow Cara's voice.
+
+  Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](../examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set `HUE_CLIENT_KEY` to the `client_key` from the same setup and create a Hue Entertainment area containing exactly those lamps.
 - For a silent conversation-end signal, use the [status light example](../examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run python -m cara.extensions.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` to turn it off. Then ask “What was playing last night?” or “What do I like to listen to in the evening?”
