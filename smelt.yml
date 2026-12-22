@@ -248,6 +248,7 @@ rules:
   typing/untyped-dict-return: warning
   typing/untyped-dict-field: warning
   typing/duplicate-annotated-type: error
+  typing/prefer-self-return: error
   # complexity
   complexity/excess-module-imports: hint
   complexity/excess-private-definitions: hint
@@ -297,6 +298,7 @@ rules:
   tests/inline-cleanup: hint
   tests/stubbed-subject: warning
   tests/echoed-expectation: warning
+  tests/forbidden-test-import: error
   # docs: an AGENTS.md keeps what needs judgment; smelt.yml says the rest.
   docs/excess-instruction-words: {severity: error, max: 500}
   docs/missing-document-budget: error
