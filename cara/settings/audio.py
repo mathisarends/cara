@@ -26,7 +26,9 @@ class AudioSettings(BaseModel):
     inputs: Annotated[
         dict[RoomLabel, MicrophoneSource],
         Field(min_length=1),
-    ] = Field(default_factory=lambda: {"local": None})
+    ] = Field(
+        default_factory=lambda: {"local": None}
+    )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- the settings validators and the microphone setup only read the inputs.
     outputs: Annotated[tuple[AnyAudioOutputSettings, ...], Field(min_length=1)] = (
         LocalOutputSettings(),
     )
