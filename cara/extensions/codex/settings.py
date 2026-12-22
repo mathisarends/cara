@@ -22,7 +22,9 @@ class CodexSettings(BaseModel):
 
     command: str = "codex"
     model: str | None = None
-    workspaces: dict[str, Path] = Field(default_factory=dict)
+    workspaces: dict[str, Path] = Field(
+        default_factory=dict
+    )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- TaskDirectories copies the mapping; everything else only reads it.
     sandbox: SandboxMode = "workspace-write"
     approval_policy: ApprovalPolicy = "on-request"
     approvals_reviewer: ApprovalsReviewer = "auto_review"
