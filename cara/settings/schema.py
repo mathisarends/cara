@@ -50,7 +50,9 @@ class CaraSettings(BaseModel):
     openai_transcription: OpenAITranscriptionSettings | None = None
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
-    rooms: dict[RoomLabel, RoomSettings] = Field(default_factory=dict)
+    rooms: dict[RoomLabel, RoomSettings] = Field(
+        default_factory=dict
+    )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- every consumer takes the rooms as a Mapping and only reads them.
     presence: PresenceSettings = Field(default_factory=PresenceSettings)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)

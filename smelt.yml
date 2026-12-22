@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.31.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.32.0/smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
@@ -129,6 +129,7 @@ style:
   private_attribute_boundary: module
   dataclass_options: [frozen, slots]
   str_enum_values: explicit
+  discriminator_name: type
   type_dispatch: {style: match}
   comments: forbid
   docstrings: forbid
@@ -152,6 +153,10 @@ overrides:
     match: cara.speech
     style:
       docstring_readers: [pydantic.BaseModel, enum.StrEnum]
+  # Users write `action` in ~/.cara/hue.yaml.
+  hue-actions:
+    match: cara.extensions.hue
+    style: {discriminator_name: action}
 
 docs:
   # Maintained documentation. review.md is a dated architecture review of one
@@ -178,6 +183,9 @@ ignore:
   - rule: modeling/missing-dataclass-option
     paths: ["cara/voice/hooks.py"]
     reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
+  - rule: pydantic/mutable-field-in-frozen-model
+    paths: ["cara/extensions/codex/protocol.py"]
+    reason: These dicts are JSON objects of the Codex protocol; a message is built or parsed once, sent or answered, and dropped.
 
 rules:
   # architecture
@@ -227,6 +235,8 @@ rules:
   modeling/prefer-error-name: error
   modeling/anonymous-tuple-record: error
   modeling/anonymous-dict-return: hint
+  modeling/duplicate-str-enum: error
+  modeling/mutually-exclusive-boolean-parameters: error
   # typing
   typing/forbidden-future-annotations: error
   typing/redundant-future-annotations: hint
@@ -237,6 +247,7 @@ rules:
   typing/implicit-keyword-contract: warning
   typing/untyped-dict-return: warning
   typing/untyped-dict-field: warning
+  typing/duplicate-annotated-type: error
   # complexity
   complexity/excess-module-imports: hint
   complexity/excess-private-definitions: hint
@@ -265,6 +276,8 @@ rules:
   pydantic/prefer-secret-type: warning
   pydantic/prefer-model: hint
   pydantic/type-adapter-naming-convention: error
+  pydantic/discriminator-name-convention: error
+  pydantic/mutable-field-in-frozen-model: error
   # tests
   tests/private-access: error
   tests/excess-patches: {severity: warning, max: 3}

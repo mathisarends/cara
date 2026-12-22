@@ -73,7 +73,7 @@ dev = [
     "pyright>=1.1.414",
     "pytest>=8.0.0",
     "ruff>=0.17.6",
-    "smelt-cli==0.31.0",
+    "smelt-cli==0.32.0",
     "ty>=1.2.0",
 ]
 
