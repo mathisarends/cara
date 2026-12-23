@@ -36,18 +36,20 @@ class ModelSwitching(Plugin):
 
     @tool(
         description="List the models you can switch to and mark the one you run on.",
+        deferred=True,
         readonly=True,
     )
     async def list_models(self) -> list[LlmChoice]:
         return [self._choice(option) for option in self._switchable_model.options]
 
     @tool(
+        deferred=True,
         description=(
             "Run on the model called name, at reasoning_effort, as list_models "
             "shows.\n\n"
             "Omit name to change only the reasoning effort of the current model. "
             "Omit reasoning_effort to use the configured effort of the new model."
-        )
+        ),
     )
     async def switch_model(
         self,

@@ -27,6 +27,20 @@ Camera, Hue and the Spotify fetch turn on when their extra is installed. A Sonos
 
 Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
 
+## Tool search
+
+By default, Cara gives the model the full definition of every available tool. Adding tools never switches search on. Keep the default for small catalogs because a search costs an extra model step before Cara can use the result.
+
+If your bundles add many tools and most requests use only a few, set this in `~/.cara/cara.yml` and restart Cara. Text chat reads the same setting from its own `~/.cara-chat/cara.yml`.
+
+```yaml
+tool_search: true
+```
+
+Cara now loads parameter schemas on demand for [MCP tools from bundles](workspace.md#bundles-and-tool-output), managing skills, and listing or switching models and wake words. Everyday tools such as alarms, volume and weather stay available immediately. [Direct voice commands](#direct-voice-commands) still skip the model entirely.
+
+Set `tool_search: false` or remove the setting and restart to go back to full definitions.
+
 ## Direct voice commands
 
 Add shortcuts under `fast_path.rules` in `~/.cara/cara.yml`. Cara matches the complete final transcript from your configured recognizer. A single match runs without a language model turn. A successful command is silent and stays in the conversation for follow-ups. Ambiguous phrases and interruptions while Cara speaks stay with the agent.

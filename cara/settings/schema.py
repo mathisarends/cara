@@ -2,7 +2,14 @@ from pathlib import Path
 from typing import Annotated, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from cara.extensions.acknowledgements import AcknowledgementSettings
 from cara.extensions.automations import AutomationSettings
@@ -39,6 +46,7 @@ class CaraSettings(BaseModel):
         | None
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
+    tool_search: StrictBool = False
     acknowledgements: AcknowledgementSettings | None = Field(
         default_factory=AcknowledgementSettings
     )

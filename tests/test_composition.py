@@ -1,15 +1,21 @@
 import asyncio
+from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
 from harnessed import Agent
-from harnessed.testing import ScriptedModel
+from harnessed.models import ToolMessage
+from harnessed.testing import ScriptedModel, call, reply
 
+from cara import run_channels
 from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
-from cara.extensions.chat import parse_chat_options
+from cara.composition.devices import build_device_routing
+from cara.extensions.chat import ChatTerminal, TextChat, parse_chat_options
 from cara.extensions.heartbeat import Heartbeat, HeartbeatChecks
-from cara.settings import CaraSettings
+from cara.llms import SwitchableModel
+from cara.settings import CaraSettings, load_settings
 
 
 def _home_host(root: Path):
@@ -72,7 +78,48 @@ def test_channel_and_session_plugins(
 
     tools = asyncio.run(inspect_tools())
     assert {"switch_model", "start_background_task", "list_threads"} <= tools.keys()
+    assert "search_tools" not in tools
     assert not [name for name, description in tools.items() if not description.strip()]
+
+
+def test_tool_search_opt_in_reveals_management_tools_on_demand(tmp_path, monkeypatch):
+    path = tmp_path / "cara.yml"
+    path.write_text("tool_search: true\n", encoding="utf-8")
+    settings = load_settings(path)
+    model = ScriptedModel(
+        [
+            call("search_tools", queries=["wake word"]),
+            call("list_wake_words"),
+            reply("Hey Jarvis."),
+        ]
+    )
+    offline_model = partial(SwitchableModel, model_factory=lambda _: model)
+    monkeypatch.setattr(conversations, "SwitchableModel", offline_model)
+    workspace = conversations.build_workspace(tmp_path, settings)
+    devices = build_device_routing(tmp_path, settings)
+    sessions = conversations.build_conversations(settings, workspace, devices, ())
+    terminal = ChatTerminal(
+        ("Welche Weckwörter kennst du?", "/prompt"), interactive=False
+    )
+    request_path = tmp_path / "last-request.md"
+    chat = TextChat(terminal, request_path=request_path, wait=timedelta(0))
+
+    asyncio.run(asyncio.wait_for(run_channels([sessions, chat]), 10))
+
+    first, found, called = model.requests
+    assert first.tool_search is not None
+    assert first.revealed_tools == ()
+    direct = {tool.name for tool in first.tools if not tool.deferred}
+    assert {"web_search", "set_output_volume", "load_skill"} <= direct
+    assert "list_wake_words" in found.revealed_tools
+    result = called.messages[-1]
+    assert isinstance(result, ToolMessage)
+    assert not result.is_error
+    assert "hey_jarvis" in result.text
+    saved = request_path.read_text(encoding="utf-8")
+    assert '-> search_tools {"queries": ["wake word"]}' in saved
+    assert "list_wake_words:" in saved
+    assert "skill_manage (schema deferred)" in saved
 
 
 @pytest.mark.parametrize("enabled", [True, False])

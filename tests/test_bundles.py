@@ -2,8 +2,12 @@ import asyncio
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host
+from fastmcp import FastMCP
+from fastmcp.client.transports import FastMCPTransport
+from harnessed import Plugin
 from harnessed.models import ModelRequest, SystemMessage, ToolMessage
-from harnessed.plugins import LocalWorkspace, Skills
+from harnessed.plugins import LocalWorkspace, Skills, ToolSearch
+from harnessed.plugins.mcp import transport
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
@@ -38,7 +42,7 @@ def _write_echo_bundle(cara_directory: Path) -> None:
     (bundle / "plugin.py").write_text(_ECHO_PLUGIN, encoding="utf-8")
 
 
-def _run(cara_directory: Path, model: ScriptedModel) -> None:
+def _run(cara_directory: Path, model: ScriptedModel, *extra_plugins: Plugin) -> None:
     skills = cara_directory / "skills"
     skills.mkdir(exist_ok=True)
     library = BundleLibrary(cara_directory / "bundles", cara_directory / "bundles.yaml")
@@ -46,6 +50,7 @@ def _run(cara_directory: Path, model: ScriptedModel) -> None:
         LocalWorkspace(root=cara_directory),
         Skills(skills),
         Bundles(library),
+        *extra_plugins,
     ]
     prompts = ScriptedPrompts("Los.")
     host = cara_host(model, plugins=plugins, host_plugins=[prompts])
@@ -101,6 +106,48 @@ def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
 
     assert "echo" in _tool_names(later.requests[0])
     assert "Echo politely." in _system_text(later.requests[0])
+
+
+def test_search_tracks_bundle_tools_and_respects_direct_servers(tmp_path, monkeypatch):
+    server = FastMCP("Office")
+
+    @server.tool(description="Check the status of an invoice.")
+    def invoice_status(number: int) -> str:
+        return f"Invoice {number} paid"
+
+    monkeypatch.setattr(transport.Stdio, "create", lambda _: FastMCPTransport(server))
+    monkeypatch.setattr(transport.HTTP, "create", lambda _: FastMCPTransport(server))
+    bundle = tmp_path / "bundles" / "office"
+    bundle.mkdir(parents=True)
+    (bundle / "bundle.yaml").write_text(
+        "description: Check invoices.\n"
+        "mcp_servers:\n"
+        "  - {name: archive, command: archive-mcp}\n"
+        "  - {name: daily, url: https://example.org/mcp, deferred: false}\n",
+        encoding="utf-8",
+    )
+    model = ScriptedModel(
+        [
+            call(Bundles.enable_bundle, name="office"),
+            call("search_tools", queries=["invoice"]),
+            call("archive__invoice_status", number=42),
+            call(Bundles.disable_bundle, name="office"),
+            reply("Fertig."),
+        ]
+    )
+    search = ToolSearch()
+    _run(tmp_path, model, search)
+
+    _, mounted, found, _, removed = model.requests
+    assert "daily__invoice_status" in _tool_names(mounted)
+    assert found.revealed_tools == ("archive__invoice_status",)
+    enabled, _, invoice, _ = _tool_results(model)
+    assert "archive__invoice_status" not in enabled.text
+    assert "Invoice 42 paid" in invoice.text
+    assert removed.revealed_tools == ()
+    assert {"daily__invoice_status", "archive__invoice_status"}.isdisjoint(
+        _tool_names(removed)
+    )
 
 
 def test_a_disabled_bundle_is_gone_now_and_later(tmp_path):

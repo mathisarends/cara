@@ -14,6 +14,7 @@ class _McpServer(BaseModel):
     name: _ServerName
     include_tools: tuple[_Text, ...] | None = None
     readonly_tools: tuple[_Text, ...] = ()
+    deferred: bool = True
     skills: bool = False
     server_instructions: bool = False
 

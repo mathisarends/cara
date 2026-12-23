@@ -79,13 +79,14 @@ class WorkspaceSkills(Skills):
         return await asyncio.to_thread(self._listings, entries)
 
     @tool(
+        deferred=True,
         description=(
             "Create, change or delete one of your workspace skills.\n\n"
             "create adds a skill from a complete SKILL.md with name and "
             "description frontmatter. edit replaces SKILL.md, patch replaces one "
             "passage of a skill file, delete removes the skill. write_file adds or "
             "replaces a file the skill reads on demand, remove_file removes one."
-        )
+        ),
     )
     async def skill_manage(
         self,

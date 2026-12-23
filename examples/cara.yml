@@ -3,6 +3,11 @@
 # Omit to follow the user's language.
 language: de
 
+# Optional for large tool catalogs. Set to true and restart to load the
+# schemas of bundle MCP tools and selected management tools on demand.
+# A search costs a model step. The number of tools never turns it on.
+tool_search: false
+
 llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.

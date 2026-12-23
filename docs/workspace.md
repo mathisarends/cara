@@ -37,6 +37,20 @@ The file tools refuse the memory files, `DREAMS.md` and `skills/`, so no change 
 
 Each MCP server in a bundle's `bundle.yaml` can opt into two features. Set `skills: true` only if the server supports MCP skills. Otherwise the bundle cannot start. Set `server_instructions: true` to include a trusted server's instructions in Cara's prompt. Both options default to false and work for local and HTTP servers.
 
+With [tool search](setup.md#tool-search) enabled, Cara defers schemas for both local and HTTP servers by default. Keep a frequently used server's tools direct with `deferred: false` on its entry in `bundle.yaml`. For example, this bundle keeps the calendar direct and puts the archive behind search.
+
+```yaml
+description: Look up events and archived documents.
+mcp_servers:
+  - name: calendar
+    command: calendar-mcp
+    deferred: false
+  - name: archive
+    url: https://archive.example.org/mcp
+```
+
+Re-enable the bundle after editing it. The `deferred` flag only affects how the model sees the tools. Cara still connects to the server when the bundle loads, and `include_tools` still limits which tools are available. A bundle cannot turn on search by setting `deferred: true`.
+
 Cara can check why a tool is unavailable with `explain_tool` and inspect the active plugins and services without running the tool. Long tool results include a preview and a path for reading more with `read_tool_output`. A preview alone never authorizes replacing a file.
 
 ## Upgrading conversations to Harnessed 0.38
