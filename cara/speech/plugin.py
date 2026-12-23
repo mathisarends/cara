@@ -3,7 +3,7 @@ import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 
 from harnessed import Plugin, PluginScope, needs
-from vocalbin import Connectable, Encoding, events
+from vocalbin import Encoding, LiveAudio, Voice, events
 
 from cara.audio import AudioFormat, BufferedAudioInput
 
@@ -41,8 +41,9 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
         previous_reply: str | None = None,
         keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
-        streaming_stt = self._streaming_stt_factory(self._sample_rate, keyterms)
-        async with streaming_stt.listen(audio) as turns:
+        transcriber = self._streaming_stt_factory(keyterms)
+        live_audio = LiveAudio(audio, sample_rate=self._sample_rate)
+        async with transcriber.listen(live_audio) as turns:
             async for event in turns:
                 match event:
                     case events.TurnEnd(transcript=transcript):
@@ -78,21 +79,15 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
         return self._output_format
 
     async def setup(self, scope: PluginScope) -> None:
-        incremental_tts = self._incremental_tts_factory(self._output_format.sample_rate)
-        self._connection: Connectable | None = None
+        self._voice = self._incremental_tts_factory(self._output_format.sample_rate)
         self._connecting: asyncio.Task[None] | None = None
-        if isinstance(incremental_tts, Connectable):
-            await incremental_tts.connect()
-            self._connection = incremental_tts
-            scope.effect(self._stop_connecting)
-        self._incremental_tts = incremental_tts
+        await self._voice.warm_up()
+        scope.effect(self._stop_connecting)
 
     def warm_up(self) -> None:
-        if self._connection is None or (
-            self._connecting is not None and not self._connecting.done()
-        ):
+        if self._connecting is not None and not self._connecting.done():
             return
-        self._connecting = asyncio.create_task(_reconnect(self._connection))
+        self._connecting = asyncio.create_task(_reconnect(self._voice))
 
     async def _stop_connecting(self) -> None:
         if self._connecting is not None:
@@ -104,7 +99,7 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
         if phrase is None:
             return
         remaining = starting_with(phrase, phrases)
-        async with self._incremental_tts.stream(remaining) as speech:
+        async with self._voice.speak(remaining) as speech:
             audio_format = speech.format
             if (
                 audio_format.encoding != Encoding.PCM_S16LE
@@ -123,8 +118,8 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
                 yield chunk if metallic_voice is None else metallic_voice.apply(chunk)
 
 
-async def _reconnect(connection: Connectable) -> None:
+async def _reconnect(voice: Voice) -> None:
     try:
-        await connection.connect()
+        await voice.warm_up()
     except Exception:
         logger.warning("Could not reconnect text-to-speech", exc_info=True)

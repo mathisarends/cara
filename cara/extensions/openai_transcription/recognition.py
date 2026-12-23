@@ -1,10 +1,14 @@
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 
-from vocalbin import events
-from vocalbin.openai import StreamingSpeechToText
-from vocalbin.openai.realtime import Provider, SemanticVadConfig
+from vocalbin import LiveAudio, events
+from vocalbin.openai import SemanticVad, Transcriber
 
-from cara.speech import FinalTranscript, RecognitionEvent, SpeechDetected
+from cara.speech import (
+    FinalTranscript,
+    RecognitionEvent,
+    SpeechDetected,
+    starting_with,
+)
 
 from .settings import OpenAITranscriptionSettings
 
@@ -16,15 +20,14 @@ class RealtimeRecognition:
         self,
         transcription_settings: OpenAITranscriptionSettings,
         *,
-        realtime_provider: Provider,
+        transcriber: Transcriber,
         sample_rate: int,
         keyterms: Sequence[str],
     ) -> None:
         self._keyterms = tuple(keyterms)
-        turn_detection = SemanticVadConfig(eagerness=transcription_settings.eagerness)
-        self._openai_stt = StreamingSpeechToText(
-            sample_rate=sample_rate,
-            provider=realtime_provider,
+        self._sample_rate = sample_rate
+        turn_detection = SemanticVad(eagerness=transcription_settings.eagerness)
+        self._transcriber = transcriber.with_options(
             model=transcription_settings.model,
             language=transcription_settings.language,
             turn_detection=turn_detection,
@@ -38,15 +41,22 @@ class RealtimeRecognition:
         previous_reply: str | None = None,
         keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
+        first_chunk = await anext(audio, None)
+        if first_chunk is None:
+            return
+        chunks = starting_with(first_chunk, audio)
+        live_audio = LiveAudio(chunks, sample_rate=self._sample_rate)
         terms = tuple(dict.fromkeys((*self._keyterms, *keyterms)))
         prompt = _prompt(terms, previous_reply)
-        async with self._openai_stt.listen(audio, prompt=prompt) as turns:
+        transcriber = self._transcriber.with_options(prompt=prompt)
+        async with transcriber.listen(live_audio) as turns:
             async for event in turns:
                 match event:
                     case events.TurnStart():
                         yield SpeechDetected()
                     case events.TurnEnd(transcript=transcript):
                         yield FinalTranscript(transcript)
+                        return
 
 
 def _prompt(keyterms: Sequence[str], previous_reply: str | None) -> str:

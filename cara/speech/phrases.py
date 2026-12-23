@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator, AsyncIterator
 
 
-async def starting_with(first: str, rest: AsyncIterator[str]) -> AsyncGenerator[str]:
+async def starting_with[T](first: T, rest: AsyncIterator[T]) -> AsyncGenerator[T]:
     yield first
-    async for phrase in rest:
-        yield phrase
+    async for item in rest:
+        yield item

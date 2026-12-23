@@ -46,8 +46,8 @@ from openwakeword.model import Model
 from pysilero_vad import SileroVoiceActivityDetector
 from rich.console import Console
 from rich.table import Table
-from vocalbin import StreamingSpeechToText, events
-from vocalbin.deepgram import Client
+from vocalbin import LiveAudio, events
+from vocalbin.deepgram import Transcriber, TurnDetection
 
 from cara.extensions.local_audio import LocalMicrophone
 from cara.extensions.wake_word import WakeWordSettings
@@ -606,19 +606,17 @@ async def _evaluate(
         take.key: _analyze(recordings_pcm[take.key], scorer) for take in recorded
     }
     limit = asyncio.Semaphore(arguments.parallel)
-    language_hints = settings.deepgram.stt_languages
+    turn_detection = TurnDetection(eot_threshold=settings.turn_taking.end_confidence)
 
-    async with Client() as deepgram_client:
-        streaming_stt = deepgram_client.streaming_stt(
-            model=settings.deepgram.stt_model,
-            sample_rate=_SAMPLE_RATE,
-            language_hints=None if language_hints is None else list(language_hints),
-            eot_threshold=settings.turn_taking.end_confidence,
-        )
+    async with Transcriber(
+        model=settings.deepgram.stt_model,
+        language=settings.deepgram.stt_languages,
+        turn_detection=turn_detection,
+    ) as transcriber:
 
         async def transcribe(pcm: bytes) -> tuple[str, ...]:
             async with limit:
-                return await _transcribe(streaming_stt, pcm)
+                return await _transcribe(transcriber, pcm)
 
         async def evaluate(take: _Take) -> _Result:
             analysis = analyses[take.key]
@@ -671,11 +669,10 @@ async def _evaluate(
     _console.print(f"\nSaved to {result_path}")
 
 
-async def _transcribe(
-    streaming_stt: StreamingSpeechToText, pcm: bytes
-) -> tuple[str, ...]:
+async def _transcribe(transcriber: Transcriber, pcm: bytes) -> tuple[str, ...]:
     playback = _Playback(pcm)
-    async with streaming_stt.listen(playback.chunks()) as stream:
+    live_audio = LiveAudio(playback.chunks(), sample_rate=_SAMPLE_RATE)
+    async with transcriber.listen(live_audio) as stream:
         return tuple(
             [
                 event.transcript.strip()
