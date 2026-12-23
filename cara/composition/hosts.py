@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 
 from harnessed import Plugin
@@ -119,7 +120,7 @@ def create_chat_host(options: ChatOptions) -> list[Plugin]:
         project=f"{settings.tracing.project}-chat",
         turn_log=installed(Extra.TRACING),
     )
-    chat_settings = settings.model_copy(update={"llms": llms, "tracing": tracing})
+    chat_settings = copy.replace(settings, llms=llms, tracing=tracing)
     terminal = ChatTerminal(options.messages, interactive=options.interactive)
     workspace = build_workspace(root, chat_settings)
     devices = build_device_routing(root, chat_settings)

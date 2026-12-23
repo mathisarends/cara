@@ -1,5 +1,4 @@
 import asyncio
-import contextlib
 import logging
 from collections.abc import AsyncIterator
 
@@ -104,7 +103,7 @@ class LocalMicrophone(AudioInput):
         )
 
     def _reopen(self) -> None:
-        with contextlib.suppress(Exception):
-            if self._stream is not None:
-                self._stream.close()
+        stream = self._stream
+        if stream is not None:
+            stream.close()
         self._stream = self._open()
