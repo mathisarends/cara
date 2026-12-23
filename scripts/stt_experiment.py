@@ -21,16 +21,14 @@ import re
 import time
 import wave
 from collections.abc import AsyncIterator, Sequence
-from contextlib import aclosing
+from contextlib import AsyncExitStack, aclosing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from pysilero_vad import SileroVoiceActivityDetector
 from rich.console import Console
 from rich.table import Table
-from vocalbin import StreamingSpeechToText, events
-from vocalbin.deepgram import Client
-from vocalbin.openai.realtime import Provider
+from vocalbin import LiveAudio, deepgram, events, openai
 
 from cara.extensions.local_audio import LocalMicrophone
 from cara.extensions.openai_transcription import (
@@ -495,13 +493,15 @@ async def _evaluate(
     )
     limit = asyncio.Semaphore(arguments.parallel)
 
-    async with Client() as deepgram_client:
-        streaming_stt = deepgram_client.streaming_stt(
+    turn_detection = deepgram.TurnDetection(eot_threshold=end_confidence)
+
+    async with AsyncExitStack() as cleanup:
+        deepgram_transcriber = deepgram.Transcriber(
             model=arguments.model,
-            sample_rate=_SAMPLE_RATE,
-            language_hints=language_hints,
-            eot_threshold=end_confidence,
+            language=language_hints,
+            turn_detection=turn_detection,
         )
+        await cleanup.enter_async_context(deepgram_transcriber)
         realtime_recognition = None
         if openai_model is not None:
             transcription_settings = OpenAITranscriptionSettings(
@@ -509,10 +509,11 @@ async def _evaluate(
                 language=None if arguments.language == "none" else arguments.language,
                 eagerness=arguments.eagerness,
             )
-            realtime_provider = Provider()
+            openai_transcriber = openai.Transcriber()
+            await cleanup.enter_async_context(openai_transcriber)
             realtime_recognition = RealtimeRecognition(
                 transcription_settings,
-                realtime_provider=realtime_provider,
+                transcriber=openai_transcriber,
                 sample_rate=_SAMPLE_RATE,
                 keyterms=settings.deepgram.stt_keyterms,
             )
@@ -523,7 +524,7 @@ async def _evaluate(
                 speech = _speech_bounds(pcm)
                 playback = _Playback(pcm)
                 if realtime_recognition is None:
-                    turn_events = await _streamed_turns(streaming_stt, playback)
+                    turn_events = await _streamed_turns(deepgram_transcriber, playback)
                 else:
                     turn_events = await _recognized_turn(realtime_recognition, playback)
                 return _result(sentence, speech, turn_events)
@@ -544,9 +545,10 @@ async def _evaluate(
 
 
 async def _streamed_turns(
-    streaming_stt: StreamingSpeechToText, playback: "_Playback"
+    transcriber: deepgram.Transcriber, playback: "_Playback"
 ) -> list[tuple[float, events.TurnEvent]]:
-    async with streaming_stt.listen(playback.chunks()) as stream:
+    live_audio = LiveAudio(playback.chunks(), sample_rate=_SAMPLE_RATE)
+    async with transcriber.listen(live_audio) as stream:
         return [
             (playback.position(), event)
             async for event in stream

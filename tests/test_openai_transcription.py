@@ -6,8 +6,9 @@ from contextlib import aclosing, asynccontextmanager
 from typing import Any
 
 import pytest
-from vocalbin import SpeechToTextError
-from vocalbin.openai.realtime import Provider
+from openai import AsyncOpenAI
+from vocalbin import ProviderError
+from vocalbin.openai import Transcriber
 from websockets.asyncio.server import ServerConnection, serve
 
 from cara.extensions.openai_transcription import (
@@ -87,10 +88,11 @@ async def _server(script: _Script) -> AsyncGenerator[_ScriptedOpenAI]:
 
 def _recognition(openai: _ScriptedOpenAI) -> RealtimeRecognition:
     transcription_settings = OpenAITranscriptionSettings(language="de")
-    realtime_provider = Provider(api_key="test-key", base_url=openai.url)
+    sdk = AsyncOpenAI(api_key="test-key", websocket_base_url=openai.url)
+    transcriber = Transcriber(sdk=sdk)
     return RealtimeRecognition(
         transcription_settings,
-        realtime_provider=realtime_provider,
+        transcriber=transcriber,
         sample_rate=16_000,
         keyterms=("Sonos",),
     )
@@ -171,7 +173,7 @@ def test_openai_is_told_what_cara_just_asked() -> None:
     }
     assert audio_input["transcription"] == {
         "model": "gpt-transcribe",
-        "language": "de",
+        "languages": ["de"],
         "prompt": (
             "Spoken requests to Cara, a voice assistant at home. Terms: Sonos, Szene Lesen. "
             'Cara just said: "Welchen Künstler?"'
@@ -230,6 +232,23 @@ def test_audio_that_ends_without_speech_ends_the_recognition() -> None:
     assert recognized == []
 
 
+def test_a_microphone_that_captured_nothing_ends_the_recognition() -> None:
+    async def script(session: _TranscriptionSession) -> None:
+        await session.drain()
+
+    async def nothing() -> AsyncIterator[bytes]:
+        for chunk in ():
+            yield chunk
+
+    async def run() -> list[RecognitionEvent]:
+        async with _server(script) as openai:
+            return await _recognize(_recognition(openai), nothing())
+
+    recognized = asyncio.run(run())
+
+    assert recognized == []
+
+
 def test_an_openai_error_fails_the_turn() -> None:
     async def script(session: _TranscriptionSession) -> None:
         await session.receive_until("session.update")
@@ -241,5 +260,5 @@ def test_an_openai_error_fails_the_turn() -> None:
         async with _server(script) as openai:
             await _recognize(_recognition(openai), _one_second_then_quiet())
 
-    with pytest.raises(SpeechToTextError, match="Unknown model"):
+    with pytest.raises(ProviderError, match="Unknown model"):
         asyncio.run(run())

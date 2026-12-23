@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from harnessed.kernel import Key
-from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
+from vocalbin import LiveAudio, Transcriber, Voice
 
 from cara.audio import AudioFormat
 
@@ -76,9 +76,9 @@ class SpeechSynthesis(Protocol):
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
 SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
-STREAMING_STT_FACTORY = Key[Callable[[int, tuple[str, ...]], StreamingSpeechToText]](
+STREAMING_STT_FACTORY = Key[Callable[[tuple[str, ...]], Transcriber[LiveAudio]]](
     "cara.speech.streaming_stt_factory"
 )
-INCREMENTAL_TTS_FACTORY = Key[Callable[[int], IncrementalTextToSpeech]](
+INCREMENTAL_TTS_FACTORY = Key[Callable[[int], Voice]](
     "cara.speech.incremental_tts_factory"
 )

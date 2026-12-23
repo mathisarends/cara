@@ -215,7 +215,7 @@ dependencies = [
     { name = "rich" },
     { name = "ruamel-yaml" },
     { name = "tzlocal" },
-    { name = "vocalbin", extra = ["audio", "deepgram"] },
+    { name = "vocalbin", extra = ["deepgram", "realtime"] },
     { name = "wakewordkit" },
     { name = "websockets" },
 ]
@@ -304,7 +304,7 @@ requires-dist = [
     { name = "spotifyify", marker = "extra == 'spotify'", specifier = ">=0.9.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "urllib3", marker = "extra == 'recordings'", specifier = ">=2.0" },
-    { name = "vocalbin", extras = ["audio", "deepgram"], specifier = "==0.11.0" },
+    { name = "vocalbin", extras = ["deepgram", "realtime"], specifier = "==0.12.0" },
     { name = "vosk", marker = "extra == 'local-commands'", specifier = "==0.3.45" },
     { name = "wakewordkit", specifier = ">=0.4.0" },
     { name = "websockets", specifier = ">=17.0" },
@@ -2351,22 +2351,6 @@ wheels = [
 ]
 
 [[package]]
-name = "sounddevice"
-version = "0.5.6"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cffi" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/db/0c890e2d9aab9ba284021efc02e1d3aebfecab1b611762d7434602209bcf/sounddevice-0.5.6.tar.gz", hash = "sha256:8ec9fbfde2e32f020b167e348f3ab3bac6625a5f15af524d790108ac7147a410", size = 1120094, upload-time = "2026-08-17T07:55:05.048Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/72/1f/62eef605172bddc1017508469a12f75bc7c4194ece35c734f822795f53b1/sounddevice-0.5.6-py3-none-any.whl", hash = "sha256:de099612311ad81e55d31ccbd83f43ea6bf4d87b48f9b6ea55a1fbcde0eee4e0", size = 32793, upload-time = "2026-08-17T07:54:57.507Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/84/85e719d49cf98b2f406d9ac9c338892286c4448eb42ef0b2625ccf159616/sounddevice-0.5.6-py3-none-macosx_10_6_x86_64.macosx_10_6_universal2.whl", hash = "sha256:e3aef00ad8b1d1740eb66d9a7671eab88a4d2b8fa4ab33498d742e63b65c309c", size = 1009647, upload-time = "2026-08-17T07:54:58.814Z" },
-    { url = "https://files.pythonhosted.org/packages/c5/6f/6292145099f72a153a710245f46ae43e5fb6c77bec1b6086cb76c12dc280/sounddevice-0.5.6-py3-none-win32.whl", hash = "sha256:b36b807eb02abd257198bf84b2af05e4fea199a9d2f0019014169c7136d45e9c", size = 1009627, upload-time = "2026-08-17T07:55:00.401Z" },
-    { url = "https://files.pythonhosted.org/packages/8d/3e/cbc593c31a5f0d817b3fe97e64aa8461bd0f55cb07b67ce1b776296ae336/sounddevice-0.5.6-py3-none-win_amd64.whl", hash = "sha256:7f4162f514f007b0bf25a3ccfed3f1705bc2ec311888a90232729eec4f57a4f4", size = 1009630, upload-time = "2026-08-17T07:55:02.088Z" },
-    { url = "https://files.pythonhosted.org/packages/60/a4/b0c21c9f215a6fd9606b8f8748c21212dc098e5d5a2d93068c50edcf19b4/sounddevice-0.5.6-py3-none-win_arm64.whl", hash = "sha256:c8ae19173e5f27f8c12d4b5eee2dbfe542cee125d591e663e0fb4dfb75246d45", size = 1009630, upload-time = "2026-08-17T07:55:03.689Z" },
-]
-
-[[package]]
 name = "soxr"
 version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2655,7 +2639,7 @@ wheels = [
 
 [[package]]
 name = "vocalbin"
-version = "0.11.0"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
@@ -2663,21 +2647,20 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dc/cb/11fa2de31c172dfa5b0ebab6ce0e1175cedeeb7094d0590a4bc8c8f76642/vocalbin-0.11.0.tar.gz", hash = "sha256:3b9ef046753723eaf06a395d6105587df28dcd2df03b29217c5102bed6994af3", size = 262122, upload-time = "2026-12-08T06:34:16.522Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/cc/603712b6af77739fa3592a63337303e35a624403dda359ba4370a486199d/vocalbin-0.12.0.tar.gz", hash = "sha256:77a8fd45ad442eb470a5ca3dc2afcefd166e2b13c93d2211ebf6b6b82ca812e9", size = 238910, upload-time = "2026-12-23T14:07:24.507Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c7/27/7b810c8e4318f5096092dbd8f65f65a04acff3ebe0a87235178b907dd06c/vocalbin-0.11.0-py3-none-any.whl", hash = "sha256:48ab42ce3b038aeb39ba4370015b88e5ed7df716f241909418f27a22f9b6f66c", size = 99619, upload-time = "2026-12-08T06:34:15.343Z" },
+    { url = "https://files.pythonhosted.org/packages/96/bf/be4b04050a413b44b8396a79e87b474844760ebfba96e8a16deeefdca40a/vocalbin-0.12.0-py3-none-any.whl", hash = "sha256:48031fa66c538e18829c3c9678bb007a226c96501093265843ca9105605da8fa", size = 87833, upload-time = "2026-12-23T14:07:23.31Z" },
 ]
 
 [package.optional-dependencies]
-audio = [
-    { name = "numpy" },
-    { name = "sounddevice" },
-    { name = "soxr" },
-    { name = "websockets" },
-]
 deepgram = [
     { name = "deepgram-sdk" },
     { name = "httpx" },
+]
+realtime = [
+    { name = "numpy" },
+    { name = "soxr" },
+    { name = "websockets" },
 ]
 
 [[package]]

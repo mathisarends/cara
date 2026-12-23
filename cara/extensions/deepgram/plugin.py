@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 
 from harnessed import Plugin, PluginScope
-from vocalbin import IncrementalTextToSpeech, StreamingSpeechToText
-from vocalbin.deepgram import Client, Credentials
+from vocalbin import AudioFormat, Encoding, LiveAudio, ports
+from vocalbin.deepgram import Credentials, Transcriber, TurnDetection, Voice
 
 from cara.speech import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
 
@@ -23,41 +23,40 @@ class Deepgram(Plugin):
             raise ValueError("Configure a Deepgram STT or TTS model")
         self._stt_model = stt_model
         self._tts_model = tts_model
-        self._language_hints = None if language_hints is None else list(language_hints)
-        self._keyterms = list(keyterms) or None
+        self._language_hints = None if language_hints is None else tuple(language_hints)
+        self._keyterms = tuple(keyterms)
         self._eot_threshold = eot_threshold
         self._eager_eot_threshold = eager_eot_threshold
 
     async def setup(self, scope: PluginScope) -> None:
         credentials = Credentials(_env_file=".env")  # pyright: ignore[reportCallIssue] -- pydantic-settings fills api_key from the environment
-        deepgram_client = Client(api_key=credentials.api_key.get_secret_value())
-        await scope.enter(deepgram_client)
+        api_key = credentials.api_key.get_secret_value()
 
-        if (stt_model := self._stt_model) is not None:
+        if self._stt_model is not None:
+            turn_detection = TurnDetection(
+                eot_threshold=self._eot_threshold,
+                eager_eot_threshold=self._eager_eot_threshold,
+            )
+            transcriber = Transcriber(
+                api_key=api_key,
+                model=self._stt_model,
+                language=self._language_hints,
+                turn_detection=turn_detection,
+            )
+            await scope.enter(transcriber)
 
-            def create_stt(
-                sample_rate: int, keyterms: tuple[str, ...]
-            ) -> StreamingSpeechToText:
-                terms = list(dict.fromkeys([*(self._keyterms or ()), *keyterms]))
-                return deepgram_client.streaming_stt(
-                    model=stt_model,
-                    sample_rate=sample_rate,
-                    language_hints=self._language_hints,
-                    keyterms=terms or None,
-                    eot_threshold=self._eot_threshold,
-                    eager_eot_threshold=self._eager_eot_threshold,
-                )
+            def create_stt(keyterms: tuple[str, ...]) -> ports.Transcriber[LiveAudio]:
+                terms = tuple(dict.fromkeys((*self._keyterms, *keyterms)))
+                return transcriber.with_options(keyterms=terms)
 
             scope.provide(STREAMING_STT_FACTORY, create_stt)
 
-        if (tts_model := self._tts_model) is not None:
-            flush_on = "end" if tts_model.startswith("flux-") else "chunk"
+        if self._tts_model is not None:
+            voice = Voice(self._tts_model, api_key=api_key)
+            await scope.enter(voice)
 
-            def create_tts(sample_rate: int) -> IncrementalTextToSpeech:
-                return deepgram_client.tts(
-                    model=tts_model,
-                    sample_rate=sample_rate,
-                    flush_on=flush_on,
-                )
+            def create_tts(sample_rate: int) -> ports.Voice:
+                audio_format = AudioFormat(Encoding.PCM_S16LE, sample_rate)
+                return voice.with_options(format=audio_format)
 
             scope.provide(INCREMENTAL_TTS_FACTORY, create_tts)

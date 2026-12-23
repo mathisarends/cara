@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterable
 from typing import Any
 
 import pytest
@@ -14,7 +14,17 @@ from doubles import (
 from harnessed import Plugin, Skill, SkillSource, SkillTools, hook
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
-from vocalbin import AudioFormat, Connectable, Encoding, SpeechStream, Stream, events
+from vocalbin import (
+    AudioFormat,
+    Encoding,
+    LiveAudio,
+    Speech,
+    Transcriber,
+    Transcription,
+    Voice,
+    events,
+)
+from vocalbin.deepgram import TurnDetection
 from vocalbin.deepgram import events as deepgram_events
 
 from cara import run_channels
@@ -90,14 +100,9 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
     assert resource.text == "Moin!"
 
 
-@pytest.mark.parametrize("share_client", [True, False], ids=["shared", "separate"])
-@pytest.mark.parametrize(
-    ("tts_model", "expected_flush_on"),
-    [("aura-2-viktoria-de", "chunk"), ("flux-janine-de", "end")],
-    ids=["aura", "flux"],
-)
+@pytest.mark.parametrize("share_plugin", [True, False], ids=["shared", "separate"])
 def test_voice_plugins_stream_only_spoken_text_and_close_devices(
-    monkeypatch, tmp_path, share_client, tts_model, expected_flush_on
+    monkeypatch, tmp_path, share_plugin
 ):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("DEEPGRAM_API_KEY", raising=False)
@@ -108,15 +113,26 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     lifecycle = []
     phrases = []
 
-    class Capture:
-        def listen(self, audio: AsyncIterator[bytes]) -> Stream[events.Event]:
-            turns = self._turns(audio)
-            return Stream(turns)
+    class Capture(Transcriber[LiveAudio]):
+        def __init__(self, *, api_key, model, language, turn_detection):
+            assert api_key == "offline-test"
+            assert (model, language) == ("flux-general-multi", ("de", "en"))
+            assert turn_detection == TurnDetection()
 
-        async def _turns(
-            self, audio: AsyncIterator[bytes]
-        ) -> AsyncGenerator[events.Event]:
-            async for frame in audio:
+        def with_options(self, *, keyterms):
+            assert keyterms == ("Sonos", "Bully Deluxe")
+            return self
+
+        async def aclose(self):
+            lifecycle.append("recognition closed")
+
+        def listen(self, audio: LiveAudio) -> Transcription:
+            assert audio.format == AudioFormat(Encoding.PCM_S16LE, 16_000)
+            turns = self._turns(audio)
+            return Transcription(turns)
+
+        async def _turns(self, audio: LiveAudio) -> AsyncGenerator[events.Event]:
+            async for frame in audio.chunks:
                 assert frame == CHUNK
                 fields: dict[str, Any] = {
                     "request_id": "test",
@@ -133,56 +149,33 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
                     lifecycle.append("recognition stream closed")
                 return
 
-    class Speaker(Connectable):
-        async def connect(self):
+    class Speaker(Voice):
+        def __init__(self, voice, *, api_key):
+            assert (voice, api_key) == ("aura-2-viktoria-de", "offline-test")
+
+        def with_options(self, **options):
+            assert options == {"format": AudioFormat(Encoding.PCM_S16LE, 24_000)}
+            return self
+
+        async def aclose(self):
+            lifecycle.append("synthesis closed")
+
+        async def warm_up(self):
             lifecycle.append("synthesis connected")
 
-        def stream(self, text: AsyncIterator[str]) -> SpeechStream:
+        def speak(self, text: str | AsyncIterable[str]) -> Speech:
+            assert not isinstance(text, str)
             chunks = self._synthesize(text)
             audio_format = AudioFormat(Encoding.PCM_S16LE, 24_000)
-            return SpeechStream(chunks, audio_format)
+            return Speech(chunks, audio_format)
 
-        async def _synthesize(self, text: AsyncIterator[str]) -> AsyncGenerator[bytes]:
+        async def _synthesize(self, text: AsyncIterable[str]) -> AsyncGenerator[bytes]:
             try:
                 async for phrase in text:
                     phrases.append(phrase)
                     yield CHUNK
             finally:
                 lifecycle.append("synthesis stream closed")
-
-    class DeepgramClient:
-        def __init__(self, *, api_key: str) -> None:
-            assert api_key == "offline-test"
-
-        async def __aenter__(self):
-            lifecycle.append("client opened")
-            return self
-
-        async def __aexit__(self, *_):
-            lifecycle.append("client closed")
-
-        def streaming_stt(
-            self, *, model, sample_rate, language_hints, keyterms, **turn_detection
-        ):
-            assert turn_detection == {
-                "eot_threshold": None,
-                "eager_eot_threshold": None,
-            }
-            assert (model, sample_rate, language_hints) == (
-                "flux-general-multi",
-                16_000,
-                ["de", "en"],
-            )
-            assert keyterms == ["Sonos", "Bully Deluxe"]
-            return Capture()
-
-        def tts(self, *, model, sample_rate, flush_on):
-            assert (model, sample_rate, flush_on) == (
-                tts_model,
-                24_000,
-                expected_flush_on,
-            )
-            return Speaker()
 
     class Button(Plugin):
         @hook(CollectVoiceInputs)
@@ -209,7 +202,8 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         def _finish(self, event):
             activation.end()
 
-    monkeypatch.setattr(deepgram_plugin, "Client", DeepgramClient)
+    monkeypatch.setattr(deepgram_plugin, "Transcriber", Capture)
+    monkeypatch.setattr(deepgram_plugin, "Voice", Speaker)
     model = ScriptedModel(
         [call(Calculator.add, left=2, right=3), reply("Five.", reasoning="private")]
     )
@@ -219,10 +213,10 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     buffered_audio = BufferedAudio()
     speech_to_text = SpeechToText()
     text_to_speech = TextToSpeech()
-    if share_client:
+    if share_plugin:
         deepgram = Deepgram(
             stt_model="flux-general-multi",
-            tts_model=tts_model,
+            tts_model="aura-2-viktoria-de",
             language_hints=["de", "en"],
             keyterms=["Sonos", "Bully Deluxe"],
         )
@@ -233,7 +227,7 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
             language_hints=["de", "en"],
             keyterms=["Sonos", "Bully Deluxe"],
         )
-        deepgram_tts = Deepgram(tts_model=tts_model)
+        deepgram_tts = Deepgram(tts_model="aura-2-viktoria-de")
         speech_providers = [deepgram_stt, deepgram_tts]
     conversation = SpokenConversation(speech_start_timeout_seconds=8.0)
     turns = VoiceTurns()
@@ -264,16 +258,14 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         (AssistantToolStarted, "add"),
         (AssistantToolCompleted, "add"),
     ]
-    client_count = 1 if share_client else 2
-    expected_lifecycle = ["client opened"] * client_count
     warmed_up_while_user_speaks = "synthesis connected"
-    expected_lifecycle += [
+    assert lifecycle == [
         "synthesis connected",
         warmed_up_while_user_speaks,
         "recognition stream closed",
         "synthesis stream closed",
         "synthesis connected",
+        "synthesis closed",
+        "recognition closed",
     ]
-    expected_lifecycle += ["client closed"] * client_count
-    assert lifecycle == expected_lifecycle
     assert devices.input.stop_calls == devices.output.stop_calls == 1
