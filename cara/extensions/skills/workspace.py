@@ -1,14 +1,17 @@
 import asyncio
 import logging
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
 
-from harnessed import hook, needs, tool
+from harnessed import PluginScope, SkillTools, hook, needs, tool
 from harnessed.errors import ConfigError
-from harnessed.hooks import ExecuteTool, Next, PrepareRequest
-from harnessed.models import ModelRequest, SystemMessage, ToolResult, UserMessage
+from harnessed.hooks import ExecuteTool, Next, PreStep, StepDecision
+from harnessed.models import ToolResult, ToolStatus
 from harnessed.plugins import Skills
+from harnessed.prompts import SystemPromptStore
+from harnessed.sessions import SessionValue
 from harnessed.skills import SkillCatalog, SkillDirectory, SkillEntry
 from harnessed.skills.files import read_skill
 from harnessed.skills.values import SkillName
@@ -29,8 +32,8 @@ type SkillSource = Literal["workspace", "bundle"]
 _INSTRUCTIONS = (
     "Your own skills live in skills/<name>/ in your workspace. Load the skill "
     "for a program before you run it. A loaded skill stays loaded for the rest "
-    "of the conversation, shown as “Loaded skill <name>”, so do not load it "
-    "again.\n\n"
+    "of the conversation, so do not load it again: when it changes, its new "
+    "text follows as “Instructions from 'updated skill <name>'”.\n\n"
     "Maintain your skills with skill_manage, never with the file tools. "
     "Create a skill when you worked out a procedure that will come up again, "
     "such as how a device, service or program behaves here. Patch a skill as "
@@ -48,6 +51,7 @@ _DENIED = (
     "previous version."
 )
 _FOCUSED_LENGTH = 10_000
+_UPDATED_DESCRIPTIONS = "updated skill descriptions"
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,12 +64,18 @@ class SkillListing:
 
 class WorkspaceSkills(Skills):
     _catalog = needs(SkillCatalog)
+    _system_prompt = needs(SystemPromptStore)
+    _loaded = SessionValue(dict[str, str], key="cara.skills.loaded", default={})
 
     def __init__(self, skill_files: SkillFiles, workspace: Path) -> None:
         super().__init__(skill_files.skills_directory)
         self._skill_files = skill_files
         self._workspace = workspace
         self._lock = asyncio.Lock()
+        self._updates: dict[str, str] = {}
+
+    async def setup(self, scope: PluginScope) -> None:
+        self._system_prompt.track(lambda: self._updates, owner=scope)
 
     def instructions(self) -> str:
         return _INSTRUCTIONS
@@ -157,13 +167,29 @@ class WorkspaceSkills(Skills):
             return ToolResult.denied(_DENIED)
         return await next_()
 
-    @hook(PrepareRequest, priority=-10)
-    async def _refresh(
-        self, event: PrepareRequest, next_: Next[ModelRequest]
-    ) -> ModelRequest:
-        request = await next_()
+    @hook(ExecuteTool)
+    async def _remember_loaded(
+        self, event: ExecuteTool, next_: Next[ToolResult]
+    ) -> ToolResult:
+        result = await next_()
+        if not event.matches(SkillTools.load_skill) or result.status != ToolStatus.OK:
+            return result
+        name = event.call.arguments["name"]
+        loaded = self._loaded.get()
+        if name not in loaded and name in self._skill_files.names():
+            directory = self._skill_files.skills_directory / name
+            _, body = await asyncio.to_thread(read_skill, directory, body=True)
+            await self._loaded.set({**loaded, name: body or ""})
+        return result
+
+    @hook(PreStep)
+    async def _follow_changes(
+        self, event: PreStep, next_: Next[StepDecision]
+    ) -> StepDecision:
         entries = self._catalog.entries
-        return await asyncio.to_thread(self._refreshed, request, entries)
+        loaded = self._loaded.get()
+        self._updates = await asyncio.to_thread(self._changes, entries, loaded)
+        return await next_()
 
     def _create(self, name: str, content: str, entries: tuple[SkillEntry, ...]) -> str:
         if any(
@@ -238,13 +264,10 @@ class WorkspaceSkills(Skills):
                 listings.append(listing)
         return listings
 
-    def _refreshed(
-        self, request: ModelRequest, entries: tuple[SkillEntry, ...]
-    ) -> ModelRequest:
-        messages = list(request.messages)
-        retained = {
-            m.id: i for i, m in enumerate(messages) if isinstance(m, UserMessage)
-        }
+    def _changes(
+        self, entries: tuple[SkillEntry, ...], loaded: Mapping[str, str]
+    ) -> dict[str, str]:
+        updates = self._updates.copy()
         descriptions = []
         for entry in entries:
             if not self._is_workspace_entry(entry):
@@ -253,33 +276,20 @@ class WorkspaceSkills(Skills):
             directory = self._skill_files.skills_directory / name
             if not (directory / SKILL_FILE).is_file():
                 continue
-            index = retained.get(f"skill:{name}")
             try:
-                info, body = read_skill(directory, body=index is not None)
+                info, body = read_skill(directory, body=name in loaded)
             except ConfigError:
                 logger.warning("Cannot refresh workspace skill %s", name, exc_info=True)
                 continue
-            if body is not None and index is not None:
-                messages[index] = UserMessage(
-                    f"Loaded skill {name}:\n{body}", id=f"skill:{name}"
-                )
+            source = f"updated skill {name}"
+            if body is not None and (source in updates or body != loaded[name]):
+                updates[source] = body
             if info.description != entry.info.description:
                 descriptions.append(f"{name}: {info.description}")
+        updates.pop(_UPDATED_DESCRIPTIONS, None)
         if descriptions:
-            update = UserMessage(
-                "Updated skill descriptions:\n" + "\n".join(descriptions),
-                id="skills:updated-descriptions",
-            )
-            prefix_end = next(
-                (
-                    i
-                    for i, message in enumerate(messages)
-                    if not isinstance(message, SystemMessage)
-                ),
-                len(messages),
-            )
-            messages.insert(prefix_end, update)
-        return replace(request, messages=tuple(messages))
+            updates[_UPDATED_DESCRIPTIONS] = "\n".join(descriptions)
+        return updates
 
     def _is_workspace_entry(self, entry: SkillEntry) -> bool:
         directory = self._skill_files.skills_directory / entry.info.name

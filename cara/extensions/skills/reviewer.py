@@ -53,7 +53,7 @@ class SkillReviewer:
         async with reviewer.session() as session:
             result = await session.run(prompt)
         if not result.completed:
-            raise RuntimeError(f"Skill review ended with {result.stop_reason}")
+            raise RuntimeError(f"Skill review ended with {result.outcome}")
 
 
 _INSTRUCTIONS = """Review these interactions from the perspective of the next assistant using the skills.

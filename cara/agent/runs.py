@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from harnessed import Session
 from harnessed.errors import SessionStateError
 from harnessed.events import ApprovalNeededEvent, TextDeltaEvent
-from harnessed.events.stream import StreamItem, TurnResultEvent
+from harnessed.events.stream import RunResultEvent, StreamItem
 from harnessed.models import UserMessage
 from harnessed.runtime.handles import RunHandle
 
@@ -48,7 +48,7 @@ async def run_updates[T](
     async for event in stream:
         if isinstance(event, ApprovalNeededEvent):
             await session.approvals.deny(event.request_id)
-        elif isinstance(event, TurnResultEvent) and not event.result.completed:
-            raise RuntimeError(f"Agent turn ended with {event.result.stop_reason}")
+        elif isinstance(event, RunResultEvent) and not event.result.completed:
+            raise RuntimeError(f"Agent turn ended with {event.result.outcome}")
         else:
             yield event

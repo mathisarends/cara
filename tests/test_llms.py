@@ -1,7 +1,10 @@
 import asyncio
 import json
+from types import TracebackType
+from typing import Self
 
 import pytest
+from harnessed import Agent
 from harnessed.context import ContextState
 from harnessed.errors import ConfigError
 from harnessed.models import (
@@ -289,6 +292,50 @@ def test_a_service_tier_needs_a_model_on_the_openai_api():
                 "acknowledgements": {"model": "codex-luna", "service_tier": "fast"},
             }
         )
+
+
+def test_models_stay_connected_until_the_last_session_ends():
+    models = {
+        "sol": _ConnectedModel(["a", "b"]),
+        "codex-luna": _ConnectedModel(["c", "d"]),
+    }
+    switchable_model = SwitchableModel(
+        (_SOL, _LUNA), "sol", model_factory=lambda option: models[option.name]
+    )
+    agent = Agent(model=switchable_model)
+
+    async def scenario() -> None:
+        async with agent.session() as conversation:
+            await conversation.run("Hi")
+            async with agent.session() as background:
+                await background.run("Check")
+            switchable_model.select("codex-luna")
+            await conversation.run("Und jetzt?")
+            await conversation.run("Danke")
+            assert [model.connections for model in models.values()] == [1, 1]
+            assert [model.disconnections for model in models.values()] == [0, 0]
+
+    asyncio.run(scenario())
+
+    assert [model.connections for model in models.values()] == [1, 1]
+    assert [model.disconnections for model in models.values()] == [1, 1]
+
+
+class _ConnectedModel(ScriptedModel):
+    connections = 0
+    disconnections = 0
+
+    async def __aenter__(self) -> Self:
+        self.connections += 1
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.disconnections += 1
 
 
 def _state(model: str) -> ProviderState:

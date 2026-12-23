@@ -55,6 +55,7 @@ class ThreadHistory(Plugin):
             "Results are ranked by relevance. Words match inside compound words."
         ),
         readonly=True,
+        parallel=True,
     )
     async def search_threads(
         self, query: str, limit: Annotated[int, Field(ge=1, le=20)] = 8
@@ -64,6 +65,7 @@ class ThreadHistory(Plugin):
     @tool(
         description="List threads, most recently active first, with their opening message.",
         readonly=True,
+        parallel=True,
     )
     async def list_threads(
         self, limit: Annotated[int, Field(ge=1, le=30)] = 10
@@ -73,6 +75,7 @@ class ThreadHistory(Plugin):
     @tool(
         description="Read a thread's messages in order, starting at offset.",
         readonly=True,
+        parallel=True,
     )
     async def read_thread(
         self,

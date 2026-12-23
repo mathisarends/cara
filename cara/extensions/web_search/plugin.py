@@ -16,6 +16,7 @@ class WebSearch(Plugin):
             "limit from 1 to 10."
         ),
         readonly=True,
+        parallel=True,
     )
     async def web_search(self, query: str, limit: int = 5) -> SearchResult:
         return await self._search_ring.search(query, limit)

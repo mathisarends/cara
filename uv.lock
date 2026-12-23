@@ -281,8 +281,8 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "cara", extras = ["camera", "hue", "local-commands", "presence", "recordings", "sonos", "speakers", "spotify", "tracing", "typesafe"], marker = "extra == 'all'" },
     { name = "croniter", specifier = ">=6.0.0" },
-    { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = "==0.38.0" },
-    { name = "harnessed", extras = ["otel"], marker = "extra == 'tracing'", specifier = "==0.38.0" },
+    { name = "harnessed", extras = ["mcp", "openai", "skills"], specifier = "==0.39.0" },
+    { name = "harnessed", extras = ["otel"], marker = "extra == 'tracing'", specifier = "==0.39.0" },
     { name = "httpx2", specifier = ">=2.16.2,<3" },
     { name = "hueify", extras = ["entertainment"], marker = "extra == 'hue'", specifier = "==0.13.0" },
     { name = "minio", marker = "extra == 'recordings'", specifier = ">=7.2" },
@@ -804,14 +804,14 @@ wheels = [
 
 [[package]]
 name = "harnessed"
-version = "0.38.0"
+version = "0.39.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e6/fa/1d1cd0835f1630a64d6ba5c19908c01b380ebd51790221e24f90321f261c/harnessed-0.38.0.tar.gz", hash = "sha256:ea0476e0fb5f2c5eaafa4c8ab28e38f13e00963fbd96e4a48bf66b63b9979218", size = 355327, upload-time = "2026-12-17T09:10:51.003Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/41/a784f993752fdbf5c0b3caa1046932b3c6a8ccad135398e064974c3aa413/harnessed-0.39.0.tar.gz", hash = "sha256:abc0a30a57f9705b1163980af6d2e44e42ccc1c51df39b66e2c130c9a4b0ccdf", size = 342274, upload-time = "2026-12-23T14:36:11.303Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/25/6c867608a24b60f75fb11be5e25d045baa02650f18daf13a8e45bf4e88ff/harnessed-0.38.0-py3-none-any.whl", hash = "sha256:a39f81001d54284361932d3205b3f3d2e4599d1e883592f83c70703d5292319a", size = 426787, upload-time = "2026-12-17T09:10:49.522Z" },
+    { url = "https://files.pythonhosted.org/packages/53/a6/7d0cc6976696d253f9f10d51b5737db3b83989a5cf6a6e8fa8af060da8f5/harnessed-0.39.0-py3-none-any.whl", hash = "sha256:5035a97ad5928c69531f3d2cd42cbfc5dd13871cb7401a3978c8ac14c3968005", size = 422156, upload-time = "2026-12-23T14:36:09.906Z" },
 ]
 
 [package.optional-dependencies]
@@ -822,7 +822,7 @@ mcp = [
     { name = "mcp" },
 ]
 openai = [
-    { name = "pydantic-ai-slim", extra = ["openai"] },
+    { name = "pydantic-ai-slim", extra = ["openai", "openai-realtime"] },
 ]
 otel = [
     { name = "opentelemetry-api" },
@@ -1642,6 +1642,11 @@ wheels = [
 openai = [
     { name = "openai" },
     { name = "tiktoken" },
+]
+openai-realtime = [
+    { name = "openai" },
+    { name = "tiktoken" },
+    { name = "websockets" },
 ]
 typesafe = [
     { name = "typesafe-sdk" },
