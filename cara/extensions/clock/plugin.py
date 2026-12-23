@@ -37,6 +37,7 @@ class Clock(Plugin):
             "Today's date is in the calendar situation; this is for the time."
         ),
         readonly=True,
+        parallel=True,
     )
     async def local_datetime(self, timezone: str | None = None) -> LocalDateTime:
         try:

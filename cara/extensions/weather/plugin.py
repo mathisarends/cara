@@ -50,6 +50,7 @@ class Weather(Plugin):
             "location."
         ),
         readonly=True,
+        parallel=True,
     )
     async def find_place(self, place: str) -> list[Place]:
         return await self._place_lookup(place)
@@ -61,6 +62,7 @@ class Weather(Plugin):
             "yet."
         ),
         readonly=True,
+        parallel=True,
     )
     async def weather_forecast(
         self, latitude: Latitude, longitude: Longitude

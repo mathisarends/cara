@@ -28,7 +28,7 @@ Cara keeps everything she knows in `~/.cara`:
 Cara can edit these files herself, so most changes work by asking her. Following Hermes Agent, each kind of file has its own tool with its own rules:
 
 - **Memory** (`USER.md`, `MEMORY.md`, `TOOLS.md`): the `memory` tool adds, patches or removes one-line entries marked `(said)` or `(inferred)`. Each file has a character budget, and entries that read like instructions to an assistant are refused. The prompt shows the files as they were when the conversation opened, so the cached prompt stays valid. The nightly dream uses the same tool, so it keeps the same rules.
-- **Skills** (`skills/`): `skill_manage` creates, edits, patches and deletes skills and their files. It checks each SKILL.md and keeps every replaced or deleted file under `skill-review/versions/<skill>/`. `skills_list` shows the current skills; a new one loads from the next conversation on.
+- **Skills** (`skills/`): `skill_manage` creates, edits, patches and deletes skills and their files. It checks each SKILL.md and keeps every replaced or deleted file under `skill-review/versions/<skill>/`. `skills_list` shows the current skills; a new one loads from the next conversation on. When a loaded skill changes, its new text joins the end of the conversation, so the cached prompt stays valid.
 - **Other files**: `read_file`, `edit` and `write_file`. `write_file` replaces an existing file only after Cara read all of it, unchanged since.
 
 The file tools refuse the memory files, `DREAMS.md` and `skills/`, so no change bypasses those rules. The shell runs any program, as in Hermes Agent, so it is no security boundary for them.
@@ -39,9 +39,9 @@ Each MCP server in a bundle's `bundle.yaml` can opt into two features. Set `skil
 
 Cara can check why a tool is unavailable with `explain_tool` and inspect the active plugins and services without running the tool. Long tool results include a preview and a path for reading more with `read_tool_output`. A preview alone never authorizes replacing a file.
 
-## Upgrading conversations to Harnessed 0.38
+## Conversation history
 
-Cara starts with an empty conversation history in `conversations.sqlite3` and leaves the old `threads.sqlite3` untouched. Memory files, skills, reminders and routines stay in place.
+Cara keeps conversations in `conversations.sqlite3`. A `threads.sqlite3` from an older version is no longer read and can be deleted.
 
 After a restart Cara waits for a new request. She discards interrupted work when reopening the session so an unconfirmed voice command cannot run unexpectedly. Check the result of an interrupted action before asking her to repeat it.
 

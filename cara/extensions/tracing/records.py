@@ -90,6 +90,9 @@ class ModelCallRecord(BaseModel):
 
     step: int | None = Field(default=None, validation_alias="harnessed.step")
     model: str | None = Field(default=None, validation_alias="llm.model_name")
+    prefix_change: str | None = Field(
+        default=None, validation_alias="harnessed.prefix_change"
+    )
     started_at: datetime
     duration_ms: int | None
     status: str

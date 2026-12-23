@@ -81,10 +81,12 @@ def test_idle_review_edits_a_loaded_skill_and_keeps_followup_pending(tmp_path):
         assert "Use the requested room." in skill.read_text()
         (backup,) = versions.glob("music/*.md")
         assert backup.read_bytes() == original.encode()
-        (loaded,) = [
-            m for m in live_model.requests[-1].messages if m.id == "skill:music"
+        (updated,) = [
+            message.text
+            for message in live_model.requests[-1].messages
+            if "updated skill music" in message.text
         ]
-        assert "Use the requested room." in loaded.text
+        assert "Use the requested room." in updated
 
     asyncio.run(scenario())
 

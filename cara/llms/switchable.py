@@ -1,6 +1,8 @@
-from collections.abc import Callable, Iterable
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncGenerator, Callable, Iterable
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import replace
+from types import TracebackType
+from typing import Self
 
 from harnessed.context import ContextState
 from harnessed.errors import ConfigError
@@ -27,7 +29,10 @@ from .settings import LlmOption
 def _create_model(option: LlmOption) -> Model:
     provider, _, model_name = option.model.partition(":")
     if provider != _CODEX_PROVIDER:
-        return PydanticAIModel(option.model, context_window=option.max_context_window)
+        settings = _OVER_WEBSOCKET if provider == _OPENAI_PROVIDER else None
+        return PydanticAIModel(
+            option.model, settings=settings, context_window=option.max_context_window
+        )
     auth_path = codex_auth_path()
     if not auth_path.is_file():
         raise ConfigError(f"No Codex login at {auth_path}. Run `codex login` first.")
@@ -38,6 +43,8 @@ def _create_model(option: LlmOption) -> Model:
 
 
 _CODEX_PROVIDER = "openai-codex"
+_OPENAI_PROVIDER = "openai"
+_OVER_WEBSOCKET = GenerationSettings(provider_options={"openai_transport": "websocket"})
 
 
 class SwitchableModel:
@@ -56,6 +63,26 @@ class SwitchableModel:
         self._selected = self._option(default)
         self._current = self.model_for(default)
         self._reasoning_effort: ReasoningEffort | None = self._selected.reasoning_effort
+        self._open_sessions = 0
+        self._connected: set[str] = set()
+        self._connections = AsyncExitStack()
+
+    async def __aenter__(self) -> Self:
+        self._open_sessions += 1
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self._open_sessions -= 1
+        if self._open_sessions:
+            return
+        connections = self._connections.pop_all()
+        self._connected.clear()
+        await connections.aclose()
 
     @property
     def options(self) -> tuple[LlmOption, ...]:
@@ -104,12 +131,18 @@ class SwitchableModel:
         return defaults.override(chosen)
 
     async def request(self, request: ModelRequest) -> ModelResponse:
+        model = self._current
         prepared = self._prepare(request)
-        return await self._current.request(prepared)
+        await self._keep_connected(self._selected.name, model)
+        return await model.request(prepared)
 
-    def stream(self, request: ModelRequest) -> AbstractAsyncContextManager[ModelStream]:
+    @asynccontextmanager
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelStream]:
+        model = self._current
         prepared = self._prepare(request)
-        return self._current.stream(prepared)
+        await self._keep_connected(self._selected.name, model)
+        async with model.stream(prepared) as stream:
+            yield stream
 
     def model_for(self, name: str) -> Model:
         model = self._models.get(name)
@@ -118,6 +151,13 @@ class SwitchableModel:
             model = self._model_factory(option)
             self._models[name] = model
         return model
+
+    async def _keep_connected(self, name: str, model: Model) -> None:
+        if not self._open_sessions or name in self._connected:
+            return
+        if isinstance(model, AbstractAsyncContextManager):
+            await self._connections.enter_async_context(model)
+            self._connected.add(name)
 
     def _prepare(self, request: ModelRequest) -> ModelRequest:
         settings = self.settings.override(request.settings)

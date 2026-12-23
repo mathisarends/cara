@@ -59,6 +59,7 @@ class ListeningTools(Plugin):
             "2026-12-03T18:00; without an offset they are the device's local time."
         ),
         readonly=True,
+        parallel=True,
     )
     async def listening_history(
         self,
@@ -76,6 +77,7 @@ class ListeningTools(Plugin):
             "when the user listens to music."
         ),
         readonly=True,
+        parallel=True,
     )
     async def listening_profile(
         self, days: Annotated[int, Field(ge=1, le=365)] = _DEFAULT_PROFILE_DAYS

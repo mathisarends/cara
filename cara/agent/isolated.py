@@ -2,7 +2,7 @@ from contextvars import ContextVar
 from typing import Any
 
 from harnessed import Agent, RunResult
-from harnessed.events.stream import TurnResultEvent
+from harnessed.events.stream import RunResultEvent
 from harnessed.models import UserMessage
 
 from .runs import run_updates
@@ -32,7 +32,7 @@ class IsolatedTurns:
                 session.stream(message, output=output) as run,
             ):
                 async for event in run_updates(session, aiter(run)):
-                    if isinstance(event, TurnResultEvent):
+                    if isinstance(event, RunResultEvent):
                         result = event.result
         finally:
             ISOLATED_TURN.reset(token)

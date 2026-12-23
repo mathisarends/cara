@@ -19,7 +19,7 @@ from harnessed import (
 )
 from harnessed.hooks import SessionOpened
 from harnessed.kernel import run_sync
-from harnessed.plugins.mcp import MCP
+from harnessed.plugins.mcp import MCP, MCPTools
 from harnessed.runtime.mounts import SessionMounts
 from harnessed.sessions import SessionContext
 from harnessed.tools import ToolError
@@ -237,6 +237,7 @@ def _plugin_mount_name(bundle: str) -> str:
 
 
 def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
+    tools = MCPTools(include=server.include_tools, readonly=server.readonly_tools)
     match server:
         case StdioServer():
             return MCP.stdio(
@@ -244,8 +245,7 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
                 command=server.command,
                 args=server.args,
                 env=_environment(bundle, server.env),
-                include_tools=server.include_tools,
-                readonly_tools=server.readonly_tools,
+                tools=tools,
                 skills=server.skills,
                 server_instructions=server.server_instructions,
             )
@@ -253,8 +253,7 @@ def _mcp_server(bundle: str, server: StdioServer | HttpServer) -> MCP:
             return MCP.http(
                 server.name,
                 url=server.url,
-                include_tools=server.include_tools,
-                readonly_tools=server.readonly_tools,
+                tools=tools,
                 skills=server.skills,
                 server_instructions=server.server_instructions,
             )

@@ -2,7 +2,7 @@ import asyncio
 import json
 
 from harnessed import Agent
-from harnessed.models import ToolMessage, ToolStatus, UserMessage
+from harnessed.models import SystemMessage, ToolMessage, ToolStatus
 from harnessed.plugins import Filesystem, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
@@ -78,7 +78,9 @@ def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     assert kept_timer.read_text(encoding="utf-8") == _TIMER
 
 
-def test_edited_skill_context_stays_before_the_conversation(tmp_path):
+def test_an_edited_skill_reaches_the_conversation_without_changing_the_cached_prompt(
+    tmp_path,
+):
     skills = tmp_path / "skills"
     (skills / "music").mkdir(parents=True)
     (skills / "music" / "SKILL.md").write_text(_MUSIC, encoding="utf-8")
@@ -106,16 +108,16 @@ def test_edited_skill_context_stays_before_the_conversation(tmp_path):
 
     asyncio.run(scenario())
 
-    after_edit, follow_up = model.requests[-2:]
-    assert isinstance(after_edit.messages[-1], ToolMessage)
-    descriptions, loaded, opening, thanks = [
-        message for message in follow_up.messages if isinstance(message, UserMessage)
+    before_edit, after_edit, follow_up = model.requests[-3:]
+    assert after_edit.messages[: len(before_edit.messages)] == before_edit.messages
+    assert follow_up.messages[: len(after_edit.messages)] == after_edit.messages
+    updates = [
+        message.text
+        for message in after_edit.messages[len(before_edit.messages) :]
+        if isinstance(message, SystemMessage)
     ]
-    assert (
-        descriptions.text == "Updated skill descriptions:\nmusic: Play music by room."
-    )
-    assert loaded.id == "skill:music"
-    assert "Use the requested room." in loaded.text
-    assert opening.text == "Spiel Musik."
-    assert follow_up.messages[-1] == thanks
-    assert thanks.text == "Danke."
+    assert updates == [
+        "Instructions from 'updated skill music':\n\nUse the requested room.\n",
+        "Instructions from 'updated skill descriptions':\n\nmusic: Play music by room.",
+    ]
+    assert follow_up.messages[-1].text == "Danke."
