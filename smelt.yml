@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.33.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
 # Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
 # Rules that are not listed were reviewed and left off on purpose:
 # - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
