@@ -249,6 +249,7 @@ rules:
   typing/untyped-dict-field: warning
   typing/duplicate-annotated-type: error
   typing/prefer-self-return: error
+  typing/redundant-optional-collection: error
   # complexity
   complexity/excess-module-imports: hint
   complexity/excess-private-definitions: hint
@@ -273,12 +274,14 @@ rules:
   idioms/loop-invariant-collection: hint
   idioms/redundant-getattr: warning
   idioms/conditional-dict-unpacking: warning
+  idioms/forbidden-broad-suppress: error
   # pydantic
   pydantic/prefer-secret-type: warning
   pydantic/prefer-model: hint
   pydantic/type-adapter-naming-convention: error
   pydantic/discriminator-name-convention: error
   pydantic/mutable-field-in-frozen-model: error
+  pydantic/prefer-copy-replace: error
   # tests
   tests/private-access: error
   tests/excess-patches: {severity: warning, max: 3}
