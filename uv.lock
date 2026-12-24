@@ -300,7 +300,7 @@ requires-dist = [
     { name = "rich", specifier = ">=15.0.0" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
     { name = "sherpa-onnx", marker = "extra == 'speakers'", specifier = ">=2.0.3,<3" },
-    { name = "sonosify", marker = "extra == 'sonos'", specifier = ">=0.6.0" },
+    { name = "sonosify", marker = "extra == 'sonos'", specifier = ">=0.7.0" },
     { name = "spotifyify", marker = "extra == 'spotify'", specifier = ">=0.9.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "urllib3", marker = "extra == 'recordings'", specifier = ">=2.0" },
@@ -2342,17 +2342,16 @@ wheels = [
 
 [[package]]
 name = "sonosify"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "pydantic" },
-    { name = "pydantic-settings" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/73/82/11db2e264ac2e92048850ffcd04cd4167cabc9326938d5c005385b4bc817/sonosify-0.6.0.tar.gz", hash = "sha256:53e507749edb04db93161a2f16b8a305ba59ed667788c2c31e6238201b459e58", size = 6612801, upload-time = "2026-11-29T14:55:52.471Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d8/bf/c7cf338459fe98784d32d6931f13c1c224d437c55f0a5d90174c560a42da/sonosify-0.7.0.tar.gz", hash = "sha256:92ac8b3b8134639733e50c7299c234b1205a2fd6c8d76972d6e386a0bf36fe50", size = 151705, upload-time = "2026-12-24T12:01:53.674Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/6e/1795043bbbeb084394d6a0f03ef2fbead097b4ca4ac42ee35a8153cf830a/sonosify-0.6.0-py3-none-any.whl", hash = "sha256:cf0e79e4c410dc918426d1b4b12c1acbee68884cf196d8d981a76a24aac18111", size = 47492, upload-time = "2026-11-29T14:55:50.947Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/c5/7244e03b1ab87aaa03212948273f3e78f5221b9d7a4224321a8b81ade0d7/sonosify-0.7.0-py3-none-any.whl", hash = "sha256:a617ac5f5681cebb8ad0d2a4771d4e9bc3ecb2738df3821044ba3f36c0ba28bc", size = 49860, upload-time = "2026-12-24T12:01:52.402Z" },
 ]
 
 [[package]]
