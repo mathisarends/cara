@@ -14,7 +14,7 @@ from doubles import (
 from harnessed import Agent
 from harnessed.kernel import Scope
 from harnessed.testing import ScriptedModel
-from sonosify import SonosClient
+from sonosify import SpeakerClient
 
 from cara import LiveThread
 from cara.audio import AudioFrame, BufferedAudioInput, SwitchableOutput
@@ -269,7 +269,7 @@ def test_music_uses_the_rooms_sonos_without_moving_speech():
     settings = CaraSettings()
 
     async def run():
-        sonos_client = create_autospec(SonosClient, instance=True)
+        sonos_client = create_autospec(SpeakerClient, instance=True)
         sonos_client.get_volume.return_value = 57
         speaker_settings = SonosSettings(name="music", ip_address="192.0.2.2")
         music = SonosSpeaker(speaker_settings, sonos_client)

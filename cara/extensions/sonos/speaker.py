@@ -14,7 +14,7 @@ from sonosify import (
     ClipPriority,
     ClipStatus,
     ClipType,
-    SonosClient,
+    SpeakerClient,
     streaming_wav_header,
 )
 
@@ -36,7 +36,7 @@ _GAP_FILL_INTERVAL_SECONDS = 0.1
 
 class SonosSpeaker(Speaker, VolumeControl):
     def __init__(
-        self, settings: SonosSettings, sonos_client: SonosClient | None = None
+        self, settings: SonosSettings, sonos_client: SpeakerClient | None = None
     ) -> None:
         self._settings = settings
         self._sonos_client = sonos_client
@@ -51,7 +51,7 @@ class SonosSpeaker(Speaker, VolumeControl):
 
     async def __aenter__(self) -> Self:
         if self._sonos_client is None:
-            sonos_client = SonosClient(self._settings.ip_address)
+            sonos_client = SpeakerClient(self._settings.ip_address)
             await self._connection.enter_async_context(sonos_client)
             self._sonos_client = sonos_client
             self._connection.callback(self._forget_client)
@@ -212,7 +212,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         await self._client.next()
 
     @property
-    def _client(self) -> SonosClient:
+    def _client(self) -> SpeakerClient:
         if self._sonos_client is None:
             raise RuntimeError("Sonos speaker is not connected.")
         return self._sonos_client
@@ -278,7 +278,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         except Exception:
             logger.exception("Could not abort Sonos audio clip stream.")
 
-    async def _clip_volume(self, client: SonosClient) -> int | None:
+    async def _clip_volume(self, client: SpeakerClient) -> int | None:
         boost = self._settings.clip_volume_boost
         if boost == 0:
             return None

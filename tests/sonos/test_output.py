@@ -9,7 +9,7 @@ from sonosify import (
     ClipPriority,
     ClipStatus,
     ClipType,
-    SonosClient,
+    SpeakerClient,
     streaming_wav_header,
 )
 
@@ -101,7 +101,7 @@ class FakeSonosClient:
 
 def _output(client: FakeSonosClient) -> SonosSpeaker:
     settings = SonosSettings(ip_address=client.ip)
-    return SonosSpeaker(settings, cast(SonosClient, client))
+    return SonosSpeaker(settings, cast(SpeakerClient, client))
 
 
 def test_an_entered_sonos_speaker_connects_plays_and_closes_its_connection(
@@ -114,7 +114,7 @@ def test_an_entered_sonos_speaker_connects_plays_and_closes_its_connection(
             assert ip_address == client.ip
             return client
 
-        monkeypatch.setattr(sonos_speaker, "SonosClient", connect)
+        monkeypatch.setattr(sonos_speaker, "SpeakerClient", connect)
         settings = SonosSettings(ip_address=client.ip)
         async with SonosSpeaker(settings) as speaker:
             await speaker.start(sample_rate=_SAMPLE_RATE, channels=1)
@@ -262,7 +262,7 @@ def test_clips_play_above_the_speakers_own_volume(
     async def run() -> FakeSonosClient:
         client = FakeSonosClient(volume=speaker_volume)
         settings = SonosSettings(ip_address=client.ip, clip_volume_boost=boost)
-        output = SonosSpeaker(settings, cast(SonosClient, client))
+        output = SonosSpeaker(settings, cast(SpeakerClient, client))
         await output.start(sample_rate=_SAMPLE_RATE, channels=1)
         return client
 
@@ -277,7 +277,7 @@ def test_prebuffer_is_configurable() -> None:
     async def run() -> FakeSonosClient:
         client = FakeSonosClient()
         settings = SonosSettings(ip_address=client.ip, clip_prebuffer_seconds=0.25)
-        output = SonosSpeaker(settings, cast(SonosClient, client))
+        output = SonosSpeaker(settings, cast(SpeakerClient, client))
         await output.start(sample_rate=_SAMPLE_RATE, channels=1)
         return client
 
