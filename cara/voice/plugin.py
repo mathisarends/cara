@@ -6,7 +6,7 @@ from harnessed.tools import ToolError
 
 from cara.agent import AgentStarted, LiveThread, ProactivePrompts
 from cara.audio import MICROPHONE_BUFFERS, AudioOutput, BufferedAudioInput
-from cara.situation import RoomRouting, VoiceOrigin
+from cara.situation import RoomRouting, VoiceOrigin, Whereabouts
 from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESIS
 
 from .acknowledgement import ACKNOWLEDGE
@@ -114,10 +114,12 @@ class VoiceTurns(Plugin):
         *,
         max_echo_confidence: float = 0.5,
         room_routing: RoomRouting | None = None,
+        whereabouts: Whereabouts | None = None,
     ) -> None:
         super().__init__()
         self._max_echo_confidence = max_echo_confidence
         self._room_routing = room_routing
+        self._whereabouts = whereabouts
 
     async def setup(self, scope: PluginScope) -> None:
         trace = LifecycleTrace()
@@ -138,4 +140,11 @@ class VoiceTurns(Plugin):
             max_echo_confidence=self._max_echo_confidence,
             scope=self.scope,
         )
-        await runtime.run()
+        if self._whereabouts is None:
+            await runtime.run()
+            return
+        unsubscribe = self._whereabouts.subscribe(runtime.follow)
+        try:
+            await runtime.run()
+        finally:
+            unsubscribe()

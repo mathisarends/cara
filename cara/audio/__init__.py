@@ -8,6 +8,7 @@ from .devices import (
 from .models import AudioFormat, AudioFrame
 from .outputs import Speaker, SwitchableOutput
 from .player import AudioPlayer
+from .playout import PlayoutClock
 from .plugin import BufferedAudio, Devices, OutputSwitching
 from .ports import (
     AudioFrameSource,
@@ -39,6 +40,7 @@ __all__ = [
     "EchoPresence",
     "NamedMicrophone",
     "OutputSwitching",
+    "PlayoutClock",
     "Speaker",
     "SwitchableOutput",
     "VolumeControl",

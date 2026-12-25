@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from doubles import RecordingAudioOutput
+from doubles import RecordingAudioOutput, settle
 from harnessed.testing import mount_plugin
 from harnessed.tools import ToolError
 
@@ -41,6 +41,61 @@ def test_a_switch_lets_current_playback_finish_and_moves_the_next_one():
         assert (desk.disconnect_calls, living_room.disconnect_calls) == (1, 1)
 
     asyncio.run(run())
+
+
+def test_a_move_takes_the_unplayed_rest_of_the_speech_to_the_next_speaker():
+    desk = RecordingAudioOutput("desk")
+    living_room = RecordingAudioOutput("living-room")
+    first, second, third, fourth = (bytes([value, 0]) * 16_000 for value in range(4))
+    now = 0.0
+
+    async def run() -> None:
+        nonlocal now
+        switchable_output = SwitchableOutput(
+            (desk, living_room), "desk", clock=lambda: now
+        )
+        async with switchable_output:
+            await switchable_output.start(sample_rate=16_000, channels=1)
+            for second_of_speech in (first, second, third):
+                await switchable_output.play_chunk(second_of_speech)
+            await settle()
+            now = 2.5
+            await switchable_output.move("living-room")
+            await switchable_output.play_chunk(fourth)
+            await switchable_output.finish_response()
+
+        assert desk.stop_calls == 1
+        assert living_room.start_formats == [(16_000, 1)]
+        assert b"".join(living_room.chunks) == second[16_000:] + third + fourth
+        assert (desk.finish_calls, living_room.finish_calls) == (0, 1)
+
+    asyncio.run(run())
+
+
+def test_a_move_ends_the_wait_for_a_speaker_that_is_still_playing_out():
+    desk = _SlowlyFinishingOutput("desk")
+    living_room = RecordingAudioOutput("living-room")
+
+    async def run() -> None:
+        switchable_output = SwitchableOutput((desk, living_room), "desk")
+        async with switchable_output:
+            await switchable_output.start(sample_rate=16_000, channels=1)
+            await switchable_output.play_chunk(b"speech")
+            finishing = asyncio.create_task(switchable_output.finish_response())
+            await settle()
+            await switchable_output.move("living-room")
+            async with asyncio.timeout(1):
+                await finishing
+
+        assert living_room.chunks == [b"speech"]
+        assert living_room.finish_calls == 1
+
+    asyncio.run(run())
+
+
+class _SlowlyFinishingOutput(RecordingAudioOutput):
+    async def finish_response(self) -> None:
+        await asyncio.Event().wait()
 
 
 def test_a_speaker_that_fails_to_connect_keeps_the_selection():

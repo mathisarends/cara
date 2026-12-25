@@ -73,14 +73,13 @@ class RoomRouting:
         *,
         default_output: str,
         select_output: Callable[[str, str | None], Awaitable[object]],
+        move_output: Callable[[str, str | None], Awaitable[object]] | None = None,
     ) -> None:
         self._rooms = rooms
         self._select_output = select_output
+        self._move_output = move_output if move_output is not None else select_output
         self._default_output = default_output
-        self._origins: dict[str, str] = {}
-        for room_id, room in rooms.items():
-            for microphone in room.microphones:
-                self._origins[microphone] = room_id
+        self._origins = _microphone_rooms(rooms)
 
     async def accept_microphone(self, microphone: str) -> str:
         room_id = self._origins[microphone]
@@ -94,6 +93,13 @@ class RoomRouting:
         output = self.speech_output(room_id)
         room = self._rooms[room_id]
         await self._select_output(output, room.music_output)
+        return room.microphones
+
+    async def follow(self, room_id: str) -> tuple[str, ...] | None:
+        room = self._rooms.get(room_id)
+        if room is None or room.speech_output is None:
+            return None
+        await self._move_output(room.speech_output, room.music_output)
         return room.microphones
 
     def speech_output(self, room_id: str) -> str:
@@ -125,3 +131,11 @@ class RoomRouting:
             f"Rooms: {json.dumps(rooms, ensure_ascii=False)}. "
             f"Music destinations by output: {json.dumps(dict(music_devices), ensure_ascii=False)}."
         )
+
+
+def _microphone_rooms(rooms: Mapping[str, RoomSettings]) -> dict[str, str]:
+    origins: dict[str, str] = {}
+    for room_id, room in rooms.items():
+        for microphone in room.microphones:
+            origins[microphone] = room_id
+    return origins

@@ -28,6 +28,11 @@ class InputUploadFailed:
 
 
 @dataclass(frozen=True, slots=True)
+class ListenerMoved:
+    room_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class StopRequested:
     error: Exception | None = None
 
@@ -37,6 +42,7 @@ type Signal = (
     | BackendEventReceived
     | BargeInDetected
     | InputUploadFailed
+    | ListenerMoved
     | PlaybackSignal
     | StopRequested
 )

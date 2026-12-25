@@ -52,6 +52,7 @@ from .signals import (
     BackendEventReceived,
     BargeInDetected,
     InputUploadFailed,
+    ListenerMoved,
     Signal,
     StopRequested,
 )
@@ -87,6 +88,7 @@ class VoiceRuntime:
         self._microphones = _microphone_buffers(audio_input, backend.input_format)
         self._active_microphone = next(iter(self._microphones))
         self._allow_interruption = True
+        self._answers_listener = False
         self._room_routing = room_routing
         self._signals: asyncio.Queue[Signal] = asyncio.Queue()
         self._playback = PlaybackController(
@@ -133,6 +135,9 @@ class VoiceRuntime:
         self._signals.put_nowait(StopRequested())
         await self._finished.wait()
 
+    def follow(self, room_id: str) -> None:
+        self._signals.put_nowait(ListenerMoved(room_id))
+
     async def _start(self) -> None:
         self._lifecycle.start()
         opening = VoiceOpening(self._playback, self._playback.observe_speech)
@@ -168,6 +173,8 @@ class VoiceRuntime:
                     await self._on_barge_in(signal)
                 case InputUploadFailed(turn=turn, error=error):
                     await self._on_upload_failed(turn, error)
+                case ListenerMoved(room_id=room_id):
+                    await self._on_listener_moved(room_id)
                 case PlaybackStarted(turn=turn):
                     self._on_playback_started(turn)
                 case PlaybackFinished(turn=turn, error=error):
@@ -255,6 +262,7 @@ class VoiceRuntime:
             logger.debug("Holding the assistant's prompt until the backend is free")
             return False
         self._prompt_delivery.started()
+        self._answers_listener = False
         self._allow_interruption = bool(microphones)
         if microphones:
             self._active_microphone = microphones[0]
@@ -277,6 +285,22 @@ class VoiceRuntime:
                     "Ignoring barge-in at sequence %d: the assistant is not responding",
                     signal.sequence,
                 )
+
+    async def _on_listener_moved(self, room_id: str) -> None:
+        if self._room_routing is None or not self._answers_listener:
+            return
+        if not isinstance(self._state, WaitingForAssistant | Playing):
+            return
+        try:
+            microphones = await self._room_routing.follow(room_id)
+        except Exception:
+            logger.exception("Cannot move the reply to room %s", room_id)
+            return
+        if microphones is None:
+            return
+        logger.info("The reply follows its listener to room %s", room_id)
+        if microphones:
+            self._active_microphone = microphones[0]
 
     async def _interrupt(self, turn: TurnRef, signal: BargeInSignal) -> None:
         logger.info(
@@ -370,6 +394,7 @@ class VoiceRuntime:
         follow_up: bool = False,
     ) -> None:
         self._state = Capturing(turn, follow_up=follow_up)
+        self._answers_listener = True
         await self._playback.select(turn)
         self._publish(UserTurnStarted(turn_id=turn.id))
         microphone = self._microphones[self._active_microphone]

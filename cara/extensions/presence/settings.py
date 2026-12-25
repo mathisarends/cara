@@ -28,6 +28,7 @@ class PresenceSettings(BaseModel):
     broker: str = "mqtt://localhost:1883"
     base_topic: str = Field(default="zigbee2mqtt", pattern=r"^[^+#\s/][^+#\s]*$")
     client_id: str = Field(default="cara-presence", pattern=r"^[\w.-]+$")
+    follow: bool = True
 
     @model_validator(mode="after")
     def _check_broker(self) -> Self:
