@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Self
 
@@ -22,7 +23,7 @@ from cara.extensions.tracing import TracingSettings
 from cara.extensions.voice_recordings import VoiceRecordingSettings
 from cara.extensions.wake_word import WakeWordSettings
 from cara.llms import LlmSettings
-from cara.situation import RoomLabel, RoomSettings
+from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.speech import VoiceEffect
 from cara.threads import ThreadSettings
 from cara.voice import CommandRule, TurnTakingSettings
@@ -53,9 +54,7 @@ class CaraSettings(BaseModel):
     openai_transcription: OpenAITranscriptionSettings | None = None
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
-    rooms: dict[RoomLabel, RoomSettings] = Field(
-        default_factory=dict
-    )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- every consumer takes the rooms as a Mapping and only reads them.
+    rooms: Mapping[RoomLabel, RoomSettings] = Field(default_factory=dict)
     hue_beatsync: BeatSyncSettings | None = None
     presence: PresenceSettings = Field(default_factory=PresenceSettings)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
@@ -125,18 +124,10 @@ class CaraSettings(BaseModel):
             if len(self.audio.inputs) > 1:
                 raise ValueError("multiple microphones require room assignments")
             return self
-        assigned: set[str] = set()
         outputs = {output.name for output in self.audio.outputs}
+        assigned: set[str] = set()
         for room_id, room in self.rooms.items():
-            if room.microphones and room.speech_output is None:
-                raise ValueError(
-                    f"room {room_id!r} with a microphone needs speech_output"
-                )
-            for output in (room.speech_output, room.music_output):
-                if output is not None and output not in outputs:
-                    raise ValueError(
-                        f"unknown audio output {output!r} in room {room_id!r}"
-                    )
+            _check_room_outputs(room_id, room, outputs)
             for microphone in room.microphones:
                 if microphone not in self.audio.inputs:
                     raise ValueError(
@@ -170,3 +161,11 @@ def parse_settings(content: str) -> CaraSettings:
     if isinstance(data, dict):
         data.pop("commands", None)
     return CaraSettings.model_validate(data)
+
+
+def _check_room_outputs(room_id: RoomId, room: RoomSettings, outputs: set[str]) -> None:
+    if room.microphones and room.speech_output is None:
+        raise ValueError(f"room {room_id!r} with a microphone needs speech_output")
+    for output in (room.speech_output, room.music_output):
+        if output is not None and output not in outputs:
+            raise ValueError(f"unknown audio output {output!r} in room {room_id!r}")

@@ -45,7 +45,8 @@ class HeartbeatTools(Plugin):
         return await next_()
 
     @tool(
-        description="Show when your last and next check are and whether checks are paused.",
+        description="Show when your last and next check are and whether checks "
+        "are paused.",
         readonly=True,
     )
     async def heartbeat_status(self) -> HeartbeatStatus:

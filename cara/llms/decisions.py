@@ -30,7 +30,9 @@ class DecisionClient:
     @classmethod
     def jev(cls, model_name: str = "jev-latest") -> Self:
         require_extra(Extra.TYPESAFE, "Jev decision models")
-        from pydantic_ai.models.typesafe import TypeSafeModel
+        from pydantic_ai.models.typesafe import (  # noqa: PLC0415 -- needs the typesafe extra
+            TypeSafeModel,
+        )
 
         decision_model = TypeSafeModel(model_name)
         return cls(decision_model)

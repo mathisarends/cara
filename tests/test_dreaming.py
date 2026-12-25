@@ -102,11 +102,15 @@ def test_a_missed_night_is_dreamed_at_startup():
     dreamed_until = now - timedelta(days=1, hours=7)
     later_tonight = datetime(2026, 12, 4, 3, 0).astimezone()
 
-    assert next_dream_at(time(3), dreamed_until, None, now) <= now
-    assert next_dream_at(time(3), now - timedelta(hours=7), None, now) == later_tonight
-    assert next_dream_at(time(3), None, None, now) == later_tonight
+    assert next_dream_at(time(3), dreamed_until, None, now=now) <= now
+    assert (
+        next_dream_at(time(3), now - timedelta(hours=7), None, now=now) == later_tonight
+    )
+    assert next_dream_at(time(3), None, None, now=now) == later_tonight
     failed_attempt = now - timedelta(hours=6, minutes=59)
-    assert next_dream_at(time(3), dreamed_until, failed_attempt, now) == later_tonight
+    assert (
+        next_dream_at(time(3), dreamed_until, failed_attempt, now=now) == later_tonight
+    )
 
 
 class _EditsMemoryOnce(ScriptedModel):

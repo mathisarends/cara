@@ -112,7 +112,9 @@ def _play(item: PlayHistory, playlist_names: dict[str, str | None]) -> Play:
         duration_seconds=duration_seconds,
         source_type=source_type,
         source_uri=source_uri,
-        source_name=_source_name(track, source_type, source_uri, playlist_names),
+        source_name=_source_name(
+            track, source_type, source_uri, playlist_names=playlist_names
+        ),
     )
 
 
@@ -120,6 +122,7 @@ def _source_name(
     track: Track,
     source_type: str | None,
     source_uri: str | None,
+    *,
     playlist_names: dict[str, str | None],
 ) -> str | None:
     match source_type:

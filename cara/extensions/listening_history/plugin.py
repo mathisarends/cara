@@ -38,7 +38,9 @@ class ListeningHistory(Plugin):
         poll_interval = self._settings.spotify_poll_interval
         if poll_interval is None:
             return
-        from .listening import ListeningRecorder
+        from .listening import (  # noqa: PLC0415 -- needs the spotify extra
+            ListeningRecorder,
+        )
 
         recorder = ListeningRecorder(self._listening_store, poll_interval)
         task = asyncio.create_task(recorder.run(), name="listening-history")

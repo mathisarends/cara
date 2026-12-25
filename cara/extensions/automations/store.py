@@ -202,6 +202,23 @@ class AutomationStore:
             return None
         return await self.automation(automation_id)
 
+    async def describe_unsuccessful_runs(self, since: datetime) -> list[str]:
+        connection = self._require_connection()
+        lines = []
+        for run in await queries.unsuccessful_runs(connection, since):
+            automation = await self.automation(run.automation_id)
+            if automation is None:
+                continue
+            due_at = run.due_at.strftime("%H:%M on %A")
+            line = (
+                f"- The {automation.kind} '{automation.instruction}' due at "
+                f"{due_at}: {run.outcome}"
+            )
+            if run.detail:
+                line += f" ({run.detail})"
+            lines.append(line)
+        return lines
+
     async def automation(self, automation_id: str) -> Automation | None:
         automations = await self._automations("WHERE id = ?", (automation_id,))
         return automations[0] if automations else None
@@ -240,7 +257,7 @@ class AutomationStore:
             raise ValueError(f"Automation {automation.automation_id} is not due")
         async with self._write_lock:
             return await self._claim_while_locked(
-                automation.automation_id, due_at, status, next_run_at
+                automation.automation_id, due_at, status, next_run_at=next_run_at
             )
 
     async def claim_alarm(self, alarm: Automation, now: datetime) -> int | None:
@@ -257,7 +274,7 @@ class AutomationStore:
             if schedule.once_on is not None and following is None:
                 status = AutomationStatus.DONE
             return await self._claim_while_locked(
-                alarm.automation_id, due_at, status, following
+                alarm.automation_id, due_at, status, next_run_at=following
             )
 
     async def add_alarm(
@@ -286,7 +303,7 @@ class AutomationStore:
                         room_id,
                     ),
                 )
-                await self._write_alarm(automation_id, schedule, label, wake_up)
+                await self._write_alarm(automation_id, schedule, label, wake_up=wake_up)
                 await self._reschedule_alarm(automation_id, now)
                 await connection.commit()
             except BaseException:
@@ -320,7 +337,7 @@ class AutomationStore:
                 if cursor.rowcount == 0:
                     await connection.rollback()
                     return None
-                await self._write_alarm(alarm_id, schedule, label, wake_up)
+                await self._write_alarm(alarm_id, schedule, label, wake_up=wake_up)
                 await self._reschedule_alarm(alarm_id, now)
                 await connection.commit()
             except BaseException:
@@ -407,23 +424,6 @@ class AutomationStore:
         connection = self._require_connection()
         return await queries.runs(connection, automation_id)
 
-    async def describe_unsuccessful_runs(self, since: datetime) -> list[str]:
-        connection = self._require_connection()
-        lines = []
-        for run in await queries.unsuccessful_runs(connection, since):
-            automation = await self.automation(run.automation_id)
-            if automation is None:
-                continue
-            due_at = run.due_at.strftime("%H:%M on %A")
-            line = (
-                f"- The {automation.kind} '{automation.instruction}' due at "
-                f"{due_at}: {run.outcome}"
-            )
-            if run.detail:
-                line += f" ({run.detail})"
-            lines.append(line)
-        return lines
-
     async def last_run_at(self, automation_id: str) -> datetime | None:
         connection = self._require_connection()
         return await queries.last_run_at(connection, automation_id)
@@ -433,6 +433,7 @@ class AutomationStore:
         automation_id: str,
         due_at: datetime,
         status: AutomationStatus,
+        *,
         next_run_at: datetime | None,
     ) -> int | None:
         connection = self._require_connection()
@@ -463,6 +464,7 @@ class AutomationStore:
         automation_id: str,
         schedule: AlarmSchedule,
         label: str | None,
+        *,
         wake_up: str | None,
     ) -> None:
         connection = self._require_connection()

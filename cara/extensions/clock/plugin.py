@@ -24,7 +24,7 @@ class Clock(Plugin):
 
     @hook(PreStep, priority=_BEFORE_SITUATION)
     async def _report_date(
-        self, event: PreStep, next_: Next[StepDecision]
+        self, _event: PreStep, next_: Next[StepDecision]
     ) -> StepDecision:
         today = datetime.now(get_localzone())
         report = f"Today is {today:%A, %d %B %Y}."

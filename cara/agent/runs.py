@@ -13,17 +13,18 @@ class StreamedText:
         self._previous: TextDeltaEvent | None = None
 
     def format_delta(self, event: TextDeltaEvent) -> str:
-        previous = self._previous
-        self._previous = event
-        if (
-            previous is not None
-            and previous.message_id == event.message_id
-            and previous.text_part is not None
-            and event.text_part is not None
-            and previous.text_part.index != event.text_part.index
-        ):
+        previous, self._previous = self._previous, event
+        if previous is not None and _starts_new_part(previous, event):
             return "\n" + event.text
         return event.text
+
+
+def _starts_new_part(previous: TextDeltaEvent, event: TextDeltaEvent) -> bool:
+    if previous.message_id != event.message_id:
+        return False
+    if previous.text_part is None or event.text_part is None:
+        return False
+    return previous.text_part.index != event.text_part.index
 
 
 async def steer_running_turn(
@@ -46,9 +47,10 @@ async def run_updates[T](
     session: Session, stream: AsyncIterator[StreamItem[T]]
 ) -> AsyncGenerator[StreamItem[T]]:
     async for event in stream:
-        if isinstance(event, ApprovalNeededEvent):
-            await session.approvals.deny(event.request_id)
-        elif isinstance(event, RunResultEvent) and not event.result.completed:
-            raise RuntimeError(f"Agent turn ended with {event.result.outcome}")
-        else:
-            yield event
+        match event:
+            case ApprovalNeededEvent():
+                await session.approvals.deny(event.request_id)
+            case RunResultEvent() if not event.result.completed:
+                raise RuntimeError(f"Agent turn ended with {event.result.outcome}")
+            case _:
+                yield event

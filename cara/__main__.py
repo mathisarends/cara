@@ -37,15 +37,15 @@ def _run_chat(argv: Sequence[str]) -> None:
         pass
 
 
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+_LOG_TIME_FORMAT = "%H:%M:%S"
+_NOISY_REQUEST_LOGGERS = ("httpx", "httpx2")
+
+
 def _use_utf8_for_pipes_too() -> None:
     for stream in (sys.stdin, sys.stdout):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
-
-
-_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
-_LOG_TIME_FORMAT = "%H:%M:%S"
-_NOISY_REQUEST_LOGGERS = ("httpx", "httpx2")
 
 
 def _configure_logging(log_path: Path | None = None) -> None:

@@ -105,15 +105,18 @@ class Bundles(Plugin, slot="bundles"):
                 f"{directory}/<name>/, where the name uses lowercase letters, "
                 "digits and hyphens. The folder contains:\n"
                 f"- {MANIFEST_FILE} (required): `description` in one line, "
-                "optional `version`, and `mcp_servers`, each either `{name, command, args, env}` "
+                "optional `version`, and `mcp_servers`, each either "
+                "`{name, command, args, env}` "
                 "for a local server, where `env` lists environment variable "
                 "names, or `{name, url}` for a remote one. Set `skills: true` only "
                 "for servers that support MCP skills. Set `server_instructions: true` "
-                "to include instructions from a trusted server. Both default to false.\n"
+                "to include instructions from a trusted server. Both "
+                "default to false.\n"
                 f"- {INSTRUCTIONS_FILE}: text that joins your instructions.\n"
                 f"- {SKILLS_DIRECTORY}/<skill>/SKILL.md: skills of the bundle.\n"
                 f"- {PLUGIN_FILE}: exactly one harnessed.Plugin subclass whose "
-                "constructor takes no arguments. Give each @tool an explicit description.\n"
+                "constructor takes no arguments. Give each @tool an "
+                "explicit description.\n"
                 "Call enable_bundle to activate a bundle in this and every later "
                 "conversation. Its tools are available from the next step on. "
                 "Call enable_bundle again after you change a bundle's files, and "
@@ -128,7 +131,7 @@ class Bundles(Plugin, slot="bundles"):
             await self._deactivate(name)
 
     @hook(SessionOpened)
-    async def restore(self, event: SessionOpened) -> None:
+    async def restore(self, _event: SessionOpened) -> None:
         for name in await self._bundle_library.enabled():
             try:
                 await self._activate(name)
@@ -136,7 +139,8 @@ class Bundles(Plugin, slot="bundles"):
                 logger.warning("Bundle %s was not activated", name, exc_info=error)
 
     @tool(
-        description="List the bundles with their description and whether they are enabled.",
+        description="List the bundles with their description and whether they "
+        "are enabled.",
         action=BundleAction.LIST,
         readonly=True,
     )
@@ -160,7 +164,8 @@ class Bundles(Plugin, slot="bundles"):
         return statuses
 
     @tool(
-        description="Activate a bundle now and in every later conversation, or reload its changed files.",
+        description="Activate a bundle now and in every later conversation, or "
+        "reload its changed files.",
         action=BundleAction.ENABLE,
     )
     async def enable_bundle(self, name: BundleName) -> str:

@@ -34,6 +34,7 @@ class MemoryTool(Plugin):
         action: MemoryAction,
         file: MemoryTarget,
         content: str | None = None,
+        *,
         old_text: str | None = None,
     ) -> str:
         workspace_file = WorkspaceFile(file)

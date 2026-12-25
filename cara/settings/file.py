@@ -7,8 +7,7 @@ from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
-from ruamel.yaml import YAML
-from ruamel.yaml import YAMLError as RoundTripYAMLError
+from ruamel.yaml import YAML, YAMLError as RoundTripYAMLError
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.representer import RoundTripRepresenter
 
@@ -37,7 +36,7 @@ class SettingsFile:
     async def set_value(self, section: str, key: str, value: str) -> None:
         async with self._lock:
             previous = await asyncio.to_thread(_read, self._path)
-            content = _with_value(previous, section, key, value)
+            content = _with_value(previous, section, key, value=value)
             settings = _parsed(content)
             await self._apply(settings)
             await asyncio.to_thread(self._path.write_bytes, content)
@@ -87,7 +86,7 @@ def _parsed(content: bytes) -> CaraSettings:
         raise SettingsError(str(error)) from error
 
 
-def _with_value(content: bytes, section: str, key: str, value: str) -> bytes:
+def _with_value(content: bytes, section: str, key: str, *, value: str) -> bytes:
     round_trip = _comment_preserving_yaml()
     try:
         data = round_trip.load(content) if content.strip() else None

@@ -58,10 +58,6 @@ class BundleLibrary:
     async def read(self, name: str) -> BundleFiles:
         return await run_sync(partial(_read_bundle, self._directory, name))
 
-    async def enabled(self) -> list[str]:
-        enabled = await run_sync(partial(_read_enabled, self._enabled_file))
-        return enabled.enabled
-
     async def enable(self, name: str) -> None:
         async with self._changing:
             names = await self.enabled()
@@ -74,6 +70,10 @@ class BundleLibrary:
             if name in names:
                 remaining = [other for other in names if other != name]
                 await self._write(remaining)
+
+    async def enabled(self) -> list[str]:
+        enabled = await run_sync(partial(_read_enabled, self._enabled_file))
+        return enabled.enabled
 
     async def _write(self, names: list[str]) -> None:
         enabled = _EnabledBundles(enabled=names)

@@ -39,12 +39,12 @@ def unload_module(module: str) -> None:
 
 
 def _plugin_class(module: ModuleType, path: Path) -> type[Plugin]:
+    classes = [value for value in vars(module).values() if isinstance(value, type)]
     defined = [
-        value
-        for value in vars(module).values()
-        if isinstance(value, type)
-        and issubclass(value, Plugin)
-        and value.__module__ == module.__name__
+        plugin_class
+        for plugin_class in classes
+        if issubclass(plugin_class, Plugin)
+        and plugin_class.__module__ == module.__name__
     ]
     if len(defined) != 1:
         raise BundleError(

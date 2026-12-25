@@ -38,7 +38,7 @@ class Dreaming(Plugin):
         last_attempt: datetime | None = None
         while True:
             dreamed_until = _read_checkpoint(self._checkpoint_path)
-            due_at = next_dream_at(dreams_at, dreamed_until, last_attempt, _now())
+            due_at = next_dream_at(dreams_at, dreamed_until, last_attempt, now=_now())
             await _sleep_until(due_at)
             until = _now()
             last_attempt = until
@@ -53,7 +53,7 @@ class Dreaming(Plugin):
 
 
 async def _sleep_until(due_at: datetime) -> None:
-    while (remaining := (due_at - _now()).total_seconds()) > 0:
+    while (remaining := (due_at - _now()).total_seconds()) > 0:  # noqa: ASYNC110 -- short sleeps notice a changed wall clock
         await asyncio.sleep(min(remaining, _CLOCK_CHANGE_CHECK_SECONDS))
 
 

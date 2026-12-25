@@ -15,8 +15,12 @@ import aiosqlite
 from harnessed import Agent, Session, SessionStatus
 from harnessed.events import TurnEndedEvent, TurnOutcome, TurnStartedEvent
 from harnessed.models import AssistantMessage, InputOrigin, UserMessage
-from harnessed.sessions import HistoryEntry, SessionCommit, StoredSession
-from harnessed.sessions import StoredMessage as SessionMessage
+from harnessed.sessions import (
+    HistoryEntry,
+    SessionCommit,
+    StoredMessage as SessionMessage,
+    StoredSession,
+)
 
 CONVERSATIONS_DATABASE = "conversations.sqlite3"
 
@@ -138,7 +142,8 @@ class ThreadStore:
         async with self._write_lock:
             try:
                 await connection.execute(
-                    "INSERT INTO threads (session_id, scope, started_at, last_active_at) "
+                    "INSERT INTO threads (session_id, scope, started_at, "
+                    "last_active_at) "
                     "VALUES (?, ?, ?, ?)",
                     (thread_id, scope, now, now),
                 )
@@ -175,7 +180,7 @@ class ThreadStore:
             "WHERE session_id = ? ORDER BY position LIMIT ? OFFSET ?",
             (thread_id, limit, offset),
         )
-        return [_message(*row) for row in rows]
+        return [_message(row) for row in rows]
 
     async def user_messages_between(
         self, after: datetime, until: datetime
@@ -188,7 +193,7 @@ class ThreadStore:
             "ORDER BY m.created_at, m.id",
             (after.timestamp(), until.timestamp()),
         )
-        return [_message(*row) for row in rows]
+        return [_message(row) for row in rows]
 
     async def search(self, query: str, *, limit: int) -> list[StoredMessage]:
         expression = _match_expression(query)
@@ -204,7 +209,7 @@ class ThreadStore:
             "ORDER BY messages_fts.rank LIMIT ?",
             (expression, limit),
         )
-        return [_message(*row) for row in rows]
+        return [_message(row) for row in rows]
 
     @property
     def turn_activity(self) -> asyncio.Event:
@@ -214,7 +219,8 @@ class ThreadStore:
         connection = self._require_connection()
         async with self._write_lock:
             rows = await connection.execute_fetchall(
-                "SELECT session_id, MAX(boundary), MAX(completed_at) FROM completed_turns "
+                "SELECT session_id, MAX(boundary), MAX(completed_at) FROM "
+                "completed_turns "
                 "JOIN threads USING (session_id) GROUP BY session_id"
             )
         return [
@@ -227,7 +233,8 @@ class ThreadStore:
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
             "SELECT json_remove(m.document, '$.assets', '$.files') "
-            "FROM session_messages m JOIN completed_turns t USING (session_id, turn_id) "
+            "FROM session_messages m JOIN completed_turns t USING "
+            "(session_id, turn_id) "
             "WHERE m.session_id = ? AND m.position >= ? AND m.position < ? "
             "AND t.boundary <= ? ORDER BY m.position",
             (thread_id, after, through, through),
@@ -291,12 +298,14 @@ class ThreadStore:
                     )
                 await connection.execute(
                     "INSERT INTO session_checkpoints VALUES (?, ?) "
-                    "ON CONFLICT (session_id) DO UPDATE SET document = excluded.document",
+                    "ON CONFLICT (session_id) DO UPDATE SET document = "
+                    "excluded.document",
                     (session_id, checkpoint),
                 )
                 if messages:
                     await connection.executemany(
-                        "INSERT INTO messages (session_id, position, role, text, created_at) "
+                        "INSERT INTO messages (session_id, position, "
+                        "role, text, created_at) "
                         "VALUES (?, ?, ?, ?, ?)",
                         messages,
                     )
@@ -337,10 +346,10 @@ class ThreadStore:
                 thread_id=thread_id,
                 started_at=_local_time(started_at),
                 last_active_at=_local_time(last_active_at),
-                message_count=message_count,
-                opening_message=opening_message,
+                message_count=count,
+                opening_message=opening,
             )
-            for thread_id, started_at, last_active_at, message_count, opening_message in rows
+            for thread_id, started_at, last_active_at, count, opening in rows
         ]
 
     def _require_connection(self) -> aiosqlite.Connection:
@@ -379,7 +388,8 @@ def _match_expression(query: str) -> str | None:
     return " OR ".join(f'"{word}"' for word in words)
 
 
-def _message(thread_id: str, role: str, text: str, created_at: float) -> StoredMessage:
+def _message(row: aiosqlite.Row) -> StoredMessage:
+    thread_id, role, text, created_at = row
     return StoredMessage(
         thread_id=thread_id,
         role=MessageRole(role),

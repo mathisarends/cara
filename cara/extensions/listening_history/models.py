@@ -6,7 +6,8 @@ from pydantic import with_config
 
 @with_config(
     json_schema_extra={
-        "description": "A track Spotify counted as played, which takes at least 30 seconds."
+        "description": "A track Spotify counted as played, which takes at "
+        "least 30 seconds."
     }
 )
 @dataclass(frozen=True, slots=True)

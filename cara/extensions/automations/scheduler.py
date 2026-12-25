@@ -129,15 +129,15 @@ class Scheduler:
                     match automation.kind:
                         case AutomationKind.REMINDER:
                             await self._remind(
-                                automation, now, proactive_prompts, running
+                                automation, now, proactive_prompts, tasks=running
                             )
                         case AutomationKind.ROUTINE:
                             await self._start_routine(
                                 automation,
                                 now,
                                 running,
-                                proactive_prompts,
-                                isolated_turns,
+                                proactive_prompts=proactive_prompts,
+                                isolated_turns=isolated_turns,
                             )
                         case AutomationKind.TASK:
                             await self._background_tasks.run_due(
@@ -145,7 +145,7 @@ class Scheduler:
                             )
                         case AutomationKind.ALARM:
                             await self._ring(
-                                automation, now, proactive_prompts, running
+                                automation, now, proactive_prompts, tasks=running
                             )
                 await self._sleep(now)
 
@@ -154,6 +154,7 @@ class Scheduler:
         reminder: Automation,
         now: datetime,
         proactive_prompts: ProactivePrompts,
+        *,
         tasks: asyncio.TaskGroup,
     ) -> None:
         late_by = now - _due_at(reminder)
@@ -182,6 +183,7 @@ class Scheduler:
         automation: Automation,
         now: datetime,
         proactive_prompts: ProactivePrompts,
+        *,
         tasks: asyncio.TaskGroup,
     ) -> None:
         alarm = await self._automation_store.alarm(automation.automation_id)
@@ -204,6 +206,7 @@ class Scheduler:
         routine: Automation,
         now: datetime,
         routines: asyncio.TaskGroup,
+        *,
         proactive_prompts: ProactivePrompts,
         isolated_turns: IsolatedTurns,
     ) -> None:
@@ -220,7 +223,9 @@ class Scheduler:
             await self._automation_store.finish_run(run_id, RunOutcome.MISSED)
             return
         routines.create_task(
-            self._run_routine(routine, run_id, proactive_prompts, isolated_turns),
+            self._run_routine(
+                routine, run_id, proactive_prompts, isolated_turns=isolated_turns
+            ),
             name=f"routine-{routine.automation_id}",
         )
 
@@ -229,6 +234,7 @@ class Scheduler:
         routine: Automation,
         run_id: int,
         proactive_prompts: ProactivePrompts,
+        *,
         isolated_turns: IsolatedTurns,
     ) -> None:
         try:

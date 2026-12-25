@@ -40,12 +40,12 @@ class ToolLog(Plugin):
         return result
 
 
+_BACKGROUND_PREFIX = "[background] "
+_MAX_DETAIL_CHARACTERS = 200
+
+
 def one_line(text: str, max_characters: int) -> str:
     flat = " ".join(text.split())
     if len(flat) <= max_characters:
         return flat
     return flat[: max_characters - 3] + "..."
-
-
-_BACKGROUND_PREFIX = "[background] "
-_MAX_DETAIL_CHARACTERS = 200

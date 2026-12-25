@@ -81,7 +81,8 @@ class WorkspaceSkills(Skills):
         return _INSTRUCTIONS
 
     @tool(
-        description="List every skill with its description, also ones created just now.",
+        description="List every skill with its description, also ones created "
+        "just now.",
         readonly=True,
     )
     async def skills_list(self) -> list[SkillListing]:
@@ -140,7 +141,9 @@ class WorkspaceSkills(Skills):
                     old = _required(old_string, "old_string")
                     new = _required(new_string, "new_string")
                     path = SKILL_FILE if file_path is None else file_path
-                    return await asyncio.to_thread(self._patch, name, path, old, new)
+                    return await asyncio.to_thread(
+                        self._patch, name, path, old, new=new
+                    )
                 case "delete":
                     await asyncio.to_thread(self._skill_files.delete, name)
                     return f"Deleted {name}. A copy of each file is kept."
@@ -184,7 +187,7 @@ class WorkspaceSkills(Skills):
 
     @hook(PreStep)
     async def _follow_changes(
-        self, event: PreStep, next_: Next[StepDecision]
+        self, _event: PreStep, next_: Next[StepDecision]
     ) -> StepDecision:
         entries = self._catalog.entries
         loaded = self._loaded.get()
@@ -212,7 +215,7 @@ class WorkspaceSkills(Skills):
             content
         )
 
-    def _patch(self, name: str, file_path: str, old: str, new: str) -> str:
+    def _patch(self, name: str, file_path: str, old: str, *, new: str) -> str:
         original = self._skill_files.read(name, file_path)
         text = original.decode("utf-8").replace("\r\n", "\n")
         old = old.replace("\r\n", "\n")
@@ -250,7 +253,9 @@ class WorkspaceSkills(Skills):
                 description = f"Invalid: {error}"
             else:
                 description = info.description
-            listing = SkillListing(name, description, "workspace", name in loadable)
+            listing = SkillListing(
+                name, description, "workspace", loadable=name in loadable
+            )
             listings.append(listing)
         workspace_names = {listing.name for listing in listings}
         for entry in entries:
@@ -259,7 +264,7 @@ class WorkspaceSkills(Skills):
                 and entry.info.name not in workspace_names
             ):
                 listing = SkillListing(
-                    entry.info.name, entry.info.description, "bundle", True
+                    entry.info.name, entry.info.description, "bundle", loadable=True
                 )
                 listings.append(listing)
         return listings

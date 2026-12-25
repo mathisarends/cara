@@ -12,8 +12,7 @@ from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
 from cara import run_channels
-from cara.extensions.clock import Clock
-from cara.extensions.clock import plugin as clock_plugin
+from cara.extensions.clock import Clock, plugin as clock_plugin
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
 from cara.situation import Situation
 from cara.threads import ThreadStore

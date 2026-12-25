@@ -27,7 +27,7 @@ class Classification[L: StrEnum]:
 
 
 async def classify[L: StrEnum](
-    model: Model, instructions: str, text: str, labels: type[L]
+    model: Model, instructions: str, text: str, *, labels: type[L]
 ) -> Classification[L]:
     words = ", ".join(labels)
     system = SystemMessage(f"{instructions} Answer with exactly one word: {words}.")

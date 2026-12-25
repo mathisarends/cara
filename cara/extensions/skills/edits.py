@@ -15,7 +15,8 @@ class SkillEdits(Plugin):
         self._lock = asyncio.Lock()
 
     @tool(
-        description="Read a workspace SKILL.md, including the description used for discovery.",
+        description="Read a workspace SKILL.md, including the description used "
+        "for discovery.",
         readonly=True,
         output_limit=None,
     )
@@ -26,7 +27,8 @@ class SkillEdits(Plugin):
             return content.decode("utf-8")
 
     @tool(
-        description="Replace one unique passage of a skill you have read. Empty new text removes it."
+        description="Replace one unique passage of a skill you have read. Empty "
+        "new text removes it."
     )
     async def edit_instructions(self, name: SkillName, old: str, new: str) -> str:
         async with self._lock:

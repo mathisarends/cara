@@ -16,6 +16,12 @@ from cara.extensions.memory import (
 BERLIN = ZoneInfo("Europe/Berlin")
 
 
+@pytest.fixture
+def home_in_berlin(monkeypatch):
+    monkeypatch.setattr(dreaming, "get_localzone", lambda: BERLIN)
+
+
+@pytest.mark.usefixtures("home_in_berlin")
 @pytest.mark.parametrize(
     "eve",
     [
@@ -39,7 +45,6 @@ def test_a_clock_change_neither_shifts_nor_repeats_a_dream(tmp_path, monkeypatch
         await yield_to_loop(0)
 
     monkeypatch.setattr(dreaming, "datetime", VirtualDatetime)
-    monkeypatch.setattr(dreaming, "get_localzone", lambda: BERLIN)
     monkeypatch.setattr(asyncio, "sleep", sleep)
     dreamer = _NotesWhenItDreams(nights=3)
     settings = DreamingSettings(dreams_at=time(3))

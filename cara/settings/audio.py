@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -24,11 +25,9 @@ class AudioSettings(BaseModel):
 
     default: str = "local"
     inputs: Annotated[
-        dict[RoomLabel, MicrophoneSource],
+        Mapping[RoomLabel, MicrophoneSource],
         Field(min_length=1),
-    ] = Field(
-        default_factory=lambda: {"local": None}
-    )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- the settings validators and the microphone setup only read the inputs.
+    ] = Field(default_factory=lambda: {"local": None})
     outputs: Annotated[tuple[AnyAudioOutputSettings, ...], Field(min_length=1)] = (
         LocalOutputSettings(),
     )

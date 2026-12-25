@@ -60,9 +60,9 @@ class AlarmTools(Plugin):
         time: str | None = None,
         days: list[Weekday] | None = None,
         date: str | None = None,
+        *,
         label: str | None = None,
         wake_up: str | None = None,
-        *,
         enabled: bool | None = None,
         room_id: str | None = None,
         alarm_id: str | None = None,
@@ -115,6 +115,7 @@ class AlarmTools(Plugin):
         date: str,
         plan: Literal["ring", "off", "usual"],
         time: str | None = None,
+        *,
         alarm_id: str | None = None,
     ) -> Alarm:
         try:

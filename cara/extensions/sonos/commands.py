@@ -4,7 +4,7 @@ from functools import partial
 from harnessed import Plugin, hook
 
 from cara.audio import SwitchableOutput
-from cara.situation import RoomSettings
+from cara.situation import RoomId, RoomSettings
 from cara.voice import CollectCommands, VoiceCommand
 
 from .settings import SonosRule, SonosSettings
@@ -15,7 +15,7 @@ class SonosCommands(Plugin):
     def __init__(
         self,
         audio_output: SwitchableOutput,
-        rooms: Mapping[str, RoomSettings],
+        rooms: Mapping[RoomId, RoomSettings],
         *,
         on_music_stopped: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
@@ -32,15 +32,16 @@ class SonosCommands(Plugin):
     @hook(CollectCommands)
     def _contribute(self, event: CollectCommands) -> None:
         if event.room_id is None:
-            self._controls(event, self._audio_output.selected.name, None, "")
+            self._controls(event, self._audio_output.selected.name, None, room_name="")
         for room_id, room in self._rooms.items():
-            self._controls(event, room.music_output, room_id, room.name)
+            self._controls(event, room.music_output, room_id, room_name=room.name)
 
     def _controls(
         self,
         event: CollectCommands,
         name: str | None,
         room_id: str | None,
+        *,
         room_name: str,
     ) -> None:
         if name is None or name not in self._sonos_outputs:

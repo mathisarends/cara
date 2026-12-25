@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from types import TracebackType
@@ -42,7 +44,7 @@ class TaskWorker(Protocol):
 class TaskWorkers(Protocol):
     """Open a worker for each run of a background task. Enter before use."""
 
-    async def __aenter__(self) -> "TaskWorkers": ...
+    async def __aenter__(self) -> TaskWorkers: ...
 
     async def __aexit__(
         self,

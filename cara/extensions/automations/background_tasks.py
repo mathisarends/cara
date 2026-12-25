@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import logging
 from collections.abc import Callable
@@ -91,31 +93,6 @@ class BackgroundTasks:
         assert automation is not None
         return automation
 
-    async def _ask_user(self, automation_id: str, question: str) -> str | None:
-        working = self._working.get(automation_id)
-        if working is None:
-            raise ValueError("Only a running background task can ask the user")
-        if automation_id in self._questions:
-            raise ValueError("You are already waiting for an answer")
-        answer = asyncio.get_running_loop().create_future()
-        self._questions[automation_id] = _OpenQuestion(question, answer)
-        task = working.task
-        prompt = question_prompt(task, question)
-        scheduled = working.proactive_prompts.submit(prompt, room_id=task.room_id)
-        question_wait = self._settings.task_question_wait
-        wait = question_wait.total_seconds()
-        try:
-            async with working.deadline.waiting(), asyncio.timeout(wait):
-                if scheduled.delivery is not None and not await asyncio.shield(
-                    scheduled.delivery
-                ):
-                    return None
-                return await answer
-        except TimeoutError:
-            return None
-        finally:
-            del self._questions[automation_id]
-
     async def progress(self, automation_id: str) -> TaskProgress | None:
         automation = await self._automation_store.automation(automation_id)
         if automation is None or automation.kind is not AutomationKind.TASK:
@@ -151,6 +128,73 @@ class BackgroundTasks:
         return await self._automation_store.finish(
             automation_id, AutomationStatus.CANCELLED
         )
+
+    async def run_due(
+        self,
+        task: Automation,
+        running: asyncio.TaskGroup,
+        proactive_prompts: ProactivePrompts,
+    ) -> None:
+        run_id = await self._automation_store.claim(
+            task, status=AutomationStatus.RUNNING, next_run_at=None
+        )
+        if run_id is None:
+            return
+        automation_id = task.automation_id
+        if self._task_workers is None:
+            await self._automation_store.finish(automation_id, AutomationStatus.FAILED)
+            await self._automation_store.finish_run(
+                run_id, RunOutcome.FAILED, "No background worker is configured"
+            )
+            return
+        session_id = _session_id(automation_id)
+
+        async def ask_user(question: str) -> str | None:
+            return await self._ask_user(automation_id, question)
+
+        assignment = TaskAssignment(session_id, task.workspace, ask_user)
+        worker = self._task_workers.worker(assignment)
+        deadline = TaskDeadline(self._settings.task_time_limit)
+        work = running.create_task(
+            self._run_task(
+                task, run_id, proactive_prompts, worker=worker, deadline=deadline
+            ),
+            name=session_id,
+        )
+        self._working[automation_id] = _TaskWork(
+            task,
+            run_id,
+            work,
+            worker,
+            deadline,
+            proactive_prompts,
+            datetime.now().astimezone(),
+        )
+
+    async def _ask_user(self, automation_id: str, question: str) -> str | None:
+        working = self._working.get(automation_id)
+        if working is None:
+            raise ValueError("Only a running background task can ask the user")
+        if automation_id in self._questions:
+            raise ValueError("You are already waiting for an answer")
+        answer = asyncio.get_running_loop().create_future()
+        self._questions[automation_id] = _OpenQuestion(question, answer)
+        task = working.task
+        prompt = question_prompt(task, question)
+        scheduled = working.proactive_prompts.submit(prompt, room_id=task.room_id)
+        question_wait = self._settings.task_question_wait
+        wait = question_wait.total_seconds()
+        try:
+            async with working.deadline.waiting(), asyncio.timeout(wait):
+                if scheduled.delivery is not None and not await asyncio.shield(
+                    scheduled.delivery
+                ):
+                    return None
+                return await answer
+        except TimeoutError:
+            return None
+        finally:
+            del self._questions[automation_id]
 
     async def _follow_up(self, automation_id: str, message: str) -> Automation:
         automation = await self._automation_store.automation(automation_id)
@@ -190,51 +234,12 @@ class BackgroundTasks:
                 "to finish or cancel one"
             )
 
-    async def run_due(
-        self,
-        task: Automation,
-        running: asyncio.TaskGroup,
-        proactive_prompts: ProactivePrompts,
-    ) -> None:
-        run_id = await self._automation_store.claim(
-            task, status=AutomationStatus.RUNNING, next_run_at=None
-        )
-        if run_id is None:
-            return
-        automation_id = task.automation_id
-        if self._task_workers is None:
-            await self._automation_store.finish(automation_id, AutomationStatus.FAILED)
-            await self._automation_store.finish_run(
-                run_id, RunOutcome.FAILED, "No background worker is configured"
-            )
-            return
-        session_id = _session_id(automation_id)
-
-        async def ask_user(question: str) -> str | None:
-            return await self._ask_user(automation_id, question)
-
-        assignment = TaskAssignment(session_id, task.workspace, ask_user)
-        worker = self._task_workers.worker(assignment)
-        deadline = TaskDeadline(self._settings.task_time_limit)
-        work = running.create_task(
-            self._run_task(task, run_id, proactive_prompts, worker, deadline),
-            name=session_id,
-        )
-        self._working[automation_id] = _TaskWork(
-            task,
-            run_id,
-            work,
-            worker,
-            deadline,
-            proactive_prompts,
-            datetime.now().astimezone(),
-        )
-
     async def _run_task(
         self,
         task: Automation,
         run_id: int,
         proactive_prompts: ProactivePrompts,
+        *,
         worker: TaskWorker,
         deadline: TaskDeadline,
     ) -> None:
@@ -258,7 +263,7 @@ class BackgroundTasks:
 
     async def _work_on(
         self, task: Automation, worker: TaskWorker, deadline: TaskDeadline
-    ) -> "_TaskReport":
+    ) -> _TaskReport:
         prompt = task_prompt(task) if task.follow_up is None else follow_up_prompt(task)
         try:
             result = await deadline.run(worker, prompt)
