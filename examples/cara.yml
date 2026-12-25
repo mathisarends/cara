@@ -210,6 +210,15 @@ deepgram:
 #   # How soon OpenAI decides that you have finished: high, medium, low or
 #   # auto. high answers soonest; low waits longest through your pauses.
 #   eagerness: high
+# Optional. Install the openai-live extra and set OPENAI_API_KEY. Choose
+# either this section or openai_transcription. Remove this section and
+# restart Cara to return to the separate recognition and synthesis plugins.
+# GPT-Live handles both sides of the conversation. Voice shortcuts, speaker
+# identification, recordings and separate acknowledgements stay off.
+# Only exact announcements still use deepgram.tts_model and DEEPGRAM_API_KEY.
+# openai_live:
+#   model: gpt-live-1.2
+#   voice: juni
 # Optional. metallic lays a thin metallic layer under Cara's voice, so she
 # sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
 # for the plain voice.

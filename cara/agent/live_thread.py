@@ -1,6 +1,11 @@
 import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import AbstractAsyncContextManager, AsyncExitStack, aclosing
+from contextlib import (
+    AbstractAsyncContextManager,
+    AsyncExitStack,
+    aclosing,
+    asynccontextmanager,
+)
 from datetime import datetime, timedelta
 from enum import StrEnum
 
@@ -69,6 +74,7 @@ class LiveThread:
         self._thread_scope: str | None = None
         self._turn: RunningTurn | None = None
         self._paused = False
+        self._leased = False
         self._tools_released = asyncio.Event()
         self._tools_released.set()
         self._acknowledged: list[str] = []
@@ -83,9 +89,23 @@ class LiveThread:
     def state(self) -> ThreadState:
         if self._paused:
             return ThreadState.PAUSED
-        if self._turn is not None and not self._turn.ended:
+        if self._leased or (self._turn is not None and not self._turn.ended):
             return ThreadState.RUNNING
         return ThreadState.IDLE
+
+    @asynccontextmanager
+    async def session(self) -> AsyncGenerator[Session]:
+        self._expect(ThreadState.IDLE, "open a conversation")
+        self._leased = True
+        try:
+            session = await self._session_for_origin()
+            _observe_room(session)
+            yield session
+        finally:
+            try:
+                await self.close()
+            finally:
+                self._leased = False
 
     async def start(
         self,
@@ -214,10 +234,7 @@ class LiveThread:
     async def _begin(
         self, session: Session, prompt: UserMessage
     ) -> AsyncGenerator[StreamItem[None]]:
-        origin = VOICE_ORIGIN.get()
-        if origin is not None:
-            notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
-            session.observe(notice, source="voice_room")
+        _observe_room(session)
         self._acknowledged.clear()
         turn = RunningTurn(session, prompt)
         self._turn = turn
@@ -269,6 +286,13 @@ class _AcknowledgementNote(Plugin):
             notice = UserMessage(_ACKNOWLEDGED_NOTICE.format(text=text))
             event.session.observe(notice, source="voice_acknowledgement")
         return await next_()
+
+
+def _observe_room(session: Session) -> None:
+    origin = VOICE_ORIGIN.get()
+    if origin is not None:
+        notice = UserMessage(f"Source room of this interaction: {origin.room_id}")
+        session.observe(notice, source="voice_room")
 
 
 def _conversation_notice(now: datetime, last_active_at: datetime | None) -> UserMessage:

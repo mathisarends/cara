@@ -11,6 +11,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | `camera`     | photos and recordings through the device camera      |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
 | `local-commands` | German voice commands with a local Vosk model |
+| `openai-live` | GPT-Live conversations over WebRTC |
 | `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `spotify`    | fetching the listening history from Spotify          |
@@ -85,19 +86,37 @@ A local match skips general speech recognition and the language model. Longer re
 
 Cara ignores the retired `commands` section when loading older `cara.yml` files.
 
-Set `deepgram.tts_model` to choose a voice. The example uses `flux-janine-de` for German. Use `flux-haley-en` for English or keep an Aura voice. See the [Deepgram Flux voice catalog](https://developers.deepgram.com/docs/flux-tts/voices). Set `voice_effect: metallic` to give the voice a slightly synthetic, metallic tint.
+### GPT-Live
 
-Flux recognizes speech fast but often mishears German. Add an `openai_transcription` section to let OpenAI's `gpt-transcribe` recognize speech instead: in a Realtime session it hears when you have finished and writes down what you said, and Deepgram only speaks.
+Run `uv sync --extra openai-live` with your other extras. Set `OPENAI_API_KEY`, remove `openai_transcription`, add this section and restart Cara. Remove it and restart to restore the previous pipeline.
 
-On German test recordings it cut the word error rate from about 50 % to about 11 %, and Cara answered about two thirds of a second later. It uses `OPENAI_API_KEY`, the terms in `deepgram.stt_keyterms` and what Cara said just before, so a short answer to her question is understood in context.
+```yaml
+openai_live:
+  model: gpt-live-1.2
+  voice: juni
+```
+
+After activation, GPT-Live handles speech over WebRTC and delegates work to Cara's agent in the room's thread. Follow-ups share the call until `turn_taking.speech_start_timeout_seconds` expires. Cara estimates the end of a reply from silence. Live mode skips `fast_path`, speaker identification, recordings and separate acknowledgements. Only verbatim announcements use Deepgram and need `DEEPGRAM_API_KEY`.
+
+To try a single paid call with headphones and no home tools, run `uv run --extra openai-live python scripts/live_voice.py --microphone`.
+
+### Separate recognition and synthesis
+
+Choose an Aura or [Flux voice](https://developers.deepgram.com/docs/flux-tts/voices) with `deepgram.tts_model`, e.g. `flux-janine-de` for German or `flux-haley-en` for English. Try `voice_effect: metallic` for a synthetic tint.
+
+For OpenAI speech recognition with Deepgram synthesis, add `openai_transcription: {}`. OpenAI's `gpt-transcribe` detects turn endings and transcribes speech.
+
+On German recordings this reduced word errors from about 50 % to 11 % versus Flux, adding about two thirds of a second. It uses `OPENAI_API_KEY`, `deepgram.stt_keyterms` and Cara's last reply for context.
 
 `eagerness` sets how soon OpenAI decides that you have finished; the `turn_taking` confidences and the early response apply to Flux only. `scripts/stt_experiment.py evaluate --openai gpt-transcribe` measures it on your own recordings.
 
-Set `wake_word.wake_word` to choose the wake word: `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, Cara's own `hey_cara`, or one of the community models `ok_jarvis`, `hey_friday`, `alfred` and `mr_anderson`. Cara picks up a change to that section while she runs, and she switches it herself when you ask her, for example “use Hey Friday as your wake word”. `hey_cara` needs a `wake_word.sensitivity` of about 0.8, because it wakes Cara on ordinary German speech more easily than `hey_jarvis`; see the [measurements](../cara/extensions/wake_word/resources/README.md).
+**Acknowledgements** use a quick model (`acknowledgements.model`) to confirm requests while Cara works. Set `acknowledgements: null` to acknowledge only corrections.
+
+### Wake word
+
+Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/extensions/wake_word/resources/README.md).
 
 After the wake word, Cara plays the Alexa wake tone while the microphone is already listening. To use your own cue, save a short 16-bit PCM WAV as `~/.cara/sounds/wake.wav` and restart Cara. The bundled recording comes from [Amazon’s Alexa Voice Service SDK](https://github.com/alexa/avs-device-sdk/blob/84aabe99d0205610dfd30fbd5be134c92fd332e9/ApplicationUtilities/Resources/Audio/include/Audio/Data/med_ui_wakesound.wav.h) (copyright 2019–2022 Amazon.com, Inc. or its affiliates).
-
-**Acknowledgements**: while Cara works on a request, she says she is on it. A quick model (`acknowledgements.model`) writes a sentence for each request, such as “I'll check the rain.”, which is synthesized with the answer. `acknowledgements: null` acknowledges only corrections.
 
 **Threads**: Cara continues the latest thread until `threads.idle_hours` or `threads.day_starts_at` ends it. Each new conversation in it begins as a request of its own; earlier messages only serve as background where the user refers back to them.
 

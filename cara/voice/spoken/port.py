@@ -14,7 +14,11 @@ from .models import (
 
 
 class VoiceBackend(ABC):
-    """Transcribes input, runs conversation turns and streams synthesized audio."""
+    """Runs conversations and streams assistant audio to the voice runtime."""
+
+    @property
+    def speech_prebuffer_seconds(self) -> float:
+        return 0.75
 
     @property
     @abstractmethod
