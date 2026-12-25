@@ -19,8 +19,8 @@ An integration that only some homes have, such as Hue or the camera, brings its 
 
 `smelt.yml` turns Cara's code conventions and extension boundaries into checks, so they are not repeated here. Use the `smelt` skill in `.agents/skills/smelt` for details.
 
-- Before writing a new file, run `uv run smelt context <path> --guide` and follow the rules it lists.
-- After editing, run `uv run smelt check --changed --fail-on warning --format concise` and fix the findings rather than suppressing them.
+- After editing, run `uv run smelt check --changed` and fix the findings rather than suppressing them. `uv run smelt verify` runs the same checks as CI, including Ruff.
+- `.smelt/base.yml` and `.smelt/ruff.toml` are managed copies of the shared Smelt Policy. Put what Cara decides differently in `smelt.yml` or `pyproject.toml`.
 - Extensions in `cara/extensions` never import each other. Move a concept that two extensions need into the shared core.
 - A deliberate exception names the rule and a reason: `# smelt: ignore[<rule>] -- <reason>`.
 

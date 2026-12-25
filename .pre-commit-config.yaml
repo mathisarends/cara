@@ -27,7 +27,7 @@ repos:
         require_serial: true
       - id: smelt-staged
         name: smelt
-        entry: uv run smelt check --staged --fail-on warning
+        entry: uv run smelt check --staged
         language: system
         pass_filenames: false
         always_run: true

@@ -77,8 +77,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pyright>=1.1.414",
     "pytest>=8.0.0",
-    "ruff>=0.17.6",
-    "smelt-cli==0.34.0",
+    "smelt-cli[policy]==0.36.0",
     "ty>=1.2.0",
 ]
 
@@ -91,54 +90,34 @@ testpaths = ["tests"]
 pythonpath = ["tests"]
 
 [tool.ruff]
+extend = ".smelt/ruff.toml"
 target-version = "py313"
 extend-exclude = [".agents", "temp"]
 
 [tool.ruff.lint]
-select = [
-    "E",     # pycodestyle errors
-    "W",     # pycodestyle warnings
-    "F",     # pyflakes
-    "I",     # isort
-    "UP",    # pyupgrade
-    "B",     # flake8-bugbear
-    "BLE",   # blind except
-    "A",     # shadowed builtins
-    "C4",    # comprehensions
-    "DTZ",   # naive datetimes
-    "T20",   # print statements
-    "PIE",   # misc lints
-    "PT",    # pytest style
-    "RET",   # return statements
-    "SIM",   # simplifications
-    "PTH",   # pathlib
-    "ASYNC", # async pitfalls
-    "LOG",   # logging
-    "G",     # logging format
-    "PERF",  # performance
-    "FURB",  # refurb
-    "PGH",   # pygrep hooks
-    "RUF",   # ruff-specific
+extend-select = [
+    "A",    # shadowed builtins
+    "FURB", # refurb
+    "PGH",  # pygrep hooks
+    "PT",   # pytest style
+    "T20",  # print statements
+    "W",    # pycodestyle warnings
 ]
+
 ignore = [
-    # The formatter owns line length; long strings and comments stay as written.
-    "E501",
     # Ports give optional hooks an empty default on purpose.
     "B027",
-    # Capped sleeps that re-read the clock, and tests that poll for a state.
-    "ASYNC110",
-    # Quick local path checks are fine inside coroutines.
-    "ASYNC240",
 ]
 
-[tool.ruff.lint.per-file-ignores]
+[tool.ruff.lint.extend-per-file-ignores]
 # Command-line entry points and examples talk to the terminal.
 "**/__main__.py" = ["T20"]
+# What needs an extra loads on first access or where the plugin is built. Smelt
+# checks the rest under architecture.optional_imports in smelt.yml.
+"cara/composition/*.py" = ["PLC0415"]
+"cara/extensions/*/__init__.py" = ["PLC0415"]
 "examples/**" = ["T20"]
 "scripts/**" = ["T20"]
-
-[tool.ruff.lint.isort]
-known-first-party = ["cara"]
 
 [tool.pyright]
 include = ["cara", "tests"]

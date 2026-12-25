@@ -1,19 +1,6 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
-# Cara's style guide as checks. Rule details: `uv run smelt explain <rule>`.
-# Rules that are not listed were reviewed and left off on purpose:
-# - tests/missing-outcome-check: tests assert inside nested scenario coroutines,
-#   which the rule does not follow.
-# - layout/missing-interface-docstring and
-#   idioms/prefer-callable-instance: advice that does not match how Cara is written.
-# - typing/prefer-unquoted-annotations: needs a future annotations import as long
-#   as Cara supports Python 3.13.
-# - modeling/prefer-domain-exception and modeling/prefer-project-base-class:
-#   Cara has no project exception or model base class.
-# - pydantic/forbidden-settings-default: Cara has no BaseSettings subclasses.
-# - FastAPI and Dishka rules: Cara uses neither framework.
-# - Layer, third-party and test-mirror rules: extensions have no inner layers,
-#   and tests are grouped by topic rather than mirroring the source tree.
-version: 4
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.36.0/docs/schema/smelt.schema.json
+version: 5
+extends: [.smelt/base.yml]
 
 project:
   source_roots: [.]
@@ -43,8 +30,6 @@ architecture:
   # Settings assemble every extension's options, and the settings file applies
   # them while Cara runs; extension CLIs wire a feature into a standalone process.
   wiring: [cara.settings, cara.settings.*, cara.extensions.*.__main__]
-  cross_feature:
-    default: deny
   # Cara starts and reads cara.yml without any extra. An extension's facade loads
   # what needs its extra on first access.
   optional_imports:
@@ -122,30 +107,18 @@ architecture:
         - cara.voice
         - cara.voice.*
         - cara.extensions.*.*
-      min_imports_to_bundle: 2
+      # These packages have facades of their own below them, such as
+      # cara.voice.spoken, so two paths into one are normal.
+      min_imports_to_bundle: 3
 
 style:
-  imports: {style: relative, max_relative_level: 1}
-  reexports: all
-  future_annotations: when-needed
-  private_modules: forbid
-  forbidden_names: [utils, helpers, util, helper, common, misc]
   public_attribute_boundary: class
   private_attribute_boundary: module
-  dataclass_options: [frozen, slots]
-  str_enum_values: explicit
   discriminator_name: type
-  type_dispatch: {style: match}
-  comments: forbid
-  docstrings: forbid
-  module_docstrings: forbid
+  # Pydantic puts these docstrings into the schemas a model reads.
+  docstring_readers: [pydantic.BaseModel]
 
 overrides:
-  cara:
-    match: cara
-    style:
-      docstrings: interfaces
-      docstring_readers: [pydantic.BaseModel]
   turn-taking-schema:
     match: cara.voice
     style:
@@ -176,142 +149,64 @@ docs:
     docs/workspace.md: 800
     cara/extensions/wake_word/resources/README.md: 300
 
-tests:
-  layout: none
-
 ignore:
   - rule: api/forbidden-module-import
     paths: ["tests/**"]
     reason: Unit tests exercise extension internals such as cancellers and devices directly.
+  - rule: api/excess-package-import-paths
+    paths: ["tests/**"]
+    reason: A test imports the internals it exercises next to the facade that wires them.
+  - rule: tests/missing-outcome-check
+    paths:
+      - tests/audio/test_switchable_output.py
+      - tests/barge_in/test_speech.py
+      - tests/echo_cancellation/test_devices.py
+      - tests/test_alarms.py
+      - tests/test_automations.py
+      - tests/test_fast_path.py
+      - tests/test_hue_ambient.py
+      - tests/test_hue_beatsync.py
+      - tests/test_local_context.py
+      - tests/test_nodes.py
+      - tests/test_openai_live.py
+      - tests/test_presence.py
+      - tests/test_rooms.py
+      - tests/test_web_search.py
+      - tests/voice/test_runtime.py
+      - tests/voice/test_spoken_turns.py
+    reason: The rule does not follow an assertion inside `async with` of a class from this project (smelt#834).
   - rule: tests/private-access
     paths: ["tests/echo_cancellation/cancellers/test_nlms.py"]
     reason: The divergence guard only runs inside the adaptation step, so the test drives it directly.
   - rule: modeling/missing-dataclass-option
     paths: ["cara/voice/hooks.py"]
     reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
+  - rule: modeling/prefer-str-enum-discriminator
+    paths:
+      - cara/extensions/local_audio/settings.py
+      - cara/extensions/nodes/settings.py
+      - cara/extensions/sonos/settings.py
+    reason: Each extension names its own speaker type; a shared enum would make the core list its extensions.
+  - rule: typing/prefer-type-statement
+    paths:
+      - cara/extensions/deepgram/settings.py
+      - cara/extensions/openai_transcription/settings.py
+    reason: Pydantic would publish the private alias names in the settings schema (smelt#832).
+  - rule: complexity/excess-module-imports
+    paths:
+      - cara/settings/schema.py
+      - cara/voice/plugin.py
+      - cara/voice/runtime.py
+      - cara/voice/spoken/turns.py
+    reason: These modules assemble small siblings; schema.py collects the settings of every extension, the others wire the voice loop.
   - rule: pydantic/mutable-field-in-frozen-model
     paths: ["cara/extensions/codex/protocol.py"]
     reason: These dicts are JSON objects of the Codex protocol; a message is built or parsed once, sent or answered, and dropped.
 
 rules:
-  # architecture
-  architecture/cross-feature-import: error
-  architecture/shared-imports-feature: error
-  architecture/composition-root-leak: error
-  architecture/import-cycle: error
-  architecture/unclassified-module: warning
-  architecture/uncovered-source: error
-  # api
-  api/forbidden-module-import: error
-  api/missing-required-module: off
-  api/excess-package-import-paths: hint
-  api/prefer-facade-import: warning
-  api/reexport-only-module: hint
-  api/misplaced-dunder-all: error
-  api/reexport-convention: error
-  api/deep-reexport: warning
-  api/foreign-reexport: warning
-  # layout
-  layout/import-style-convention: error
-  layout/module-name-convention: error
-  layout/definition-order: warning
-  layout/misplaced-static-helper: hint
-  layout/callee-before-caller: hint
-  layout/misplaced-private-constant: warning
-  layout/redundant-module-name: hint
-  layout/misplaced-module-logger: warning
-  layout/redundant-comment: hint
-  layout/duplicate-module-prefix: error
-  layout/excess-module-name-parts: error
-  # visibility
-  visibility/prefer-private-symbol: warning
-  visibility/foreign-private-access: warning
-  visibility/redundant-private-delegate: hint
-  # modeling
-  modeling/redundant-str-enum-value: hint
-  modeling/str-enum-value-convention: hint
-  modeling/forbidden-class-affix: error
-  modeling/prefer-str-enum-discriminator: hint
-  modeling/dataclass-field-mutation: hint
-  modeling/missing-dataclass-option: warning
-  modeling/duplicate-class-name: warning
-  modeling/implicit-duration-unit: warning
-  modeling/mutable-field-in-frozen-dataclass: warning
-  modeling/parallel-record-fields: hint
-  modeling/prefer-error-name: error
-  modeling/anonymous-tuple-record: error
-  modeling/anonymous-dict-return: hint
-  modeling/duplicate-str-enum: error
-  modeling/mutually-exclusive-boolean-parameters: error
-  # typing
-  typing/forbidden-future-annotations: error
-  typing/redundant-future-annotations: hint
-  typing/deprecated-async-contextmanager-return: error
-  typing/duplicate-literal-type: hint
-  typing/prefer-inline-type-parameters: warning
-  typing/literal-duplicates-enum: hint
-  typing/implicit-keyword-contract: warning
-  typing/untyped-dict-return: warning
-  typing/untyped-dict-field: warning
-  typing/duplicate-annotated-type: error
-  typing/prefer-self-return: error
-  typing/redundant-optional-collection: error
-  # complexity
-  complexity/excess-module-imports: hint
-  complexity/excess-private-definitions: hint
-  complexity/excess-attribute-depth: hint
-  complexity/inline-call-argument: warning
-  complexity/forbidden-generator-unpacking: warning
-  complexity/excess-positional-parameters: warning
-  complexity/duplicate-function: warning
-  complexity/forbidden-nested-conditional: hint
-  complexity/excess-comprehension-steps: hint
-  complexity/excess-constructor-decisions: hint
-  complexity/inline-constructor-receiver: warning
-  complexity/unused-definition: warning
-  complexity/duplicate-parameter-group: hint
-  complexity/excess-constructor-parameters: hint
-  # idioms
-  idioms/fallback-on-falsy-value: warning
-  idioms/bundled-instance-assignment: error
-  idioms/prefer-match-type-dispatch: hint
-  idioms/redundant-name-alias: hint
-  idioms/duplicate-narrowing-assert: warning
-  idioms/loop-invariant-collection: hint
-  idioms/redundant-getattr: warning
-  idioms/conditional-dict-unpacking: warning
-  idioms/forbidden-broad-suppress: error
-  # pydantic
-  pydantic/prefer-secret-type: warning
-  pydantic/prefer-model: hint
-  pydantic/type-adapter-naming-convention: error
-  pydantic/discriminator-name-convention: error
-  pydantic/mutable-field-in-frozen-model: error
-  pydantic/prefer-copy-replace: error
-  # tests
-  tests/private-access: error
-  tests/excess-patches: {severity: warning, max: 3}
-  tests/string-patch-target: error
-  tests/vacuous-assertion: warning
-  tests/unbounded-wait: warning
-  tests/real-time-wait: warning
-  tests/elapsed-time-assertion: warning
-  tests/independent-case-loop: hint
-  tests/missing-await-assertion: warning
-  tests/nondeterministic-data: warning
-  tests/missing-skip-reason: warning
-  tests/duplicate-test-double: hint
-  tests/missing-mock-spec: hint
-  tests/fixture-shadowing: hint
-  tests/parameter-dependent-branch: hint
-  tests/inline-cleanup: hint
-  tests/stubbed-subject: warning
-  tests/echoed-expectation: warning
-  tests/forbidden-test-import: error
-  # docs: an AGENTS.md keeps what needs judgment; smelt.yml says the rest.
-  docs/excess-instruction-words: {severity: error, max: 500}
-  docs/missing-document-budget: error
-  docs/excess-paragraph-words: {severity: error, max: 80}
-  # meta
-  meta/missing-tool-suppression-reason: warning
-  meta/unused-allowance: hint
+  # `self._registration_service.register()` reads without looking up the
+  # attribute's type; `self._registration_service()` does not.
+  idioms/prefer-callable-instance: off
+  docs/excess-instruction-words: {max: 500}
+  docs/missing-document-budget: on
+  docs/excess-paragraph-words: {max: 80}
