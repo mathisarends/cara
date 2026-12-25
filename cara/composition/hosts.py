@@ -31,6 +31,7 @@ from cara.settings import (
     SettingsReload,
     load_settings,
 )
+from cara.situation import Whereabouts
 from cara.speech import SpeechToText, TextToSpeech
 from cara.voice import SpokenConversation, VoiceTurns
 
@@ -47,10 +48,12 @@ def create_host() -> list[Plugin]:
     workspace = build_workspace(root, settings)
     presence = None
     presence_tracker = None
+    whereabouts = None
     sensors = room_sensors(settings.rooms)
     if sensors:
         require_extra(Extra.PRESENCE, "presence sensors")
-        presence_tracker = PresenceTracker(workspace.situation)
+        whereabouts = Whereabouts()
+        presence_tracker = PresenceTracker(workspace.situation, whereabouts)
         presence = Presence(settings.presence, sensors, presence_tracker)
     devices = build_device_routing(root, settings)
     automations = build_automation_plugins(
@@ -97,7 +100,10 @@ def create_host() -> list[Plugin]:
         *automations.host_plugins,
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
         workspace.camera_recording,
-        VoiceTurns(room_routing=devices.rooms),
+        VoiceTurns(
+            room_routing=devices.rooms,
+            whereabouts=whereabouts if settings.presence.follow else None,
+        ),
         SkillReview(
             skill_reviewer,
             settings.skill_review,

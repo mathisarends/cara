@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from time import monotonic
 from uuid import UUID
 
-from cara.audio import AudioFormat, AudioOutput, AudioPlayback, AudioPlayer
+from cara.audio import (
+    AudioFormat,
+    AudioOutput,
+    AudioPlayback,
+    AudioPlayer,
+    PlayoutClock,
+)
 
 from .envelope import SpeechEnvelope
 from .spoken import (
@@ -110,7 +116,7 @@ class PlaybackController(AudioPlayback):
 
     def _start_response(self, turn: TurnRef) -> "_Response":
         queue: asyncio.Queue[bytes | object] = asyncio.Queue(self._queue_size)
-        clock = _PlayoutClock()
+        clock = PlayoutClock()
         task = asyncio.create_task(
             self._play_response(turn, queue, clock),
             name=f"voice-playback-{turn.id}",
@@ -121,7 +127,7 @@ class PlaybackController(AudioPlayback):
         self,
         turn: TurnRef,
         queue: asyncio.Queue[bytes | object],
-        clock: "_PlayoutClock",
+        clock: PlayoutClock,
     ) -> None:
         clock_task: asyncio.Task[None] | None = None
         envelope: SpeechEnvelope | None = None
@@ -163,7 +169,7 @@ class PlaybackController(AudioPlayback):
         self._notify(PlaybackFinished(turn))
 
     async def _start_clock(
-        self, clock: "_PlayoutClock", envelope: SpeechEnvelope | None
+        self, clock: PlayoutClock, envelope: SpeechEnvelope | None
     ) -> None:
         try:
             await self._output.wait_for_playout()
@@ -181,44 +187,12 @@ class PlaybackController(AudioPlayback):
             await response.cancel()
 
 
-@dataclass(frozen=True, slots=True)
-class _Span:
-    start: float
-    end: float
-
-
-class _PlayoutClock:
-    def __init__(self) -> None:
-        self._origin: float | None = None
-        self._end = 0.0
-        self._spans: list[_Span] = []
-
-    def start(self, now: float) -> None:
-        if self._origin is None:
-            self._origin = now
-
-    def append(self, seconds: float, now: float) -> None:
-        start = max(self._end, self._position(now))
-        self._end = start + seconds
-        span = _Span(start, self._end)
-        self._spans.append(span)
-
-    def played_seconds(self, now: float) -> float:
-        position = self._position(now)
-        return sum(
-            max(0.0, min(span.end, position) - span.start) for span in self._spans
-        )
-
-    def _position(self, now: float) -> float:
-        return 0.0 if self._origin is None else now - self._origin
-
-
 class _Response:
     def __init__(
         self,
         queue: asyncio.Queue[bytes | object],
         task: asyncio.Task[None],
-        clock: _PlayoutClock,
+        clock: PlayoutClock,
     ) -> None:
         self._queue = queue
         self._task = task

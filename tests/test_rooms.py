@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import aclosing
+from uuid import UUID
 
 import pytest
 from doubles import (
@@ -23,8 +24,15 @@ from cara.extensions.automations import (
     BackgroundTasks,
     Scheduler,
 )
+from cara.extensions.presence import PresenceTracker, room_sensors
 from cara.settings import CaraSettings, load_settings
-from cara.situation import VOICE_ORIGIN, RoomRouting, VoiceOrigin
+from cara.situation import (
+    VOICE_ORIGIN,
+    RoomRouting,
+    Situation,
+    VoiceOrigin,
+    Whereabouts,
+)
 from cara.threads import ThreadStore
 from cara.voice import CollectVoiceInputs, ListenActivation
 from cara.voice.runtime import VoiceRuntime
@@ -33,6 +41,8 @@ from cara.voice.spoken import (
     BackendAudioFrame,
     TranscriptCompleted,
     TurnCompleted,
+    TurnRef,
+    TurnStarted,
 )
 
 _HOUSE = """
@@ -149,6 +159,110 @@ def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
                 activations.activate(ListenActivation(microphone="kitchen_mic"))
                 await settle()
                 assert outputs.selected.name == "kitchen"
+            finally:
+                await runtime.stop()
+                await task
+
+    async def run():
+        async with asyncio.timeout(5):
+            await scenario()
+
+    asyncio.run(run())
+
+
+_SENSOR_HOUSE = """
+audio:
+  inputs: {local: null, kitchen_mic: 3}
+  outputs:
+    - {type: local, name: local}
+    - {type: sonos, name: kitchen, ip_address: 192.0.2.42}
+rooms:
+  office: {name: Office, microphones: [local], speech_output: local,
+           sensors: {presence: desk}}
+  hall: {name: Hall, sensors: {motion: hall/pir}}
+  kitchen: {name: Kitchen, microphones: [kitchen_mic], speech_output: kitchen,
+            sensors: {presence: counter}}
+"""
+
+
+def test_a_reply_follows_its_listener_into_the_next_room(tmp_path):
+    path = tmp_path / "cara.yml"
+    path.write_text(_SENSOR_HOUSE, encoding="utf-8")
+    settings = load_settings(path)
+    desk, hall_pir, counter = room_sensors(settings.rooms)
+
+    async def scenario():
+        office, kitchen = [
+            RecordingAudioOutput(output.name) for output in settings.audio.outputs
+        ]
+        outputs = SwitchableOutput([office, kitchen], "local")
+        routing = RoomRouting(
+            settings.rooms,
+            default_output="local",
+            select_output=outputs.select,
+            move_output=outputs.move,
+        )
+        whereabouts = Whereabouts()
+        situation = Situation()
+        tracker = PresenceTracker(situation, whereabouts)
+        local_input, kitchen_input = StreamingAudioInput(), StreamingAudioInput()
+        microphones = {
+            "local": BufferedAudioInput(local_input),
+            "kitchen_mic": BufferedAudioInput(kitchen_input),
+        }
+        activations = ManualActivationSource()
+        backend = FakeVoiceBackend()
+        async with Scope() as scope, outputs:
+            scope.on(
+                CollectVoiceInputs, lambda event: event.activations.append(activations)
+            )
+            runtime = VoiceRuntime(
+                backend=backend,
+                audio_input=microphones,
+                room_routing=routing,
+                audio_output=outputs,
+                scope=scope.plugin_scope,
+                speech_prebuffer_seconds=0,
+            )
+            whereabouts.subscribe(runtime.follow)
+            task = asyncio.create_task(runtime.run())
+            try:
+                await settle()
+                tracker.sensor_changed(desk, True)
+                activations.activate(ListenActivation(microphone="local"))
+                await settle()
+                (turn,) = backend.started_turns
+                backend.emit(TranscriptCompleted(turn))
+                asked_in_office = VoiceOrigin("office")
+                tracker.heard(asked_in_office)
+                backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+                await settle()
+                assert office.chunks == [CHUNK]
+
+                tracker.sensor_changed(desk, False)
+                tracker.sensor_changed(hall_pir, True)
+                await settle()
+                assert (office.stop_calls, kitchen.chunks) == (0, [])
+                tracker.sensor_changed(counter, True)
+                await settle()
+                assert office.stop_calls == 1
+                assert kitchen.chunks == [CHUNK]
+                backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+                backend.emit_audio(BackendAudioEnd(turn))
+                await settle()
+                assert (office.chunks, kitchen.chunks) == ([CHUNK], [CHUNK, CHUNK])
+
+                backend.emit(TurnCompleted(turn))
+                await settle()
+                follow_up = TurnRef(UUID(int=1))
+                backend.emit(TurnStarted(follow_up))
+                await settle()
+                local_input.emit(CHUNK)
+                await settle()
+                assert backend.inputs == []
+                kitchen_input.emit(CHUNK)
+                await settle()
+                assert backend.inputs == [(follow_up, 0)]
             finally:
                 await runtime.stop()
                 await task

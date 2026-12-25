@@ -1,16 +1,21 @@
 import asyncio
 import logging
 from abc import abstractmethod
-from collections.abc import AsyncGenerator, Iterable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import AsyncExitStack, asynccontextmanager
+from time import monotonic
 from types import TracebackType
 from typing import Self
 
+from .playout import PlayoutClock
 from .ports import AudioOutput
 from .settings import AudioOutputSettings
 from .volume import VolumeControl
 
 logger = logging.getLogger(__name__)
+
+_BYTES_PER_SAMPLE = 2
+_HANDOVER_REWIND_SECONDS = 1.0
 
 
 class Speaker(AudioOutput):
@@ -39,7 +44,14 @@ class Speaker(AudioOutput):
 
 
 class SwitchableOutput(AudioOutput):
-    def __init__(self, speakers: Iterable[Speaker], default: str) -> None:
+    def __init__(
+        self,
+        speakers: Iterable[Speaker],
+        default: str,
+        *,
+        clock: Callable[[], float] = monotonic,
+    ) -> None:
+        self._clock = clock
         self._speakers = {speaker.settings.name: speaker for speaker in speakers}
         self._selected = self._speaker(default).settings
         self._music_output: str | None = None
@@ -47,6 +59,10 @@ class SwitchableOutput(AudioOutput):
         self._active: Speaker | None = None
         self._resources = AsyncExitStack()
         self._connect_lock = asyncio.Lock()
+        self._switching = asyncio.Lock()
+        self._playout: _Playout | None = None
+        self._anchoring: asyncio.Task[None] | None = None
+        self._finishing: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> Self:
         self._active = await self.connect(self._selected.name)
@@ -58,6 +74,8 @@ class SwitchableOutput(AudioOutput):
         _exc_value: BaseException | None,
         _traceback: TracebackType | None,
     ) -> None:
+        self._playout = None
+        await self._stop_anchoring()
         self._active = None
         self._connected.clear()
         await self._resources.aclose()
@@ -79,6 +97,17 @@ class SwitchableOutput(AudioOutput):
         self._selected = speaker.settings
         self._music_output = music_output
         return self._selected
+
+    async def move(
+        self, name: str, music_output: str | None = None
+    ) -> AudioOutputSettings:
+        selected = await self.select(name, music_output)
+        async with self._switching:
+            speaker = self._speaker(name)
+            playout = self._playout
+            if playout is not None and speaker is not self._active:
+                await self._hand_over(speaker, playout)
+        return selected
 
     async def connect(self, name: str) -> Speaker:
         speaker = self._speaker(name)
@@ -112,24 +141,56 @@ class SwitchableOutput(AudioOutput):
         await self._current.wait_for_playout()
 
     async def start(self, *, sample_rate: int, channels: int) -> None:
-        selected = self._speaker(self._selected.name)
-        previous = self._current
-        if selected is not previous:
-            self._active = selected
-            await _stop_previous(previous)
-        await selected.start(sample_rate=sample_rate, channels=channels)
+        async with self._switching:
+            selected = self._speaker(self._selected.name)
+            previous = self._current
+            if selected is not previous:
+                self._active = selected
+                await _stop_previous(previous)
+            self._playout = None
+            await self._stop_anchoring()
+            await selected.start(sample_rate=sample_rate, channels=channels)
+            self._playout = _Playout(sample_rate, channels)
 
     async def stop(self) -> None:
-        await self._current.stop()
+        async with self._switching:
+            self._playout = None
+            await self._current.stop()
 
     async def play_chunk(self, chunk: bytes) -> None:
-        await self._current.play_chunk(chunk)
+        async with self._switching:
+            speaker = self._current
+            playout = self._playout
+            if playout is not None:
+                now = self._clock()
+                playout.append(chunk, now)
+                self._anchor(speaker, playout)
+            await speaker.play_chunk(chunk)
 
     async def finish_response(self) -> None:
-        await self._current.finish_response()
+        while True:
+            async with self._switching:
+                speaker = self._current
+                finishing = asyncio.create_task(speaker.finish_response())
+                self._finishing = finishing
+            try:
+                await finishing
+            except asyncio.CancelledError:
+                current = asyncio.current_task()
+                if current is None or current.cancelling():
+                    raise
+                continue
+            finally:
+                if self._finishing is finishing:
+                    self._finishing = None
+            if speaker is self._current:
+                self._playout = None
+                return
 
     async def clear_buffer(self) -> None:
-        await self._current.clear_buffer()
+        async with self._switching:
+            self._playout = None
+            await self._current.clear_buffer()
 
     @property
     def _current(self) -> Speaker:
@@ -143,6 +204,42 @@ class SwitchableOutput(AudioOutput):
             raise KeyError(name)
         return speaker
 
+    async def _hand_over(self, speaker: Speaker, playout: "_Playout") -> None:
+        previous = self._current
+        await speaker.start(sample_rate=playout.sample_rate, channels=playout.channels)
+        now = self._clock()
+        remaining = playout.unplayed(now)
+        resumed = _Playout(playout.sample_rate, playout.channels)
+        self._active = speaker
+        self._playout = resumed
+        await self._stop_anchoring()
+        finishing = self._finishing
+        if finishing is not None:
+            finishing.cancel()
+            await asyncio.gather(finishing, return_exceptions=True)
+        await _stop_previous(previous)
+        logger.info(
+            "Moved speech from %s to %s with %.1f s left to play",
+            previous.settings.name,
+            speaker.settings.name,
+            resumed.seconds(remaining),
+        )
+        if remaining:
+            resumed.append(remaining, now)
+            self._anchor(speaker, resumed)
+            await speaker.play_chunk(remaining)
+
+    def _anchor(self, speaker: Speaker, playout: "_Playout") -> None:
+        if self._anchoring is None:
+            anchoring = _anchor_playout(speaker, playout, self._clock)
+            self._anchoring = asyncio.create_task(anchoring)
+
+    async def _stop_anchoring(self) -> None:
+        anchoring, self._anchoring = self._anchoring, None
+        if anchoring is not None and not anchoring.done():
+            anchoring.cancel()
+            await asyncio.gather(anchoring, return_exceptions=True)
+
     async def _music_speaker(self) -> Speaker | None:
         name = self._music_output
         if name is None:
@@ -152,6 +249,54 @@ class SwitchableOutput(AudioOutput):
         except Exception:
             logger.exception("Could not connect %s to lower its music", name)
             return None
+
+
+class _Playout:
+    def __init__(self, sample_rate: int, channels: int) -> None:
+        self._sample_rate = sample_rate
+        self._channels = channels
+        self._pcm = bytearray()
+        self._clock = PlayoutClock()
+
+    @property
+    def sample_rate(self) -> int:
+        return self._sample_rate
+
+    @property
+    def channels(self) -> int:
+        return self._channels
+
+    def append(self, chunk: bytes, now: float) -> None:
+        self._pcm += chunk
+        self._clock.append(self.seconds(chunk), now)
+
+    def began(self, now: float) -> None:
+        self._clock.start(now)
+
+    def unplayed(self, now: float) -> bytes:
+        played_seconds = self._clock.played_seconds(now)
+        resume_seconds = max(0.0, played_seconds - _HANDOVER_REWIND_SECONDS)
+        offset = int(resume_seconds * self._sample_rate) * self._frame_size
+        return bytes(self._pcm[offset:])
+
+    def seconds(self, pcm: bytes) -> float:
+        return len(pcm) / (self._sample_rate * self._frame_size)
+
+    @property
+    def _frame_size(self) -> int:
+        return self._channels * _BYTES_PER_SAMPLE
+
+
+async def _anchor_playout(
+    speaker: Speaker, playout: _Playout, clock: Callable[[], float]
+) -> None:
+    try:
+        await speaker.wait_for_playout()
+    except Exception:
+        logger.exception("Could not tell when %s began playing", speaker.settings.name)
+        return
+    now = clock()
+    playout.began(now)
 
 
 async def _stop_previous(output: AudioOutput) -> None:

@@ -244,10 +244,14 @@ deepgram:
 #     sensors: {motion: flur/tuer}
 # Room sensors enable the presence extra. Override the broker defaults only
 # when needed. Set MQTT_USERNAME and MQTT_PASSWORD in your environment.
+# A reply follows you into the next room that has a speech_output; set
+# follow: false to keep it where you asked. Without sensors,
+# scripts/simulate_home.py lets you walk through these rooms.
 # presence:
 #   broker: mqtt://localhost:1883
 #   base_topic: zigbee2mqtt
 #   client_id: cara-presence
+#   follow: true
 threads:
   # Start a new thread after this many hours without activity.
   # null keeps the thread going however long the pause.

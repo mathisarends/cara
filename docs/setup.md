@@ -174,11 +174,36 @@ Use `mqtts://` for TLS and set `MQTT_USERNAME` and `MQTT_PASSWORD` in the enviro
 
 Cara keeps up to 12 recent events for 30 seconds in memory. A positive presence reading stays relevant for up to five minutes or until the detector clears. Replayed messages, repeated values and changes to unrelated properties do not count as new movement. With the Hue extra and a configured `hue_room`, Cara also notices the first lamp turning on and the last lamp turning off. Light changes alone never locate a person.
 
-With speaker identification, Cara can estimate a room change for up to one minute after hearing a single recognized voice. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence. Each crossing has a 15-second window.
+Cara estimates where the person who spoke last goes, enrolled or not. Speaking places them in the microphone's room. They move once that room emptied and someone newly showed up in another room within 15 seconds. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence.
 
-Competing voices, conflicting occupancy or an outage invalidate the estimate. The next utterance from that speaker logs the predicted room, microphone room and whether they match. This compares against the microphone that heard the wake word, which can pick up speech through an open door.
+A presence sensor may clear up to 30 seconds after they left; Cara then takes the room that gained a person in the meantime. A room needs a sensor for Cara to notice someone leaving it. An outage ends the estimate, and so does a minute without any sign of them in a room that has no presence reading.
 
-The next model step sees a short summary without speaker names or device addresses. Summaries can remain in conversation history and enabled traces. Observations never start a conversation or change where Cara speaks, sends reminders or controls devices. Explicit destinations and the microphone room keep their usual meaning.
+Sensors cannot tell people apart, so with several people at home the estimate is a best guess:
+
+- A room that stays occupied keeps the person who spoke there.
+- Motion in a room that someone already occupies counts for nobody.
+- Someone who shows up after the speaker's room emptied is taken for the speaker before someone who showed up earlier.
+- If two rooms gained a person at once, the estimate ends.
+- Cara cannot see the speaker join someone under a presence sensor that already reports that person.
+
+The next utterance from the same voice logs the predicted room, microphone room and whether they match. This compares against the microphone that heard the wake word, which can pick up speech through an open door.
+
+A reply follows that estimate. If you ask something and walk on, the speaker you left stops and the `speech_output` of the room you enter resumes about a second earlier, so no words are lost. A room without a `speech_output`, such as a hall, leaves the reply where it is.
+
+The wake word and the follow-up then listen on the new room's microphone. Announcements and reminders stay in their room. Set `presence.follow: false` to keep replies where they were asked for.
+
+The next model step sees a short summary without speaker names or device addresses. Summaries can remain in conversation history and enabled traces. Observations never start a conversation or change where Cara sends reminders or controls devices. Explicit destinations and the microphone room keep their usual meaning.
+
+### Trying it without sensors
+
+`scripts/simulate_home.py` publishes what Zigbee2MQTT would publish for the sensors in `~/.cara/cara.yml`, so Cara follows you through rooms that have no sensor yet. Give the rooms made-up sensor names and outputs you own, start a broker and Cara, then type the rooms you walk into:
+
+```sh
+docker run --rm -p 1883:1883 eclipse-mosquitto mosquitto -c /mosquitto-no-auth.conf
+uv run python scripts/simulate_home.py
+```
+
+Pass room ids to walk a fixed route, such as `office hall kitchen --pause 3`. `--clear-delay 20` keeps a presence sensor reporting for 20 seconds after you left, as real radars do. A step such as `ben:kitchen` moves a second person, whom the sensors cannot tell from you. The script refuses to publish where a real Zigbee2MQTT bridge is running.
 
 ## Nodes
 

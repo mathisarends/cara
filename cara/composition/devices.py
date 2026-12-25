@@ -96,4 +96,5 @@ def _room_routing(
         settings.rooms,
         default_output=settings.audio.default,
         select_output=switchable_output.select,
+        move_output=switchable_output.move,
     )
