@@ -1,9 +1,10 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
+from typing import override
 
 from harnessed import Plugin, PluginScope, needs
-from vocalbin import Encoding, LiveAudio, Voice, events
+from vocalbin import AudioFormat as VoiceFormat, Encoding, LiveAudio, Voice, events
 
 from cara.audio import AudioFormat, BufferedAudioInput
 
@@ -28,6 +29,7 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
     _audio_input = needs(BufferedAudioInput)
     _streaming_stt_factory = needs(STREAMING_STT_FACTORY)
 
+    @override
     async def setup(self, scope: PluginScope) -> None:
         audio_format = self._audio_input.format
         if audio_format.channels != 1 or audio_format.sample_width != 2:
@@ -38,7 +40,7 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
         self,
         audio: AsyncIterator[bytes],
         *,
-        previous_reply: str | None = None,
+        previous_reply: str | None = None,  # noqa: ARG002 -- part of the recognition port
         keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         transcriber = self._streaming_stt_factory(keyterms)
@@ -101,12 +103,7 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
         remaining = starting_with(phrase, phrases)
         async with self._voice.speak(remaining) as speech:
             audio_format = speech.format
-            if (
-                audio_format.encoding != Encoding.PCM_S16LE
-                or audio_format.sample_rate != self._output_format.sample_rate
-                or audio_format.channels != 1
-                or audio_format.container is not None
-            ):
+            if not _is_raw_mono(audio_format, self._output_format.sample_rate):
                 raise ValueError(
                     "Text-to-speech requires raw mono PCM16 output at "
                     f"{self._output_format.sample_rate} Hz"
@@ -116,6 +113,12 @@ class TextToSpeech(Plugin, provides=SPEECH_SYNTHESIS):
                 metallic_voice = MetallicVoice(self._output_format.sample_rate)
             async for chunk in speech:
                 yield chunk if metallic_voice is None else metallic_voice.apply(chunk)
+
+
+def _is_raw_mono(audio_format: VoiceFormat, sample_rate: int) -> bool:
+    if audio_format.encoding != Encoding.PCM_S16LE or audio_format.container:
+        return False
+    return (audio_format.sample_rate, audio_format.channels) == (sample_rate, 1)
 
 
 async def _reconnect(voice: Voice) -> None:

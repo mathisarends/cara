@@ -19,8 +19,7 @@ class Deepgram(Plugin):
         eager_eot_threshold: float | None = None,
     ) -> None:
         super().__init__()
-        if stt_model is None and tts_model is None:
-            raise ValueError("Configure a Deepgram STT or TTS model")
+        _require_model(stt_model, tts_model)
         self._stt_model = stt_model
         self._tts_model = tts_model
         self._language_hints = None if language_hints is None else tuple(language_hints)
@@ -60,3 +59,8 @@ class Deepgram(Plugin):
                 return voice.with_options(format=audio_format)
 
             scope.provide(INCREMENTAL_TTS_FACTORY, create_tts)
+
+
+def _require_model(stt_model: str | None, tts_model: str | None) -> None:
+    if stt_model is None and tts_model is None:
+        raise ValueError("Configure a Deepgram STT or TTS model")

@@ -35,8 +35,8 @@ class VoiceRecordings(Plugin, provides=VOICE_RECORDER):
         self._conversation_mix = ConversationMix()
 
     async def setup(self, scope: PluginScope) -> None:
-        import urllib3
-        from minio import Minio
+        import urllib3  # noqa: PLC0415 -- needs the recordings extra
+        from minio import Minio  # noqa: PLC0415 -- needs the recordings extra
 
         timeout = urllib3.Timeout(
             connect=_CONNECT_TIMEOUT_SECONDS, read=_READ_TIMEOUT_SECONDS

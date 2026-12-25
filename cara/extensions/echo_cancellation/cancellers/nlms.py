@@ -82,17 +82,18 @@ class NlmsEchoCanceller(EchoCanceller):
             self._gain = 0.5 * self._gain + 0.5
             return residual
 
-        self._adapt(history, residual_spectrum, near, residual)
+        self._adapt(history, residual_spectrum, near, residual=residual)
         if self._residual_leakage <= 0:
             return residual
         echo_spectrum = np.fft.rfft(np.concatenate([self._pad, echo]))
-        return self._suppress(echo_spectrum, residual_spectrum, residual)
+        return self._suppress(echo_spectrum, residual_spectrum)
 
     def _adapt(
         self,
         history: np.ndarray,
         residual_spectrum: np.ndarray,
         near: np.ndarray,
+        *,
         residual: np.ndarray,
     ) -> None:
         diverging = residual @ residual > 4 * (near @ near)
@@ -115,7 +116,6 @@ class NlmsEchoCanceller(EchoCanceller):
         self,
         echo_spectrum: np.ndarray,
         residual_spectrum: np.ndarray,
-        residual: np.ndarray,
     ) -> np.ndarray:
         residual_power = np.abs(residual_spectrum) ** 2
         echo_power = np.abs(echo_spectrum) ** 2

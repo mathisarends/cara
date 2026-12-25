@@ -6,6 +6,9 @@ import numpy as np
 
 from cara.voice import VoiceRecording
 
+_PAUSE_SECONDS = 0.4
+_MAX_OPEN_CONVERSATIONS = 4
+
 
 class ConversationMix:
     def __init__(self) -> None:
@@ -20,10 +23,6 @@ class ConversationMix:
             oldest = next(iter(self._recordings))
             del self._recordings[oldest]
         return _joined_wav(recordings)
-
-
-_PAUSE_SECONDS = 0.4
-_MAX_OPEN_CONVERSATIONS = 4
 
 
 def _joined_wav(recordings: list[VoiceRecording]) -> bytes:

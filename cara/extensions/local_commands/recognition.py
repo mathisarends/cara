@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
@@ -93,6 +95,24 @@ class _LocalTurn:
         keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         prefix: list[bytes] = []
+        async with aclosing(self._recognize_command(audio, prefix)) as events:
+            async for event in events:
+                yield event
+                if isinstance(event, FinalTranscript):
+                    return
+        if not prefix:
+            return
+        replay = _replay(prefix, audio)
+        stream = self._fallback.recognize(
+            replay, previous_reply=previous_reply, keyterms=keyterms
+        )
+        async with aclosing(replay), aclosing(stream):
+            async for event in stream:
+                yield event
+
+    async def _recognize_command(
+        self, audio: AsyncIterator[bytes], prefix: list[bytes]
+    ) -> AsyncGenerator[RecognitionEvent]:
         speech = _SpeechWindow()
         decoder = None
         async for frame in audio:
@@ -104,39 +124,34 @@ class _LocalTurn:
             if not started:
                 yield SpeechDetected()
             if speech.too_long:
-                break
+                return
             may_grow_longer = speech.short and not speech.finished
             if may_grow_longer:
                 continue
             try:
-                if decoder is None:
-                    decoder = await asyncio.to_thread(
-                        _Decoder, self._model, self._commands, short=speech.short
-                    )
-                    chunk = speech.pcm
-                else:
-                    chunk = frame
-                await asyncio.to_thread(decoder.feed, chunk)
+                decoder = await self._feed(decoder, speech, frame)
                 if not speech.finished:
                     continue
                 text = await asyncio.to_thread(decoder.finish, speech)
             except Exception:
                 logger.exception("Local decoding failed, using general recognition")
-                break
+                return
             if text is not None:
                 logger.info("Recognized a local voice command")
                 yield FinalTranscript(text)
-                return
-            break
-        if not prefix:
             return
-        replay = _replay(prefix, audio)
-        stream = self._fallback.recognize(
-            replay, previous_reply=previous_reply, keyterms=keyterms
-        )
-        async with aclosing(replay), aclosing(stream):
-            async for event in stream:
-                yield event
+
+    async def _feed(
+        self, decoder: _Decoder | None, speech: _SpeechWindow, frame: bytes
+    ) -> _Decoder:
+        if decoder is None:
+            decoder = await asyncio.to_thread(
+                _Decoder, self._model, self._commands, short=speech.short
+            )
+            await asyncio.to_thread(decoder.feed, speech.pcm)
+        else:
+            await asyncio.to_thread(decoder.feed, frame)
+        return decoder
 
 
 class _Decoder:
@@ -150,12 +165,12 @@ class _Decoder:
         )
         grammar = json.dumps(vocabulary, ensure_ascii=False)
         self._decoder = KaldiRecognizer(model, _RATE, grammar)
-        self._decoder.SetWords(True)
+        self._decoder.SetWords(True)  # noqa: FBT003 -- vosk takes no keyword
 
     def feed(self, chunk: bytes) -> None:
         self._decoder.AcceptWaveform(chunk)
 
-    def finish(self, speech: "_SpeechWindow") -> str | None:
+    def finish(self, speech: _SpeechWindow) -> str | None:
         result = json.loads(self._decoder.FinalResult())
         words = result.get("result", [])
         text = self._phrases.get(result["text"])

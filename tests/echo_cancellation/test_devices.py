@@ -21,8 +21,8 @@ from cara.extensions.echo_cancellation import (
     EchoCancellationSettings,
     PlaybackReference,
     ReferenceTapOutput,
+    devices as echo_devices,
 )
-from cara.extensions.echo_cancellation import devices as echo_devices
 from cara.voice.lifecycle import VoiceOpening, WakeWordDetected
 from cara.voice.playback import PlaybackController
 

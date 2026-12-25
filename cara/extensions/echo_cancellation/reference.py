@@ -14,10 +14,8 @@ class ReferenceSnapshot:
 
 class PlaybackReference:
     def __init__(self, sample_rate: int = 24_000, *, history_seconds: float = 8.0):
-        if sample_rate <= 0:
-            raise ValueError("sample_rate must be positive")
-        if history_seconds <= 0:
-            raise ValueError("history_seconds must be positive")
+        _require_positive("sample_rate", sample_rate)
+        _require_positive("history_seconds", history_seconds)
         self._sample_rate = sample_rate
         self._capacity = max(1, round(history_seconds * sample_rate))
         self._generation = 0
@@ -94,3 +92,8 @@ class PlaybackReference:
             first_sample=self._first_sample,
             pcm=bytes(self._pcm),
         )
+
+
+def _require_positive(name: str, value: float) -> None:
+    if value <= 0:
+        raise ValueError(f"{name} must be positive")

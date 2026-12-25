@@ -6,14 +6,25 @@ import wave
 from pathlib import Path
 
 import pytest
-from doubles import CHUNK, FakeAudioDevices, ManualActivationSource, cara_host
+from doubles import (
+    CHUNK,
+    FakeAudioDevices,
+    ManualActivationSource,
+    StreamingAudioInput,
+    cara_host,
+)
 from harnessed import Plugin, hook
 from harnessed.testing import ScriptedModel
 
 from cara import run_channels
 from cara.audio import AudioFormat, BufferedAudio
 from cara.extensions.speakers import SpeakerIdentification
-from cara.speech import SPEECH_RECOGNITION, SPEECH_SYNTHESIS, FinalTranscript
+from cara.speech import (
+    SPEECH_RECOGNITION,
+    SPEECH_SYNTHESIS,
+    FinalTranscript,
+    SpeakerMatch,
+)
 from cara.voice import (
     CollectVoiceInputs,
     ListenActivation,
@@ -26,6 +37,8 @@ from cara.voice.lifecycle import (
     UserSpeechEnded,
     UserTurnStarted,
 )
+
+_END_OF_CLIP = bytes(2)
 
 
 @pytest.mark.skipif(
@@ -55,62 +68,13 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
         for i in (2, 3)
         for name in ("Hedda", "Stefan", "Katja")
     ]
-    results = []
     devices = FakeAudioDevices()
-    activation = ManualActivationSource()
-    end_of_clip = bytes(2)
-
-    class OfflineSpeech(Plugin):
-        output_format = AudioFormat()
-
-        async def setup(self, scope):
-            scope.provide(SPEECH_RECOGNITION, self)
-            scope.provide(SPEECH_SYNTHESIS, self)
-
-        async def recognize(self, audio, *, previous_reply=None, keyterms=()):
-            async for frame in audio:
-                if frame == end_of_clip:
-                    yield FinalTranscript("Hallo")
-                    return
-
-        def warm_up(self):
-            pass
-
-        async def synthesize(self, phrases):
-            async for _phrase in phrases:
-                yield CHUNK
-
-        @hook(CollectVoiceInputs)
-        def _register(self, event):
-            event.activations.append(activation)
-
-        @hook(SessionStarted)
-        def _activate(self, event):
-            activation.activate(ListenActivation())
-
-        @hook(UserTurnStarted)
-        async def _speak(self, event):
-            if len(results) >= len(probes):
-                return
-            with wave.open(str(probes[len(results)]), "rb") as wav:
-                while pcm := wav.readframes(1280):
-                    devices.input.emit(pcm.ljust(len(CHUNK), b"\0"))
-                    await asyncio.sleep(0)
-            devices.input.emit(end_of_clip)
-
-        @hook(UserSpeechEnded)
-        def _result(self, event):
-            results.append(event.speaker)
-
-        @hook(AssistantSpeechCompleted)
-        def _stop(self, event):
-            if len(results) == len(probes):
-                activation.end()
-
+    results = []
+    offline_speech = _OfflineSpeech(devices.input, probes, results)
     plugins = [
         devices.plugin(),
         BufferedAudio(),
-        OfflineSpeech(),
+        offline_speech,
         SpeakerIdentification(tmp_path),
         SpokenConversation(5),
         VoiceTurns(),
@@ -123,4 +87,68 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
             await run_channels(host)
 
     asyncio.run(run())
-    assert [match.name for match in results] == ["Hedda", "Stefan", None] * 2
+    assert [match.name for match in results] == [
+        "Hedda",
+        "Stefan",
+        None,
+    ] * 2
+
+
+class _OfflineSpeech(Plugin):
+    output_format = AudioFormat()
+
+    def __init__(
+        self,
+        microphone: StreamingAudioInput,
+        probes: list[Path],
+        results: list[SpeakerMatch],
+    ) -> None:
+        super().__init__()
+        self._microphone = microphone
+        self._probes = probes
+        self._results = results
+        self._activation = ManualActivationSource()
+
+    async def setup(self, scope):
+        scope.provide(SPEECH_RECOGNITION, self)
+        scope.provide(SPEECH_SYNTHESIS, self)
+
+    async def recognize(self, audio, *, previous_reply=None, keyterms=()):
+        async for frame in audio:
+            if frame == _END_OF_CLIP:
+                yield FinalTranscript("Hallo")
+                return
+
+    def warm_up(self):
+        pass
+
+    async def synthesize(self, phrases):
+        async for _phrase in phrases:
+            yield CHUNK
+
+    @hook(CollectVoiceInputs)
+    def _register(self, event):
+        event.activations.append(self._activation)
+
+    @hook(SessionStarted)
+    def _activate(self, event):
+        self._activation.activate(ListenActivation())
+
+    @hook(UserTurnStarted)
+    async def _speak(self, event):
+        if len(self._results) >= len(self._probes):
+            return
+        with wave.open(str(self._probes[len(self._results)]), "rb") as wav:
+            while pcm := wav.readframes(1280):
+                self._microphone.emit(pcm.ljust(len(CHUNK), b"\0"))
+                await asyncio.sleep(0)
+        self._microphone.emit(_END_OF_CLIP)
+
+    @hook(UserSpeechEnded)
+    def _result(self, event):
+        self._results.append(event.speaker)
+
+    @hook(AssistantSpeechCompleted)
+    def _stop(self, event):
+        if len(self._results) == len(self._probes):
+            self._activation.end()

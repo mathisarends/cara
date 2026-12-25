@@ -61,8 +61,8 @@ class WebRtcEchoCanceller(EchoCanceller):
                 capture[frame],
                 render[frame],
                 linear[frame],
-                delayed[frame],
-                output[frame],
+                delayed=delayed[frame],
+                output=output[frame],
             )
         return room_before_playback + output.tobytes()
 
@@ -107,6 +107,7 @@ class _DoubleTalkProtection:
         capture: np.ndarray,
         render: np.ndarray,
         linear: np.ndarray,
+        *,
         delayed: np.ndarray,
         output: np.ndarray,
     ) -> None:

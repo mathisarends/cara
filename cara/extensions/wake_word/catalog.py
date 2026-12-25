@@ -1,8 +1,7 @@
 from enum import StrEnum
 from pathlib import Path
 
-from wakewordkit import CustomWakeWord
-from wakewordkit import WakeWord as BuiltinWakeWord
+from wakewordkit import CustomWakeWord, WakeWord as BuiltinWakeWord
 
 _RESOURCES = Path(__file__).parent / "resources"
 

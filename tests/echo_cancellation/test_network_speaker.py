@@ -7,8 +7,11 @@ import pytest
 from doubles import RecordingAudioOutput, StreamingAudioInput
 
 from cara.audio import AudioDevices
-from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.extensions.echo_cancellation import devices as echo_devices
+from cara.extensions.echo_cancellation import (
+    EchoCancellation,
+    EchoCancellationSettings,
+    devices as echo_devices,
+)
 
 _RATE = 16_000
 _CHUNK = 1_280
@@ -89,10 +92,11 @@ def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
     microphone = echo + rng.normal(0, 0.0007, echo.size)
     cleaned, _ = asyncio.run(_capture(playback, microphone))
 
-    for start in (4, 9):
-        segment = slice(start * _RATE, (start + 2) * _RATE)
-        reduction = _reduction_db(microphone[segment], cleaned[segment])
-        assert reduction > 15, f"{start=} {reduction=:.1f} dB"
+    segments = [slice(start * _RATE, (start + 2) * _RATE) for start in (4, 9)]
+    reductions = [
+        _reduction_db(microphone[segment], cleaned[segment]) for segment in segments
+    ]
+    assert min(reductions) > 15
 
 
 def test_double_talk_survives_cancellation_and_the_default_voice_gate(

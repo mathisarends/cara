@@ -13,18 +13,18 @@ MODEL_FILENAME = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
 DATABASE_FILENAME = "voices.sqlite3"
 
 
+_MODEL_SHA256 = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"
+
+
 def verify_model(path: Path) -> None:
     with path.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != _MODEL_SHA256:
             raise ValueError(f"Unexpected speaker model checksum: {path}")
 
 
-_MODEL_SHA256 = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"
-
-
 class LocalSpeakerRecognizer:
     def __init__(self, directory: Path) -> None:
-        import sherpa_onnx  # pyright: ignore[reportMissingImports] -- the optional "speakers" extra
+        import sherpa_onnx  # noqa: PLC0415 -- needs the speakers extra  # pyright: ignore[reportMissingImports] -- the optional "speakers" extra
 
         model = directory / MODEL_FILENAME
         verify_model(model)
@@ -70,7 +70,8 @@ class LocalSpeakerRecognizer:
         template = _normalized(np.mean(vectors, axis=0))
         with closing(sqlite3.connect(self._database)) as database, database:
             database.execute(
-                "CREATE TABLE IF NOT EXISTS voices (name TEXT PRIMARY KEY, embedding BLOB NOT NULL)"
+                "CREATE TABLE IF NOT EXISTS voices (name TEXT PRIMARY "
+                "KEY, embedding BLOB NOT NULL)"
             )
             database.execute(
                 "INSERT INTO voices VALUES (?, ?)",

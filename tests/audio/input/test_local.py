@@ -106,8 +106,8 @@ def test_does_not_stop_a_stream_that_already_ended(
 
     asyncio.run(run())
 
-    stream.stop_stream.assert_not_called()
-    stream.close.assert_called_once_with()
+    assert stream.stop_stream.call_count == 0
+    assert stream.close.call_count == 1
 
 
 def test_recovers_from_input_overflow(
