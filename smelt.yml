@@ -174,7 +174,7 @@ ignore:
       - tests/test_web_search.py
       - tests/voice/test_runtime.py
       - tests/voice/test_spoken_turns.py
-    reason: The rule does not follow an assertion inside `async with` of a class from this project (smelt#834).
+    reason: The rule does not accept an assertion inside `async with` of a class from this project (smelt#834) or behind a second helper.
   - rule: tests/private-access
     paths: ["tests/echo_cancellation/cancellers/test_nlms.py"]
     reason: The divergence guard only runs inside the adaptation step, so the test drives it directly.
