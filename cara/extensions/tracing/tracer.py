@@ -3,21 +3,23 @@ import re
 from pathlib import Path
 
 from harnessed import Plugin
+from harnessed.integrations.opentelemetry import ContentCapture, OpenTelemetryTracer
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import SpanLimits, TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from .settings import TracingSettings
+from .turn_log import TurnLog
+
+_SERVICE_NAME = "cara"
+_MAX_SPAN_ATTRIBUTES = 16_384
+_MAX_CONTENT_CHARACTERS = 65_536
+_EXPORT_TIMEOUT_SECONDS = 5.0
 
 
 class Tracing:
     def __init__(self, settings: TracingSettings, traces_directory: Path) -> None:
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
-            OTLPSpanExporter,
-        )
-        from opentelemetry.sdk.resources import Resource
-        from opentelemetry.sdk.trace import SpanLimits, TracerProvider
-        from opentelemetry.sdk.trace.export import BatchSpanProcessor
-
-        from .turn_log import TurnLog
-
         resource = Resource.create(
             {
                 "service.name": _SERVICE_NAME,
@@ -40,11 +42,6 @@ class Tracing:
             self._tracer_provider.add_span_processor(turn_log_export)
 
     def agent_tracer(self) -> Plugin:
-        from harnessed.integrations.opentelemetry import (
-            ContentCapture,
-            OpenTelemetryTracer,
-        )
-
         secrets = _environment_secrets()
         content_capture = ContentCapture.redacted(*secrets)
         return OpenTelemetryTracer(
@@ -56,8 +53,6 @@ class Tracing:
         )
 
     def runtime_tracer(self) -> Plugin:
-        from harnessed.integrations.opentelemetry import OpenTelemetryTracer
-
         return OpenTelemetryTracer(
             tracer_provider=self._tracer_provider,
             max_span_attributes=_MAX_SPAN_ATTRIBUTES,
@@ -67,10 +62,6 @@ class Tracing:
         self._tracer_provider.force_flush()
 
 
-_SERVICE_NAME = "cara"
-_MAX_SPAN_ATTRIBUTES = 16_384
-_MAX_CONTENT_CHARACTERS = 65_536
-_EXPORT_TIMEOUT_SECONDS = 5.0
 _SECRET_VARIABLE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
 _MIN_SECRET_LENGTH = 8
 
