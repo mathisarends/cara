@@ -69,8 +69,6 @@ from .turn_state import Capturing, Playing, Ready, TurnState, WaitingForAssistan
 
 logger = logging.getLogger(__name__)
 
-_STUTTER_FREE_PREBUFFER_SECONDS = 0.75
-
 
 class VoiceRuntime:
     def __init__(
@@ -82,7 +80,7 @@ class VoiceRuntime:
         scope: PluginScope,
         max_echo_confidence: float = 0.5,
         room_routing: RoomRouting | None = None,
-        speech_prebuffer_seconds: float = _STUTTER_FREE_PREBUFFER_SECONDS,
+        speech_prebuffer_seconds: float | None = None,
     ) -> None:
         self._backend = backend
         self._microphones = _microphone_buffers(audio_input, backend.input_format)
@@ -91,6 +89,8 @@ class VoiceRuntime:
         self._answers_listener = False
         self._room_routing = room_routing
         self._signals: asyncio.Queue[Signal] = asyncio.Queue()
+        if speech_prebuffer_seconds is None:
+            speech_prebuffer_seconds = backend.speech_prebuffer_seconds
         self._playback = PlaybackController(
             audio_output,
             audio_format=backend.output_format,

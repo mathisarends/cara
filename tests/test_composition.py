@@ -9,11 +9,57 @@ from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
 from cara.extensions.chat import parse_chat_options
 from cara.extensions.heartbeat import Heartbeat, HeartbeatChecks
+from cara.extras import Extra, installed
 from cara.settings import CaraSettings
 
 
 def _home_host(root: Path):
     return create_host()
+
+
+@pytest.mark.parametrize(
+    ("section", "backend", "recognizer"),
+    [
+        ("", "SpokenConversation", "SpeechToText"),
+        ("openai_transcription: {}", "SpokenConversation", "OpenAITranscription"),
+        pytest.param(
+            "openai_live: {}",
+            "OpenAILive",
+            None,
+            marks=pytest.mark.skipif(
+                not installed(Extra.OPENAI_LIVE),
+                reason="Requires the openai-live extra",
+            ),
+        ),
+    ],
+)
+def test_voice_backend_selection(tmp_path, monkeypatch, section, backend, recognizer):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
+    root = tmp_path / ".cara"
+    root.mkdir()
+    (root / "cara.yml").write_text(section, encoding="utf-8")
+
+    plugins = [type(plugin).__name__ for plugin in create_host()]
+    assert [
+        name for name in plugins if name in {"SpokenConversation", "OpenAILive"}
+    ] == [backend]
+    assert {"VoiceTurns", "WakeWordActivation", "EchoCancellation", "Earcons"} <= set(
+        plugins
+    )
+    pipeline = {
+        "Deepgram",
+        "TextToSpeech",
+        "SpokenAcknowledgements",
+        "SpeechToText",
+        "OpenAITranscription",
+    }
+    expected = (
+        {"Deepgram", "TextToSpeech", "SpokenAcknowledgements", recognizer}
+        if recognizer
+        else set()
+    )
+    assert pipeline.intersection(plugins) == expected
 
 
 def _chat_host(root: Path):

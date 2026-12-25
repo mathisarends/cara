@@ -39,6 +39,13 @@ def test_the_example_configuration_loads_with_a_bare_off():
     assert settings.turn_taking.early_response is EarlyResponse.OFF
 
 
+def test_live_voice_and_standalone_transcription_are_mutually_exclusive(tmp_path):
+    path = tmp_path / "cara.yml"
+    path.write_text("openai_live: {}\nopenai_transcription: {}\n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="openai_live or openai_transcription"):
+        load_settings(path)
+
+
 def test_settings_ignore_the_retired_commands_section(tmp_path):
     path = tmp_path / "cara.yml"
     path.write_text("language: de\ncommands: {language: en}\n", encoding="utf-8")

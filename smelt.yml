@@ -53,6 +53,7 @@ architecture:
       camera: {add_entries: [cara.extensions.camera], imports: [cv2]}
       hue: {add_entries: [cara.extensions.hue], imports: [hueify]}
       local-commands: {add_entries: [cara.extensions.local_commands], imports: [vosk]}
+      openai-live: {add_entries: [cara.extensions.openai_live], imports: [aiortc, av]}
       presence: {add_entries: [cara.extensions.presence], imports: [z2mify]}
       recordings: {add_entries: [cara.extensions.voice_recordings], imports: [minio, urllib3]}
       sonos: {add_entries: [cara.extensions.sonos], imports: [sonosify]}
@@ -74,6 +75,10 @@ architecture:
       dependencies: [vosk]
       only: [cara.extensions.local_commands.**]
       reason: Only the local_commands extension recognizes commands offline.
+    openai-live:
+      dependencies: [aiortc, av]
+      only: [cara.extensions.openai_live.**]
+      reason: Only the OpenAI Live extension bridges PCM audio to WebRTC.
     presence:
       dependencies: [z2mify]
       only: [cara.extensions.presence.**]

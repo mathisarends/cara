@@ -13,6 +13,7 @@ from cara.extensions.heartbeat import HeartbeatSettings
 from cara.extensions.listening_history import ListeningSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.nodes import NodeSettings
+from cara.extensions.openai_live import OpenAILiveSettings
 from cara.extensions.openai_transcription import OpenAITranscriptionSettings
 from cara.extensions.presence import PresenceSettings, room_sensors
 from cara.extensions.skills import SkillReviewSettings
@@ -47,6 +48,7 @@ class CaraSettings(BaseModel):
     fast_path: FastPathSettings | None = Field(default_factory=FastPathSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
+    openai_live: OpenAILiveSettings | None = None
     openai_transcription: OpenAITranscriptionSettings | None = None
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
@@ -70,6 +72,12 @@ class CaraSettings(BaseModel):
     @property
     def command_rules(self) -> tuple[CommandRule, ...]:
         return self.fast_path.enabled_rules() if self.fast_path is not None else ()
+
+    @model_validator(mode="after")
+    def _check_voice_backend(self) -> Self:
+        if self.openai_live is not None and self.openai_transcription is not None:
+            raise ValueError("Choose either openai_live or openai_transcription")
+        return self
 
     @model_validator(mode="after")
     def _check_command_rooms(self) -> Self:
