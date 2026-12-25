@@ -265,7 +265,7 @@ class _ToolGate(Plugin):
 
     @hook(ToolPolicy)
     async def _wait_for_release(
-        self, event: ToolPolicy, next_: Next[Decision | Denial]
+        self, _event: ToolPolicy, next_: Next[Decision | Denial]
     ) -> Decision | Denial:
         await self._released.wait()
         return await next_()

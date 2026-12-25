@@ -1,11 +1,10 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 
 from harnessed.tracing import Span, traced
 
-from cara.audio import AudioFormat
 from cara.speech import SpeechSynthesis, starting_with
 from cara.voice.recording import RecordingRole
 from cara.voice.tracing import VOICE_FIRST_AUDIO_MS, VOICE_FIRST_TEXT_MS, record_spoken
@@ -13,7 +12,7 @@ from cara.voice.tracing import VOICE_FIRST_AUDIO_MS, VOICE_FIRST_TEXT_MS, record
 from . import models
 from .models import TurnRef
 from .timeline import SpeechTimeline
-from .turn_recording import TurnRecording
+from .turn_recording import StartRecording
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +23,7 @@ class SpokenOutput:
         synthesizer: SpeechSynthesis,
         events: asyncio.Queue[models.BackendEvent],
         audio: asyncio.Queue[models.BackendAudio],
-        start_recording: Callable[
-            [TurnRef, RecordingRole, AudioFormat, Span], TurnRecording | None
-        ],
+        start_recording: StartRecording,
     ) -> None:
         self._synthesizer = synthesizer
         self._events = events
@@ -39,50 +36,62 @@ class SpokenOutput:
         turn: TurnRef,
         phrases: AsyncIterator[str],
         started: float,
-        turn_span: Span,
         *,
+        turn_span: Span,
         timeline: SpeechTimeline | None = None,
     ) -> None:
         first = await anext(phrases, None)
-        if first is None:
-            end = models.BackendAudioEnd(turn)
-            await self._audio.put(end)
-            return
-        self._events.put_nowait(models.AssistantTextStarted(turn))
-        first_text_ms = elapsed_ms(started)
-        logger.info("First speakable phrase after %.0f ms", first_text_ms)
-        turn_span.set_attribute(VOICE_FIRST_TEXT_MS, round(first_text_ms))
+        if first is not None:
+            self._events.put_nowait(models.AssistantTextStarted(turn))
+            first_text_ms = elapsed_ms(started)
+            logger.info("First speakable phrase after %.0f ms", first_text_ms)
+            turn_span.set_attribute(VOICE_FIRST_TEXT_MS, round(first_text_ms))
+            text = starting_with(first, phrases)
+            await self._speak_text(
+                turn, text, started, turn_span=turn_span, timeline=timeline
+            )
+        end = models.BackendAudioEnd(turn)
+        await self._audio.put(end)
+
+    async def _speak_text(
+        self,
+        turn: TurnRef,
+        phrases: AsyncIterator[str],
+        started: float,
+        *,
+        turn_span: Span,
+        timeline: SpeechTimeline | None,
+    ) -> None:
         spoken: list[str] = []
-        text = _collected(starting_with(first, phrases), spoken)
+        text = _collected(phrases, spoken)
         if timeline is not None:
             text = timeline.spoken(text)
         recording = self._start_recording(
-            turn, RecordingRole.ASSISTANT, self._synthesizer.output_format, turn_span
+            turn,
+            RecordingRole.ASSISTANT,
+            self._synthesizer.output_format,
+            turn_span=turn_span,
         )
         if recording is not None:
             text = recording.collect_text(text)
+        listeners = [
+            listener.add_audio
+            for listener in (recording, timeline)
+            if listener is not None
+        ]
         audio = self._synthesizer.synthesize(text)
-        first_audio = True
         completed = False
         try:
-            async with aclosing(audio):
-                async for pcm in audio:
-                    if pcm:
-                        if first_audio:
-                            first_audio_ms = elapsed_ms(started)
-                            logger.info(
-                                "First synthesized PCM after %.0f ms", first_audio_ms
-                            )
-                            turn_span.set_attribute(
-                                VOICE_FIRST_AUDIO_MS, round(first_audio_ms)
-                            )
-                            first_audio = False
-                        if recording is not None:
-                            recording.add_audio(pcm)
-                        if timeline is not None:
-                            timeline.add_audio(pcm)
-                        frame = models.BackendAudioFrame(turn, pcm)
-                        await self._audio.put(frame)
+            async with aclosing(audio), aclosing(_voiced(audio)) as voiced:
+                first_audio = True
+                async for pcm in voiced:
+                    if first_audio:
+                        _note_first_audio(turn_span, started)
+                        first_audio = False
+                    for add_audio in listeners:
+                        add_audio(pcm)
+                    frame = models.BackendAudioFrame(turn, pcm)
+                    await self._audio.put(frame)
             completed = True
             if timeline is not None:
                 timeline.finish_synthesis()
@@ -96,8 +105,18 @@ class SpokenOutput:
             if recording is not None:
                 heard_text = timeline.heard_text() if timeline is not None else None
                 recording.finish(interrupted=not completed, heard_text=heard_text)
-        end = models.BackendAudioEnd(turn)
-        await self._audio.put(end)
+
+
+def _note_first_audio(turn_span: Span, started: float) -> None:
+    first_audio_ms = elapsed_ms(started)
+    logger.info("First synthesized PCM after %.0f ms", first_audio_ms)
+    turn_span.set_attribute(VOICE_FIRST_AUDIO_MS, round(first_audio_ms))
+
+
+async def _voiced(audio: AsyncIterator[bytes]) -> AsyncGenerator[bytes]:
+    async for pcm in audio:
+        if pcm:
+            yield pcm
 
 
 async def _collected(

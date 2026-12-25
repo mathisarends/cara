@@ -1,13 +1,15 @@
 import asyncio
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import partial
 
 from harnessed import Plugin, PluginScope, hook
 from hueify import Hue, MissingCredentialsError, Room, Scene
+from hueify.clip import models as m
 from pydantic import ValidationError
 
-from cara.situation import RoomSettings
+from cara.situation import RoomId, RoomSettings
 from cara.voice import CollectCommands, VoiceCommand
 
 from .actions import lookup_key, select_resource
@@ -18,12 +20,17 @@ logger = logging.getLogger(__name__)
 _REFRESH_SECONDS = 60
 
 
+@dataclass(frozen=True, slots=True)
+class _LitRoom:
+    lights: Room
+    scenes: tuple[Scene, ...]
+
+
 class HueCommands(Plugin):
-    def __init__(self, rooms: Mapping[str, RoomSettings]) -> None:
+    def __init__(self, rooms: Mapping[RoomId, RoomSettings]) -> None:
         super().__init__()
         self._rooms = rooms
-        self._targets: dict[str, Room] = {}
-        self._scenes: dict[str, list[Scene]] = {}
+        self._lit_rooms: dict[RoomId, _LitRoom] = {}
 
     async def setup(self, scope: PluginScope) -> None:
         try:
@@ -42,52 +49,58 @@ class HueCommands(Plugin):
 
     @hook(CollectCommands)
     def _contribute(self, event: CollectCommands) -> None:
-        for room_id, target in self._targets.items():
+        for room_id, room in self._lit_rooms.items():
             name = self._rooms[room_id].name
             lights = {
-                "hue.on": VoiceCommand(f"turn lights on in {name}", target.on),
-                "hue.off": VoiceCommand(f"turn lights off in {name}", target.off),
+                "hue.on": VoiceCommand(f"turn lights on in {name}", room.lights.on),
+                "hue.off": VoiceCommand(f"turn lights off in {name}", room.lights.off),
             }
             for rule in event.rules:
                 if isinstance(rule, HueLightsRule):
                     templates = rule.templates(event.room_id, room_id)
                     phrases = (p.format(room=name) for p in templates)
                     event.catalog.add(phrases, lights[rule.action])
-            for scene in self._scenes.get(room_id, []):
-                _scene(event, scene, room_id, name)
+            for scene in room.scenes:
+                _scene(event, scene, room_id, name=name)
 
     async def _refresh(self, hue_bridge: Hue) -> None:
         while True:
             try:
                 await self._discover(hue_bridge)
             except Exception:
-                self._targets = {}
-                self._scenes = {}
+                self._lit_rooms = {}
                 logger.exception("Could not refresh Hue voice commands")
             await asyncio.sleep(_REFRESH_SECONDS)
 
     async def _discover(self, hue_bridge: Hue) -> None:
         rooms = await hue_bridge.rooms.list()
-        targets: dict[str, Room] = {}
+        lights: dict[RoomId, Room] = {}
         for room_id, settings in self._rooms.items():
             if settings.hue_room is None:
                 continue
             selector = lookup_key(settings.hue_room)
             try:
-                targets[room_id] = select_resource(rooms, selector)
+                lights[room_id] = select_resource(rooms, selector)
             except ValueError:
                 logger.warning("Cannot resolve Hue room %r", settings.hue_room)
-        scenes: dict[str, list[Scene]] = {}
-        for state in await hue_bridge.scenes.read_all():
-            for room_id, target in targets.items():
-                if state.group.rid == target.id and state.name:
-                    scene = Scene(hue_bridge.clip, state.id, state.name)
-                    scenes.setdefault(room_id, []).append(scene)
-        self._targets = targets
-        self._scenes = scenes
+        saved = await hue_bridge.scenes.read_all()
+        self._lit_rooms = {
+            room_id: _LitRoom(room, _room_scenes(hue_bridge, room, saved))
+            for room_id, room in lights.items()
+        }
 
 
-def _scene(event: CollectCommands, scene: Scene, room_id: str, name: str) -> None:
+def _room_scenes(
+    hue_bridge: Hue, room: Room, saved: list[m.Scene]
+) -> tuple[Scene, ...]:
+    return tuple(
+        Scene(hue_bridge.clip, state.id, state.name)
+        for state in saved
+        if state.name and state.group.rid == room.id
+    )
+
+
+def _scene(event: CollectCommands, scene: Scene, room_id: str, *, name: str) -> None:
     if not scene.name:
         return
     command = VoiceCommand(f"activate scene {scene.name} in {name}", scene.activate)
@@ -100,12 +113,16 @@ def _scene(event: CollectCommands, scene: Scene, room_id: str, name: str) -> Non
         phrases = (p.format(room=name, scene=scene.name) for p in templates)
         keyterm = None
         if room_id == event.room_id and rule.scene is None:
-            keyterm = _scene_hint(event, templates, scene.name, command)
+            keyterm = _scene_hint(event, templates, scene.name, command=command)
         event.catalog.add(phrases, command, keyterm=keyterm)
 
 
 def _scene_hint(
-    event: CollectCommands, templates: tuple[str, ...], name: str, command: VoiceCommand
+    event: CollectCommands,
+    templates: tuple[str, ...],
+    name: str,
+    *,
+    command: VoiceCommand,
 ) -> str | None:
     hint = next((p for p in templates if "{room}" not in p), None)
     if hint is None:
@@ -113,13 +130,15 @@ def _scene_hint(
     prefix = hint.removesuffix("{scene}").strip().lower()
     if prefix and hint.endswith("{scene}"):
         spelling = "".join(name.lower().split())
-        variant = partial(_scene_variant, prefix, spelling, command)
+        variant = partial(
+            _scene_variant, prefix=prefix, spelling=spelling, command=command
+        )
         event.catalog.add_variant(variant)
     return hint.format(scene=name)
 
 
 def _scene_variant(
-    prefix: str, spelling: str, command: VoiceCommand, transcript: str
+    transcript: str, *, prefix: str, spelling: str, command: VoiceCommand
 ) -> VoiceCommand | None:
     if not transcript.startswith(prefix):
         return None

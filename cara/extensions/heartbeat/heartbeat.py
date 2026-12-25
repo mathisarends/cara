@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
@@ -98,7 +100,7 @@ class Heartbeat:
         problems = await self._run_history.describe_unsuccessful_runs(since)
         if _has_entries(checklist) or problems:
             pending = self._current_state().notices
-            prompt = _check_prompt(now, checklist, problems, pending)
+            prompt = _check_prompt(now, checklist, problems, pending=pending)
             report = await isolated_turns.answer(prompt, _CheckReport)
             notice = (report.notice or "").strip()
             if notice:
@@ -131,12 +133,12 @@ class Heartbeat:
         occurrence = croniter(self._schedule, after.astimezone(zone)).get_next(datetime)
         return occurrence.astimezone()
 
-    def _current_state(self) -> "_State":
+    def _current_state(self) -> _State:
         if self._state is None:
             self._state = _read_state(self._state_path)
         return self._state
 
-    def _save(self, state: "_State") -> None:
+    def _save(self, state: _State) -> None:
         self._state = state
         _write_state(self._state_path, state)
 
@@ -159,7 +161,7 @@ class _CheckReport(BaseModel):
 
 
 async def _sleep_until(due_at: datetime) -> None:
-    while (remaining := (due_at - _now()).total_seconds()) > 0:
+    while (remaining := (due_at - _now()).total_seconds()) > 0:  # noqa: ASYNC110 -- short sleeps notice a changed wall clock
         await asyncio.sleep(min(remaining, _CLOCK_CHANGE_CHECK_SECONDS))
 
 
@@ -174,6 +176,7 @@ def _check_prompt(
     now: datetime,
     checklist: str,
     problems: list[str],
+    *,
     pending: tuple[Notice, ...],
 ) -> str:
     introduction = (

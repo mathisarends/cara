@@ -213,7 +213,7 @@ def test_observing_a_room_without_ambient_rules_reports_only_power_transitions(
     plugin = HueActivity(
         tmp_path / "hue.yaml",
         rooms={"study": "Office"},
-        on_light_change=lambda room, on: changes.append((room, on)),
+        on_light_change=lambda room, *, on: changes.append((room, on)),
     )
 
     async def run():

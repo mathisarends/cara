@@ -309,6 +309,15 @@ class _ToolSchema(BaseModel):
     name: str
 
 
+def _inside_turn(
+    turn: ReadableSpan, spans: Sequence[ReadableSpan]
+) -> list[ReadableSpan]:
+    turn_id = _attributes(turn).get("harnessed.turn_id")
+    return [
+        span for span in spans if _attributes(span).get("harnessed.turn_id") == turn_id
+    ]
+
+
 def _attributes(span: ReadableSpan) -> Mapping[str, AttributeValue]:
     return span.attributes or {}
 
@@ -322,15 +331,6 @@ def _duration_ms(span: ReadableSpan) -> int | None:
     if span.start_time is None or span.end_time is None:
         return None
     return (span.end_time - span.start_time) // _NANOSECONDS_PER_MILLISECOND
-
-
-def _inside_turn(
-    turn: ReadableSpan, spans: Sequence[ReadableSpan]
-) -> list[ReadableSpan]:
-    turn_id = _attributes(turn).get("harnessed.turn_id")
-    return [
-        span for span in spans if _attributes(span).get("harnessed.turn_id") == turn_id
-    ]
 
 
 def _offered_tools(attributes: Mapping[str, AttributeValue]) -> list[str]:

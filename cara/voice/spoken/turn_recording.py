@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
+from typing import Protocol
 
 from harnessed.tracing import Span
 
@@ -16,6 +19,17 @@ from cara.voice.tracing import record_audio
 from .models import TurnRef
 
 logger = logging.getLogger(__name__)
+
+
+class StartRecording(Protocol):
+    def __call__(
+        self,
+        turn: TurnRef,
+        role: RecordingRole,
+        audio_format: AudioFormat,
+        *,
+        turn_span: Span,
+    ) -> TurnRecording | None: ...
 
 
 class TurnRecording:

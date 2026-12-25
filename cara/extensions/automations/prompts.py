@@ -56,7 +56,8 @@ def routine_prompt(routine: Automation) -> str:
     )
     return (
         f"[Automation] Carry out this routine now: {routine.instruction}\n"
-        f"It runs on the cron schedule {routine.cron} ({routine.timezone}).{destination} "
+        f"It runs on the cron schedule {routine.cron} "
+        f"({routine.timezone}).{destination} "
         "Nobody is listening during this run and you cannot ask questions. "
         "Your final answer is passed on to the user by voice, so write only "
         "what they should hear, in a few short sentences."
@@ -83,7 +84,8 @@ def task_prompt(task: Automation) -> str:
     destination = f" It was handed off in room {task.room_id}." if task.room_id else ""
     return (
         f"[Automation] Work on this task now: {task.instruction}\n"
-        f"The user handed it off during a conversation and is not waiting.{destination} "
+        f"The user handed it off during a conversation and is not "
+        f"waiting.{destination} "
         f"{_WORKING_ALONE}"
     )
 

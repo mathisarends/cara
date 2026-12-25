@@ -74,6 +74,7 @@ class AutomationTools(Plugin):
         message: str,
         in_minutes: Annotated[float, Field(gt=0)] | None = None,
         at: str | None = None,
+        *,
         room_id: str | None = None,
     ) -> Automation:
         due_at = resolve_time(in_minutes, at)
@@ -96,6 +97,7 @@ class AutomationTools(Plugin):
         instruction: str,
         cron: str,
         timezone: str | None = None,
+        *,
         room_id: str | None = None,
     ) -> Automation:
         try:
@@ -116,7 +118,8 @@ class AutomationTools(Plugin):
             "concerns one of the named workspaces. It can ask the user a question "
             "through you. It cannot speak or schedule anything. When it is done, "
             "tell the user its result in the current thread. The returned ID is "
-            "for message_background_task, background_task_progress and cancel_automation."
+            "for message_background_task, background_task_progress and "
+            "cancel_automation."
         )
     )
     async def start_background_task(
@@ -166,16 +169,18 @@ class AutomationTools(Plugin):
         return progress
 
     @tool(
-        description="List scheduled reminders, routines and alarms and running background tasks.",
+        description="List scheduled reminders, routines and alarms and running "
+        "background tasks.",
         readonly=True,
     )
     async def list_automations(
-        self, include_finished: bool = False
+        self, *, include_finished: bool = False
     ) -> list[Automation]:
         return await self._scheduler.automations(include_finished=include_finished)
 
     @tool(
-        description="Cancel a scheduled reminder, routine or alarm, or stop a running background task."
+        description="Cancel a scheduled reminder, routine or alarm, or stop a "
+        "running background task."
     )
     async def cancel_automation(self, automation_id: str) -> Automation:
         automation = await self._scheduler.cancel(automation_id)

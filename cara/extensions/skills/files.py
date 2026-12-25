@@ -107,12 +107,8 @@ def _check_instructions(name: str, content: bytes) -> None:
 
 def _inside(directory: Path, file_path: str) -> Path:
     parts = PurePosixPath(file_path.replace("\\", "/")).parts
-    if (
-        not parts
-        or PureWindowsPath(file_path).drive
-        or file_path.startswith(("/", "\\"))
-        or ".." in parts
-    ):
+    absolute = file_path.startswith(("/", "\\")) or PureWindowsPath(file_path).drive
+    if absolute or not parts or ".." in parts:
         raise ToolError("Skill file paths must stay inside the skill's folder.")
     path = directory.joinpath(*parts)
     if not path.resolve().is_relative_to(directory):

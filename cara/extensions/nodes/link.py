@@ -21,6 +21,9 @@ from .protocol import (
 logger = logging.getLogger(__name__)
 
 
+_HELLO_TIMEOUT_SECONDS = 5.0
+
+
 class NodeListener:
     def node_connected(self) -> None:
         pass
@@ -133,9 +136,6 @@ class NodeLink:
             raise NodeOfflineError(
                 f"Node {self._node_id} lost its connection"
             ) from error
-
-
-_HELLO_TIMEOUT_SECONDS = 5.0
 
 
 async def _receive_hello(connection: ServerConnection) -> Hello | None:

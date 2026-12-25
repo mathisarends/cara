@@ -27,7 +27,7 @@ async def speakable_phrases(deltas: AsyncIterator[str]) -> AsyncGenerator[str]:
                     yield buffer
                 return
             buffer += chunk
-            while boundary := _phrase_boundary(buffer, first_phrase):
+            while boundary := _phrase_boundary(buffer, first_phrase=first_phrase):
                 phrase, buffer = buffer[:boundary], buffer[boundary:]
                 if phrase.strip():
                     yield phrase
@@ -46,7 +46,7 @@ _EARLY_FIRST_PHRASE_LENGTH = (0, 56)
 _PROSODIC_PHRASE_LENGTH = (80, 220)
 
 
-def _phrase_boundary(text: str, first_phrase: bool) -> int:
+def _phrase_boundary(text: str, *, first_phrase: bool) -> int:
     minimum, maximum = (
         _EARLY_FIRST_PHRASE_LENGTH if first_phrase else _PROSODIC_PHRASE_LENGTH
     )

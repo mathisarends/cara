@@ -161,7 +161,8 @@ class LlmSettings(BaseModel):
         if name not in names:
             listed = ", ".join(names)
             raise ValueError(
-                f"{role} model {name!r} is not a listed model; set it to one of {listed}"
+                f"{role} model {name!r} is not a listed model; set it to "
+                f"one of {listed}"
             )
         option = self.models[names.index(name)]
         if option.reasoning_efforts and "none" not in option.reasoning_efforts:

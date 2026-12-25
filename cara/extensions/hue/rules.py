@@ -27,6 +27,11 @@ class LabeledResource(BaseModel):
 type Selector = _Name | LabeledResource
 
 
+class TargetKind(StrEnum):
+    LIGHT = "light"
+    ROOM = "room"
+
+
 class _Target(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -35,7 +40,7 @@ class _Target(BaseModel):
 
 
 class _ControlTarget(_Target):
-    kind: Literal["light", "room"]
+    kind: Literal[TargetKind.LIGHT, TargetKind.ROOM]
 
     @model_validator(mode="after")
     def _check_light_filter(self) -> Self:
@@ -65,7 +70,7 @@ class _FadeOn(_ControlTarget):
 
 
 class RecallScene(_Target):
-    kind: Literal["room"]
+    kind: Literal[TargetKind.ROOM]
     action: Literal["scene"]
     scene: Selector
 
@@ -85,6 +90,7 @@ def load_rules(path: Path) -> dict[Activity, list[HueAction]]:
     for activity in (Activity.WAKE_WORD, Activity.IDLE):
         if any(isinstance(action, Ambient) for action in rules.get(activity, [])):
             raise ValueError(
-                f"Ambient feedback needs a listening, thinking or speaking phase, got {activity}"
+                f"Ambient feedback needs a listening, thinking or "
+                f"speaking phase, got {activity}"
             )
     return rules

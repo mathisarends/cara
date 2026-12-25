@@ -1,10 +1,18 @@
 from .plugin import SituationalAwareness
-from .rooms import VOICE_ORIGIN, RoomLabel, RoomRouting, RoomSettings, VoiceOrigin
+from .rooms import (
+    VOICE_ORIGIN,
+    RoomId,
+    RoomLabel,
+    RoomRouting,
+    RoomSettings,
+    VoiceOrigin,
+)
 from .situation import Situation, SituationReport
 from .whereabouts import Whereabouts
 
 __all__ = [
     "VOICE_ORIGIN",
+    "RoomId",
     "RoomLabel",
     "RoomRouting",
     "RoomSettings",

@@ -19,8 +19,9 @@ def test_first_pcm_chunk_is_played_before_synthesis_finishes() -> None:
         task = asyncio.create_task(
             AudioPlayer(output).stream(chunks(), sample_rate=24_000)
         )
-        while not output.chunks:
-            await asyncio.sleep(0)
+        async with asyncio.timeout(2):
+            while not output.chunks:
+                await asyncio.sleep(0)
         was_running = not task.done()
         release.set()
         async with asyncio.timeout(2):

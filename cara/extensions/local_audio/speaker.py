@@ -24,8 +24,7 @@ class LocalSpeaker(Speaker, VolumeControl):
         trailing_silence_seconds: float = _DEFAULT_TRAILING_SILENCE_SECONDS,
         port_audio: PortAudio | None = None,
     ) -> None:
-        if trailing_silence_seconds < 0:
-            raise ValueError("trailing_silence_seconds must not be negative.")
+        _check_trailing_silence(trailing_silence_seconds)
         self._settings = settings
         self._trailing_silence_seconds = trailing_silence_seconds
         self._port_audio = PortAudio() if port_audio is None else port_audio
@@ -140,3 +139,8 @@ def _apply_volume(chunk: bytes, volume: int) -> bytes:
     if sys.byteorder == "big":
         samples.byteswap()
     return samples.tobytes()
+
+
+def _check_trailing_silence(seconds: float) -> None:
+    if seconds < 0:
+        raise ValueError("trailing_silence_seconds must not be negative.")

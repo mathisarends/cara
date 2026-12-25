@@ -194,12 +194,14 @@ class _PausedModel(ScriptedModel):
 async def _wait_until_reviewed(store: ThreadStore, checkpoint: Path):
     (thread,) = await store.idle_threads()
     async with asyncio.timeout(5):
-        while (
-            not checkpoint.exists()
-            or json.loads(checkpoint.read_text()).get(thread.thread_id)
-            != thread.through
-        ):
+        while _reviewed_through(checkpoint, thread.thread_id) != thread.through:
             await asyncio.sleep(0.01)
+
+
+def _reviewed_through(checkpoint: Path, thread_id: str) -> str | None:
+    if not checkpoint.exists():
+        return None
+    return json.loads(checkpoint.read_text()).get(thread_id)
 
 
 def _prompt(request):

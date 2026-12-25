@@ -30,7 +30,7 @@ class TaskDirectories:
 
 
 async def _open_worktree(repository: Path, directory: Path, branch: str) -> None:
-    if directory.exists():
+    if await asyncio.to_thread(directory.exists):
         return
     directory.parent.mkdir(parents=True, exist_ok=True)
     reference = f"refs/heads/{branch}"

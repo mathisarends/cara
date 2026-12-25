@@ -21,12 +21,9 @@ class LocalMicrophone(AudioInput):
         frames_per_chunk: int = 1_280,
         port_audio: PortAudio | None = None,
     ) -> None:
-        if sample_rate <= 0:
-            raise ValueError("sample_rate must be positive")
-        if channels <= 0:
-            raise ValueError("channels must be positive")
-        if frames_per_chunk <= 0:
-            raise ValueError("frames_per_chunk must be positive")
+        _require_positive("sample_rate", sample_rate)
+        _require_positive("channels", channels)
+        _require_positive("frames_per_chunk", frames_per_chunk)
         self._sample_rate = sample_rate
         self._device_index = device_index
         self._channels = channels
@@ -107,3 +104,8 @@ class LocalMicrophone(AudioInput):
         if stream is not None:
             stream.close()
         self._stream = self._open()
+
+
+def _require_positive(name: str, value: int) -> None:
+    if value <= 0:
+        raise ValueError(f"{name} must be positive")

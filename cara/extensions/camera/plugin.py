@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 from typing import Annotated, Self
 
@@ -36,7 +38,7 @@ class CameraRecording(Plugin):
         recorder = Recorder(webcam, settings.max_recording_seconds)
         return cls(webcam, recorder)
 
-    def tools(self) -> "Camera":
+    def tools(self) -> Camera:
         return Camera(self._webcam, self._recorder)
 
     async def setup(self, scope: PluginScope) -> None:
@@ -98,7 +100,8 @@ class Camera(Plugin):
         return f"Recording. It stops by itself after {limit:.0f} s."
 
     @tool(
-        description="Stop the recording and look at the moments in which the view changed."
+        description="Stop the recording and look at the moments in which the "
+        "view changed."
     )
     async def stop_recording(self) -> ToolResult:
         try:
@@ -133,6 +136,7 @@ class Camera(Plugin):
         left: Fraction,
         top: Fraction,
         width: Extent,
+        *,
         height: Extent,
         moment: Annotated[int, Field(ge=1)] | None = None,
     ) -> ToolResult:

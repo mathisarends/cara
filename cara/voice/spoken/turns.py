@@ -1,17 +1,10 @@
 import asyncio
-import contextlib
 import logging
-from collections.abc import (
-    AsyncGenerator,
-    AsyncIterator,
-    Awaitable,
-    Callable,
-    Coroutine,
-)
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import AbstractContextManager, aclosing
-from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from typing import override
 from uuid import uuid4
 
 from harnessed.events import (
@@ -21,33 +14,19 @@ from harnessed.events import (
 )
 from harnessed.events.stream import StreamItem
 from harnessed.models import InputOrigin, UserMessage
-from harnessed.tracing import Span, traced
+from harnessed.tracing import Span
 
-from cara.agent import LiveThread, StreamedText, ThreadState
+from cara.agent import LiveThread, StreamedText
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
-from cara.speech import (
-    FinalTranscript,
-    LikelyTranscript,
-    SpeakerMatch,
-    SpeakerRecognizer,
-    SpeechDetected,
-    SpeechRecognition,
-    SpeechResumed,
-    SpeechSynthesis,
-)
+from cara.speech import SpeechSynthesis
 from cara.voice.acknowledgement import (
     Acknowledge,
     AcknowledgementOutcome,
     acknowledged_phrases,
 )
 from cara.voice.activation import ActivationKind
-from cara.voice.fast_path import (
-    CommandCatalog,
-    CommandRecognition,
-    CommandSource,
-    VoiceCommand,
-)
+from cara.voice.fast_path import VoiceCommand
 from cara.voice.hooks import SpokenReply, interruption_notice
 from cara.voice.recording import (
     RecordedConversation,
@@ -71,69 +50,41 @@ from .models import TurnRef
 from .output import SpokenOutput, elapsed_ms
 from .phrases import speakable_phrases
 from .port import VoiceBackend
+from .recognition import PreparedRecognition, TurnMicrophone, TurnRecognition
+from .reply import EarlyReply, HeardRequest, Reply, ReplyPreparation
 from .timeline import SpeechTimeline
 from .turn_recording import TurnRecording
+from .user_turn import UserTurn
 
 logger = logging.getLogger(__name__)
 
 _COMMAND_TIMEOUT_SECONDS = 4
-_SPEAKER_SAMPLE_SECONDS = 12
-_SPEAKER_SAMPLE_BYTES = _SPEAKER_SAMPLE_SECONDS * 16_000 * 2
 
 type NoticeInterruption = Callable[[SpokenReply], Awaitable[UserMessage | None]]
-
-
-@dataclass(frozen=True, slots=True)
-class _RequestOrigin:
-    room_id: str | None
-    speaker: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class _Reply:
-    transcript: str
-    speaker: SpeakerMatch | None
-    request_origin: _RequestOrigin
-    steering: bool
-    acknowledgement: asyncio.Task[str | None] | None
-    answer: AsyncGenerator[StreamItem[None]] | None
-    command: VoiceCommand | None = None
 
 
 class SpokenTurns(VoiceBackend):
     def __init__(
         self,
-        input_format: AudioFormat,
-        transcriber: SpeechRecognition,
+        recognition: TurnRecognition,
         synthesizer: SpeechSynthesis,
         live_thread: LiveThread,
-        speech_start_timeout_seconds: float,
         *,
-        speaker_recognizer: SpeakerRecognizer | None = None,
         acknowledge: Acknowledge | None = None,
         early_response: EarlyResponse = EarlyResponse.OFF,
-        commands_for: CommandSource | None = None,
-        command_recognition: CommandRecognition | None = None,
         recorder: VoiceRecorder | None = None,
         notice_interruption: NoticeInterruption = interruption_notice,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
-        if speaker_recognizer is not None and input_format != AudioFormat():
-            raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
-        self._speaker_recognizer = speaker_recognizer
-        self._acknowledge = acknowledge
+        self._recognition = recognition
+        self._synthesizer = synthesizer
+        self._live_thread = live_thread
+        self._reply_preparation = ReplyPreparation(live_thread, acknowledge)
         self._early_response = early_response
-        self._commands_for = commands_for
-        self._command_recognition = command_recognition
         self._recorder = recorder
         self._notice_interruption = notice_interruption
         self._on_speech = on_speech
         self._conversation: RecordedConversation | None = None
-        self._input_format = input_format
-        self._transcriber = transcriber
-        self._synthesizer = synthesizer
-        self._live_thread = live_thread
-        self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._events: asyncio.Queue[models.BackendEvent] = asyncio.Queue()
         self._audio: asyncio.Queue[models.BackendAudio] = asyncio.Queue(maxsize=4)
         self._output = SpokenOutput(
@@ -141,19 +92,17 @@ class SpokenTurns(VoiceBackend):
         )
         self._turn: TurnRef | None = None
         self._timeline: SpeechTimeline | None = None
-        self._input: asyncio.Queue[bytes] | None = None
-        self._input_ended = False
+        self._microphone: TurnMicrophone | None = None
         self._turn_task: asyncio.Task[None] | None = None
         self._in_conversation = False
         self._room_id: str | None = None
-        self._last_request_origin: _RequestOrigin | None = None
         self._follow_up = True
         self._previous_reply: str | None = None
         self._closed = False
 
     @property
     def input_format(self) -> AudioFormat:
-        return self._input_format
+        return self._recognition.input_format
 
     @property
     def output_format(self) -> AudioFormat:
@@ -191,11 +140,11 @@ class SpokenTurns(VoiceBackend):
         self._enter_turn()
         self._synthesizer.warm_up()
         self._room_id = room_id
-        self._last_request_origin = None
+        self._reply_preparation.forget()
         self._follow_up = follow_up
         turn = TurnRef(uuid4())
         self._turn = turn
-        self._input = None
+        self._microphone = None
         timeline = None if verbatim else self._start_timeline()
         origin = VoiceOrigin(room_id) if room_id is not None else None
         token = VOICE_ORIGIN.set(origin)
@@ -206,15 +155,13 @@ class SpokenTurns(VoiceBackend):
         return models.StartedTurn(turn=turn)
 
     async def send_input(self, turn: TurnRef, frame: AudioFrame) -> None:
-        microphone = self._input
-        if self._turn == turn and microphone is not None:
-            with contextlib.suppress(asyncio.QueueShutDown):
-                await microphone.put(frame.pcm)
+        if self._turn == turn and self._microphone is not None:
+            await self._microphone.add(frame.pcm)
 
+    @override
     async def end_input(self, turn: TurnRef, next_sequence: int) -> None:
-        if self._turn == turn and self._input is not None:
-            self._input_ended = True
-            self._input.shutdown()
+        if self._turn == turn and self._microphone is not None:
+            self._microphone.end()
 
     def _enter_turn(self) -> None:
         if self._turn is not None:
@@ -230,17 +177,16 @@ class SpokenTurns(VoiceBackend):
     def _listen(self, *, barge_in: bool = False) -> TurnRef:
         self._synthesizer.warm_up()
         turn = TurnRef(uuid4())
-        microphone: asyncio.Queue[bytes] = asyncio.Queue(maxsize=16)
+        microphone = self._recognition.open_microphone()
         self._turn = turn
-        self._input = microphone
-        self._input_ended = False
+        self._microphone = microphone
         timeline = self._start_timeline()
         self._turn_task = asyncio.create_task(
             self._run_turn(
                 turn,
                 microphone,
                 timeline,
-                barge_in,
+                barge_in=barge_in,
                 previous_reply=self._previous_reply,
             )
         )
@@ -254,257 +200,158 @@ class SpokenTurns(VoiceBackend):
     async def _run_turn(
         self,
         turn: TurnRef,
-        microphone: asyncio.Queue[bytes],
+        microphone: TurnMicrophone,
         timeline: SpeechTimeline,
-        barge_in: bool,
         *,
+        barge_in: bool,
         previous_reply: str | None,
     ) -> None:
         with self._voice_turn_span(turn, RecordingRole.USER) as turn_span:
-            await self._run_traced_turn(
+            recording = self._start_recording(
                 turn,
-                microphone,
-                timeline,
-                barge_in,
-                turn_span,
-                previous_reply=previous_reply,
+                RecordingRole.USER,
+                self._recognition.input_format,
+                turn_span=turn_span,
             )
-
-    async def _run_traced_turn(
-        self,
-        turn: TurnRef,
-        microphone: asyncio.Queue[bytes],
-        timeline: SpeechTimeline,
-        barge_in: bool,
-        turn_span: Span,
-        *,
-        previous_reply: str | None,
-    ) -> None:
-        reply = None
-        sample = bytearray() if self._speaker_recognizer is not None else None
-        recording = self._start_recording(
-            turn, RecordingRole.USER, self._input_format, turn_span
-        )
-        transcript: str | None = None
-        early_reply = None
-        commands = CommandCatalog()
-        if self._early_response is not EarlyResponse.OFF:
-            speculate = self._early_response is EarlyResponse.SPECULATE
-
-            async def prepare_early(transcript: str) -> _Reply:
-                return await self._prepare(
-                    turn, transcript, sample, barge_in, commands, speculate=speculate
-                )
-
-            early_reply = _EarlyReply(prepare_early, self._discard)
-        try:
-            transcriber = self._transcriber
-            if not barge_in and self._commands_for is not None:
-                try:
-                    commands = await self._commands_for(self._room_id)
-                    if self._command_recognition is not None and commands.phrases:
-                        transcriber = self._command_recognition(commands, transcriber)
-                except Exception:
-                    logger.exception("Could not prepare voice commands")
-                    commands = CommandCatalog()
-            transcript = await self._transcribe(
-                turn,
-                microphone,
-                sample,
-                recording,
-                early_reply,
-                transcriber=transcriber,
-                keyterms=commands.keyterms,
-                previous_reply=previous_reply,
+            user_turn = UserTurn(
+                turn, microphone, timeline, span=turn_span, recording=recording
             )
-            if recording is not None:
-                recording.add_text(transcript)
-            if not transcript.strip():
-                self._events.put_nowait(models.TurnDiscarded(turn))
-                await self._end_conversation("inactivity")
-                return
-            started = asyncio.get_running_loop().time()
-            if early_reply is not None:
-                reply = await early_reply.take(transcript)
-                logger.info(
-                    "Reply %s prepared before the end of the turn",
-                    "was" if reply is not None else "was not",
-                )
-            if reply is None:
-                reply = await self._prepare(
-                    turn, transcript, sample, barge_in, commands, speculate=False
-                )
-            self._events.put_nowait(models.TranscriptCompleted(turn, reply.speaker))
-            speaker_name = reply.speaker.name if reply.speaker is not None else None
-            record_heard(turn_span, transcript, speaker_name)
-            if speaker_name is not None:
-                logger.info('Heard from %s: "%s"', speaker_name, transcript)
-            else:
-                logger.info('Heard: "%s"', transcript)
-            self._last_request_origin = reply.request_origin
-            origin = self._voice_origin(reply.request_origin)
-            if self._on_speech is not None and origin is not None:
-                self._on_speech(origin)
-            if reply.command is not None:
-                await self._execute_command(
-                    turn, reply, reply.command, started, turn_span
-                )
-                return
-            answer = reply.answer
-            if answer is None:
-                answer = await self._begin_answer(reply)
-            else:
-                self._live_thread.confirm()
-            self._note_thread(turn_span)
-            token = VOICE_ORIGIN.set(origin)
             try:
-                await self._answer(
-                    turn,
-                    answer,
-                    started,
-                    turn_span,
-                    timeline,
-                    acknowledgement=reply.acknowledgement,
+                await self._take_turn(
+                    user_turn, barge_in=barge_in, previous_reply=previous_reply
                 )
+            except Exception as error:
+                logger.exception("Voice turn %s failed", turn.id)
+                await self._fail(turn, error)
             finally:
-                VOICE_ORIGIN.reset(token)
-        except Exception as error:
-            logger.exception("Voice turn %s failed", turn.id)
-            await self._fail(turn, error)
-        finally:
-            microphone.shutdown(immediate=True)
-            if recording is not None:
-                speaker = None
-                if reply is not None and reply.speaker is not None:
-                    speaker = reply.speaker.name
-                recording.finish(interrupted=transcript is None, speaker=speaker)
-            if early_reply is not None:
-                await early_reply.withdraw()
-            if reply is not None and reply.acknowledgement is not None:
-                reply.acknowledgement.cancel()
-                await asyncio.gather(reply.acknowledgement, return_exceptions=True)
+                await user_turn.release()
 
-    async def _prepare(
+    async def _take_turn(
+        self, user_turn: UserTurn, *, barge_in: bool, previous_reply: str | None
+    ) -> None:
+        prepared = await self._recognition.prepare(
+            self._room_id, with_commands=not barge_in
+        )
+        prepare_reply = partial(
+            self._prepare_reply, user_turn, prepared, barge_in=barge_in
+        )
+        speculate = self._early_response is EarlyResponse.SPECULATE
+        early_reply = EarlyReply(
+            partial(prepare_reply, speculate=speculate),
+            self._reply_preparation.discard,
+            enabled=self._early_response is not EarlyResponse.OFF,
+        )
+        user_turn.expect(early_reply)
+        speech_started = models.InputSpeechStarted(user_turn.ref)
+        transcript = await self._recognition.transcribe(
+            user_turn.microphone,
+            prepared,
+            early_reply,
+            recording=user_turn.recording,
+            previous_reply=previous_reply,
+            on_speech_started=partial(self._events.put_nowait, speech_started),
+        )
+        user_turn.hear(transcript)
+        if not transcript.strip():
+            self._events.put_nowait(models.TurnDiscarded(user_turn.ref))
+            await self._end_conversation("inactivity")
+            return
+        started = asyncio.get_running_loop().time()
+        reply = await early_reply.take(transcript)
+        if reply is None:
+            reply = await prepare_reply(transcript, speculate=False)
+        user_turn.answer_with(reply)
+        self._note_request(user_turn, reply.request)
+        if reply.command is None:
+            await self._answer_user(user_turn, reply, started)
+        else:
+            await self._execute_command(
+                user_turn, reply, reply.command, started=started
+            )
+
+    async def _prepare_reply(
         self,
-        turn: TurnRef,
+        user_turn: UserTurn,
+        prepared: PreparedRecognition,
         transcript: str,
-        sample: bytearray | None,
-        barge_in: bool,
-        commands: CommandCatalog,
         *,
+        barge_in: bool,
         speculate: bool,
-    ) -> _Reply:
-        speaker = await self._identify(turn, sample)
-        name = speaker.name if speaker is not None else None
-        request_origin = _RequestOrigin(self._room_id, name)
-        if command := commands.match(transcript):
-            return _Reply(
-                transcript, speaker, request_origin, False, None, None, command
-            )
-        steering = (
-            barge_in
-            and self._last_request_origin == request_origin
-            and self._live_thread.state is ThreadState.PAUSED
+    ) -> Reply:
+        speaker = await self._recognition.identify(user_turn.ref, user_turn.microphone)
+        request = HeardRequest(transcript, self._room_id, speaker)
+        return await self._reply_preparation.prepare(
+            request, prepared.commands, barge_in=barge_in, speculate=speculate
         )
-        acknowledgement = None
-        if self._acknowledge is not None:
-            acknowledgement = asyncio.create_task(
-                self._acknowledge(transcript, steering=steering)
-            )
-        reply = _Reply(
-            transcript, speaker, request_origin, steering, acknowledgement, None
-        )
-        if not speculate or steering:
-            return reply
+
+    def _note_request(self, user_turn: UserTurn, request: HeardRequest) -> None:
+        completed = models.TranscriptCompleted(user_turn.ref, request.speaker)
+        self._events.put_nowait(completed)
+        record_heard(user_turn.span, request.transcript, request.speaker_name)
+        if request.speaker_name is not None:
+            logger.info('Heard from %s: "%s"', request.speaker_name, request.transcript)
+        else:
+            logger.info('Heard: "%s"', request.transcript)
+        self._reply_preparation.remember(request)
+        if self._on_speech is not None and request.origin is not None:
+            self._on_speech(request.origin)
+
+    async def _answer_user(
+        self, user_turn: UserTurn, reply: Reply, started: float
+    ) -> None:
+        answer = reply.answer
+        if answer is None:
+            answer = await self._reply_preparation.begin_answer(reply)
+        else:
+            self._live_thread.confirm()
+        self._note_thread(user_turn.span)
+        token = VOICE_ORIGIN.set(reply.request.origin)
         try:
-            answer = await self._begin_answer(reply, tentative=True)
-        except BaseException:
-            if acknowledgement is not None:
-                acknowledgement.cancel()
-            if self._live_thread.state is ThreadState.RUNNING:
-                await self._live_thread.withdraw()
-            raise
-        return _Reply(
-            transcript, speaker, request_origin, steering, acknowledgement, answer
-        )
+            await self._answer(
+                user_turn.ref,
+                answer,
+                started,
+                turn_span=user_turn.span,
+                timeline=user_turn.timeline,
+                acknowledgement=reply.acknowledgement,
+            )
+        finally:
+            VOICE_ORIGIN.reset(token)
 
     async def _execute_command(
         self,
-        turn: TurnRef,
-        reply: _Reply,
+        user_turn: UserTurn,
+        reply: Reply,
         command: VoiceCommand,
-        started: float,
-        turn_span: Span,
-    ) -> None:
-        token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
-        try:
-            await self._live_thread.stop()
-            turn_span.set_attribute(VOICE_COMMAND, command.summary)
-            try:
-                async with asyncio.timeout(_COMMAND_TIMEOUT_SECONDS):
-                    await command.execute()
-            except Exception:
-                logger.exception("Voice command failed: %s", command.summary)
-                summary = f"Could not confirm execution of {command.summary}."
-                failed = True
-            else:
-                summary = f"Completed {command.summary}."
-                failed = False
-            turn_span.set_attribute(VOICE_COMMAND_FAILED, failed)
-            turn_span.set_attribute(VOICE_COMMAND_MS, round(elapsed_ms(started)))
-            await self._live_thread.record_command(reply.transcript, summary)
-            self._note_thread(turn_span)
-            if failed:
-                message = "Ich konnte die Aktion nicht bestätigen."
-                async with aclosing(_announcement_text(message)) as phrases:
-                    await self._output.speak(turn, phrases, started, turn_span)
-            else:
-                end = models.BackendAudioEnd(turn)
-                await self._audio.put(end)
-        finally:
-            VOICE_ORIGIN.reset(token)
-
-    @traced
-    async def _identify(
-        self, turn: TurnRef, sample: bytearray | None
-    ) -> SpeakerMatch | None:
-        if self._speaker_recognizer is None or sample is None:
-            return None
-        try:
-            return await asyncio.to_thread(
-                self._speaker_recognizer.identify, bytes(sample)
-            )
-        except Exception:
-            logger.exception("Could not identify the speaker for turn %s", turn.id)
-            return SpeakerMatch()
-
-    async def _begin_answer(
-        self,
-        reply: _Reply,
         *,
-        tentative: bool = False,
-    ) -> AsyncGenerator[StreamItem[None]]:
-        token = VOICE_ORIGIN.set(self._voice_origin(reply.request_origin))
+        started: float,
+    ) -> None:
+        token = VOICE_ORIGIN.set(reply.request.origin)
         try:
-            if reply.steering:
-                return await self._live_thread.resume(reply.transcript)
             await self._live_thread.stop()
-            return await self._live_thread.start(reply.transcript, tentative=tentative)
+            user_turn.span.set_attribute(VOICE_COMMAND, command.summary)
+            succeeded = await _succeeds(command)
+            command_ms = round(elapsed_ms(started))
+            user_turn.span.set_attribute(VOICE_COMMAND_FAILED, not succeeded)
+            user_turn.span.set_attribute(VOICE_COMMAND_MS, command_ms)
+            summary = (
+                f"Completed {command.summary}."
+                if succeeded
+                else f"Could not confirm execution of {command.summary}."
+            )
+            await self._live_thread.record_command(reply.request.transcript, summary)
+            self._note_thread(user_turn.span)
+            if succeeded:
+                end = models.BackendAudioEnd(user_turn.ref)
+                await self._audio.put(end)
+                return
+            message = "Ich konnte die Aktion nicht bestätigen."
+            async with aclosing(_announcement_text(message)) as phrases:
+                await self._output.speak(
+                    user_turn.ref, phrases, started, turn_span=user_turn.span
+                )
         finally:
             VOICE_ORIGIN.reset(token)
-
-    async def _discard(self, reply: _Reply) -> None:
-        if reply.acknowledgement is not None:
-            reply.acknowledgement.cancel()
-            await asyncio.gather(reply.acknowledgement, return_exceptions=True)
-        if reply.answer is not None:
-            await reply.answer.aclose()
-            await self._live_thread.withdraw()
-
-    def _voice_origin(self, request_origin: _RequestOrigin) -> VoiceOrigin | None:
-        if request_origin.room_id is None:
-            return None
-        return VoiceOrigin(request_origin.room_id, request_origin.speaker)
 
     async def _respond(
         self, turn: TurnRef, prompt: str, timeline: SpeechTimeline | None
@@ -514,7 +361,9 @@ class SpokenTurns(VoiceBackend):
                 started = asyncio.get_running_loop().time()
                 if timeline is None:
                     async with aclosing(_announcement_text(prompt)) as phrases:
-                        await self._output.speak(turn, phrases, started, turn_span)
+                        await self._output.speak(
+                            turn, phrases, started, turn_span=turn_span
+                        )
                 else:
                     await self._live_thread.stop()
                     answer = await self._live_thread.start(
@@ -522,7 +371,7 @@ class SpokenTurns(VoiceBackend):
                     )
                     self._note_thread(turn_span)
                     await self._answer(
-                        turn, answer, started, turn_span, timeline=timeline
+                        turn, answer, started, turn_span=turn_span, timeline=timeline
                     )
             except Exception as error:
                 logger.exception("Voice turn %s failed", turn.id)
@@ -550,58 +399,14 @@ class SpokenTurns(VoiceBackend):
         self._events.put_nowait(models.TurnFailed(turn, str(error)))
         await self._end_conversation("error")
 
-    @traced
-    async def _transcribe(
-        self,
-        turn: TurnRef,
-        microphone: asyncio.Queue[bytes],
-        sample: bytearray | None,
-        recording: TurnRecording | None,
-        early_reply: "_EarlyReply | None",
-        *,
-        transcriber: SpeechRecognition,
-        keyterms: tuple[str, ...],
-        previous_reply: str | None,
-    ) -> str:
-        audio = _microphone_frames(microphone, sample, recording)
-        stream = transcriber.recognize(
-            audio, previous_reply=previous_reply, keyterms=keyterms
-        )
-        heard_speech = False
-        deadline = asyncio.timeout(self._speech_start_timeout_seconds)
-        async with aclosing(audio), aclosing(stream):
-            try:
-                async with deadline:
-                    async for event in stream:
-                        match event:
-                            case FinalTranscript(text=text):
-                                return text
-                            case LikelyTranscript(text=text) if early_reply is not None:
-                                await early_reply.begin(text)
-                            case SpeechResumed() if early_reply is not None:
-                                await early_reply.withdraw()
-                            case SpeechDetected() if not heard_speech:
-                                heard_speech = True
-                                deadline.reschedule(None)
-                                self._events.put_nowait(models.InputSpeechStarted(turn))
-            except TimeoutError:
-                if not deadline.expired():
-                    raise
-                return ""
-        if not self._input_ended or heard_speech:
-            raise ConnectionError(
-                "Speech recognition closed before the final transcript"
-            )
-        return ""
-
     async def _answer(
         self,
         turn: TurnRef,
         answer: AsyncGenerator[StreamItem[None]],
         started: float,
+        *,
         turn_span: Span,
         timeline: SpeechTimeline,
-        *,
         acknowledgement: asyncio.Task[str | None] | None = None,
     ) -> None:
         async with aclosing(answer) as stream:
@@ -611,24 +416,29 @@ class SpokenTurns(VoiceBackend):
             async with aclosing(deltas), aclosing(phrases), aclosing(spoken):
                 if acknowledgement is None:
                     await self._output.speak(
-                        turn, spoken, started, turn_span, timeline=timeline
+                        turn, spoken, started, turn_span=turn_span, timeline=timeline
                     )
                 else:
-                    settled = partial(self._acknowledgement_settled, turn_span, started)
+                    settled = partial(
+                        self._acknowledgement_settled,
+                        turn_span=turn_span,
+                        started=started,
+                    )
                     led_phrases = acknowledged_phrases(spoken, acknowledgement, settled)
                     async with led_phrases as led:
                         await self._output.speak(
-                            turn, led, started, turn_span, timeline=timeline
+                            turn, led, started, turn_span=turn_span, timeline=timeline
                         )
 
     def _acknowledgement_settled(
         self,
-        turn_span: Span,
-        started: float,
         outcome: AcknowledgementOutcome,
         text: str | None,
+        *,
+        turn_span: Span,
+        started: float,
     ) -> None:
-        record_acknowledgement(turn_span, outcome, text, elapsed_ms(started))
+        record_acknowledgement(turn_span, outcome, text, settled_ms=elapsed_ms(started))
         if outcome is AcknowledgementOutcome.SPOKEN and text:
             self._live_thread.acknowledged(text)
 
@@ -654,6 +464,7 @@ class SpokenTurns(VoiceBackend):
         turn: TurnRef,
         role: RecordingRole,
         audio_format: AudioFormat,
+        *,
         turn_span: Span,
     ) -> TurnRecording | None:
         if self._recorder is None or self._conversation is None:
@@ -698,8 +509,8 @@ class SpokenTurns(VoiceBackend):
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
-        if self._input is not None:
-            self._input.shutdown(immediate=True)
+        if self._microphone is not None:
+            self._microphone.close()
         if interruption is None:
             await self._end_conversation("interrupted")
         elif timeline is not None:
@@ -727,73 +538,19 @@ class SpokenTurns(VoiceBackend):
         self._turn = None
         self._timeline = None
         self._in_conversation = False
-        self._last_request_origin = None
+        self._reply_preparation.forget()
         self._previous_reply = None
         self._events.put_nowait(models.ConversationEnded(reason))
 
 
-class _EarlyReply:
-    def __init__(
-        self,
-        prepare: Callable[[str], Coroutine[None, None, _Reply]],
-        discard: Callable[[_Reply], Awaitable[None]],
-    ) -> None:
-        self._prepare = prepare
-        self._discard = discard
-        self._transcript: str | None = None
-        self._preparation: asyncio.Task[_Reply] | None = None
-
-    async def begin(self, transcript: str) -> None:
-        await self.withdraw()
-        self._transcript = transcript
-        self._preparation = asyncio.create_task(self._prepare(transcript))
-
-    async def take(self, transcript: str) -> _Reply | None:
-        preparation = self._preparation
-        if preparation is None or self._transcript != transcript:
-            await self.withdraw()
-            return None
-        self._preparation = None
-        self._transcript = None
-        return await preparation
-
-    async def withdraw(self) -> None:
-        preparation = self._preparation
-        self._preparation = None
-        self._transcript = None
-        if preparation is None:
-            return
-        preparation.cancel()
-        await asyncio.wait((preparation,))
-        if preparation.cancelled():
-            return
-        error = preparation.exception()
-        if error is not None:
-            logger.error(
-                "Could not prepare the reply before the end of the turn",
-                exc_info=error,
-            )
-            return
-        reply = preparation.result()
-        await self._discard(reply)
-
-
-async def _microphone_frames(
-    microphone: asyncio.Queue[bytes],
-    sample: bytearray | None,
-    recording: TurnRecording | None,
-) -> AsyncGenerator[bytes]:
-    while True:
-        try:
-            frame = await microphone.get()
-        except asyncio.QueueShutDown:
-            return
-        if sample is not None:
-            sample.extend(frame)
-            del sample[:-_SPEAKER_SAMPLE_BYTES]
-        if recording is not None:
-            recording.add_audio(frame)
-        yield frame
+async def _succeeds(command: VoiceCommand) -> bool:
+    try:
+        async with asyncio.timeout(_COMMAND_TIMEOUT_SECONDS):
+            await command.execute()
+    except Exception:
+        logger.exception("Voice command failed: %s", command.summary)
+        return False
+    return True
 
 
 async def _announcement_text(message: str) -> AsyncGenerator[str]:

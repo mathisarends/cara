@@ -56,20 +56,17 @@ class ReferenceAligner(EchoPresence):
         analysis_sample_rate: int = 8_000,
     ) -> None:
         sample_rate = reference.sample_rate
-        if window_seconds <= 0:
-            raise ValueError("window_seconds must be positive")
-        if interval_seconds <= 0:
-            raise ValueError("interval_seconds must be positive")
-        if tracking_seconds < 0:
-            raise ValueError("tracking_seconds must not be negative")
-        if filter_headroom_seconds < 0:
-            raise ValueError("filter_headroom_seconds must not be negative")
-        if not 0 < min_correlation <= 1:
-            raise ValueError("min_correlation must be within (0, 1]")
-        if analysis_sample_rate <= 0 or sample_rate % analysis_sample_rate:
-            raise ValueError(
-                "analysis_sample_rate must divide the reference sample rate"
-            )
+        _check_timing(
+            window_seconds,
+            interval_seconds,
+            tracking_seconds,
+            filter_headroom_seconds=filter_headroom_seconds,
+        )
+        _check_analysis(
+            min_correlation,
+            analysis_sample_rate=analysis_sample_rate,
+            sample_rate=sample_rate,
+        )
 
         self._reference = reference
         self._sample_rate = sample_rate
@@ -117,7 +114,9 @@ class ReferenceAligner(EchoPresence):
         radius = self._tracking_samples
         start = self._next_reference_sample - self._lead_samples - width - radius
         reference = _decode(self._reference.read(start, width + 2 * radius))
-        match = _locate(reference, self._residual_history, self._decimation, start)
+        match = _locate(
+            reference, self._residual_history, self._decimation, first_sample=start
+        )
         return min(self._echo_confidence, match[1]) if match is not None else 0.0
 
     def read(self, near_end: bytes) -> bytes:
@@ -188,20 +187,26 @@ class ReferenceAligner(EchoPresence):
 
         predicted = self._next_reference_sample
         if predicted is None:
-            return self._acquire(reference, first_sample, from_the_start)
+            return self._acquire(reference, first_sample, from_the_start=from_the_start)
         return self._hold_or_move(reference, first_sample, predicted)
 
     def _acquire(
-        self, reference: np.ndarray, first_sample: int, from_the_start: bool
+        self, reference: np.ndarray, first_sample: int, *, from_the_start: bool
     ) -> int | None:
-        match = _locate(reference, self._near_history, self._decimation, first_sample)
+        match = _locate(
+            reference, self._near_history, self._decimation, first_sample=first_sample
+        )
         if match is None:
             return None
         start, correlation = match
         if correlation < self._min_correlation:
             return None
         direct = self._direct_path(
-            reference, first_sample, start, 2 * self._tracking_samples, None
+            reference,
+            first_sample,
+            start,
+            radius=2 * self._tracking_samples,
+            held_start=None,
         )
         if direct is None:
             return None
@@ -223,7 +228,11 @@ class ReferenceAligner(EchoPresence):
             reference, first_sample, held_start
         )
         nearby = self._direct_path(
-            reference, first_sample, held_start, self._tracking_samples, held_start
+            reference,
+            first_sample,
+            held_start,
+            radius=self._tracking_samples,
+            held_start=held_start,
         )
         if nearby is not None and nearby.held:
             self._sightings.clear()
@@ -243,7 +252,9 @@ class ReferenceAligner(EchoPresence):
         if self._echo_confidence >= _TRUSTED_LOCK_CORRELATION:
             return None
 
-        match = _locate(reference, self._near_history, self._decimation, first_sample)
+        match = _locate(
+            reference, self._near_history, self._decimation, first_sample=first_sample
+        )
         if match is None:
             return None
         start, correlation = match
@@ -252,7 +263,11 @@ class ReferenceAligner(EchoPresence):
         ):
             return None
         elsewhere = self._direct_path(
-            reference, first_sample, start, 2 * self._tracking_samples, None
+            reference,
+            first_sample,
+            start,
+            radius=2 * self._tracking_samples,
+            held_start=None,
         )
         if elsewhere is None:
             return None
@@ -325,7 +340,7 @@ class ReferenceAligner(EchoPresence):
             reference[lower - first_sample : upper - first_sample],
             self._near_history,
             self._decimation,
-            lower,
+            first_sample=lower,
         )
         return match[1] if match is not None else 0.0
 
@@ -334,6 +349,7 @@ class ReferenceAligner(EchoPresence):
         reference: np.ndarray,
         first_sample: int,
         center: int,
+        *,
         radius: int,
         held_start: int | None,
     ) -> _DirectPath | None:
@@ -381,10 +397,37 @@ class ReferenceAligner(EchoPresence):
         return _DirectPath(lower + lag, held=held)
 
 
+def _check_analysis(
+    min_correlation: float, *, analysis_sample_rate: int, sample_rate: int
+) -> None:
+    if not 0 < min_correlation <= 1:
+        raise ValueError("min_correlation must be within (0, 1]")
+    if analysis_sample_rate <= 0 or sample_rate % analysis_sample_rate:
+        raise ValueError("analysis_sample_rate must divide the reference sample rate")
+
+
+def _check_timing(
+    window_seconds: float,
+    interval_seconds: float,
+    tracking_seconds: float,
+    *,
+    filter_headroom_seconds: float,
+) -> None:
+    if window_seconds <= 0:
+        raise ValueError("window_seconds must be positive")
+    if interval_seconds <= 0:
+        raise ValueError("interval_seconds must be positive")
+    if tracking_seconds < 0:
+        raise ValueError("tracking_seconds must not be negative")
+    if filter_headroom_seconds < 0:
+        raise ValueError("filter_headroom_seconds must not be negative")
+
+
 def _locate(
     reference: np.ndarray,
     near: np.ndarray,
     decimation: int,
+    *,
     first_sample: int,
 ) -> tuple[int, float] | None:
     if reference.size < near.size:

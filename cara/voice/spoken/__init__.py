@@ -22,6 +22,7 @@ from .models import (
     TurnStarted,
 )
 from .port import VoiceBackend
+from .recognition import TurnRecognition
 from .turns import SpokenTurns
 
 __all__ = [
@@ -46,6 +47,7 @@ __all__ = [
     "TurnCompleted",
     "TurnDiscarded",
     "TurnFailed",
+    "TurnRecognition",
     "TurnRef",
     "TurnStarted",
     "VoiceBackend",

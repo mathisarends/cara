@@ -14,6 +14,7 @@ def command_plugins(
     root: Path,
     settings: CaraSettings,
     audio_output: SwitchableOutput,
+    *,
     beat_sync: HueBeatSync | None,
 ) -> Iterator[Plugin]:
     fast_path = settings.fast_path

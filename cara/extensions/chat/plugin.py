@@ -26,7 +26,7 @@ class TextChat(Plugin):
         self._wait = wait
 
     @hook(AgentStarted)
-    async def _converse(self, event: AgentStarted) -> None:
+    async def _converse(self, _event: AgentStarted) -> None:
         conversation = ChatConversation(
             self._live_thread,
             self._terminal,

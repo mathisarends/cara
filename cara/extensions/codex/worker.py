@@ -373,10 +373,8 @@ def _action(item: ThreadItem) -> str | None:
         case FileChange(changes=changes):
             names = ", ".join(Path(change.path).name for change in changes)
             return _shorten(f"edit {names}")
-        case WebSearch(query=str(query)):
-            return _shorten(f"web search {query}")
-        case WebSearch():
-            return "web search"
+        case WebSearch(query=query):
+            return "web search" if query is None else _shorten(f"web search {query}")
         case McpToolCall(server=server, tool=tool):
             return f"{server}.{tool}"
         case DynamicToolCall(tool=tool):

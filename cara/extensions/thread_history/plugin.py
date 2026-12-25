@@ -63,7 +63,8 @@ class ThreadHistory(Plugin):
         return await self._thread_store.search(query, limit=limit)
 
     @tool(
-        description="List threads, most recently active first, with their opening message.",
+        description="List threads, most recently active first, with their "
+        "opening message.",
         readonly=True,
         parallel=True,
     )

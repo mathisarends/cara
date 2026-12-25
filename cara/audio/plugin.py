@@ -25,7 +25,8 @@ _INSTRUCTIONS = (
     "switch_audio_output when the user asks you to speak through another one. "
     "The switch applies to the next audio you start playing. Configured rooms "
     "route each new spoken turn to its microphone's speech output. Without rooms "
-    "a switch lasts until restart. Use get_output_volume and set_output_volume when the user "
+    "a switch lasts until restart. Use get_output_volume and "
+    "set_output_volume when the user "
     "asks you to be louder or quieter or to change an output's volume."
 )
 
@@ -102,7 +103,8 @@ class OutputSwitching(Plugin):
         return _INSTRUCTIONS
 
     @tool(
-        description="List the audio outputs you can speak through and mark the current one.",
+        description="List the audio outputs you can speak through and mark the "
+        "current one.",
         readonly=True,
     )
     async def list_audio_outputs(self) -> list[AudioOutputChoice]:
@@ -125,7 +127,8 @@ class OutputSwitching(Plugin):
         return self._choice(option)
 
     @tool(
-        description="Read the volume of the output called name, by default the current one.",
+        description="Read the volume of the output called name, by default the "
+        "current one.",
         readonly=True,
     )
     async def get_output_volume(self, name: str | None = None) -> OutputVolume:

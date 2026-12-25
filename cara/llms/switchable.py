@@ -25,6 +25,9 @@ from .reasoning import REASONING_EFFORT_SETTING, ReasoningEffort
 from .service_tier import SERVICE_TIER_SETTING, ServiceTier, takes_service_tier
 from .settings import LlmOption
 
+_CODEX_PROVIDER = "openai-codex"
+_OPENAI_PROVIDER = "openai"
+
 
 def _create_model(option: LlmOption) -> Model:
     provider, _, model_name = option.model.partition(":")
@@ -42,8 +45,6 @@ def _create_model(option: LlmOption) -> Model:
     return PydanticAIModel(codex_model, context_window=option.max_context_window)
 
 
-_CODEX_PROVIDER = "openai-codex"
-_OPENAI_PROVIDER = "openai"
 _OVER_WEBSOCKET = GenerationSettings(provider_options={"openai_transport": "websocket"})
 
 

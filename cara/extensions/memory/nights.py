@@ -5,6 +5,7 @@ def next_dream_at(
     dreams_at: time,
     dreamed_until: datetime | None,
     last_attempt: datetime | None,
+    *,
     now: datetime,
 ) -> datetime:
     previous = max(

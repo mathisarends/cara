@@ -57,7 +57,7 @@ def test_diverging_filter_is_reduced_before_adaptation() -> None:
         history,
         residual_spectrum,
         np.ones(4),
-        np.full(4, 3.0),
+        residual=np.full(4, 3.0),
     )
 
-    np.testing.assert_array_equal(canceller._weights, np.ones_like(canceller._weights))
+    assert canceller._weights.tolist() == np.ones_like(canceller._weights).tolist()

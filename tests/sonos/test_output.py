@@ -14,8 +14,7 @@ from sonosify import (
 )
 
 from cara.extensions.echo_cancellation import PlaybackReference, ReferenceTapOutput
-from cara.extensions.sonos import SonosSettings, SonosSpeaker
-from cara.extensions.sonos import speaker as sonos_speaker
+from cara.extensions.sonos import SonosSettings, SonosSpeaker, speaker as sonos_speaker
 
 _SAMPLE_RATE = 16_000
 _QUARTER_SECOND_BYTES = _SAMPLE_RATE * 2 // 4

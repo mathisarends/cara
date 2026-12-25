@@ -46,15 +46,22 @@ class Presence(Plugin):
         asyncio.run(self._watch(host, stop), loop_factory=asyncio.SelectorEventLoop)
 
     async def _watch(self, host: asyncio.AbstractEventLoop, stop: Future[None]) -> None:
-        from .zigbee import ZigbeeSensors, connect_sensors
+        from .zigbee import (  # noqa: PLC0415 -- needs the presence extra
+            ZigbeeSensors,
+            connect_sensors,
+        )
+
+        def sensor_changed(sensor: Sensor, *, active: bool | None) -> None:
+            update = partial(
+                self._presence_tracker.sensor_changed, sensor, active=active
+            )
+            host.call_soon_threadsafe(update)
 
         zigbee = connect_sensors(self._settings)
         sensors = ZigbeeSensors(
             zigbee,
             self._sensors,
-            changed=partial(
-                host.call_soon_threadsafe, self._presence_tracker.sensor_changed
-            ),
+            changed=sensor_changed,
             disconnected=partial(
                 host.call_soon_threadsafe, self._presence_tracker.disconnected
             ),

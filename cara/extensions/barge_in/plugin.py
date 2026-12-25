@@ -1,3 +1,5 @@
+from typing import override
+
 from harnessed import Plugin, PluginScope, hook, needs
 
 from cara.audio import MICROPHONE_BUFFERS
@@ -14,6 +16,7 @@ from .speech import SpeechBargeIn
 class InterruptOnSpeech(Plugin):
     _microphones = needs(MICROPHONE_BUFFERS)
 
+    @override
     async def setup(self, scope: PluginScope) -> None:
         self._detectors = [
             SpeechBargeIn(frames, microphone=name)

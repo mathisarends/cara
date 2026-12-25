@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import contextlib
 import logging
@@ -92,7 +94,7 @@ class NodeClient:
             await microphone.stop()
 
     async def _receive(
-        self, connection: ClientConnection, playback: "_SpeakerPlayback"
+        self, connection: ClientConnection, playback: _SpeakerPlayback
     ) -> None:
         async for data in connection:
             if isinstance(data, bytes):

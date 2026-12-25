@@ -25,7 +25,10 @@ from acp.schema import (
 
 class _TerminalClient:
     async def session_update(
-        self, session_id: str, update: object, **kwargs: object
+        self,
+        session_id: str,  # noqa: ARG002 -- named by the ACP client protocol
+        update: object,
+        **_kwargs: object,
     ) -> None:
         if isinstance(update, AgentMessageChunk) and isinstance(
             update.content, TextContentBlock
@@ -34,10 +37,10 @@ class _TerminalClient:
 
     async def request_permission(
         self,
-        session_id: str,
+        session_id: str,  # noqa: ARG002 -- named by the ACP client protocol
         tool_call: ToolCallUpdate,
         options: list[PermissionOption],
-        **kwargs: object,
+        **_kwargs: object,
     ) -> RequestPermissionResponse:
         title = tool_call.title or tool_call.tool_call_id
         print(f"\n[Permission denied for {title}]", file=sys.stderr)
@@ -83,7 +86,8 @@ async def _send_prompt(agent_connection: Agent, session_id: str, message: str) -
 
 def _chat(agent_command: list[str], session_cwd: str) -> None:
     terminal_client = _TerminalClient()
-    # The SDK routes missing callbacks itself. This client advertises no optional capabilities.
+    # The SDK routes missing callbacks itself. This client advertises no optional
+    # capabilities.
     agent_process = spawn_agent_process(
         cast(Client, terminal_client),
         *agent_command,
@@ -146,13 +150,15 @@ def _main() -> int:
         return 130
     except FileNotFoundError:
         print(
-            f"Could not start {agent_command[0]!r}. Check the command or pass its full path after --.",
+            f"Could not start {agent_command[0]!r}. Check the command or "
+            f"pass its full path after --.",
             file=sys.stderr,
         )
         return 1
     except TimeoutError:
         print(
-            "ACP initialization timed out. Check that the command starts a stdio ACP server.",
+            "ACP initialization timed out. Check that the command starts "
+            "a stdio ACP server.",
             file=sys.stderr,
         )
         return 1

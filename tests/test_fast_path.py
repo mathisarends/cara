@@ -300,7 +300,9 @@ def test_sonos_stop_only_releases_music_lights_started_here(tmp_path, monkeypatc
         speaker_settings = SonosSettings(name="local", ip_address="192.0.2.2")
         music = SonosSpeaker(speaker_settings, sonos_client)
         outputs = SwitchableOutput([music], "local")
-        commands = list(command_plugins(tmp_path, settings, outputs, beat_sync))
+        commands = list(
+            command_plugins(tmp_path, settings, outputs, beat_sync=beat_sync)
+        )
         tools = BeatSyncTools(beat_sync)
         async with asyncio.timeout(5), Scope() as scope, outputs:
             await scope.install(commands, strict=True)

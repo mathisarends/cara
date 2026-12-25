@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 import numpy as np
 
-from cara.audio import AudioFrame, AudioFrameSource
+from cara.audio import AudioFormat, AudioFrame, AudioFrameSource
 from cara.speech import SileroVoiceActivityDetector, VoiceActivityDetector
 from cara.voice import BargeInSignal
 
@@ -23,22 +23,15 @@ class SpeechBargeIn:
         min_speech_seconds: float = 0.35,
         max_echo_confidence: float = 0.5,
     ) -> None:
-        if min_level_dbfs > 0.0:
-            raise ValueError("min_level_dbfs must not exceed full scale")
-        if not 0.0 < min_speech_probability <= 1.0:
-            raise ValueError("min_speech_probability must be within (0, 1]")
-        if min_speech_seconds <= 0:
-            raise ValueError("min_speech_seconds must be positive")
-        if not 0.0 < max_echo_confidence <= 1.0:
-            raise ValueError("max_echo_confidence must be within (0, 1]")
+        _check_thresholds(
+            min_level_dbfs,
+            min_speech_probability,
+            min_speech_seconds,
+            max_echo_confidence=max_echo_confidence,
+        )
         detector = detector or SileroVoiceActivityDetector()
         audio_format = frames.format
-        if audio_format.sample_rate != detector.sample_rate:
-            raise ValueError(
-                f"Speech barge-in requires {detector.sample_rate} Hz audio."
-            )
-        if audio_format.channels != 1:
-            raise ValueError("Speech barge-in requires mono audio.")
+        _check_format(audio_format, detector)
 
         self._frames = frames
         self._microphone = microphone
@@ -111,6 +104,30 @@ class SpeechBargeIn:
         self._speech_start = None
         self._voiced_samples = 0
         self._detector.reset()
+
+
+def _check_format(audio_format: AudioFormat, detector: VoiceActivityDetector) -> None:
+    if audio_format.sample_rate != detector.sample_rate:
+        raise ValueError(f"Speech barge-in requires {detector.sample_rate} Hz audio.")
+    if audio_format.channels != 1:
+        raise ValueError("Speech barge-in requires mono audio.")
+
+
+def _check_thresholds(
+    min_level_dbfs: float,
+    min_speech_probability: float,
+    min_speech_seconds: float,
+    *,
+    max_echo_confidence: float,
+) -> None:
+    if min_level_dbfs > 0.0:
+        raise ValueError("min_level_dbfs must not exceed full scale")
+    if not 0.0 < min_speech_probability <= 1.0:
+        raise ValueError("min_speech_probability must be within (0, 1]")
+    if min_speech_seconds <= 0:
+        raise ValueError("min_speech_seconds must be positive")
+    if not 0.0 < max_echo_confidence <= 1.0:
+        raise ValueError("max_echo_confidence must be within (0, 1]")
 
 
 def _level_dbfs(samples: np.ndarray) -> float:

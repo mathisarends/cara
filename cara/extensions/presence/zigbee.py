@@ -1,6 +1,7 @@
 import os
 from collections.abc import Callable
 from datetime import datetime
+from typing import Protocol
 
 from z2mify import (
     Z2M,
@@ -22,13 +23,17 @@ from .settings import Detection, PresenceSettings, Sensor
 _MAX_AGE_SECONDS = 15
 
 
+class SensorChanged(Protocol):
+    def __call__(self, sensor: Sensor, *, active: bool | None) -> None: ...
+
+
 class ZigbeeSensors:
     def __init__(
         self,
         zigbee: Z2M,
         sensors: tuple[Sensor, ...],
         *,
-        changed: Callable[[Sensor, bool | None], object],
+        changed: SensorChanged,
         disconnected: Callable[[], object],
     ) -> None:
         self._zigbee = zigbee
@@ -49,13 +54,13 @@ class ZigbeeSensors:
                 self._disconnected()
             case DeviceRenamed(device=device, old_name=old_name):
                 if old_name in self._sensors and device.ieee not in self._sensors:
-                    self._changed(self._sensors[old_name], None)
+                    self._changed(self._sensors[old_name], active=None)
             case (
                 DeviceRemoved(device=device)
                 | AvailabilityChanged(device=device, available=False)
             ):
                 if sensor := self._sensor(device):
-                    self._changed(sensor, None)
+                    self._changed(sensor, active=None)
             case ValueChanged(retained=False) if (
                 self._zigbee.bridge_online
                 and not self._resyncing
@@ -81,7 +86,7 @@ class ZigbeeSensors:
         ):
             return
         self._latest[sensor.device] = stamp
-        self._changed(sensor, event.new)
+        self._changed(sensor, active=event.new)
 
     def _sensor(self, device: Device) -> Sensor | None:
         return self._sensors.get(device.ieee) or self._sensors.get(device.name)

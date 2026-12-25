@@ -1,5 +1,6 @@
 from enum import StrEnum
 from pathlib import Path
+from typing import override
 
 from harnessed import Plugin, PluginScope, hook
 
@@ -24,6 +25,7 @@ class Earcons(Plugin):
         self._playback: AudioPlayback | None = None
         self._wake_sound: bytes
 
+    @override
     async def setup(self, scope: PluginScope) -> None:
         wake_file = f"{Earcon.WAKE}.wav"
         wake_path = self._sounds_dir / wake_file
@@ -36,6 +38,6 @@ class Earcons(Plugin):
         self._playback = event.playback
 
     @hook(WakeWordDetected)
-    async def _wake(self, event: WakeWordDetected) -> None:
+    async def _wake(self, _event: WakeWordDetected) -> None:
         if self._playback is not None:
             await self._playback.play(self._wake_sound)

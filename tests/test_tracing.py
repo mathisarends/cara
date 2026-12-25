@@ -14,8 +14,7 @@ from harnessed.testing import ScriptedModel, call, reply
 from cara import LiveThread
 from cara.audio import AudioFormat, AudioFrame
 from cara.extensions.tracing import Tracing, TracingSettings
-from cara.voice import ActivationKind, RecordingRole
-from cara.voice import spoken as backend
+from cara.voice import ActivationKind, RecordingRole, spoken as backend
 
 _TIMEOUT_SECONDS = 5
 
@@ -72,11 +71,9 @@ def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
         agent = Agent(model=model, plugins=[tracing.agent_tracer()])
         live_thread = LiveThread(agent)
         turns = backend.SpokenTurns(
-            AudioFormat(),
-            TextTranscriber(),
+            backend.TurnRecognition(TextTranscriber(), AudioFormat(), 1),
             TextSynthesizer(),
             live_thread,
-            1,
             recorder=recorder,
         )
         async with AsyncExitStack() as resources:

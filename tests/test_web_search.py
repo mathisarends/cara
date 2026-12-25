@@ -10,8 +10,7 @@ from harnessed.testing import ScriptedModel, call, reply
 from cara import run_channels
 from cara.extensions.web_search import WebSearch
 from cara.extensions.web_search.ring import SearchProvider, SearchRing
-from cara.providers import ProviderError
-from cara.providers import ring as provider_ring
+from cara.providers import ProviderError, ring as provider_ring
 
 
 def test_web_search_returns_sources_through_the_agent(monkeypatch):

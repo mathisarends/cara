@@ -32,6 +32,7 @@ class DeepgramSettings(BaseModel):
     def _check_stt_languages(self) -> Self:
         if self.stt_languages is not None and self.stt_model == _ENGLISH_ONLY_STT_MODEL:
             raise ValueError(
-                f"stt_languages need a multilingual stt_model, not {_ENGLISH_ONLY_STT_MODEL}"
+                f"stt_languages need a multilingual stt_model, not "
+                f"{_ENGLISH_ONLY_STT_MODEL}"
             )
         return self

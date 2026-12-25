@@ -17,8 +17,9 @@ class ProviderError(RuntimeError):
     pass
 
 
+# smelt: ignore-next[modeling/missing-dataclass-option] -- the ring updates it in place.
 @dataclass(slots=True)
-class _Circuit:  # smelt: ignore[modeling/missing-dataclass-option] -- the ring updates circuit state in place.
+class _Circuit:
     retry_at: float = 0
     failures: int = 0
     probing: bool = False
@@ -64,7 +65,8 @@ class ProviderRing[Name: StrEnum, Result, **Params]:
                 status = error.response.status_code
                 if status in (400, 413, 422):
                     raise ValueError(
-                        f"{provider_name} rejected the {self._purpose} request (HTTP {status})."
+                        f"{provider_name} rejected the {self._purpose} "
+                        f"request (HTTP {status})."
                     ) from error
                 reason = f"HTTP {status}"
                 retry_after = _retry_after_seconds(error.response)
@@ -95,5 +97,6 @@ class ProviderRing[Name: StrEnum, Result, **Params]:
                     cooldown,
                 )
         raise ProviderError(
-            f"All {self._purpose} providers are temporarily unavailable. Try again later."
+            f"All {self._purpose} providers are temporarily unavailable. "
+            f"Try again later."
         )

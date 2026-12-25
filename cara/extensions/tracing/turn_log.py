@@ -2,6 +2,7 @@ import logging
 from collections import OrderedDict
 from collections.abc import Sequence
 from pathlib import Path
+from typing import override
 
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
@@ -46,6 +47,7 @@ class TurnLog(SpanExporter):
     def shutdown(self) -> None:
         self._open_traces.clear()
 
+    @override
     def force_flush(self, timeout_millis: int = 30_000) -> bool:
         return True
 

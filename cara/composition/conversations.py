@@ -100,6 +100,7 @@ def build_conversations(
     settings: CaraSettings,
     workspace: ConversationWorkspace,
     devices: DeviceRouting,
+    *,
     automation_tools: tuple[Plugin, ...],
 ) -> Conversations:
     root = workspace.root

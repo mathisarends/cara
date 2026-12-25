@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import logging
 from abc import abstractmethod
@@ -204,7 +206,7 @@ class SwitchableOutput(AudioOutput):
             raise KeyError(name)
         return speaker
 
-    async def _hand_over(self, speaker: Speaker, playout: "_Playout") -> None:
+    async def _hand_over(self, speaker: Speaker, playout: _Playout) -> None:
         previous = self._current
         await speaker.start(sample_rate=playout.sample_rate, channels=playout.channels)
         now = self._clock()
@@ -229,7 +231,7 @@ class SwitchableOutput(AudioOutput):
             self._anchor(speaker, resumed)
             await speaker.play_chunk(remaining)
 
-    def _anchor(self, speaker: Speaker, playout: "_Playout") -> None:
+    def _anchor(self, speaker: Speaker, playout: _Playout) -> None:
         if self._anchoring is None:
             anchoring = _anchor_playout(speaker, playout, self._clock)
             self._anchoring = asyncio.create_task(anchoring)
