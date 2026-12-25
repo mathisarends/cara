@@ -243,7 +243,7 @@ The connection is not encrypted. Use it on your home network, or over a private 
 
 ## Integrations
 
-- **Hue lights**: install [huego](https://github.com/mathisarends/huego), which Cara switches lights with, through `go install github.com/mathisarends/huego@v0.3.0` and put it on `PATH`. Run `huego setup` once and press the bridge's link button. Then set `HUE_BRIDGE_IP` and `HUE_APP_KEY` to the `bridge_ip` and `app_key` it prints, so that lights can follow Cara's voice.
+- **Hue lights**: for [music sync](hue.md), use BeatSync. For light commands, install [huego](https://github.com/mathisarends/huego) with `go install github.com/mathisarends/huego@v0.3.0` and put it on `PATH`. Run `huego setup` once and press the bridge's link button. For voice feedback, set `HUE_BRIDGE_IP` and `HUE_APP_KEY` to the printed `bridge_ip` and `app_key`.
 
   Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](../examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set `HUE_CLIENT_KEY` to the `client_key` from the same setup and create a Hue Entertainment area containing exactly those lamps.
 - For a silent conversation-end signal, use the [status light example](../examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.

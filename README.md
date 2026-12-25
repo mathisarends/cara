@@ -9,6 +9,7 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “What's the weather tomorrow?”                                | looks it up and answers                       |
 | “Licht aus.” · “Szene Lesen.” · “Lauter.”                     | controls Hue or Sonos directly                |
 | “Play some jazz in the living room.”                          | starts music on the speaker in that room      |
+| “Lass das Licht im Takt der Musik pulsieren.”                 | starts [Hue music sync](docs/hue.md) |
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
 | “Research which heat pump would suit our house.”              | researches in the background and reports back |
 | “What did I listen to last night?”                            | searches your Spotify history                 |

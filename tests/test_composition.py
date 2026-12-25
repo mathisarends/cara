@@ -68,11 +68,17 @@ def _chat_host(root: Path):
 
 
 @pytest.mark.parametrize(
-    ("build_host", "heartbeat_schedule", "channel_plugin", "heartbeat_tool"),
+    (
+        "build_host",
+        "heartbeat_schedule",
+        "channel_plugin",
+        "heartbeat_tool",
+        "beat_sync",
+    ),
     [
-        (_home_host, '"0 8 * * *"', "VoiceTurns", True),
-        (_home_host, "null", "VoiceTurns", False),
-        (_chat_host, '"0 8 * * *"', "TextChat", False),
+        (_home_host, '"0 8 * * *"', "VoiceTurns", True, False),
+        (_home_host, "null", "VoiceTurns", False, True),
+        (_chat_host, '"0 8 * * *"', "TextChat", False, True),
     ],
 )
 def test_channel_and_session_plugins(
@@ -82,14 +88,15 @@ def test_channel_and_session_plugins(
     heartbeat_schedule,
     channel_plugin,
     heartbeat_tool,
+    beat_sync,
 ):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
     root = tmp_path / ".cara"
     root.mkdir()
-    (root / "cara.yml").write_text(
-        f"heartbeat:\n  schedule: {heartbeat_schedule}\n", encoding="utf-8"
-    )
+    configuration = f"heartbeat:\n  schedule: {heartbeat_schedule}\n"
+    configuration += "hue_beatsync: {}\n" if beat_sync else ""
+    (root / "cara.yml").write_text(configuration, encoding="utf-8")
 
     conversation_agents: list[Agent] = []
 
@@ -117,6 +124,7 @@ def test_channel_and_session_plugins(
             return {name: tool.description for name, tool in session.tools.items()}
 
     tools = asyncio.run(inspect_tools())
+    assert ("start_hue_music_sync" in tools) is beat_sync
     assert {"switch_model", "start_background_task", "list_threads"} <= tools.keys()
     assert not [name for name, description in tools.items() if not description.strip()]
 

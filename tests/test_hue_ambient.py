@@ -7,11 +7,12 @@ from uuid import NAMESPACE_DNS, UUID, uuid5
 import httpx2
 import pytest
 from doubles import RecordingAudioOutput, settle
+from harnessed import ToolError
 from harnessed.kernel import Scope
 from hueify.entertainment.dtls import DtlsPskConnection
 
 from cara.audio import AudioFormat
-from cara.extensions.hue import HueActivity
+from cara.extensions.hue import BeatSyncSettings, HueActivity, HueBeatSync
 from cara.voice.lifecycle import (
     AssistantSpeechStarted,
     AssistantTurnStarted,
@@ -157,12 +158,51 @@ async def _until(predicate):
             await asyncio.sleep(0.01)
 
 
-def _plugin(tmp_path):
+def _plugin(tmp_path, beat_sync=None):
     rules = tmp_path / "hue.yaml"
     rules.write_text(
         "thinking: &rules [{kind: room, target: Office, action: ambient}]\nspeaking: *rules\n"
     )
-    return HueActivity(rules)
+    return HueActivity(rules, beat_sync=beat_sync)
+
+
+def test_music_gets_the_bridge_and_failed_start_releases_it(tmp_path, monkeypatch):
+    bridge = _Bridge(monkeypatch)
+    settings = BeatSyncSettings()
+    beat_sync = HueBeatSync(settings)
+    activity = _plugin(tmp_path, beat_sync)
+    turn = UUID(int=1)
+    bridge_send = httpx2.AsyncClient.send
+
+    async def run():
+        async with asyncio.timeout(5), Scope() as scope:
+
+            async def send(http_client, request, **kwargs):
+                if request.url.path != "/start":
+                    return await bridge_send(http_client, request, **kwargs)
+                assert [body for _, body in bridge.writes] == [
+                    {"action": "start"},
+                    {"action": "stop"},
+                ]
+                await scope.dispatch(AssistantSpeechStarted(turn))
+                await scope.dispatch(VoiceTurnInterrupted(turn))
+                return httpx2.Response(
+                    409, json={"detail": "No input"}, request=request
+                )
+
+            monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+            await scope.plugin(activity)
+            await scope.dispatch(SessionStarted())
+            await scope.dispatch(AssistantTurnStarted(turn))
+            await _until(lambda: bridge.frames)
+            with pytest.raises(ToolError, match="No input"):
+                await beat_sync.start({})
+            assert len(bridge.writes) == 2
+            await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
+            await _until(lambda: len(bridge.writes) >= 3)
+            assert bridge.writes[2][1] == {"action": "start"}
+
+    asyncio.run(run())
 
 
 def test_observing_a_room_without_ambient_rules_reports_only_power_transitions(

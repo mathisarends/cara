@@ -24,6 +24,7 @@ from cara.voice.lifecycle import (
 
 from .actions import apply_action
 from .ambient import AmbientLighting
+from .beatsync import HueBeatSync
 from .rules import Activity, Ambient, load_rules
 from .state import RoomObserver
 
@@ -35,11 +36,13 @@ class HueActivity(Plugin):
         self,
         rules_path: Path,
         *,
+        beat_sync: HueBeatSync | None = None,
         rooms: Mapping[str, str] | None = None,
         on_light_change: Callable[[str, bool], None] | None = None,
     ) -> None:
         super().__init__()
         self._rules_path = rules_path
+        self._beat_sync = beat_sync
         self._room_observer = None
         if rooms and on_light_change is not None:
             self._room_observer = RoomObserver(rooms, on_light_change)
@@ -78,6 +81,8 @@ class HueActivity(Plugin):
                 await ambient.close()
                 raise
             self._ambient = ambient
+            if self._beat_sync is not None:
+                self._beat_sync.bind_ambient(ambient.clear)
             if self._observe_speech is not None:
                 self._speech_level = self._observe_speech()
         return self._ambient
@@ -115,6 +120,8 @@ class HueActivity(Plugin):
 
     async def _close(self) -> None:
         if self._ambient:
+            if self._beat_sync is not None:
+                self._beat_sync.bind_ambient(None)
             await self._ambient.close()
             self._ambient = None
         self._speech_level = None
@@ -154,6 +161,8 @@ class HueActivity(Plugin):
             if not ambient_rules:
                 return
             ambient = await self._start_ambient()
+            if self._beat_sync is not None and self._beat_sync.switching:
+                return
             level = (
                 partial(self._speech_level, turn_id)
                 if self._speech_level and turn_id

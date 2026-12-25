@@ -1,12 +1,21 @@
 from typing import TYPE_CHECKING
 
+from .beatsync import BeatSyncSettings, BeatSyncTools, HueBeatSync
 from .voice import HueLightsRule, HueSceneRule
 
 if TYPE_CHECKING:
     from .commands import HueCommands
     from .plugin import HueActivity
 
-__all__ = ["HueActivity", "HueCommands", "HueLightsRule", "HueSceneRule"]
+__all__ = [
+    "BeatSyncSettings",
+    "BeatSyncTools",
+    "HueActivity",
+    "HueBeatSync",
+    "HueCommands",
+    "HueLightsRule",
+    "HueSceneRule",
+]
 
 
 def __getattr__(name: str) -> object:

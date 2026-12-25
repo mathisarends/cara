@@ -46,7 +46,9 @@ def voice_plugins(
 
     yield _deepgram(settings)
     yield _speech_recognition(settings)
-    yield from command_plugins(workspace.root, settings, devices.output)
+    yield from command_plugins(
+        workspace.root, settings, devices.output, workspace.beat_sync
+    )
     yield TextToSpeech(voice_effect=settings.voice_effect)
     yield acknowledgements(settings, workspace.model)
     yield _speaker_identification(workspace.root / "speakers")

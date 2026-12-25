@@ -10,16 +10,19 @@ from cara.voice import CollectCommands, VoiceCommand
 from .settings import SonosRule, SonosSettings
 from .speaker import SonosSpeaker
 
-type _Operation = Callable[[SonosSpeaker], Awaitable[None]]
-
 
 class SonosCommands(Plugin):
     def __init__(
-        self, audio_output: SwitchableOutput, rooms: Mapping[str, RoomSettings]
+        self,
+        audio_output: SwitchableOutput,
+        rooms: Mapping[str, RoomSettings],
+        *,
+        on_music_stopped: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         super().__init__()
         self._audio_output = audio_output
         self._rooms = rooms
+        self._on_music_stopped = on_music_stopped
         self._sonos_outputs = {
             output.name
             for output in audio_output.options
@@ -51,18 +54,21 @@ class SonosCommands(Plugin):
                 continue
             command = commands.get(rule.action)
             if command is None:
-                summary, operation = _CONTROLS[rule.action]
-                execute = partial(self._run, name, operation)
+                summary, _ = _CONTROLS[rule.action]
+                execute = partial(self._run, name, room_id, rule.action)
                 command = VoiceCommand(f"{summary} on Sonos {name}", execute)
                 commands[rule.action] = command
             phrases = (p.format(room=room_name) for p in templates)
             event.catalog.add(phrases, command)
 
-    async def _run(self, name: str, operation: _Operation) -> None:
+    async def _run(self, name: str, room_id: str | None, action: str) -> None:
         speaker = await self._audio_output.connect(name)
         if not isinstance(speaker, SonosSpeaker):
             raise TypeError(f"Expected a Sonos output for {name}")
+        _, operation = _CONTROLS[action]
         await operation(speaker)
+        if action == "sonos.stop" and room_id is not None and self._on_music_stopped:
+            await self._on_music_stopped(room_id)
 
 
 _LOUDEST_WITHOUT_EXPLICIT_LEVEL = 60

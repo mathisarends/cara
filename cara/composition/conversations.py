@@ -16,6 +16,7 @@ from cara.audio import OutputSwitching
 from cara.extensions.bundles import BundleLibrary, Bundles
 from cara.extensions.clock import Clock
 from cara.extensions.guardrails import ReadBeforeOverwrite
+from cara.extensions.hue import BeatSyncTools, HueBeatSync
 from cara.extensions.language import Language
 from cara.extensions.listening_history import ListeningStore, ListeningTools
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
@@ -48,6 +49,7 @@ class ConversationWorkspace:
     listening_store: ListeningStore
     camera_recording: Plugin | None
     camera_tools: Plugin | None
+    beat_sync: HueBeatSync | None
     situation: Situation = field(default_factory=Situation)
 
 
@@ -69,6 +71,9 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         workspace_tracing = Tracing(settings.tracing, root / "traces")
 
     listening_store = ListeningStore(root / "listening.sqlite3")
+    beat_sync = None
+    if settings.hue_beatsync is not None:
+        beat_sync = HueBeatSync(settings.hue_beatsync)
     camera_recording = None
     camera_tools = None
     if installed(Extra.CAMERA):
@@ -87,6 +92,7 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         listening_store,
         camera_recording,
         camera_tools,
+        beat_sync,
     )
 
 
@@ -139,6 +145,7 @@ def build_conversations(
         OutputSwitching(devices.output, room_routing_enabled=devices.rooms is not None),
         ProgressUpdates(),
         workspace.camera_tools,
+        BeatSyncTools(workspace.beat_sync) if workspace.beat_sync is not None else None,
         Service(ThreadStore, workspace.threads),
         ThreadHistory(),
         *automation_tools,

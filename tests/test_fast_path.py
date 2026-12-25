@@ -13,13 +13,14 @@ from doubles import (
 )
 from harnessed import Agent
 from harnessed.kernel import Scope
-from harnessed.testing import ScriptedModel
+from harnessed.testing import ScriptedModel, mount_plugin
 from sonosify import SpeakerClient
 
 from cara import LiveThread
 from cara.audio import AudioFrame, BufferedAudioInput, SwitchableOutput
 from cara.composition.devices import build_device_routing
-from cara.extensions.hue import HueCommands
+from cara.composition.fast_path import command_plugins
+from cara.extensions.hue import BeatSyncTools, HueBeatSync, HueCommands
 from cara.extensions.sonos import SonosCommands, SonosSettings, SonosSpeaker
 from cara.settings import CaraSettings, SettingsError, load_settings
 from cara.situation import RoomSettings
@@ -261,6 +262,63 @@ fast_path:
             await edit("fast_path: null\n")
             disabled = await _catalog(scope, None, devices.command_rules())
             assert disabled.phrases == ()
+
+    asyncio.run(run())
+
+
+def test_sonos_stop_only_releases_music_lights_started_here(tmp_path, monkeypatch):
+    settings = CaraSettings.model_validate(
+        {
+            "hue_beatsync": {},
+            "rooms": {
+                "office": {
+                    "name": "Office",
+                    "microphones": ["local"],
+                    "music_output": "local",
+                    "speech_output": "local",
+                    "hue_area": "Desk",
+                }
+            },
+        }
+    )
+    assert settings.hue_beatsync is not None
+    beat_sync = HueBeatSync(settings.hue_beatsync)
+    requests = []
+    current_area = "Desk"
+
+    async def respond(transport, request):
+        requests.append(request.url.path)
+        if request.url.path == "/stop":
+            return httpx2.Response(200, json={"running": False, "area": None})
+        return httpx2.Response(200, json={"running": True, "area": current_area})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+
+    async def run():
+        nonlocal current_area
+        sonos_client = create_autospec(SpeakerClient, instance=True)
+        speaker_settings = SonosSettings(name="local", ip_address="192.0.2.2")
+        music = SonosSpeaker(speaker_settings, sonos_client)
+        outputs = SwitchableOutput([music], "local")
+        commands = list(command_plugins(tmp_path, settings, outputs, beat_sync))
+        tools = BeatSyncTools(beat_sync)
+        async with asyncio.timeout(5), Scope() as scope, outputs:
+            await scope.install(commands, strict=True)
+            catalog = await _catalog(scope, "office", settings.command_rules)
+            stop = catalog.match("Musik aus")
+            assert stop is not None
+            await stop.execute()
+            assert requests == []
+            async with mount_plugin(tools) as agent:
+                await agent.start_hue_music_sync()
+            await stop.execute()
+            assert requests == ["/start", "/status", "/stop"]
+            async with mount_plugin(tools) as agent:
+                await agent.start_hue_music_sync()
+            current_area = "Other room"
+            await stop.execute()
+            assert requests[3:] == ["/start", "/status"]
+            assert sonos_client.stop.await_count == 3
 
     asyncio.run(run())
 
