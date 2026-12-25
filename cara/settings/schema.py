@@ -10,6 +10,7 @@ from cara.extensions.camera import CameraSettings
 from cara.extensions.codex import CodexSettings
 from cara.extensions.deepgram import DeepgramSettings
 from cara.extensions.heartbeat import HeartbeatSettings
+from cara.extensions.hue import BeatSyncSettings
 from cara.extensions.listening_history import ListeningSettings
 from cara.extensions.memory import DreamingSettings
 from cara.extensions.nodes import NodeSettings
@@ -55,6 +56,7 @@ class CaraSettings(BaseModel):
     rooms: dict[RoomLabel, RoomSettings] = Field(
         default_factory=dict
     )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- every consumer takes the rooms as a Mapping and only reads them.
+    hue_beatsync: BeatSyncSettings | None = None
     presence: PresenceSettings = Field(default_factory=PresenceSettings)
     threads: ThreadSettings = Field(default_factory=ThreadSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)

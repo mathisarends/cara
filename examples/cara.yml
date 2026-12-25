@@ -223,6 +223,10 @@ deepgram:
 # sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
 # for the plain voice.
 # voice_effect: metallic
+# Optional. Start hue-beatsync on the machine that hears the music, then
+# uncomment this section. The server owns the audio input and light defaults.
+# hue_beatsync:
+#   url: http://127.0.0.1:8765
 # Optional. Omit rooms for the original single-room setup. Output names
 # reference audio.outputs. A room can have lights or speakers without a mic.
 # With rooms enabled, assign each configured microphone exactly once and give
@@ -243,6 +247,7 @@ deepgram:
 #     speech_output: wohnzimmer
 #     music_output: wohnzimmer
 #     hue_room: Wohnzimmer
+#     hue_area: Sofa  # Exact Hue Entertainment area name for music sync.
 #     sensors:
 #       motion: wohnzimmer/tuer
 #       presence:

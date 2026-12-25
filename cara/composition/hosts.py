@@ -8,6 +8,7 @@ from cara.extensions.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.extensions.chat import ChatOptions, ChatTerminal, TextChat
 from cara.extensions.earcons import Earcons
 from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
+from cara.extensions.hue import HueBeatSync
 from cara.extensions.listening_history import (
     ListeningHistory,
     ListeningSettings,
@@ -74,7 +75,9 @@ def create_host() -> list[Plugin]:
         BufferedAudio(),
         Earcons(sounds_dir=root / "sounds"),
         presence,
-        _hue_activity(root / "hue.yaml", settings, presence_tracker),
+        _hue_activity(
+            root / "hue.yaml", settings, presence_tracker, workspace.beat_sync
+        ),
         *voice_plugins(settings, workspace, devices, on_speech),
         WakeWordActivation(devices.wake_word),
         SettingsReload(devices.settings_file),
@@ -135,21 +138,27 @@ def create_chat_host(options: ChatOptions) -> list[Plugin]:
 
 
 def _hue_activity(
-    rules_path: Path, settings: CaraSettings, presence_tracker: PresenceTracker | None
+    rules_path: Path,
+    settings: CaraSettings,
+    presence_tracker: PresenceTracker | None,
+    beat_sync: HueBeatSync | None,
 ) -> Plugin | None:
     if not installed(Extra.HUE):
         return None
     from cara.extensions.hue import HueActivity
 
     if presence_tracker is None:
-        return HueActivity(rules_path)
+        return HueActivity(rules_path, beat_sync=beat_sync)
     selectors = {
         room_id: room.hue_room
         for room_id, room in settings.rooms.items()
         if room.hue_room is not None
     }
     return HueActivity(
-        rules_path, rooms=selectors, on_light_change=presence_tracker.light_changed
+        rules_path,
+        beat_sync=beat_sync,
+        rooms=selectors,
+        on_light_change=presence_tracker.light_changed,
     )
 
 

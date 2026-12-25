@@ -171,6 +171,7 @@ docs:
     README.md: 800
     AGENTS.md: 500
     docs/development.md: 1800
+    docs/hue.md: 450
     docs/setup.md: 3500
     docs/workspace.md: 800
     cara/extensions/wake_word/resources/README.md: 300
