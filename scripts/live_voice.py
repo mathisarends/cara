@@ -61,7 +61,7 @@ async def _run(root: Path) -> None:
         Conversations(agent, prompts),
         Devices({"local": microphone}, devices.output),
         BufferedAudio(),
-        *voice_plugins(settings, workspace, devices, None),
+        *voice_plugins(settings, workspace, devices, on_speech=None),
         InterruptOnSpeech(),
         _OneConversation(),
         VoiceTurns(),
@@ -72,8 +72,10 @@ async def _run(root: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Try one GPT-Live call using the default microphone and headphones. "
-        "Sends audio to OpenAI and uses billable API calls. Uses no home tools or saved threads."
+        description="Try one GPT-Live call using the default microphone and "
+        "headphones. "
+        "Sends audio to OpenAI and uses billable API calls. Uses no home "
+        "tools or saved threads."
     )
     parser.add_argument(
         "--microphone", action="store_true", required=True, help="start the call"

@@ -90,7 +90,8 @@ _SENTENCES = (
     _Sentence(
         "num-2",
         "numbers",
-        "Erinnere mich am dreiundzwanzigsten Dezember um halb neun an den Zahnarzttermin.",
+        "Erinnere mich am dreiundzwanzigsten Dezember um halb neun an den "
+        "Zahnarzttermin.",
         (
             "Erinnere mich am 23. Dezember um halb neun an den Zahnarzttermin.",
             "Erinnere mich am 23. Dezember um halb 9 an den Zahnarzttermin.",
@@ -140,7 +141,8 @@ _SENTENCES = (
         "mixed",
         "Mach einen Pull Request für den Feature Branch und deploy das auf Staging.",
         (
-            "Mach einen Pull Request für den Feature Branch und deploye das auf Staging.",
+            "Mach einen Pull Request für den Feature Branch und deploye "
+            "das auf Staging.",
         ),
     ),
     _Sentence(
@@ -266,7 +268,8 @@ _SENTENCES = (
         "conditions",
         "Mach einen Pull Request für den Feature Branch und deploy das auf Staging.",
         (
-            "Mach einen Pull Request für den Feature Branch und deploye das auf Staging.",
+            "Mach einen Pull Request für den Feature Branch und deploye "
+            "das auf Staging.",
         ),
         hint="So schnell du kannst.",
     ),
@@ -343,7 +346,7 @@ def main() -> None:
     match arguments.command:
         case "record":
             asyncio.run(
-                _record(arguments.dir, sentences, arguments.redo, arguments.device)
+                _record(arguments.dir, sentences, arguments.device, redo=arguments.redo)
             )
         case "evaluate":
             asyncio.run(_evaluate(arguments.dir, sentences, arguments))
@@ -361,8 +364,9 @@ def _selected(keys: Sequence[str]) -> tuple[_Sentence, ...]:
 async def _record(
     directory: Path,
     sentences: Sequence[_Sentence],
-    redo: bool,
     device_index: int | None,
+    *,
+    redo: bool,
 ) -> None:
     recordings = directory / "recordings"
     recordings.mkdir(parents=True, exist_ok=True)

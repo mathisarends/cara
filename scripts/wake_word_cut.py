@@ -306,8 +306,15 @@ def main() -> None:
     recordings = arguments.dir / "recordings" / arguments.language
     match arguments.command:
         case "record":
+            recordings.mkdir(parents=True, exist_ok=True)
             asyncio.run(
-                _record(recordings, takes, settings, arguments.redo, arguments.device)
+                _record(
+                    recordings,
+                    takes,
+                    settings,
+                    device_index=arguments.device,
+                    redo=arguments.redo,
+                )
             )
         case "evaluate":
             asyncio.run(
@@ -338,10 +345,10 @@ async def _record(
     recordings: Path,
     takes: Sequence[_Take],
     settings: CaraSettings,
-    redo: bool,
+    *,
     device_index: int | None,
+    redo: bool,
 ) -> None:
-    recordings.mkdir(parents=True, exist_ok=True)
     if device_index is None:
         device_index = _cara_microphone(settings)
     phrase = settings.wake_word.wake_word.phrase.title()
