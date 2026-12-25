@@ -127,18 +127,6 @@ class CodexAppServer:
         finally:
             self._pending.pop(request_id, None)
 
-    async def _send(self, message: BaseModel) -> None:
-        process = self._process
-        if process is None or process.stdin is None:
-            raise CodexError("The Codex app-server is not running")
-        line = message.model_dump_json() + "\n"
-        async with self._writing:
-            try:
-                process.stdin.write(line.encode())
-                await process.stdin.drain()
-            except (BrokenPipeError, ConnectionResetError) as error:
-                raise CodexError("The Codex app-server stopped") from error
-
     async def _read(self, process: asyncio.subprocess.Process) -> None:
         assert process.stdout is not None
         try:
@@ -177,17 +165,6 @@ class CodexAppServer:
             case OtherNotification():
                 pass
 
-    def _settle(
-        self, request_id: int, outcome: dict[str, JsonValue] | CodexError
-    ) -> None:
-        pending = self._pending.get(request_id)
-        if pending is None or pending.done():
-            return
-        if isinstance(outcome, CodexError):
-            pending.set_exception(outcome)
-        else:
-            pending.set_result(outcome)
-
     async def _answer(self, request: ThreadRequest) -> None:
         listener = self._listeners.get(request.params.thread_id)
         try:
@@ -214,6 +191,29 @@ class CodexAppServer:
             await self._send(reply)
         except CodexError:
             logger.warning("Codex stopped before Cara answered request %s", request_id)
+
+    async def _send(self, message: BaseModel) -> None:
+        process = self._process
+        if process is None or process.stdin is None:
+            raise CodexError("The Codex app-server is not running")
+        line = message.model_dump_json() + "\n"
+        async with self._writing:
+            try:
+                process.stdin.write(line.encode())
+                await process.stdin.drain()
+            except (BrokenPipeError, ConnectionResetError) as error:
+                raise CodexError("The Codex app-server stopped") from error
+
+    def _settle(
+        self, request_id: int, outcome: dict[str, JsonValue] | CodexError
+    ) -> None:
+        pending = self._pending.get(request_id)
+        if pending is None or pending.done():
+            return
+        if isinstance(outcome, CodexError):
+            pending.set_exception(outcome)
+        else:
+            pending.set_result(outcome)
 
     async def _log_errors(self, process: asyncio.subprocess.Process) -> None:
         assert process.stderr is not None

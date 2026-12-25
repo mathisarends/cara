@@ -1,5 +1,6 @@
 # pyright: reportIncompatibleVariableOverride=false
 
+from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (
@@ -12,6 +13,31 @@ from pydantic import (
     TypeAdapter,
 )
 from pydantic.alias_generators import to_camel
+
+
+class InputType(StrEnum):
+    TEXT = "text"
+    TOOL_OUTPUT_TEXT = "inputText"
+
+
+class ToolType(StrEnum):
+    FUNCTION = "function"
+
+
+class ItemType(StrEnum):
+    AGENT_MESSAGE = "agentMessage"
+    COMMAND_EXECUTION = "commandExecution"
+    FILE_CHANGE = "fileChange"
+    WEB_SEARCH = "webSearch"
+    MCP_TOOL_CALL = "mcpToolCall"
+    DYNAMIC_TOOL_CALL = "dynamicToolCall"
+
+
+class ActionType(StrEnum):
+    READ = "read"
+    LIST_FILES = "listFiles"
+    SEARCH = "search"
+
 
 type RequestId = int | str
 type SandboxMode = Literal["read-only", "workspace-write", "danger-full-access"]
@@ -54,7 +80,7 @@ class Initialize(ClientRequest):
 class DynamicTool(_Wire):
     """A tool that Codex calls through Cara with ``item/tool/call``."""
 
-    type: Literal["function"] = "function"
+    type: Literal[ToolType.FUNCTION] = ToolType.FUNCTION
     name: str
     description: str
     input_schema: dict[str, JsonValue]
@@ -82,7 +108,7 @@ class ThreadResume(ThreadOptions):
 
 
 class TextInput(_Wire):
-    type: Literal["text"] = "text"
+    type: Literal[InputType.TEXT] = InputType.TEXT
     text: str
     text_elements: tuple[JsonValue, ...] = Field(default=(), alias="text_elements")
 
@@ -130,7 +156,7 @@ class TurnOpened(_Wire):
 
 
 class AgentMessage(_Wire):
-    type: Literal["agentMessage"]
+    type: Literal[ItemType.AGENT_MESSAGE]
     text: str = ""
 
 
@@ -142,28 +168,28 @@ class CommandAction(_Wire):
 
 
 class ReadAction(CommandAction):
-    type: Literal["read"]
+    type: Literal[ActionType.READ]
     name: str
 
 
 class ListFilesAction(CommandAction):
-    type: Literal["listFiles"]
+    type: Literal[ActionType.LIST_FILES]
     path: str | None = None
 
 
 class SearchAction(CommandAction):
-    type: Literal["search"]
+    type: Literal[ActionType.SEARCH]
     query: str | None = None
 
 
 class CommandExecution(_Wire):
-    type: Literal["commandExecution"]
+    type: Literal[ItemType.COMMAND_EXECUTION]
     command: str = ""
     command_actions: tuple[
         Annotated[
-            Annotated[ReadAction, Tag("read")]
-            | Annotated[ListFilesAction, Tag("listFiles")]
-            | Annotated[SearchAction, Tag("search")]
+            Annotated[ReadAction, Tag(ActionType.READ)]
+            | Annotated[ListFilesAction, Tag(ActionType.LIST_FILES)]
+            | Annotated[SearchAction, Tag(ActionType.SEARCH)]
             | Annotated[CommandAction, Tag("other")],
             Discriminator(lambda value: _tag(value, "type", _ACTION_TYPES)),
         ],
@@ -176,23 +202,23 @@ class FileUpdate(_Wire):
 
 
 class FileChange(_Wire):
-    type: Literal["fileChange"]
+    type: Literal[ItemType.FILE_CHANGE]
     changes: tuple[FileUpdate, ...] = ()
 
 
 class WebSearch(_Wire):
-    type: Literal["webSearch"]
+    type: Literal[ItemType.WEB_SEARCH]
     query: str | None = None
 
 
 class McpToolCall(_Wire):
-    type: Literal["mcpToolCall"]
+    type: Literal[ItemType.MCP_TOOL_CALL]
     server: str
     tool: str
 
 
 class DynamicToolCall(_Wire):
-    type: Literal["dynamicToolCall"]
+    type: Literal[ItemType.DYNAMIC_TOOL_CALL]
     tool: str
 
 
@@ -201,12 +227,12 @@ class OtherItem(_Wire):
 
 
 type ThreadItem = Annotated[
-    Annotated[AgentMessage, Tag("agentMessage")]
-    | Annotated[CommandExecution, Tag("commandExecution")]
-    | Annotated[FileChange, Tag("fileChange")]
-    | Annotated[WebSearch, Tag("webSearch")]
-    | Annotated[McpToolCall, Tag("mcpToolCall")]
-    | Annotated[DynamicToolCall, Tag("dynamicToolCall")]
+    Annotated[AgentMessage, Tag(ItemType.AGENT_MESSAGE)]
+    | Annotated[CommandExecution, Tag(ItemType.COMMAND_EXECUTION)]
+    | Annotated[FileChange, Tag(ItemType.FILE_CHANGE)]
+    | Annotated[WebSearch, Tag(ItemType.WEB_SEARCH)]
+    | Annotated[McpToolCall, Tag(ItemType.MCP_TOOL_CALL)]
+    | Annotated[DynamicToolCall, Tag(ItemType.DYNAMIC_TOOL_CALL)]
     | Annotated[OtherItem, Tag("other")],
     Discriminator(lambda value: _tag(value, "type", _ITEM_TYPES)),
 ]
@@ -337,7 +363,7 @@ class OtherRequest(_Wire):
 
 
 class InputText(_Wire):
-    type: Literal["inputText"] = "inputText"
+    type: Literal[InputType.TOOL_OUTPUT_TEXT] = InputType.TOOL_OUTPUT_TEXT
     text: str
 
 
@@ -427,17 +453,8 @@ def read_message(line: bytes) -> IncomingMessage:
     return _INCOMING_ADAPTER.validate_json(line)
 
 
-_ITEM_TYPES = frozenset(
-    {
-        "agentMessage",
-        "commandExecution",
-        "fileChange",
-        "webSearch",
-        "mcpToolCall",
-        "dynamicToolCall",
-    }
-)
-_ACTION_TYPES = frozenset({"read", "listFiles", "search"})
+_ITEM_TYPES = frozenset(ItemType)
+_ACTION_TYPES = frozenset(ActionType)
 _NOTIFICATIONS = frozenset(
     {"item/started", "item/completed", "item/agentMessage/delta", "turn/completed"}
 )

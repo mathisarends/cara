@@ -16,6 +16,16 @@ class NodeCapability(StrEnum):
     SPEAKER = "speaker"
 
 
+class MessageType(StrEnum):
+    HELLO = "hello"
+    SPEAKER_PLAYING = "speaker.playing"
+    SPEAKER_FINISHED = "speaker.finished"
+    SPEAKER_START = "speaker.start"
+    SPEAKER_FINISH = "speaker.finish"
+    SPEAKER_CLEAR = "speaker.clear"
+    SPEAKER_VOLUME = "speaker.volume"
+
+
 class _Message(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -23,28 +33,28 @@ class _Message(BaseModel):
 class Hello(_Message):
     """The first message of a node: which devices it brings."""
 
-    type: Literal["hello"] = "hello"
+    type: Literal[MessageType.HELLO] = MessageType.HELLO
     capabilities: frozenset[NodeCapability]
 
 
 class SpeakerPlaying(_Message):
     """The first audio of ``stream`` reached the node's speaker."""
 
-    type: Literal["speaker.playing"] = "speaker.playing"
+    type: Literal[MessageType.SPEAKER_PLAYING] = MessageType.SPEAKER_PLAYING
     stream: int
 
 
 class SpeakerFinished(_Message):
     """The node's speaker played ``stream`` to its end."""
 
-    type: Literal["speaker.finished"] = "speaker.finished"
+    type: Literal[MessageType.SPEAKER_FINISHED] = MessageType.SPEAKER_FINISHED
     stream: int
 
 
 class SpeakerStart(_Message):
     """A response begins; the binary frames up to ``speaker.finish`` are its audio."""
 
-    type: Literal["speaker.start"] = "speaker.start"
+    type: Literal[MessageType.SPEAKER_START] = MessageType.SPEAKER_START
     stream: int
     sample_rate: int = Field(gt=0)
     channels: int = Field(gt=0)
@@ -54,18 +64,18 @@ class SpeakerStart(_Message):
 class SpeakerFinish(_Message):
     """No more audio follows for ``stream``; play out what is buffered."""
 
-    type: Literal["speaker.finish"] = "speaker.finish"
+    type: Literal[MessageType.SPEAKER_FINISH] = MessageType.SPEAKER_FINISH
     stream: int
 
 
 class SpeakerClear(_Message):
     """Stop playing and drop what is buffered, as when the user interrupts."""
 
-    type: Literal["speaker.clear"] = "speaker.clear"
+    type: Literal[MessageType.SPEAKER_CLEAR] = MessageType.SPEAKER_CLEAR
 
 
 class SpeakerVolume(_Message):
-    type: Literal["speaker.volume"] = "speaker.volume"
+    type: Literal[MessageType.SPEAKER_VOLUME] = MessageType.SPEAKER_VOLUME
     volume: int = Field(ge=0, le=100)
 
 

@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -22,14 +23,12 @@ class CodexSettings(BaseModel):
 
     command: str = "codex"
     model: str | None = None
-    workspaces: dict[str, Path] = Field(
-        default_factory=dict
-    )  # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- TaskDirectories copies the mapping; everything else only reads it.
+    workspaces: Mapping[str, Path] = Field(default_factory=dict)
     sandbox: SandboxMode = "workspace-write"
     approval_policy: ApprovalPolicy = "on-request"
     approvals_reviewer: ApprovalsReviewer = "auto_review"
 
     @field_validator("workspaces")
     @classmethod
-    def _expand_home(cls, value: dict[str, Path]) -> dict[str, Path]:
+    def _expand_home(cls, value: Mapping[str, Path]) -> Mapping[str, Path]:
         return {name: path.expanduser() for name, path in value.items()}
