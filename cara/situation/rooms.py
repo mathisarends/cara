@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+type RoomId = str
 type RoomLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
@@ -70,7 +71,7 @@ class RoomSettings(BaseModel):
 class RoomRouting:
     def __init__(
         self,
-        rooms: Mapping[str, RoomSettings],
+        rooms: Mapping[RoomId, RoomSettings],
         *,
         default_output: str,
         select_output: Callable[[str, str | None], Awaitable[object]],
@@ -130,11 +131,12 @@ class RoomRouting:
             "switch_audio_output only for explicit requests to speak elsewhere; "
             "the next spoken user turn returns to its microphone's room. "
             f"Rooms: {json.dumps(rooms, ensure_ascii=False)}. "
-            f"Music destinations by output: {json.dumps(dict(music_devices), ensure_ascii=False)}."
+            f"Music destinations by output: "
+            f"{json.dumps(dict(music_devices), ensure_ascii=False)}."
         )
 
 
-def _microphone_rooms(rooms: Mapping[str, RoomSettings]) -> dict[str, str]:
+def _microphone_rooms(rooms: Mapping[RoomId, RoomSettings]) -> dict[str, RoomId]:
     origins: dict[str, str] = {}
     for room_id, room in rooms.items():
         for microphone in room.microphones:

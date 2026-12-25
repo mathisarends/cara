@@ -49,7 +49,7 @@ async def apply_action(hue_bridge: Hue, action: StaticAction) -> None:
         )
 
     if isinstance(action, RecallScene):
-        await _recall_scene(hue_bridge, room, action.scene, lights)
+        await _recall_scene(hue_bridge, room, action.scene, lights=lights)
     elif lights is None:
         await _apply_light_action(room, action)
     else:
@@ -92,7 +92,7 @@ def _matches(resource: _Resource, selector: str | UUID) -> bool:
 
 
 async def _recall_scene(
-    hue_bridge: Hue, room: Room, selector: Selector, lights: list[Light] | None
+    hue_bridge: Hue, room: Room, selector: Selector, *, lights: list[Light] | None
 ) -> None:
     scenes = await room.scenes.read_all()
     scene = select_resource(scenes, lookup_key(selector))
@@ -114,11 +114,12 @@ async def _recall_scene(
 
 
 async def _apply_light_action(target: LightControl, action: LightAction) -> None:
-    if isinstance(action, Pulse):
-        await target.identify()
-    elif isinstance(action, FadeOff):
-        await target.off(fade=action.seconds)
-    else:
-        await target.on(
-            brightness=action.brightness, color=action.color, fade=action.seconds
-        )
+    match action:
+        case Pulse():
+            await target.identify()
+        case FadeOff(seconds=seconds):
+            await target.off(fade=seconds)
+        case _:
+            await target.on(
+                brightness=action.brightness, color=action.color, fade=action.seconds
+            )

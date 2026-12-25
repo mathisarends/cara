@@ -27,6 +27,7 @@ def voice_plugins(
     settings: CaraSettings,
     workspace: ConversationWorkspace,
     devices: DeviceRouting,
+    *,
     on_speech: Callable[[VoiceOrigin], None] | None,
 ) -> Iterator[Plugin | None]:
     turn_taking = settings.turn_taking
@@ -47,7 +48,7 @@ def voice_plugins(
     yield _deepgram(settings)
     yield _speech_recognition(settings)
     yield from command_plugins(
-        workspace.root, settings, devices.output, workspace.beat_sync
+        workspace.root, settings, devices.output, beat_sync=workspace.beat_sync
     )
     yield TextToSpeech(voice_effect=settings.voice_effect)
     yield acknowledgements(settings, workspace.model)

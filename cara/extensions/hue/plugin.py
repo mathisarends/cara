@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Mapping
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from uuid import UUID
 
@@ -26,7 +27,7 @@ from .actions import apply_action
 from .ambient import AmbientLighting
 from .beatsync import HueBeatSync
 from .rules import Activity, Ambient, load_rules
-from .state import RoomObserver
+from .state import RoomLightChanged, RoomObserver
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ class HueActivity(Plugin):
         *,
         beat_sync: HueBeatSync | None = None,
         rooms: Mapping[str, str] | None = None,
-        on_light_change: Callable[[str, bool], None] | None = None,
+        on_light_change: RoomLightChanged | None = None,
     ) -> None:
         super().__init__()
         self._rules_path = rules_path
@@ -58,14 +59,12 @@ class HueActivity(Plugin):
         self._observe_speech = event.observe_speech
 
     @hook(SessionStarted)
-    async def _warm_cache(self, event: SessionStarted) -> None:
+    async def _warm_cache(self, _event: SessionStarted) -> None:
         try:
             rules = await asyncio.to_thread(load_rules, self._rules_path)
-            if self._room_observer is not None or any(
-                isinstance(action, Ambient)
-                for actions in rules.values()
-                for action in actions
-            ):
+            actions = chain.from_iterable(rules.values())
+            uses_ambient = any(isinstance(action, Ambient) for action in actions)
+            if uses_ambient or self._room_observer is not None:
                 await self._start_ambient()
         except MissingCredentialsError:
             logger.info("Skipping Hue observation without bridge credentials")
@@ -88,15 +87,15 @@ class HueActivity(Plugin):
         return self._ambient
 
     @hook(WakeWordDetected)
-    async def _on_wake_word(self, event: WakeWordDetected) -> None:
+    async def _on_wake_word(self, _event: WakeWordDetected) -> None:
         await self._apply_rules(Activity.WAKE_WORD)
 
     @hook(UserTurnStarted)
-    async def _on_listening(self, event: UserTurnStarted) -> None:
+    async def _on_listening(self, _event: UserTurnStarted) -> None:
         await self._apply_rules(Activity.LISTENING)
 
     @hook(AssistantTurnStarted)
-    async def _on_thinking(self, event: AssistantTurnStarted) -> None:
+    async def _on_thinking(self, _event: AssistantTurnStarted) -> None:
         await self._apply_rules(Activity.THINKING)
 
     @hook(AssistantSpeechStarted)
@@ -109,13 +108,13 @@ class HueActivity(Plugin):
         VoiceTurnEnded,  # pyright: ignore[reportArgumentType] -- see above
     )
     async def _on_end(
-        self, event: AssistantSpeechCompleted | VoiceTurnInterrupted | VoiceTurnEnded
+        self, _event: AssistantSpeechCompleted | VoiceTurnInterrupted | VoiceTurnEnded
     ) -> None:
         if self._ambient:
             await self._ambient.clear()
 
     @hook(SessionStopped)
-    async def _on_stop(self, event: SessionStopped) -> None:
+    async def _on_stop(self, _event: SessionStopped) -> None:
         await self._close()
 
     async def _close(self) -> None:
@@ -128,7 +127,7 @@ class HueActivity(Plugin):
         self._observe_speech = None
 
     @hook(VoiceConversationEnded)
-    async def _on_idle(self, event: VoiceConversationEnded) -> None:
+    async def _on_idle(self, _event: VoiceConversationEnded) -> None:
         await self._apply_rules(Activity.IDLE)
 
     async def _apply_rules(
@@ -143,11 +142,9 @@ class HueActivity(Plugin):
             static_rules = [
                 action for action in actions if not isinstance(action, Ambient)
             ]
-            if (
-                self._ambient
-                and activity != Activity.WAKE_WORD
-                and (not ambient_rules or static_rules)
-            ):
+            keeps_ambient = ambient_rules and not static_rules
+            ends_ambient = activity != Activity.WAKE_WORD and not keeps_ambient
+            if self._ambient and ends_ambient:
                 await self._ambient.clear()
             if static_rules:
                 async with Hue() as hue_bridge:

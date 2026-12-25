@@ -11,7 +11,7 @@ from hueify.clip import models as m
 from hueify.color import RGB
 
 from .rules import Activity, Ambient
-from .state import HueState, RoomObserver
+from .state import HueState, RoomObserver, adjustable_brightness
 
 logger = logging.getLogger(__name__)
 _FRAME_RATE = 25
@@ -38,6 +38,21 @@ class AmbientLighting:
         await self._state.start()
         self._worker = asyncio.create_task(self._run(), name="hue-ambient")
 
+    async def close(self) -> None:
+        try:
+            await self.clear()
+        finally:
+            if self._worker is not None:
+                self._worker.cancel()
+                await asyncio.gather(self._worker, return_exceptions=True)
+            await self._state.close()
+            await self._hue_bridge.close()
+
+    async def clear(self) -> None:
+        self.show(Activity.IDLE, [], None)
+        if self._worker is not None:
+            await self._settled.wait()
+
     def show(
         self,
         activity: Activity,
@@ -53,21 +68,6 @@ class AmbientLighting:
         self._failed_area = None
         self._settled.clear()
         self._changed.set()
-
-    async def clear(self) -> None:
-        self.show(Activity.IDLE, [], None)
-        if self._worker is not None:
-            await self._settled.wait()
-
-    async def close(self) -> None:
-        try:
-            await self.clear()
-        finally:
-            if self._worker is not None:
-                self._worker.cancel()
-                await asyncio.gather(self._worker, return_exceptions=True)
-            await self._state.close()
-            await self._hue_bridge.close()
 
     async def _run(self) -> None:
         while True:
@@ -122,16 +122,11 @@ class AmbientLighting:
         level = self._intensity(now)
         commands = []
         for light_id in targets:
-            lamp = self._state.light(light_id)
-            if (
-                lamp is None
-                or not lamp.is_on
-                or lamp.brightness is None
-                or lamp.mode == "streaming"
-            ):
+            baseline = adjustable_brightness(self._state.light(light_id))
+            if baseline is None:
                 continue
-            last = self._state.last_write(light_id, lamp.brightness)
-            brightness = _brightness(lamp.brightness, level)
+            last = self._state.last_write(light_id, baseline)
+            brightness = _brightness(baseline, level)
             if (
                 abs(brightness - last.brightness) >= 0.8
                 and now - last.changed_at >= 0.4
@@ -146,23 +141,6 @@ class AmbientLighting:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._changed.wait(), seconds)
 
-    def _palette(
-        self, channels: dict[int, UUID]
-    ) -> dict[int, tuple[RGB, float]] | None:
-        palette = {}
-        for channel, light_id in channels.items():
-            lamp = self._state.light(light_id)
-            if lamp is None or lamp.brightness is None:
-                return None
-            if not lamp.is_on:
-                palette[channel] = ((0, 0, 0), 0.0)
-                continue
-            color = _stream_color(lamp)
-            if color is None:
-                return None
-            palette[channel] = (color, lamp.brightness)
-        return palette
-
     async def _stream(
         self, area: m.EntertainmentConfiguration, channels: dict[int, UUID]
     ) -> None:
@@ -172,13 +150,14 @@ class AmbientLighting:
         ):
             return
         releases = self._state.area_releases(area.id)
-        streamed_area = self._hue_bridge.entertainment.by_id(area.id)
+        entertainment = self._hue_bridge.entertainment
+        streamed_area = entertainment.by_id(area.id)
         stream = streamed_area.stream(rate=_FRAME_RATE)
         async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
             await stream.open()
         palette = {}
 
-        def render(frame: Frame, tick: Tick) -> None:
+        def render(frame: Frame, _tick: Tick) -> None:
             _paint(frame, palette, self._intensity(monotonic()))
 
         rendering = asyncio.create_task(stream.run(render))
@@ -205,17 +184,31 @@ class AmbientLighting:
             rendering.cancel()
             await asyncio.gather(rendering, return_exceptions=True)
             try:
+                released = self._state.area_releases(area.id) != releases
                 baseline = self._palette(channels)
-                if (
-                    self._state.ready
-                    and baseline is not None
-                    and stream.sending
-                    and self._state.area_releases(area.id) == releases
-                ):
+                may_fade = self._state.ready and not released
+                if may_fade and baseline is not None and stream.sending:
                     _paint(stream.frame, baseline, 0)
                     await asyncio.sleep(2 / _FRAME_RATE)
             finally:
                 await stream.close()
+
+    def _palette(
+        self, channels: dict[int, UUID]
+    ) -> dict[int, tuple[RGB, float]] | None:
+        palette = {}
+        for channel, light_id in channels.items():
+            lamp = self._state.light(light_id)
+            if lamp is None or lamp.brightness is None:
+                return None
+            if not lamp.is_on:
+                palette[channel] = ((0, 0, 0), 0.0)
+                continue
+            color = _stream_color(lamp)
+            if color is None:
+                return None
+            palette[channel] = (color, lamp.brightness)
+        return palette
 
     def _intensity(self, now: float) -> float:
         if self._activity == Activity.SPEAKING and self._speech_level is not None:
@@ -233,13 +226,13 @@ class AmbientLighting:
         return self._level
 
 
-def _brightness(base: float, level: float) -> float:
-    return min(100, base + min(8, base * 0.25) * level)
-
-
 def _paint(frame: Frame, palette: dict[int, tuple[RGB, float]], level: float) -> None:
     for channel, (color, base) in palette.items():
         frame.set(channel, color, brightness_fraction=_brightness(base, level) / 100)
+
+
+def _brightness(base: float, level: float) -> float:
+    return min(100, base + min(8, base * 0.25) * level)
 
 
 def _stream_color(lamp: m.Light) -> RGB | None:
@@ -250,10 +243,12 @@ def _stream_color(lamp: m.Light) -> RGB | None:
 
 
 def _shows_more_than_one_color(lamp: m.Light) -> bool:
-    effect = lamp.effects_v2.status if lamp.effects_v2 else None
-    return bool(
-        (lamp.dynamics and lamp.dynamics.status == "dynamic_palette")
-        or (lamp.gradient and len(lamp.gradient.points) > 1)
-        or (lamp.effects and lamp.effects.status not in (None, "no_effect"))
-        or (effect and effect.effect not in (None, "no_effect"))
+    dynamic = lamp.dynamics is not None and lamp.dynamics.status == "dynamic_palette"
+    gradient = lamp.gradient is not None and len(lamp.gradient.points) > 1
+    current = lamp.effects_v2.status if lamp.effects_v2 else None
+    effects = (
+        lamp.effects.status if lamp.effects else None,
+        current.effect if current else None,
     )
+    animated = any(effect not in (None, "no_effect") for effect in effects)
+    return dynamic or gradient or animated

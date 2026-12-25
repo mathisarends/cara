@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from cara.situation import RoomLabel, RoomSettings
+from cara.situation import RoomId, RoomLabel, RoomSettings
 
 
 class Detection(StrEnum):
@@ -33,22 +33,18 @@ class PresenceSettings(BaseModel):
     @model_validator(mode="after")
     def _check_broker(self) -> Self:
         address = urlsplit(self.broker)
-        if (
-            address.scheme not in ("mqtt", "mqtts")
-            or not address.hostname
-            or address.port == 0
-            or address.username is not None
-            or address.path not in ("", "/")
-            or address.query
-            or address.fragment
-        ):
+        reachable = address.hostname and address.port != 0
+        extras = (address.path.removeprefix("/"), address.query, address.fragment)
+        if address.username is not None or any(extras):
+            reachable = False
+        if address.scheme not in ("mqtt", "mqtts") or not reachable:
             raise ValueError(
                 "Use mqtt://host:port or mqtts://host:port without credentials"
             )
         return self
 
 
-def room_sensors(rooms: Mapping[str, RoomSettings]) -> tuple[Sensor, ...]:
+def room_sensors(rooms: Mapping[RoomId, RoomSettings]) -> tuple[Sensor, ...]:
     sensors = []
     for room_id, room in rooms.items():
         for detects, devices in (

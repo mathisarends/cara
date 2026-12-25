@@ -226,6 +226,14 @@ def _room_action_writes(tmp_path, monkeypatch, rule):
             [],
         ),
     ],
+    ids=[
+        "scene for the whole room",
+        "scene for one light",
+        "resolve labelled resources by their id",
+        "ignore a light the room no longer has",
+        "leave an empty selection alone",
+        "ignore a light of another room",
+    ],
 )
 def test_room_actions_respect_the_light_selection(
     tmp_path, monkeypatch, rule, expected_writes

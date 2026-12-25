@@ -69,12 +69,8 @@ class PresenceTracker:
                 self._room == origin.room_id,
             )
         previous = self._voices.get(origin.speaker)
-        if (
-            origin.speaker is not None
-            and previous is not None
-            and previous.room != origin.room_id
-            and len(self._voices) == 1
-        ):
+        only_voice = origin.speaker is not None and len(self._voices) == 1
+        if only_voice and previous is not None and previous.room != origin.room_id:
             observation = _Observation(
                 now,
                 f"same voice heard in {previous.room} and now in {origin.room_id}",
@@ -87,7 +83,7 @@ class PresenceTracker:
         self._located_at = now
         self._publish(now)
 
-    def light_changed(self, room: str, on: bool) -> None:
+    def light_changed(self, room: str, *, on: bool) -> None:
         now = self._clock()
         self._expire(now)
         state = "on" if on else "off"
@@ -95,7 +91,7 @@ class PresenceTracker:
         self._recent.append(observation)
         self._publish(now)
 
-    def sensor_changed(self, sensor: Sensor, active: bool | None) -> None:
+    def sensor_changed(self, sensor: Sensor, *, active: bool | None) -> None:
         now = self._clock()
         self._expire(now)
         if active is None:

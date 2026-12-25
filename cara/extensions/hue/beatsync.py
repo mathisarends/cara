@@ -33,7 +33,7 @@ class BeatSyncSettings(BaseModel):
     @field_validator("url")
     @classmethod
     def _check_url(cls, url: HttpUrl) -> HttpUrl:
-        if url.username or url.password or url.query or url.fragment:
+        if any((url.username, url.password, url.query, url.fragment)):
             raise ValueError(
                 "Use a BeatSync base URL without credentials, query or fragment"
             )
@@ -171,14 +171,16 @@ class BeatSyncTools(Plugin):
         )
 
     @tool(
-        description="List Hue Entertainment areas by name, channel count and active stream flag.",
+        description="List Hue Entertainment areas by name, channel count and "
+        "active stream flag.",
         readonly=True,
     )
     async def list_hue_music_areas(self) -> list[_Area]:
         return await self._beat_sync.areas()
 
     @tool(
-        description="Check whether BeatSync is running and in which Hue Entertainment area.",
+        description="Check whether BeatSync is running and in which Hue "
+        "Entertainment area.",
         readonly=True,
     )
     async def hue_music_sync_status(self) -> _Status:
@@ -200,6 +202,7 @@ class BeatSyncTools(Plugin):
         area: _AreaName | None = None,
         mode: Literal["pulse", "sweep", "spectrum"] | None = None,
         brightness: _Percent | None = None,
+        *,
         intensity: _Percent | None = None,
     ) -> _Status:
         visual = {"mode": mode, "brightness": brightness, "intensity": intensity}

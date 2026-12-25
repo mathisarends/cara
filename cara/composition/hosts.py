@@ -54,7 +54,9 @@ def create_host() -> list[Plugin]:
     automations = build_automation_plugins(
         root, settings, devices.rooms, enable_heartbeat=True
     )
-    conversations = build_conversations(settings, workspace, devices, automations.tools)
+    conversations = build_conversations(
+        settings, workspace, devices, automation_tools=automations.tools
+    )
     on_speech = presence_tracker.heard if presence_tracker is not None else None
 
     microphones = {
@@ -76,9 +78,9 @@ def create_host() -> list[Plugin]:
         Earcons(sounds_dir=root / "sounds"),
         presence,
         _hue_activity(
-            root / "hue.yaml", settings, presence_tracker, workspace.beat_sync
+            root / "hue.yaml", settings, presence_tracker, beat_sync=workspace.beat_sync
         ),
-        *voice_plugins(settings, workspace, devices, on_speech),
+        *voice_plugins(settings, workspace, devices, on_speech=on_speech),
         WakeWordActivation(devices.wake_word),
         SettingsReload(devices.settings_file),
         _barge_in(settings.audio.barge_in),
@@ -119,7 +121,7 @@ def create_chat_host(options: ChatOptions) -> list[Plugin]:
         root, chat_settings, devices.rooms, enable_heartbeat=False
     )
     conversations = build_conversations(
-        chat_settings, workspace, devices, automations.tools
+        chat_settings, workspace, devices, automation_tools=automations.tools
     )
     text_chat = TextChat(
         terminal, request_path=root / "last-request.md", wait=options.wait
@@ -141,6 +143,7 @@ def _hue_activity(
     rules_path: Path,
     settings: CaraSettings,
     presence_tracker: PresenceTracker | None,
+    *,
     beat_sync: HueBeatSync | None,
 ) -> Plugin | None:
     if not installed(Extra.HUE):
