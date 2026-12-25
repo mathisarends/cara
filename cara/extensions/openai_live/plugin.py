@@ -48,7 +48,8 @@ class OpenAILive(Plugin):
                 "You are Cara, a voice assistant at home. Give short spoken replies. "
                 + reply_language_instruction(self._language)
             ),
-            backchannels="Stay silent while the user speaks. Wait for the backend result before speaking when you delegate.",
+            backchannels="Stay silent while the user speaks. Wait for the "
+            "backend result before speaking when you delegate.",
         )
         announcements = Announcements(approval="")
         voice_agent = VoiceAgent(

@@ -21,7 +21,7 @@ from .hooks import (
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
 from .recording import VOICE_RECORDER
 from .runtime import VoiceRuntime
-from .spoken import SpokenTurns, VoiceBackend
+from .spoken import SpokenTurns, TurnRecognition, VoiceBackend
 from .turn_taking import EarlyResponse
 
 
@@ -33,7 +33,8 @@ class RoomAnnouncements(Plugin):
         self._room_routing = room_routing
 
     @tool(
-        description="Queue this exact spoken message in a room after the current conversation."
+        description="Queue this exact spoken message in a room after the "
+        "current conversation."
     )
     async def announce_in_room(self, room_id: str, message: str) -> str:
         try:
@@ -71,17 +72,20 @@ class SpokenConversation(Plugin):
         self._on_speech = on_speech
 
     async def setup(self, scope: PluginScope) -> None:
-        backend = SpokenTurns(
-            self._audio_input.format,
+        recognition = TurnRecognition(
             self._recognition,
-            self._synthesis,
-            self._live_thread,
+            self._audio_input.format,
             self._speech_start_timeout_seconds,
             speaker_recognizer=self._speaker_recognizer,
-            acknowledge=self._acknowledge,
-            early_response=self._early_response,
             commands_for=self._commands_for,
             command_recognition=self._command_recognition,
+        )
+        backend = SpokenTurns(
+            recognition,
+            self._synthesis,
+            self._live_thread,
+            acknowledge=self._acknowledge,
+            early_response=self._early_response,
             recorder=self._recorder,
             notice_interruption=self._notice_interruption,
             on_speech=self._on_speech,
@@ -131,7 +135,7 @@ class VoiceTurns(Plugin):
         event.activations.append(activations)
 
     @hook(AgentStarted)
-    async def _listen(self, event: AgentStarted) -> None:
+    async def _listen(self, _event: AgentStarted) -> None:
         runtime = VoiceRuntime(
             backend=self._backend,
             audio_input=self._microphones,

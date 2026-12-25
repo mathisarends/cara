@@ -77,6 +77,7 @@ def record_acknowledgement(
     turn_span: Span,
     outcome: AcknowledgementOutcome,
     text: str | None,
+    *,
     settled_ms: float,
 ) -> None:
     turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_OUTCOME, outcome.value)

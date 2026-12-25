@@ -164,29 +164,33 @@ class VoiceRuntime:
 
     async def _run_control_loop(self) -> None:
         while True:
-            match await self._signals.get():
-                case ActivationReceived(activation=activation):
-                    await self._on_activation(activation)
-                case BackendEventReceived(event=event):
-                    await self._on_backend_event(event)
-                case BargeInDetected(signal=signal):
-                    await self._on_barge_in(signal)
-                case InputUploadFailed(turn=turn, error=error):
-                    await self._on_upload_failed(turn, error)
-                case ListenerMoved(room_id=room_id):
-                    await self._on_listener_moved(room_id)
-                case PlaybackStarted(turn=turn):
-                    self._on_playback_started(turn)
-                case PlaybackFinished(turn=turn, error=error):
-                    await self._on_playback_finished(turn, error)
-                case StopRequested(error=None):
-                    return
-                case StopRequested(error=error) if error is not None:
-                    raise error
+            signal = await self._signals.get()
+            if isinstance(signal, StopRequested):
+                if signal.error is not None:
+                    raise signal.error
+                return
+            await self._on_signal(signal)
             while isinstance(self._state, Ready):
                 prompt = self._prompt_delivery.next_prompt
                 if prompt is None or not await self._start_prompted_turn(prompt):
                     break
+
+    async def _on_signal(self, signal: Signal) -> None:
+        match signal:
+            case ActivationReceived(activation=activation):
+                await self._on_activation(activation)
+            case BackendEventReceived(event=event):
+                await self._on_backend_event(event)
+            case BargeInDetected(signal=barge_in):
+                await self._on_barge_in(barge_in)
+            case InputUploadFailed(turn=turn, error=error):
+                await self._on_upload_failed(turn, error)
+            case ListenerMoved(room_id=room_id):
+                await self._on_listener_moved(room_id)
+            case PlaybackStarted(turn=turn):
+                self._on_playback_started(turn)
+            case PlaybackFinished(turn=turn, error=error):
+                await self._on_playback_finished(turn, error)
 
     async def _on_activation(self, activation: Activation) -> None:
         match activation:
@@ -348,32 +352,17 @@ class VoiceRuntime:
         )
 
     async def _on_backend_event(self, event: BackendEvent) -> None:
+        progress = _conversation_progress(event)
+        if progress is not None:
+            self._publish(progress)
+            return
         match event:
-            case backend.ConversationStarted():
-                self._publish(VoiceConversationStarted())
-            case backend.ConversationEnded(reason=reason):
-                self._publish(VoiceConversationEnded(reason=reason))
             case backend.TurnStarted(turn=turn) if isinstance(self._state, Ready):
-                if self._room_routing is not None:
-                    try:
-                        await self._room_routing.accept_microphone(
-                            self._active_microphone
-                        )
-                    except Exception:
-                        logger.exception("Cannot route the follow-up turn")
-                        await self._backend.interrupt(turn, None)
-                        return
-                await self._begin_capture(turn, follow_up=True)
+                await self._begin_follow_up(turn)
             case backend.InputSpeechStarted(turn=turn):
                 self._on_user_speech(turn)
             case backend.TranscriptCompleted() as completed:
                 await self._on_transcript_completed(completed)
-            case backend.AssistantTextStarted(turn=turn):
-                self._publish(AssistantTextStarted(turn_id=turn.id))
-            case backend.AssistantToolStarted(turn=turn, name=name):
-                self._publish(AssistantToolStarted(turn_id=turn.id, name=name))
-            case backend.AssistantToolCompleted(turn=turn, name=name):
-                self._publish(AssistantToolCompleted(turn_id=turn.id, name=name))
             case backend.TurnCompleted(turn=turn):
                 await self._end_turn(turn)
             case backend.TurnDiscarded(turn=turn):
@@ -384,6 +373,16 @@ class VoiceRuntime:
                 if turn == self._active_turn:
                     self._publish(VoiceTurnFailed(turn_id=turn.id, message=message))
                 await self._end_turn(turn)
+
+    async def _begin_follow_up(self, turn: TurnRef) -> None:
+        if self._room_routing is not None:
+            try:
+                await self._room_routing.accept_microphone(self._active_microphone)
+            except Exception:
+                logger.exception("Cannot route the follow-up turn")
+                await self._backend.interrupt(turn, None)
+                return
+        await self._begin_capture(turn, follow_up=True)
 
     async def _begin_capture(
         self,
@@ -567,6 +566,22 @@ class VoiceRuntime:
     def _state_turn_id(self) -> object:
         turn = self._active_turn
         return None if turn is None else turn.id
+
+
+def _conversation_progress(event: BackendEvent) -> VoiceLifecycleEvent | None:
+    match event:
+        case backend.ConversationStarted():
+            return VoiceConversationStarted()
+        case backend.ConversationEnded(reason=reason):
+            return VoiceConversationEnded(reason=reason)
+        case backend.AssistantTextStarted(turn=turn):
+            return AssistantTextStarted(turn_id=turn.id)
+        case backend.AssistantToolStarted(turn=turn, name=name):
+            return AssistantToolStarted(turn_id=turn.id, name=name)
+        case backend.AssistantToolCompleted(turn=turn, name=name):
+            return AssistantToolCompleted(turn_id=turn.id, name=name)
+        case _:
+            return None
 
 
 async def _attempt_each(*steps: tuple[str, Callable[[], Awaitable[None]]]) -> None:

@@ -55,7 +55,8 @@ async def interruption_notice(reply: SpokenReply) -> UserMessage | None:
         notice = "The user interrupted you after hearing everything you had said."
     else:
         notice = (
-            f'The user interrupted you. They heard your reply only up to "{_tail(heard)}". '
+            f"The user interrupted you. They heard your reply only up to "
+            f'"{_tail(heard)}". '
             "They did not hear the rest, so do not assume they know it."
         )
     return UserMessage(notice)

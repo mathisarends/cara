@@ -35,6 +35,8 @@ from .terminal import ChatTerminal
 
 logger = logging.getLogger(__name__)
 
+_MS_PER_SECOND = 1_000
+
 _LATE_ACKNOWLEDGEMENT_SECONDS = 5.0
 _HELP = (
     "/new starts a new thread, /prompt saves what the model saw in its latest "
@@ -204,7 +206,8 @@ class ChatConversation:
         self._request_path.parent.mkdir(parents=True, exist_ok=True)
         self._request_path.write_text(text, encoding="utf-8")
         self._terminal.note(
-            f"Saved the latest request ({len(text):,} characters) to {self._request_path}"
+            f"Saved the latest request ({len(text):,} characters) to "
+            f"{self._request_path}"
         )
 
 
@@ -249,7 +252,10 @@ class _ChatTurn:
         outcome = self._acknowledgement_outcome
         if outcome is not None:
             record_acknowledgement(
-                turn_span, outcome, self._acknowledgement_text, self._acknowledgement_ms
+                turn_span,
+                outcome,
+                self._acknowledgement_text,
+                settled_ms=self._acknowledgement_ms,
             )
         texts = [self._acknowledged or ""]
         texts.extend("".join(step) for step in self._steps)
@@ -259,13 +265,13 @@ class _ChatTurn:
             self._terminal.findings(findings)
         first_text_ms = None
         if self._first_text is not None:
-            first_text_ms = round((self._first_text - self._started) * 1000)
+            first_text_ms = round((self._first_text - self._started) * _MS_PER_SECOND)
             turn_span.set_attribute(VOICE_FIRST_TEXT_MS, first_text_ms)
         summary = _summary(
             len(self._steps),
             self._tool_calls,
             self._clock() - self._started,
-            first_text_ms,
+            first_text_ms=first_text_ms,
         )
         if outcome is not None:
             summary += " · " + _acknowledgement_note(
@@ -325,7 +331,7 @@ class _ChatTurn:
             return
         self._acknowledgement_outcome = outcome
         self._acknowledgement_text = text
-        self._acknowledgement_ms = (self._clock() - self._started) * 1000
+        self._acknowledgement_ms = (self._clock() - self._started) * _MS_PER_SECOND
 
 
 async def _settled(acknowledgement: asyncio.Task[str | None]) -> None:
@@ -337,14 +343,14 @@ async def _settled(acknowledgement: asyncio.Task[str | None]) -> None:
 def _acknowledgement_note(
     outcome: AcknowledgementOutcome, text: str | None, settled_ms: float
 ) -> str:
-    note = f"ack {outcome.value} {settled_ms / 1000:.1f} s"
+    note = f"ack {outcome.value} {settled_ms / _MS_PER_SECOND:.1f} s"
     if outcome is AcknowledgementOutcome.LATE and text:
         note += f": {text}"
     return note
 
 
 def _summary(
-    steps: int, tool_calls: int, seconds: float, first_text_ms: int | None
+    steps: int, tool_calls: int, seconds: float, *, first_text_ms: int | None
 ) -> str:
     parts = [
         f"{steps} step{'' if steps == 1 else 's'}",
@@ -352,7 +358,7 @@ def _summary(
         f"{seconds:.1f} s",
     ]
     if first_text_ms is not None:
-        parts.append(f"first words after {first_text_ms / 1000:.1f} s")
+        parts.append(f"first words after {first_text_ms / _MS_PER_SECOND:.1f} s")
     return " · ".join(parts)
 
 

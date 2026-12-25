@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, aclosing
+from typing import override
 from uuid import uuid4
 
 from harnessed.integrations.openai_live import VoiceAgent
@@ -91,6 +92,7 @@ class LiveTurns(backend.VoiceBackend):
         ):
             self._conversation.send(frame.pcm)
 
+    @override
     async def end_input(self, turn: backend.TurnRef, next_sequence: int) -> None:
         if self._turn == turn:
             self._input_ended = True

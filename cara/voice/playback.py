@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import logging
 from collections import deque
@@ -114,7 +116,7 @@ class PlaybackController(AudioPlayback):
             return 0.0
         return metered[1].level(monotonic())
 
-    def _start_response(self, turn: TurnRef) -> "_Response":
+    def _start_response(self, turn: TurnRef) -> _Response:
         queue: asyncio.Queue[bytes | object] = asyncio.Queue(self._queue_size)
         clock = PlayoutClock()
         task = asyncio.create_task(
@@ -226,44 +228,68 @@ def _prebuffer_bytes(audio_format: AudioFormat, seconds: float) -> int:
     return round(seconds * audio_format.sample_rate) * frame_size
 
 
+class _PendingSpeech:
+    def __init__(self, queue: asyncio.Queue[bytes | object]) -> None:
+        self._queue = queue
+        self._chunks: deque[bytes] = deque()
+        self._size = 0
+        self._ended = False
+
+    @property
+    def ended(self) -> bool:
+        return self._ended
+
+    @property
+    def is_empty(self) -> bool:
+        return not self._chunks
+
+    async def fill(self, minimum_bytes: int) -> None:
+        while not self._ended and self._size < minimum_bytes:
+            await self.receive()
+
+    async def receive(self) -> None:
+        item = await self._queue.get()
+        self._keep(item)
+
+    def receive_ready(self) -> None:
+        while not self._ended and not self._queue.empty():
+            self._keep(self._queue.get_nowait())
+
+    def take(self) -> bytes:
+        chunk = self._chunks.popleft()
+        self._size -= len(chunk)
+        return chunk
+
+    def _keep(self, item: bytes | object) -> None:
+        if item is _END:
+            self._ended = True
+        elif isinstance(item, bytes) and item:
+            self._chunks.append(item)
+            self._size += len(item)
+
+
 async def _jitter_buffered(
     queue: asyncio.Queue[bytes | object],
     audio_format: AudioFormat,
     prebuffer_bytes: int,
 ) -> AsyncGenerator[bytes]:
     bytes_per_second = _bytes_per_second(audio_format)
-    pending: deque[bytes] = deque()
-    pending_bytes = 0
-    ended = False
+    pending = _PendingSpeech(queue)
     playable_until: float | None = None
-
-    def keep(item: bytes | object) -> None:
-        nonlocal pending_bytes, ended
-        if item is _END:
-            ended = True
-        elif isinstance(item, bytes) and item:
-            pending.append(item)
-            pending_bytes += len(item)
-
     while True:
-        if not pending:
-            if ended:
+        if pending.is_empty:
+            if pending.ended:
                 return
-            item = await queue.get()
-            keep(item)
+            await pending.receive()
             if playable_until is not None and monotonic() > playable_until:
                 logger.info("Speech output ran dry; buffering again")
                 playable_until = None
-        while not ended and not queue.empty():
-            keep(queue.get_nowait())
+        pending.receive_ready()
         if playable_until is None:
-            while not ended and pending_bytes < prebuffer_bytes:
-                item = await queue.get()
-                keep(item)
-        if not pending:
+            await pending.fill(prebuffer_bytes)
+        if pending.is_empty:
             continue
-        chunk = pending.popleft()
-        pending_bytes -= len(chunk)
+        chunk = pending.take()
         now = monotonic()
         playable_from = now if playable_until is None else max(playable_until, now)
         playable_until = playable_from + len(chunk) / bytes_per_second

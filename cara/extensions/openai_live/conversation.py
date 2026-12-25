@@ -22,8 +22,7 @@ from harnessed.integrations.openai_live import (
 from harnessed.models import InputOrigin, UserMessage
 
 from cara.situation import VoiceOrigin
-from cara.voice import SpokenReply, interruption_notice
-from cara.voice import spoken as backend
+from cara.voice import SpokenReply, interruption_notice, spoken as backend
 
 from .media import OUTPUT_FORMAT, MicrophoneTrack, connect
 
@@ -143,26 +142,14 @@ class LiveConversation:
         raise ConnectionError("GPT-Live closed the conversation")
 
     def _handle(self, event: StreamItem[Any]) -> None:
-        turn = self._turn
         if isinstance(event, SessionStatusChangedEvent):
-            self._working = event.status is not SessionStatus.IDLE
-            if turn is not None and self._phase is not _Phase.LISTENING:
-                if self._phase is _Phase.SPEAKING:
-                    self._phase = _Phase.WAITING
-                self._reset_timeout()
+            self._on_status(event.status)
+        turn = self._turn
         if turn is None:
             return
         match event:
-            case SpeechDeltaEvent(speaker=Speaker.USER) if self._phase in (
-                _Phase.LISTENING,
-                _Phase.HEARING,
-            ):
-                if self._phase is _Phase.LISTENING:
-                    self._phase = _Phase.HEARING
-                    self._events.put_nowait(backend.InputSpeechStarted(turn))
-                    if self._on_speech is not None and self._origin is not None:
-                        self._on_speech(self._origin)
-                self._reset_timeout()
+            case SpeechDeltaEvent(speaker=Speaker.USER):
+                self._on_user_speech(turn)
             case DelegationEvent() if self._phase is not _Phase.LISTENING:
                 self._respond(turn)
                 self._phase = _Phase.WAITING
@@ -176,6 +163,23 @@ class LiveConversation:
                 self._events.put_nowait(backend.AssistantToolStarted(turn, call.name))
             case ToolCallFinishedEvent(call=call):
                 self._events.put_nowait(backend.AssistantToolCompleted(turn, call.name))
+
+    def _on_status(self, status: SessionStatus) -> None:
+        self._working = status is not SessionStatus.IDLE
+        if self._turn is None or self._phase is _Phase.LISTENING:
+            return
+        if self._phase is _Phase.SPEAKING:
+            self._phase = _Phase.WAITING
+        self._reset_timeout()
+
+    def _on_user_speech(self, turn: backend.TurnRef) -> None:
+        if self._phase is _Phase.LISTENING:
+            self._phase = _Phase.HEARING
+            self._events.put_nowait(backend.InputSpeechStarted(turn))
+            if self._on_speech is not None and self._origin is not None:
+                self._on_speech(self._origin)
+        if self._phase is _Phase.HEARING:
+            self._reset_timeout()
 
     async def _read_audio(self, audio: AsyncIterator[bytes]) -> None:
         async for pcm in audio:
