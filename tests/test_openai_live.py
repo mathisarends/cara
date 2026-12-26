@@ -2,18 +2,19 @@ import asyncio
 import json
 import logging
 from base64 import b64decode, b64encode
-from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx2
+import numpy as np
 import pytest
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
-from av import AudioFrame as MediaFrame
+from av import AudioFrame as MediaFrame, VideoFrame
 from doubles import TextSynthesizer
 from harnessed import Agent, Inject, Plugin, Service, ToolContext, tool
 from harnessed.integrations.openai_live import VoiceAgent, VoiceEndReason
 from harnessed.kernel import Scope
-from harnessed.models import ImagePart, InputOrigin, UserMessage
+from harnessed.models import ImagePart, InputOrigin, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from websockets.asyncio.server import ServerConnection, serve
@@ -26,8 +27,9 @@ from cara.extensions.openai_live import (
     OpenAILiveSettings,
     attach_live,
 )
-from cara.extensions.openai_live.media import MicrophoneTrack
+from cara.extensions.openai_live.media import MicrophoneTrack, connect
 from cara.extensions.openai_live.turns import LiveTurns
+from cara.extensions.openai_live.video import LiveVideo, VideoSessions
 from cara.situation import VOICE_ORIGIN
 from cara.threads import ThreadStore
 from cara.voice import ActivationKind, spoken as backend
@@ -187,6 +189,67 @@ async def test_existing_call_delegates_speech_and_a_frame_without_local_audio(
     assert isinstance(message.content[1], ImagePart)
 
 
+async def test_video_tools_share_stop_and_restart_on_the_same_call():
+    peer = _LivePeer()
+    camera = _Camera()
+    start = call(LiveVideo.start_live_video)
+    stop = call(LiveVideo.stop_live_video)
+    restart = call(LiveVideo.start_live_video)
+    model = ScriptedModel([start, "On.", stop, "Off.", restart, "Back on."])
+    agent = Agent(model=model)
+    thread = LiveThread(agent)
+    sessions = VideoSessions(thread, camera.frames)
+    settings = OpenAILiveSettings(video=True)
+    microphone = MicrophoneTrack()
+    async with asyncio.timeout(30), _live_client(peer) as openai:
+        voice = VoiceAgent(sessions, client=openai)
+        async with connect(voice, microphone, settings) as active:
+            assert camera.opened == 0
+            assert "start_live_video" in active.stream.session.tools
+            await peer.ask("Turn the camera on.", offset_ms=500)
+            assert await peer.commentary.get() == "On."
+            assert "started" in await peer.instructions.get()
+            await peer.see_color(2)
+            await peer.ask("Stop sharing.", offset_ms=2500)
+            assert await peer.commentary.get() == "Off."
+            assert "camera is off" in await peer.instructions.get()
+            assert camera.closed == 1
+            microphone.append(_SIGNAL)
+            await peer.hear_the_microphone()
+            await peer.ask("Share again.", offset_ms=4500)
+            assert await peer.commentary.get() == "Back on."
+            await peer.see_color(0)
+        assert camera.opened == camera.closed == 2
+        assert thread.thread_id is None
+        async with thread.session() as ordinary:
+            assert "start_live_video" not in ordinary.tools
+
+
+async def test_unavailable_live_camera_leaves_audio_connected():
+    peer = _LivePeer()
+    start = call(LiveVideo.start_live_video)
+    model = ScriptedModel([start, "Camera unavailable."])
+    agent = Agent(model=model)
+    thread = LiveThread(agent)
+    sessions = VideoSessions(thread, _offline_camera)
+    settings = OpenAILiveSettings(video=True)
+    microphone = MicrophoneTrack()
+    async with asyncio.timeout(20), _live_client(peer) as openai:
+        voice = VoiceAgent(sessions, client=openai)
+        async with connect(voice, microphone, settings):
+            await peer.ask("Turn the camera on.", offset_ms=500)
+            assert await peer.commentary.get() == "Camera unavailable."
+            (result,) = [
+                message
+                for message in model.requests[-1].messages
+                if isinstance(message, ToolMessage)
+            ]
+            assert result.is_error
+            assert "Could not start the camera" in result.text
+            microphone.append(_SIGNAL)
+            await peer.hear_the_microphone()
+
+
 async def test_failed_connection_releases_the_thread_for_the_next_activation():
     def reject(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(403, json={"error": {"message": "Access denied"}})
@@ -221,9 +284,10 @@ async def test_verbatim_announcements_need_no_live_connection():
     model = ScriptedModel([])
     agent = Agent(model=model)
     voice = VoiceAgent(agent)
+    live_settings = OpenAILiveSettings()
     turns = LiveTurns(
         voice,
-        transport=LiveTransport.WEBSOCKET,
+        live_settings=live_settings,
         speech_start_timeout_seconds=3,
         announcement_voice=_announcements,
     )
@@ -250,9 +314,10 @@ def _live_turns(
     thread: LiveThread, client: AsyncOpenAI, transport: LiveTransport
 ) -> LiveTurns:
     voice = VoiceAgent(thread, client=client)
+    live_settings = OpenAILiveSettings(transport=transport)
     return LiveTurns(
         voice,
-        transport=transport,
+        live_settings=live_settings,
         speech_start_timeout_seconds=3,
         announcement_voice=_announcements,
     )
@@ -292,6 +357,26 @@ async def _spoken_audio(
     return bytes(received)
 
 
+class _Camera:
+    def __init__(self) -> None:
+        self.opened = 0
+        self.closed = 0
+
+    def frames(self) -> Generator[np.ndarray]:
+        self.opened += 1
+        pixels = np.zeros((144, 192, 3), dtype=np.uint8)
+        pixels[:, :, 2 if self.opened == 1 else 0] = 255
+        try:
+            while True:
+                yield pixels
+        finally:
+            self.closed += 1
+
+
+def _offline_camera() -> Generator[np.ndarray]:
+    raise OSError("Camera unavailable")
+
+
 class _LivePeer:
     def __init__(self, *, reject_reply: bool = False) -> None:
         self._reject_reply = reject_reply
@@ -306,6 +391,7 @@ class _LivePeer:
         )
         self.commentary: asyncio.Queue[str] = asyncio.Queue()
         self.thinking: asyncio.Queue[str] = asyncio.Queue()
+        self.instructions: asyncio.Queue[str] = asyncio.Queue()
         self.started: asyncio.Queue[dict[str, object]] = asyncio.Queue()
 
     async def close(self) -> None:
@@ -347,6 +433,8 @@ class _LivePeer:
                         self._heard.set()
                 case "session.thinking.append":
                     self.thinking.put_nowait(command["content"])
+                case "session.instructions.append":
+                    self.instructions.put_nowait(command["content"])
                 case "session.commentary.append":
                     self.commentary.put_nowait(command["content"])
                     if self._reject_reply:
@@ -378,6 +466,21 @@ class _LivePeer:
             if isinstance(frame, MediaFrame) and frame.to_ndarray().max() > 200:
                 return
 
+    async def see_color(self, channel: int) -> None:
+        tracks = [receiver.track for receiver in self._connection.getReceivers()]
+        (video,) = [track for track in tracks if track.kind == "video"]
+        assert video is not None
+        while True:
+            frame = await video.recv()
+            assert isinstance(frame, VideoFrame)
+            pixels = frame.to_ndarray(format="bgr24")
+            if pixels[:, :, channel].mean() > 200:
+                return
+
+    async def ask(self, text: str, *, offset_ms: int) -> None:
+        await self.transcribe(text, start_ms=offset_ms - 500, end_ms=offset_ms)
+        await self.delegate(offset_ms=offset_ms)
+
     async def speak(self) -> None:
         if self._webrtc:
             self._voice.append(_SIGNAL)
@@ -404,10 +507,10 @@ class _LivePeer:
         await self._send(
             {
                 "type": "session.delegation.created",
-                "event_id": "work",
+                "event_id": f"work-{offset_ms}",
                 "offset_ms": offset_ms,
                 "delegation": {
-                    "id": "job",
+                    "id": f"job-{offset_ms}",
                     "type": "delegation",
                     "target": "client",
                     "video_frame_count": frames,
@@ -420,7 +523,7 @@ class _LivePeer:
             {
                 "type": "session.delegation.video.delta",
                 "event_id": "picture",
-                "delegation_id": "job",
+                "delegation_id": "job-800",
                 "frame_index": 0,
                 "chunk_index": 0,
                 "chunk_count": 1,

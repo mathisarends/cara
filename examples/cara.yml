@@ -219,9 +219,12 @@ deepgram:
 # openai_live:
 #   model: gpt-live-1.2
 #   voice: juni
-#   # WebSocket carries microphone and reply audio directly. Use webrtc
-#   # for the previous media connection.
-#   transport: websocket
+#   # Optional. Install the camera extra too. With gpt-live-1.2, video: true
+#   # lets the agent start and stop video on request. The camera starts off
+#   # and closes at the end of the call. Uses the camera configured below.
+#   video: false
+#   # Transport defaults to websocket for audio and webrtc for video.
+#   # transport: webrtc
 #   # How soon to reply during pauses. Choose low, medium or high.
 #   speech_eagerness: medium
 #   # Wait before requesting a spoken acknowledgement of delegated work.
