@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from doubles import Calculator, MemoryRecorder, TextSynthesizer, TextTranscriber
+from doubles import Calculator, TextSynthesizer, TextTranscriber
 from harnessed import Agent, Plugin, hook
 from harnessed.kernel import Emit, Scope
 from harnessed.testing import ScriptedModel, call, reply
@@ -16,7 +16,6 @@ from cara.audio import AudioFormat, AudioFrame
 from cara.tracing import Tracing, TracingSettings
 from cara.voice import ActivationKind, backends as backend
 from cara.voice.backends.pipeline import SpokenTurns, TurnRecognition
-from cara.voice.recordings import RecordingRole
 
 _TIMEOUT_SECONDS = 5
 
@@ -65,9 +64,7 @@ async def test_turn_log_redacts_secrets_from_the_environment(tracing, tmp_path):
     assert turn["output"]["content"] == "Your key is [redacted]."
 
 
-async def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
-    recorder = MemoryRecorder()
-
+async def test_a_voice_turn_links_the_dialogue_to_what_the_model_saw(tracing, tmp_path):
     async def converse() -> backend.TurnRef:
         model = ScriptedModel(["Es ist zwölf."])
         agent = Agent(model=model, plugins=[tracing.agent_tracer()])
@@ -77,7 +74,6 @@ async def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_p
             recognition,
             TextSynthesizer(),
             live_thread,
-            recorder=recorder,
         )
         async with AsyncExitStack() as resources:
             resources.push_async_callback(live_thread.close)
@@ -106,9 +102,7 @@ async def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_p
     assert voice["turn_id"] == str(turn.id)
     assert voice["room_id"] == "office"
     assert voice["transcript"] == "Wie spät ist es?"
-    assert voice["user_audio"] == f"memory://{turn.id}/user.wav"
     assert voice["spoken_text"] == "Es ist zwölf."
-    assert voice["assistant_audio"] == f"memory://{turn.id}/assistant.wav"
     (agent_turn,) = line["agent_turns"]
     assert agent_turn["session_id"] == voice["thread_id"]
     (model_call,) = agent_turn["model_calls"]
@@ -116,8 +110,8 @@ async def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_p
     assert question in model_call["messages"]
     assert model_call["response"] == {"role": "assistant", "content": "Es ist zwölf."}
     assert voice["first_audio_ms"] is not None
-    roles = {recording.role for recording in recorder.recordings}
-    assert roles == {RecordingRole.USER, RecordingRole.ASSISTANT}
+    assert voice["initiated_by"] == "user"
+    assert voice["conversation_id"] is not None
 
 
 class _Converse(Emit):

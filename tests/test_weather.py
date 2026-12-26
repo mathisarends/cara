@@ -1,9 +1,9 @@
 import httpx2
 from harnessed.testing import mount_plugin
 
-from cara.lookup import providers as provider_ring
-from cara.lookup.weather import Weather
-from cara.lookup.weather.plugin import WeatherProvider
+from cara import providers as provider_ring
+from cara.weather import Weather
+from cara.weather.plugin import WeatherProvider
 
 
 async def test_weather_falls_back_on_incomplete_days_and_probes_open_meteo_again(

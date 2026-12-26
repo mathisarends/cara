@@ -1,7 +1,7 @@
 import httpx2
 from pydantic import BaseModel, Field
 
-from cara.lookup import ProviderError
+from cara.providers import ProviderError
 
 
 class _McpContent(BaseModel):

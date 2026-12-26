@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 import pytest
 from doubles import (
     Calculator,
-    MemoryRecorder,
     TextSynthesizer,
     TextTranscriber,
     settle,
@@ -39,7 +38,6 @@ from cara.speech import (
 from cara.voice import ActivationKind, EarlyResponse, backends as backend
 from cara.voice.acknowledgements import ACKNOWLEDGE, SpokenAcknowledgements
 from cara.voice.backends.pipeline import SpokenTurns, TurnRecognition
-from cara.voice.recordings import RecordingRole
 
 _SPOKEN_CHARACTERS_PER_SECOND = 32_000
 
@@ -796,48 +794,3 @@ async def test_output_only_room_announcement_plays_the_exact_words_then_closes()
         lifecycle = [await anext(events) for _ in range(4)]
         assert lifecycle[-1] == backend.ConversationEnded("completed")
         assert model.requests == []
-
-
-async def test_a_recorded_turn_keeps_what_was_heard_and_said_side_by_side() -> None:
-    model = ScriptedModel(["Es ist zwölf."])
-    agent = Agent(model=model)
-    live_thread = LiveThread(agent)
-    recorder = MemoryRecorder()
-    turns = SpokenTurns(
-        TurnRecognition(TextTranscriber(), AudioFormat(), 1),
-        TextSynthesizer(),
-        live_thread,
-        recorder=recorder,
-    )
-    async with asyncio.timeout(3), AsyncExitStack() as resources:
-        resources.push_async_callback(live_thread.close)
-        resources.push_async_callback(turns.close)
-        audio = turns.output_audio()
-        request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="office")
-        turn = (await turns.start_turn(request)).turn
-        question = AudioFrame(0, "Wie spät ist es?".encode())
-        await turns.send_input(turn, question)
-        assert await anext(audio) == backend.BackendAudioFrame(
-            turn, "Es ist zwölf.".encode()
-        )
-        assert await anext(audio) == backend.BackendAudioEnd(turn)
-        await turns.playback_completed(turn)
-
-    sides = {recording.role: recording for recording in recorder.recordings}
-    assert len(recorder.recordings) == len(sides) == 2
-    heard, said = sides[RecordingRole.USER], sides[RecordingRole.ASSISTANT]
-    assert (heard.role, heard.pcm, heard.text) == (
-        RecordingRole.USER,
-        "Wie spät ist es?".encode(),
-        "Wie spät ist es?",
-    )
-    assert (said.role, said.pcm, said.text) == (
-        RecordingRole.ASSISTANT,
-        "Es ist zwölf.".encode(),
-        "Es ist zwölf.",
-    )
-    assert heard.turn_id == said.turn_id == turn.id
-    assert heard.conversation == said.conversation
-    assert heard.room_id == said.room_id == "office"
-    assert not heard.interrupted
-    assert not said.interrupted

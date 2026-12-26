@@ -4,10 +4,10 @@ from dataclasses import asdict
 from typing import Any
 from uuid import UUID
 
+from harnessed.models import InputOrigin
 from harnessed.tracing import Span, span
 
 from .acknowledgements import AcknowledgementOutcome
-from .recordings import RecordingRole
 from .speech_check import SpeechFinding, check_speech
 
 VOICE_TURN_SPAN = "cara.voice_turn"
@@ -18,8 +18,6 @@ VOICE_INITIATED_BY = "cara.voice.initiated_by"
 VOICE_TRANSCRIPT = "cara.voice.transcript"
 VOICE_SPEAKER = "cara.voice.speaker"
 VOICE_SPOKEN_TEXT = "cara.voice.spoken_text"
-VOICE_USER_AUDIO = "cara.voice.user_audio"
-VOICE_ASSISTANT_AUDIO = "cara.voice.assistant_audio"
 VOICE_FIRST_AUDIO_MS = "cara.voice.first_audio_ms"
 VOICE_FIRST_TEXT_MS = "cara.voice.first_text_ms"
 VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
@@ -33,12 +31,12 @@ def voice_turn_span(
     *,
     conversation_id: UUID | None,
     room_id: str | None,
-    initiated_by: RecordingRole,
+    initiated_by: InputOrigin,
 ) -> AbstractContextManager[Span]:
     attributes: dict[str, Any] = {
         "openinference.span.kind": "CHAIN",
         VOICE_TURN_ID: str(turn_id),
-        VOICE_INITIATED_BY: initiated_by.value,
+        VOICE_INITIATED_BY: "user" if initiated_by is InputOrigin.USER else "assistant",
         VOICE_CONVERSATION_ID: str(conversation_id) if conversation_id else None,
         VOICE_ROOM_ID: room_id,
     }
@@ -79,11 +77,3 @@ def record_acknowledgement(
     turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT_MS, round(settled_ms))
     if text is not None:
         turn_span.set_attribute(VOICE_ACKNOWLEDGEMENT, text)
-
-
-def record_audio(turn_span: Span, role: RecordingRole, location: str) -> None:
-    match role:
-        case RecordingRole.USER:
-            turn_span.set_attribute(VOICE_USER_AUDIO, location)
-        case RecordingRole.ASSISTANT:
-            turn_span.set_attribute(VOICE_ASSISTANT_AUDIO, location)

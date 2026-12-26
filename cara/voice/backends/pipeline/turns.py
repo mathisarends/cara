@@ -2,10 +2,9 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import AbstractContextManager, aclosing
-from datetime import datetime
 from functools import partial
 from typing import override
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from harnessed.events import (
     TextDeltaEvent,
@@ -33,7 +32,6 @@ from cara.voice.acknowledgements import (
     acknowledged_phrases,
 )
 from cara.voice.backends import TurnAlreadyActiveError, TurnRef, VoiceBackend
-from cara.voice.recordings import RecordedConversation, RecordingRole, VoiceRecorder
 from cara.voice.tracing import (
     record_acknowledgement,
     record_heard,
@@ -46,7 +44,6 @@ from .phrases import speakable_phrases
 from .recognition import TurnMicrophone, TurnRecognition
 from .reply import EarlyReply, HeardRequest, Reply, ReplyPreparation
 from .timeline import SpeechTimeline
-from .turn_recording import TurnRecording
 from .user_turn import UserTurn
 
 logger = logging.getLogger(__name__)
@@ -63,7 +60,6 @@ class SpokenTurns(VoiceBackend):
         *,
         acknowledge: Acknowledge | None = None,
         early_response: EarlyResponse = EarlyResponse.OFF,
-        recorder: VoiceRecorder | None = None,
         notice_interruption: NoticeInterruption = interruption_notice,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
@@ -72,17 +68,15 @@ class SpokenTurns(VoiceBackend):
         self._live_thread = live_thread
         self._reply_preparation = ReplyPreparation(live_thread, acknowledge)
         self._early_response = early_response
-        self._recorder = recorder
         self._notice_interruption = notice_interruption
         self._on_speech = on_speech
-        self._conversation: RecordedConversation | None = None
         self._streams = backend.BackendStreams(audio_capacity=4)
-        self._output = SpokenOutput(synthesizer, self._streams, self._start_recording)
+        self._output = SpokenOutput(synthesizer, self._streams)
         self._turn: TurnRef | None = None
         self._timeline: SpeechTimeline | None = None
         self._microphone: TurnMicrophone | None = None
         self._turn_task: asyncio.Task[None] | None = None
-        self._in_conversation = False
+        self._conversation_id: UUID | None = None
         self._room_id: str | None = None
         self._follow_up = True
         self._previous_reply: str | None = None
@@ -148,10 +142,8 @@ class SpokenTurns(VoiceBackend):
             raise TurnAlreadyActiveError("A voice turn is already active")
         if self._closed:
             raise RuntimeError("The voice session is closed")
-        if not self._in_conversation:
-            self._in_conversation = True
-            started_at = datetime.now().astimezone()
-            self._conversation = RecordedConversation(uuid4(), started_at)
+        if self._conversation_id is None:
+            self._conversation_id = uuid4()
             started_conversation = backend.ConversationStarted()
             self._streams.emit(started_conversation)
 
@@ -187,16 +179,8 @@ class SpokenTurns(VoiceBackend):
         barge_in: bool,
         previous_reply: str | None,
     ) -> None:
-        with self._voice_turn_span(turn, RecordingRole.USER) as turn_span:
-            recording = self._start_recording(
-                turn,
-                RecordingRole.USER,
-                self._recognition.input_format,
-                turn_span=turn_span,
-            )
-            user_turn = UserTurn(
-                turn, microphone, timeline, span=turn_span, recording=recording
-            )
+        with self._voice_turn_span(turn, InputOrigin.USER) as turn_span:
+            user_turn = UserTurn(turn, microphone, timeline, span=turn_span)
             try:
                 await self._take_turn(
                     user_turn, barge_in=barge_in, previous_reply=previous_reply
@@ -222,11 +206,9 @@ class SpokenTurns(VoiceBackend):
         transcript = await self._recognition.transcribe(
             user_turn.microphone,
             early_reply,
-            recording=user_turn.recording,
             previous_reply=previous_reply,
             on_speech_started=partial(self._streams.emit, speech_started),
         )
-        user_turn.hear(transcript)
         if not transcript.strip():
             discarded = backend.TurnDiscarded(user_turn.ref)
             self._streams.emit(discarded)
@@ -291,7 +273,7 @@ class SpokenTurns(VoiceBackend):
     async def _respond(
         self, turn: TurnRef, prompt: str, timeline: SpeechTimeline | None
     ) -> None:
-        with self._voice_turn_span(turn, RecordingRole.ASSISTANT) as turn_span:
+        with self._voice_turn_span(turn, InputOrigin.APPLICATION) as turn_span:
             try:
                 started = asyncio.get_running_loop().time()
                 if timeline is None:
@@ -313,14 +295,11 @@ class SpokenTurns(VoiceBackend):
                 await self._fail(turn, error)
 
     def _voice_turn_span(
-        self, turn: TurnRef, initiated_by: RecordingRole
+        self, turn: TurnRef, initiated_by: InputOrigin
     ) -> AbstractContextManager[Span]:
-        conversation_id = None
-        if self._conversation is not None:
-            conversation_id = self._conversation.id
         return voice_turn_span(
             turn.id,
-            conversation_id=conversation_id,
+            conversation_id=self._conversation_id,
             room_id=self._room_id,
             initiated_by=initiated_by,
         )
@@ -393,26 +372,6 @@ class SpokenTurns(VoiceBackend):
                     tool_completed = backend.AssistantToolCompleted(turn, call.name)
                     self._streams.emit(tool_completed)
 
-    def _start_recording(
-        self,
-        turn: TurnRef,
-        role: RecordingRole,
-        audio_format: AudioFormat,
-        *,
-        turn_span: Span,
-    ) -> TurnRecording | None:
-        if self._recorder is None or self._conversation is None:
-            return None
-        return TurnRecording(
-            self._recorder,
-            self._conversation,
-            turn,
-            role=role,
-            audio_format=audio_format,
-            room_id=self._room_id,
-            turn_span=turn_span,
-        )
-
     async def playback_completed(self, turn: TurnRef) -> None:
         if self._turn != turn:
             return
@@ -463,7 +422,7 @@ class SpokenTurns(VoiceBackend):
         try:
             if self._turn is not None:
                 await self.interrupt(self._turn, None)
-            elif self._in_conversation:
+            elif self._conversation_id is not None:
                 await self._end_conversation("closed")
         finally:
             self._streams.close()
@@ -472,7 +431,7 @@ class SpokenTurns(VoiceBackend):
         await self._live_thread.close()
         self._turn = None
         self._timeline = None
-        self._in_conversation = False
+        self._conversation_id = None
         self._reply_preparation.forget()
         self._previous_reply = None
         ended = backend.ConversationEnded(reason)

@@ -12,7 +12,6 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “Lass das Licht im Takt der Musik pulsieren.”                 | starts [Hue music sync](docs/hue.md) |
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
 | “Research which heat pump would suit our house.”              | researches in the background and reports back |
-| “What did I listen to last night?”                            | searches your Spotify history                 |
 | “What do you see?”                                            | takes a photo and describes it                |
 | “Remember that I don't like cilantro.”                        | remembers it from now on                      |
 
@@ -54,10 +53,8 @@ Each integration is an extra, so you only install what your home has.
 | `hue`        | Hue lights, including lights that follow her voice            |
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
-| `spotify`    | your Spotify listening history                                |
 | `camera`     | photos and recordings                                         |
 | `speakers`   | recognizing who is speaking                                   |
-| `recordings` | recordings of every conversation, to check how well she hears |
 | `tracing`    | a look inside every turn, for debugging                       |
 
 ## Learn more

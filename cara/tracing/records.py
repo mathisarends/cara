@@ -10,7 +10,6 @@ from cara.voice import (
     VOICE_ACKNOWLEDGEMENT,
     VOICE_ACKNOWLEDGEMENT_MS,
     VOICE_ACKNOWLEDGEMENT_OUTCOME,
-    VOICE_ASSISTANT_AUDIO,
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_AUDIO_MS,
     VOICE_FIRST_TEXT_MS,
@@ -22,7 +21,6 @@ from cara.voice import (
     VOICE_TRANSCRIPT,
     VOICE_TURN_ID,
     VOICE_TURN_SPAN,
-    VOICE_USER_AUDIO,
 )
 from cara.voice.acknowledgements import (
     ACKNOWLEDGEMENT_RAW_TEXT,
@@ -189,7 +187,7 @@ class AgentTurnRecord(BaseModel):
 
 
 class VoiceTurnRecord(BaseModel):
-    """What was heard and said in a voice turn, with links to both sides' audio."""
+    """What was heard and said in a voice turn."""
 
     model_config = _FROM_ATTRIBUTES
 
@@ -204,11 +202,7 @@ class VoiceTurnRecord(BaseModel):
     duration_ms: int | None
     speaker: str | None = Field(default=None, validation_alias=VOICE_SPEAKER)
     transcript: str | None = Field(default=None, validation_alias=VOICE_TRANSCRIPT)
-    user_audio: str | None = Field(default=None, validation_alias=VOICE_USER_AUDIO)
     spoken_text: str | None = Field(default=None, validation_alias=VOICE_SPOKEN_TEXT)
-    assistant_audio: str | None = Field(
-        default=None, validation_alias=VOICE_ASSISTANT_AUDIO
-    )
     speech_findings: JsonText = Field(
         default=None, validation_alias=VOICE_SPEECH_FINDINGS
     )

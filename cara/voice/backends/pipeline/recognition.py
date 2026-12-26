@@ -19,7 +19,6 @@ from cara.speech import (
 from cara.voice.backends import TurnRef
 
 from .reply import EarlyReply
-from .turn_recording import TurnRecording
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +52,7 @@ class TurnMicrophone:
     def close(self) -> None:
         self._frames.shutdown(immediate=True)
 
-    async def frames(self, recording: TurnRecording | None) -> AsyncGenerator[bytes]:
+    async def frames(self) -> AsyncGenerator[bytes]:
         while True:
             try:
                 frame = await self._frames.get()
@@ -62,8 +61,6 @@ class TurnMicrophone:
             if self._keeps_speaker_sample:
                 self._speaker_sample.extend(frame)
                 del self._speaker_sample[:-_SPEAKER_SAMPLE_BYTES]
-            if recording is not None:
-                recording.add_audio(frame)
             yield frame
 
 
@@ -96,11 +93,10 @@ class TurnRecognition:
         microphone: TurnMicrophone,
         early_reply: EarlyReply,
         *,
-        recording: TurnRecording | None,
         previous_reply: str | None,
         on_speech_started: Callable[[], None],
     ) -> str:
-        audio = microphone.frames(recording)
+        audio = microphone.frames()
         stream = self._transcriber.recognize(audio, previous_reply=previous_reply)
         heard_speech = False
         deadline = asyncio.timeout(self._speech_start_timeout_seconds)

@@ -144,7 +144,7 @@ async def test_channel_and_session_plugins(
     host_plugins = {type(plugin).__name__ for plugin in host}
     (agent,) = conversation_agents
     session_plugins = {plugin.name for plugin in agent.describe().plugins}
-    assert {"Conversations", "Automations", "ListeningHistory"} <= host_plugins
+    assert {"Conversations", "Automations"} <= host_plugins
     assert host_plugins & (_HOME_PLUGINS | _CHAT_PLUGINS) == channel_plugins
     assert ("HeartbeatChecks" in host_plugins) is heartbeat_tool
     assert {
@@ -158,6 +158,7 @@ async def test_channel_and_session_plugins(
     async with asyncio.timeout(10), agent.session() as session:
         tools = {name: tool.description for name, tool in session.tools.items()}
 
+    assert {"web_search", "weather_forecast", "find_place"} <= tools.keys()
     assert ("start_hue_music_sync" in tools) is beat_sync
     assert {"switch_model", "start_background_task", "list_threads"} <= tools.keys()
     assert not [name for name, description in tools.items() if not description.strip()]

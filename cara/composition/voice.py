@@ -16,7 +16,6 @@ from cara.speech.deepgram import Deepgram
 from cara.speech.speaker_identification import DATABASE_FILENAME, SpeakerIdentification
 from cara.voice.acknowledgements import SpokenAcknowledgements
 from cara.voice.backends.pipeline import SpokenConversation, speech_plugins
-from cara.voice.recordings import VoiceRecordings
 
 from .workspace import ConversationWorkspace
 
@@ -52,7 +51,6 @@ def voice_plugins(
     )
     yield acknowledgements(settings, workspace.model)
     yield _speaker_identification(workspace.root / "speakers")
-    yield _voice_recordings(settings)
     yield SpokenConversation(
         turn_taking.speech_start_timeout_seconds,
         early_response=turn_taking.early_response,
@@ -80,13 +78,6 @@ def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:
         return None
     require_extra(Extra.SPEAKERS, "speaker identification")
     return SpeakerIdentification(speakers)
-
-
-def _voice_recordings(settings: CaraSettings) -> VoiceRecordings | None:
-    if settings.voice_recordings.endpoint is None:
-        return None
-    require_extra(Extra.RECORDINGS, "voice recordings")
-    return VoiceRecordings(settings.voice_recordings)
 
 
 @asynccontextmanager

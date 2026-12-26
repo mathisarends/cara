@@ -8,11 +8,9 @@ from harnessed.tracing import Span, traced
 from cara.speech import SpeechSynthesis, starting_with
 from cara.voice import backends as backend
 from cara.voice.backends import TurnRef
-from cara.voice.recordings import RecordingRole
 from cara.voice.tracing import VOICE_FIRST_AUDIO_MS, VOICE_FIRST_TEXT_MS, record_spoken
 
 from .timeline import SpeechTimeline
-from .turn_recording import StartRecording
 
 logger = logging.getLogger(__name__)
 
@@ -22,11 +20,9 @@ class SpokenOutput:
         self,
         synthesizer: SpeechSynthesis,
         streams: backend.BackendStreams,
-        start_recording: StartRecording,
     ) -> None:
         self._synthesizer = synthesizer
         self._streams = streams
-        self._start_recording = start_recording
 
     @traced
     async def speak(
@@ -65,19 +61,6 @@ class SpokenOutput:
         text = _collected(phrases, spoken)
         if timeline is not None:
             text = timeline.spoken(text)
-        recording = self._start_recording(
-            turn,
-            RecordingRole.ASSISTANT,
-            self._synthesizer.output_format,
-            turn_span=turn_span,
-        )
-        if recording is not None:
-            text = recording.collect_text(text)
-        listeners = [
-            listener.add_audio
-            for listener in (recording, timeline)
-            if listener is not None
-        ]
         audio = self._synthesizer.synthesize(text)
         completed = False
         try:
@@ -87,8 +70,8 @@ class SpokenOutput:
                     if first_audio:
                         _note_first_audio(turn_span, started)
                         first_audio = False
-                    for add_audio in listeners:
-                        add_audio(pcm)
+                    if timeline is not None:
+                        timeline.add_audio(pcm)
                     frame = backend.BackendAudioFrame(turn, pcm)
                     await self._streams.send_audio(frame)
             completed = True
@@ -101,9 +84,6 @@ class SpokenOutput:
                 logger.info('Said: "%s"', spoken_text)
             else:
                 logger.info('Interrupted while saying: "%s"', spoken_text)
-            if recording is not None:
-                heard_text = timeline.heard_text() if timeline is not None else None
-                recording.finish(interrupted=not completed, heard_text=heard_text)
 
 
 def _note_first_audio(turn_span: Span, started: float) -> None:

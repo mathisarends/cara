@@ -197,8 +197,8 @@ deepgram:
 # Optional. Install the openai-live extra and set OPENAI_API_KEY. Choose
 # either this section or openai_transcription. Remove this section and
 # restart Cara to return to the separate recognition and synthesis plugins.
-# GPT-Live handles both sides of the conversation. Speaker identification,
-# recordings and separate acknowledgements stay off.
+# GPT-Live handles both sides of the conversation. Speaker identification
+# and separate acknowledgements stay off.
 # Only exact announcements still use deepgram.tts_model and DEEPGRAM_API_KEY.
 # openai_live:
 #   model: gpt-live-1.2
@@ -320,10 +320,6 @@ dreaming:
   # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
   # every change with the messages behind it. Quote the time. null disables it.
   dreams_at: "03:00"
-listening_history:
-  # How often Cara archives your recently played Spotify tracks. Spotify keeps
-  # only the last 50, so stay well below the time they take. null disables it.
-  spotify_poll_minutes: 20
 camera:
   # Live ID: desktop.webcam. Photos and recordings use this primary camera.
   name: webcam
@@ -341,21 +337,8 @@ camera:
   height: 1080
   # A recording that Cara never ends stops by itself after this many seconds.
   max_recording_seconds: 120
-voice_recordings:
-  # Keep what Cara heard and said, to review recognition and microphone
-  # placement: per turn a WAV file and a JSON file with the transcript or the
-  # spoken text, grouped by day and conversation. Any S3-compatible store
-  # works, such as SeaweedFS or MinIO. Unset (the default) records nothing.
-  # The keys come from RECORDINGS_S3_ACCESS_KEY and RECORDINGS_S3_SECRET_KEY.
-  # endpoint: localhost:8333
-  bucket: cara-recordings
-  secure: false
-  # Where the audio links in traces point. SeaweedFS's filer serves the files
-  # without signed requests; unset, links point at the S3 endpoint.
-  # audio_url: http://localhost:8888/buckets/cara-recordings
 tracing:
-  # Trace every turn: what was heard and said, with links to the voice
-  # recordings, each model call with the full context the model saw, and
+  # Trace each turn with its transcript, spoken text, model context and
   # each tool call with its arguments and result. Secrets from environment
   # variables named like *KEY, *TOKEN, *SECRET or *PASSWORD are redacted.
   # Send the traces to Arize Phoenix or another OTLP/HTTP collector:

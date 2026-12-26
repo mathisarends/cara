@@ -1,6 +1,6 @@
 ---
 name: spotify
-description: Find songs, albums, artists, playlists, or podcasts on Spotify, control Spotify playback, or use the user's library and listening history.
+description: Find songs, albums, artists, playlists, or podcasts on Spotify, control Spotify playback, or use the user's library.
 ---
 
 Use `run_command` with the `spogo` program. Add `--plain` for tab-separated output. Search results list the type, ID, name, and owner or artist.
@@ -8,8 +8,6 @@ Use `run_command` with the `spogo` program. Add `--plain` for tab-separated outp
 ```
 spogo --plain search track "<query>"          # also: album, artist, playlist, show, episode
 spogo --plain library playlists list          # the user's own playlists
-spogo --plain user top-tracks
-spogo --plain user history
 spogo --plain status
 spogo --plain device list                     # id, name, active
 spogo play spotify:playlist:<id> --device "<device name>"

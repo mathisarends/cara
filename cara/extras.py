@@ -7,10 +7,8 @@ class Extra(StrEnum):
     HUE = "hue"
     OPENAI_LIVE = "openai-live"
     PRESENCE = "presence"
-    RECORDINGS = "recordings"
     SONOS = "sonos"
     SPEAKERS = "speakers"
-    SPOTIFY = "spotify"
     TRACING = "tracing"
     TYPESAFE = "typesafe"
 
@@ -39,10 +37,8 @@ _MODULES = {
     Extra.HUE: "hueify",
     Extra.OPENAI_LIVE: "aiortc",
     Extra.PRESENCE: "z2mify",
-    Extra.RECORDINGS: "minio",
     Extra.SONOS: "sonosify",
     Extra.SPEAKERS: "sherpa_onnx",
-    Extra.SPOTIFY: "spotifyify",
     Extra.TRACING: "opentelemetry.sdk",
     Extra.TYPESAFE: "typesafe_sdk",
 }

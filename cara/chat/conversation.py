@@ -27,7 +27,6 @@ from cara.voice import (
     voice_turn_span,
 )
 from cara.voice.acknowledgements import Acknowledge, AcknowledgementOutcome
-from cara.voice.recordings import RecordingRole
 
 from .request_text import request_text
 from .terminal import ChatTerminal
@@ -136,7 +135,7 @@ class ChatConversation:
             case command if command.startswith("/"):
                 self._terminal.error(f"Unknown command {command}. {_HELP}")
             case _:
-                await self._turn(text, RecordingRole.USER)
+                await self._turn(text, InputOrigin.USER)
         return True
 
     async def _prompted_turn(self, activation: PromptActivation) -> None:
@@ -146,10 +145,10 @@ class ChatConversation:
             activation.finish(delivered=True)
             return
         await self._live_thread.stop()
-        delivered = await self._turn(activation.prompt, RecordingRole.ASSISTANT)
+        delivered = await self._turn(activation.prompt, InputOrigin.APPLICATION)
         activation.finish(delivered=delivered)
 
-    async def _turn(self, text: str, initiated_by: RecordingRole) -> bool:
+    async def _turn(self, text: str, initiated_by: InputOrigin) -> bool:
         turn = _ChatTurn(self._terminal, self._live_thread)
         try:
             with voice_turn_span(
@@ -159,18 +158,13 @@ class ChatConversation:
                 initiated_by=initiated_by,
             ) as turn_span:
                 acknowledgement = None
-                if initiated_by is RecordingRole.USER:
+                if initiated_by is InputOrigin.USER:
                     record_heard(turn_span, text, None)
                     if self._acknowledge is not None:
                         acknowledged = self._acknowledge(text)
                         acknowledgement = asyncio.create_task(acknowledged)
                 try:
-                    origin = (
-                        InputOrigin.USER
-                        if initiated_by is RecordingRole.USER
-                        else InputOrigin.APPLICATION
-                    )
-                    updates = await self._live_thread.start(text, origin=origin)
+                    updates = await self._live_thread.start(text, origin=initiated_by)
                     thread_id = self._live_thread.thread_id
                     if thread_id is not None:
                         record_thread(turn_span, thread_id)
@@ -190,7 +184,7 @@ class ChatConversation:
             uuid4(),
             conversation_id=self._conversation_id,
             room_id=None,
-            initiated_by=RecordingRole.ASSISTANT,
+            initiated_by=InputOrigin.APPLICATION,
         ) as turn_span:
             self._terminal.spoken(text)
             findings = record_spoken(turn_span, text)

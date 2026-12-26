@@ -5,7 +5,6 @@ from harnessed import Plugin
 
 from cara.chat import ChatOptions, ChatTerminal, TextChat
 from cara.extras import Extra, installed
-from cara.listening_history import ListeningHistory, ListeningSettings
 from cara.llms import LlmSettings
 from cara.settings import CaraSettings, load_settings
 from cara.tracing import TracingSettings
@@ -58,15 +57,11 @@ def _build_host(
         channel = build_home_channel(settings, workspace, devices)
     else:
         channel = _chat_channel(chat, settings, workspace)
-    listening = settings.listening_history
-    if chat is not None or not installed(Extra.SPOTIFY):
-        listening = ListeningSettings(spotify_poll_minutes=None)
     plugins: list[Plugin | None] = [
         conversations,
         *channel.services,
         *automations.host_plugins,
         devices.video.recording,
-        ListeningHistory(workspace.listening_store, listening),
         channel.turns,
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
     ]

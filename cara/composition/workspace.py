@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cara.extras import Extra, require_extra
-from cara.listening_history import ListeningStore
 from cara.llms import SwitchableModel
 from cara.settings import CaraSettings
 from cara.situation import Situation
@@ -23,7 +22,6 @@ class ConversationWorkspace:
     threads: ThreadStore
     files: WorkspaceFiles
     tracing: Tracing | None
-    listening_store: ListeningStore
     situation: Situation = field(default_factory=Situation)
 
 
@@ -38,5 +36,4 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         from cara.tracing import Tracing
 
         tracing = Tracing(settings.tracing, root / "traces")
-    listening_store = ListeningStore(root / "listening.sqlite3")
-    return ConversationWorkspace(root, model, threads, files, tracing, listening_store)
+    return ConversationWorkspace(root, model, threads, files, tracing)
