@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import Callable
 from unittest.mock import patch
 
@@ -71,7 +70,7 @@ def _reduction_db(original: np.ndarray, cleaned: np.ndarray) -> float:
         (0.74, -110, -0.21, 0.30),
     ],
 )
-def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
+async def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
     voice: Callable[[int, int], np.ndarray],
     delay: float,
     drift_ppm: int,
@@ -90,7 +89,7 @@ def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
     echo = np.convolve(rendered, room)[: time.size]
     rng = np.random.default_rng(42)
     microphone = echo + rng.normal(0, 0.0007, echo.size)
-    cleaned, _ = asyncio.run(_capture(playback, microphone))
+    cleaned, _ = await _capture(playback, microphone)
 
     segments = [slice(start * _RATE, (start + 2) * _RATE) for start in (4, 9)]
     reductions = [
@@ -99,7 +98,7 @@ def test_tracks_buffering_clock_drift_and_loudspeaker_distortion(
     assert min(reductions) > 15
 
 
-def test_double_talk_survives_cancellation_and_the_default_voice_gate(
+async def test_double_talk_survives_cancellation_and_the_default_voice_gate(
     voice: Callable[[int, int], np.ndarray],
 ) -> None:
     playback = voice(11, 10)
@@ -107,7 +106,7 @@ def test_double_talk_survives_cancellation_and_the_default_voice_gate(
     echo[:9103] = 0
     speech = 0.6 * voice(23, 10)
     speech[: 5 * _RATE] = 0
-    cleaned, confidence = asyncio.run(_capture(playback, echo + speech))
+    cleaned, confidence = await _capture(playback, echo + speech)
 
     segment = slice(6 * _RATE, 9 * _RATE)
     gain, correlation = _gain_and_correlation(cleaned, speech, segment)
@@ -120,14 +119,14 @@ def test_double_talk_survives_cancellation_and_the_default_voice_gate(
     assert admitted > 0.90, f"{admitted=:.0%}"
 
 
-def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
+async def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
     voice: Callable[[int, int], np.ndarray],
 ) -> None:
     playback = voice(11, 10)
     speech = 0.6 * voice(23, 10)
     rng = np.random.default_rng(5)
     microphone = speech + rng.normal(0, 0.0007, speech.size)
-    cleaned, confidence = asyncio.run(_capture(playback, microphone))
+    cleaned, confidence = await _capture(playback, microphone)
 
     segment = slice(2 * _RATE, 9 * _RATE)
     gain, correlation = _gain_and_correlation(cleaned, speech, segment)

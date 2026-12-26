@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Protocol, cast
 
@@ -79,7 +78,7 @@ class _BufferedInput:
         self._running = bool(self._pending)
 
 
-def test_cooldown_counts_audio_chunks_between_detections(
+async def test_cooldown_counts_audio_chunks_between_detections(
     detector_factory: Callable[..., list[_Detector]],
     detection_result: _DetectionResult,
 ) -> None:
@@ -96,12 +95,12 @@ def test_cooldown_counts_audio_chunks_between_detections(
         switchable_wake_word=SwitchableWakeWord(WakeWordSettings(cooldown=1.9)),
     )
 
-    detections = asyncio.run(_collect(listener.detections()))
+    detections = await _collect(listener.detections())
 
     assert [item.sequence for item in detections] == [56, 98]
 
 
-def test_cooldown_survives_reopening_the_reader_after_an_overrun(
+async def test_cooldown_survives_reopening_the_reader_after_an_overrun(
     detector_factory: Callable[..., list[_Detector]],
     detection_result: _DetectionResult,
 ) -> None:
@@ -121,12 +120,12 @@ def test_cooldown_survives_reopening_the_reader_after_an_overrun(
         switchable_wake_word=SwitchableWakeWord(WakeWordSettings(cooldown=1.9)),
     )
 
-    detections = asyncio.run(_collect(listener.detections()))
+    detections = await _collect(listener.detections())
 
     assert [item.sequence for item in detections] == [62, 200]
 
 
-def test_detects_configured_wake_word_and_applies_audio_cooldown(
+async def test_detects_configured_wake_word_and_applies_audio_cooldown(
     detector_factory: Callable[..., list[_Detector]],
     detection_result: _DetectionResult,
 ) -> None:
@@ -145,7 +144,7 @@ def test_detects_configured_wake_word_and_applies_audio_cooldown(
         ),
     )
 
-    detections = asyncio.run(_collect(listener.detections()))
+    detections = await _collect(listener.detections())
 
     assert listener.phrase == "alexa"
     assert [(item.sequence, item.score, item.name) for item in detections] == [
@@ -163,7 +162,7 @@ def test_detects_configured_wake_word_and_applies_audio_cooldown(
     assert buffered_input.opened[0].closed
 
 
-def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
+async def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
     detector_factory: Callable[..., list[_Detector]],
     detection_result: _DetectionResult,
     caplog,
@@ -178,7 +177,7 @@ def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
         switchable_wake_word=SwitchableWakeWord(WakeWordSettings()),
     )
 
-    detections = asyncio.run(_collect(listener.detections()))
+    detections = await _collect(listener.detections())
 
     assert [item.sequence for item in detections] == [200]
     assert created[0].reset_count == 1
@@ -186,7 +185,7 @@ def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
     assert "overran the audio buffer" in caplog.text
 
 
-def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
+async def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
     detector_factory: Callable[..., list[_Detector]],
     detection_result: _DetectionResult,
 ) -> None:
@@ -204,7 +203,7 @@ def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
         switchable_wake_word=SwitchableWakeWord(WakeWordSettings()),
     )
 
-    detections = asyncio.run(_collect(listener.detections()))
+    detections = await _collect(listener.detections())
     assert [d.sequence for d in detections] == [3]
     assert created[0].reset_count == 1
     assert [pcm for pcm, _ in created[0].calls] == [
@@ -213,7 +212,7 @@ def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
     ]
 
 
-def test_a_switched_wake_word_takes_over_from_the_next_frame(
+async def test_a_switched_wake_word_takes_over_from_the_next_frame(
     detector_factory: Callable[..., list[_Detector]],
     detection_result: _DetectionResult,
 ) -> None:
@@ -230,7 +229,7 @@ def test_a_switched_wake_word_takes_over_from_the_next_frame(
         switchable_wake_word=switchable_wake_word,
     )
 
-    detections = asyncio.run(_collect(listener.detections()))
+    detections = await _collect(listener.detections())
 
     assert [item.sequence for item in detections] == [0, 100]
     assert listener.phrase == "hey friday"

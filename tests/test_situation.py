@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime
 from pathlib import Path
 
@@ -14,16 +13,16 @@ from cara.threads import ThreadSettings, ThreadStore
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 
 
-def test_the_model_sees_each_situation_change_once_across_conversations(tmp_path):
+async def test_the_model_sees_each_situation_change_once_across_conversations(tmp_path):
     situation = Situation()
     situation.update("presence", "Der Nutzer ist in der Kueche.")
     situation.update("music", "Teardrop von Massive Attack laeuft.")
     first = ScriptedModel([reply("Hallo."), reply("Gut.")])
-    _run(first, tmp_path, situation, "Hallo", "Wie geht's?")
+    await _run(first, tmp_path, situation, "Hallo", "Wie geht's?")
 
     situation.update("music", "Die Musik ist pausiert.")
     returning = ScriptedModel([reply("Ruhig hier.")])
-    _run(returning, tmp_path, situation, "Und jetzt?")
+    await _run(returning, tmp_path, situation, "Und jetzt?")
 
     opening = ["Der Nutzer ist in der Kueche.", "Teardrop von Massive Attack laeuft."]
     assert _reports(first.requests[0]) == opening
@@ -33,12 +32,12 @@ def test_the_model_sees_each_situation_change_once_across_conversations(tmp_path
     assert len(returning.requests) == 1
 
 
-def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
+async def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
     situation = Situation()
     model = ScriptedModel([reply("Gestern war Donnerstag.")])
     clock = Clock(situation)
 
-    _run(model, tmp_path, situation, "Welcher Tag war gestern?", clock=clock)
+    await _run(model, tmp_path, situation, "Welcher Tag war gestern?", clock=clock)
 
     today = (
         datetime.now().astimezone()
@@ -46,7 +45,7 @@ def test_the_model_knows_todays_date_from_its_first_step(tmp_path):
     assert _reports(model.requests[0]) == [f"Today is {today:%A, %d %B %Y}."]
 
 
-def _run(
+async def _run(
     model: ScriptedModel,
     directory: Path,
     situation: Situation,
@@ -66,7 +65,7 @@ def _run(
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
 
 def _reports(request: ModelRequest) -> list[str]:

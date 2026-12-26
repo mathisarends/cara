@@ -1,9 +1,15 @@
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Callable,
+    Coroutine,
+    Iterable,
+)
 from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 from uuid import uuid4
 
 from harnessed import Agent, Plugin, Service, hook, needs, tool
@@ -40,6 +46,16 @@ CHUNK = b"\x00\x00" * 1_280
 async def settle() -> None:
     for _ in range(50):
         await asyncio.sleep(0)
+
+
+@asynccontextmanager
+async def in_background(service: Coroutine[Any, Any, None]) -> AsyncGenerator[None]:
+    running = asyncio.create_task(service)
+    try:
+        yield
+    finally:
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
 
 
 def is_conversation_notice(message: Message) -> bool:

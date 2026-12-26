@@ -81,7 +81,7 @@ def _chat_host(root: Path):
         (_chat_host, '"0 8 * * *"', "TextChat", False, True),
     ],
 )
-def test_channel_and_session_plugins(
+async def test_channel_and_session_plugins(
     tmp_path,
     monkeypatch,
     build_host,
@@ -119,18 +119,16 @@ def test_channel_and_session_plugins(
     } <= session_plugins
     assert ("HeartbeatTools" in session_plugins) is heartbeat_tool
 
-    async def inspect_tools():
-        async with asyncio.timeout(10), agent.session() as session:
-            return {name: tool.description for name, tool in session.tools.items()}
+    async with asyncio.timeout(10), agent.session() as session:
+        tools = {name: tool.description for name, tool in session.tools.items()}
 
-    tools = asyncio.run(inspect_tools())
     assert ("start_hue_music_sync" in tools) is beat_sync
     assert {"switch_model", "start_background_task", "list_threads"} <= tools.keys()
     assert not [name for name, description in tools.items() if not description.strip()]
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
+async def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
     settings = CaraSettings()
     plugins = build_automation_plugins(
         tmp_path, settings, None, enable_heartbeat=enabled
@@ -138,11 +136,10 @@ def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
     model = ScriptedModel([])
     agent = Agent(model=model, plugins=plugins.tools)
 
-    async def inspect():
-        async with asyncio.timeout(5), agent.session() as session:
-            return session.scope.get(Heartbeat), "heartbeat_status" in session.tools
+    async with asyncio.timeout(5), agent.session() as session:
+        heartbeat = session.scope.get(Heartbeat)
+        has_tool = "heartbeat_status" in session.tools
 
-    heartbeat, has_tool = asyncio.run(inspect())
     assert (heartbeat is not None) is enabled
     assert has_tool is enabled
     assert (

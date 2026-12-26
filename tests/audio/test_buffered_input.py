@@ -56,64 +56,53 @@ def test_exposes_input_audio_format() -> None:
     assert buffered_input.chunk_seconds == 1280 / 16_000
 
 
-def test_reader_includes_pre_roll_without_reopening_input() -> None:
-    async def run() -> tuple[list[int], int]:
-        input_device = _ControlledInput()
-        buffered_input = BufferedAudioInput(input_device)
-        await buffered_input.start()
-        for value in range(4):
-            await input_device.send(value)
-        await _wait_until_captured()
+async def test_reader_includes_pre_roll_without_reopening_input() -> None:
+    input_device = _ControlledInput()
+    buffered_input = BufferedAudioInput(input_device)
+    await buffered_input.start()
+    for value in range(4):
+        await input_device.send(value)
+    await _wait_until_captured()
 
-        reader = await buffered_input.open_reader(
-            from_sequence=3, pre_roll_seconds=0.16
-        )
-        frames = [await anext(reader), await anext(reader)]
-        second_reader = await buffered_input.open_reader()
-        await buffered_input.stop()
-        await second_reader.aclose()
-        return [frame.sequence for frame in frames], input_device.opens
+    reader = await buffered_input.open_reader(from_sequence=3, pre_roll_seconds=0.16)
+    frames = [await anext(reader), await anext(reader)]
+    second_reader = await buffered_input.open_reader()
+    await buffered_input.stop()
+    await second_reader.aclose()
 
-    sequences, opens = asyncio.run(run())
-
-    assert sequences == [2, 3]
-    assert opens == 1
+    assert [frame.sequence for frame in frames] == [2, 3]
+    assert input_device.opens == 1
 
 
-def test_reader_keeps_start_frames_during_consumer_startup() -> None:
-    async def run() -> list[int]:
-        input_device = _ControlledInput()
-        buffered_input = BufferedAudioInput(input_device, history_seconds=0.16)
-        await buffered_input.start()
-        for value in range(2):
-            await input_device.send(value)
-        await _wait_until_captured()
+async def test_reader_keeps_start_frames_during_consumer_startup() -> None:
+    input_device = _ControlledInput()
+    buffered_input = BufferedAudioInput(input_device, history_seconds=0.16)
+    await buffered_input.start()
+    for value in range(2):
+        await input_device.send(value)
+    await _wait_until_captured()
 
-        reader = await buffered_input.open_reader(from_sequence=0)
-        for value in range(2, 4):
-            await input_device.send(value)
-        await _wait_until_captured()
+    reader = await buffered_input.open_reader(from_sequence=0)
+    for value in range(2, 4):
+        await input_device.send(value)
+    await _wait_until_captured()
 
-        frames = [await anext(reader) for _ in range(4)]
-        await reader.aclose()
-        await buffered_input.stop()
-        return [frame.sequence for frame in frames]
+    frames = [await anext(reader) for _ in range(4)]
+    await reader.aclose()
+    await buffered_input.stop()
 
-    assert asyncio.run(run()) == [0, 1, 2, 3]
+    assert [frame.sequence for frame in frames] == [0, 1, 2, 3]
 
 
-def test_slow_reader_fails_explicitly_after_ring_buffer_overrun() -> None:
-    async def run() -> None:
-        input_device = _ControlledInput()
-        buffered_input = BufferedAudioInput(input_device, history_seconds=0.16)
-        await buffered_input.start()
-        reader = await buffered_input.open_reader(from_sequence=0)
-        for value in range(4):
-            await input_device.send(value)
-        await _wait_until_captured()
+async def test_slow_reader_fails_explicitly_after_ring_buffer_overrun() -> None:
+    input_device = _ControlledInput()
+    buffered_input = BufferedAudioInput(input_device, history_seconds=0.16)
+    await buffered_input.start()
+    reader = await buffered_input.open_reader(from_sequence=0)
+    for value in range(4):
+        await input_device.send(value)
+    await _wait_until_captured()
 
-        with pytest.raises(AudioOverrunError):
-            await anext(reader)
-        await buffered_input.stop()
-
-    asyncio.run(run())
+    with pytest.raises(AudioOverrunError):
+        await anext(reader)
+    await buffered_input.stop()

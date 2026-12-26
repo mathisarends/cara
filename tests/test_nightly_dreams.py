@@ -30,7 +30,9 @@ def home_in_berlin(monkeypatch):
     ],
     ids=["clocks go back", "clocks go forward"],
 )
-def test_a_clock_change_neither_shifts_nor_repeats_a_dream(tmp_path, monkeypatch, eve):
+async def test_a_clock_change_neither_shifts_nor_repeats_a_dream(
+    tmp_path, monkeypatch, eve
+):
     now = eve.astimezone(UTC)
     yield_to_loop = asyncio.sleep
 
@@ -49,13 +51,8 @@ def test_a_clock_change_neither_shifts_nor_repeats_a_dream(tmp_path, monkeypatch
     dreamer = _NotesWhenItDreams(nights=3)
     settings = DreamingSettings(dreams_at=time(3))
 
-    async def sleep_three_nights():
-        async with mount_plugin(
-            Dreaming(dreamer, settings, tmp_path / "dreaming.json")
-        ):
-            await dreamer.finished.wait()
-
-    asyncio.run(sleep_three_nights())
+    async with mount_plugin(Dreaming(dreamer, settings, tmp_path / "dreaming.json")):
+        await dreamer.finished.wait()
 
     dreamed_at = [moment.astimezone(BERLIN) for moment in dreamer.dreamed_at]
     first_night = datetime.combine(eve, time(3), tzinfo=BERLIN) + timedelta(days=1)

@@ -48,21 +48,21 @@ from cara.voice.lifecycle import (
 )
 
 
-def test_agent_uses_the_supplied_model_and_tool():
+async def test_agent_uses_the_supplied_model_and_tool():
     replies: list[str] = []
     prompts = ScriptedPrompts("What is two plus three?", on_reply=replies.append)
     model = ScriptedModel([call(Calculator.add, left=2, right=3), reply("Five.")])
     calculator = Calculator()
     host = cara_host(model, plugins=[calculator], host_plugins=[prompts])
 
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
     assert replies == ["Five."]
     (result,) = [m for m in model.requests[1].messages if isinstance(m, ToolMessage)]
     assert result.text == "5"
 
 
-def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
+async def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
     skill_dir = tmp_path / "greetings"
     skill_dir.mkdir()
     (skill_dir / "SKILL.md").write_text(
@@ -89,7 +89,7 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
     greetings = Greetings()
     host = cara_host(model, plugins=[greetings], host_plugins=[prompts])
 
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
     assert replies == ["Moin!"]
     loaded, resource = [
@@ -102,7 +102,7 @@ def test_agent_loads_a_skill_contributed_by_a_plugin(tmp_path):
 
 
 @pytest.mark.parametrize("share_plugin", [True, False], ids=["shared", "separate"])
-def test_voice_plugins_stream_only_spoken_text_and_close_devices(
+async def test_voice_plugins_stream_only_spoken_text_and_close_devices(
     monkeypatch, tmp_path, share_plugin
 ):
     monkeypatch.chdir(tmp_path)
@@ -157,11 +157,8 @@ def test_voice_plugins_stream_only_spoken_text_and_close_devices(
         ],
     )
 
-    async def run():
-        async with asyncio.timeout(5):
-            await run_channels(host)
-
-    asyncio.run(run())
+    async with asyncio.timeout(5):
+        await run_channels(host)
 
     assert provider_calls.phrases == ["Five."]
     assert devices.output.chunks == [CHUNK]

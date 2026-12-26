@@ -16,7 +16,9 @@ from cara.extensions.chat import ChatTerminal, TextChat
 from cara.threads import ThreadStore
 
 
-def test_a_scripted_chat_answers_each_message_and_starts_new_threads(tmp_path, capsys):
+async def test_a_scripted_chat_answers_each_message_and_starts_new_threads(
+    tmp_path, capsys
+):
     progress = TextPartRef(0, TextPurpose.PROGRESS)
     answer = TextPartRef(1, TextPurpose.ANSWER)
     progress_part = AssistantTextPart("Ich stelle es ein", ref=progress)
@@ -31,7 +33,7 @@ def test_a_scripted_chat_answers_each_message_and_starts_new_threads(tmp_path, c
     )
     host = cara_host(model, host_plugins=[text_chat], thread_store=thread_store)
 
-    asyncio.run(asyncio.wait_for(run_channels(host), 10))
+    await asyncio.wait_for(run_channels(host), 10)
 
     assert user_texts(model.requests[1]) == ["Danke."]
     assert "Ich stelle es ein\nEr steht auf dreißig." in capsys.readouterr().out

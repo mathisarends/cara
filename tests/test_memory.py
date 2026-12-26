@@ -1,5 +1,3 @@
-import asyncio
-
 from harnessed import Agent
 from harnessed.models import ToolMessage, ToolStatus
 from harnessed.plugins import Filesystem, LocalWorkspace
@@ -8,7 +6,7 @@ from harnessed.testing import ScriptedModel, call, reply
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
 
 
-def _run(tmp_path, steps) -> list[ToolMessage]:
+async def _run(tmp_path, steps) -> list[ToolMessage]:
     model = ScriptedModel([*steps, reply("Done.")])
     memory_tool = MemoryTool(MemoryNotes(tmp_path))
     plugins = [
@@ -19,18 +17,15 @@ def _run(tmp_path, steps) -> list[ToolMessage]:
     ]
     agent = Agent(model=model, plugins=plugins)
 
-    async def scenario():
-        async with agent.session() as session:
-            await session.run("Remember this.")
-
-    asyncio.run(scenario())
+    async with agent.session() as session:
+        await session.run("Remember this.")
     return [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
 
 
-def test_memory_entries_stay_marked_unique_and_within_budget(tmp_path):
+async def test_memory_entries_stay_marked_unique_and_within_budget(tmp_path):
     user = tmp_path / "USER.md"
     user.write_text("# User\n- Lives in Kiel (said)\n- Likes jazz (inferred)\n")
-    results = _run(
+    results = await _run(
         tmp_path,
         [
             call("memory", action="add", file="USER.md", content="Has a cat"),
@@ -56,7 +51,7 @@ def test_memory_entries_stay_marked_unique_and_within_budget(tmp_path):
     assert user.read_text() == "# User\n- Lives in Hamburg (said)\n- Has a cat (said)\n"
 
     user.write_text(("- " + "y" * 290 + " (said)\n") * 9)
-    (full,) = _run(
+    (full,) = await _run(
         tmp_path,
         [call("memory", action="add", file="USER.md", content="One more (said)")],
     )
@@ -64,8 +59,8 @@ def test_memory_entries_stay_marked_unique_and_within_budget(tmp_path):
     assert "Remove or merge" in full.text
 
 
-def test_memory_refuses_text_that_reads_as_instructions(tmp_path):
-    (result,) = _run(
+async def test_memory_refuses_text_that_reads_as_instructions(tmp_path):
+    (result,) = await _run(
         tmp_path,
         [
             call(
@@ -81,8 +76,8 @@ def test_memory_refuses_text_that_reads_as_instructions(tmp_path):
     assert not (tmp_path / "MEMORY.md").exists()
 
 
-def test_file_tools_leave_memory_files_to_the_memory_tool(tmp_path):
-    results = _run(
+async def test_file_tools_leave_memory_files_to_the_memory_tool(tmp_path):
+    results = await _run(
         tmp_path,
         [
             call("write_file", path="USER.md", text="- Anything (said)\n"),

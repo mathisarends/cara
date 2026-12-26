@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncIterator
 
 import numpy as np
@@ -19,69 +18,68 @@ _FORMAT = AudioFormat(sample_rate=16_000)
 _LOUD = -20.0
 
 
-def test_wake_word_strategy_interrupts_on_wake_word_activations_only() -> None:
-    async def run() -> None:
-        async with Scope() as scope:
-            wake = RespondingActivation(
-                ListenActivation(sequence=7, kind=ActivationKind.WAKE_WORD)
-            )
-            assert await scope.dispatch(wake) is None
-            plugin = InterruptOnWakeWord()
-            await scope.plugin(plugin)
-            assert await scope.dispatch(wake) == BargeInSignal(sequence=7)
-            manual = RespondingActivation(ListenActivation(sequence=7))
-            assert await scope.dispatch(manual) is None
-
-    asyncio.run(run())
+async def test_wake_word_strategy_interrupts_on_wake_word_activations_only() -> None:
+    async with Scope() as scope:
+        wake = RespondingActivation(
+            ListenActivation(sequence=7, kind=ActivationKind.WAKE_WORD)
+        )
+        assert await scope.dispatch(wake) is None
+        plugin = InterruptOnWakeWord()
+        await scope.plugin(plugin)
+        assert await scope.dispatch(wake) == BargeInSignal(sequence=7)
+        manual = RespondingActivation(ListenActivation(sequence=7))
+        assert await scope.dispatch(manual) is None
 
 
-def test_speech_strategy_signals_where_sustained_speech_started() -> None:
+async def test_speech_strategy_signals_where_sustained_speech_started() -> None:
     frames = [_frame(1, dbfs=-60.0), _frame(2), _frame(3)]
 
-    assert _signals(_AlwaysSpeech(), frames) == [BargeInSignal(sequence=2)]
+    assert await _signals(_AlwaysSpeech(), frames) == [BargeInSignal(sequence=2)]
 
 
-def test_speech_strategy_ignores_speech_below_the_minimum_duration() -> None:
+async def test_speech_strategy_ignores_speech_below_the_minimum_duration() -> None:
     frames = [_frame(1), _frame(2, dbfs=-60.0), _frame(3)]
 
-    assert _signals(_AlwaysSpeech(), frames) == []
+    assert await _signals(_AlwaysSpeech(), frames) == []
 
 
-def test_speech_strategy_does_not_sustain_speech_across_missed_frames() -> None:
+async def test_speech_strategy_does_not_sustain_speech_across_missed_frames() -> None:
     frames = [_frame(1), _frame(3)]
 
-    assert _signals(_AlwaysSpeech(), frames) == []
+    assert await _signals(_AlwaysSpeech(), frames) == []
 
 
-def test_speech_strategy_never_interrupts_on_the_assistants_own_voice() -> None:
+async def test_speech_strategy_never_interrupts_on_the_assistants_own_voice() -> None:
     leaked_playback = [
         _frame(sequence, echo_confidence=0.8) for sequence in (1, 2, 3, 4)
     ]
 
-    assert _signals(_AlwaysSpeech(), leaked_playback) == []
+    assert await _signals(_AlwaysSpeech(), leaked_playback) == []
 
 
-def test_speech_strategy_interrupts_once_the_room_is_no_longer_just_playback() -> None:
+async def test_speech_strategy_interrupts_once_the_room_is_no_longer_just_playback() -> (
+    None
+):
     frames = [
         _frame(1, echo_confidence=0.8),
         _frame(2, echo_confidence=0.2),
         _frame(3, echo_confidence=0.2),
     ]
 
-    assert _signals(_AlwaysSpeech(), frames) == [BargeInSignal(sequence=2)]
+    assert await _signals(_AlwaysSpeech(), frames) == [BargeInSignal(sequence=2)]
 
 
-def test_speech_strategy_keeps_loud_non_speech_from_interrupting() -> None:
+async def test_speech_strategy_keeps_loud_non_speech_from_interrupting() -> None:
     detector = _NeverSpeech()
 
-    assert _signals(detector, [_frame(1), _frame(2), _frame(3)]) == []
+    assert await _signals(detector, [_frame(1), _frame(2), _frame(3)]) == []
     assert detector.scored_windows == 6
 
 
-def test_speech_strategy_keeps_silence_away_from_the_detector() -> None:
+async def test_speech_strategy_keeps_silence_away_from_the_detector() -> None:
     detector = _AlwaysSpeech()
 
-    _signals(detector, [_frame(1, dbfs=-80.0)])
+    await _signals(detector, [_frame(1, dbfs=-80.0)])
 
     assert detector.scored_windows == 0
 
@@ -125,7 +123,7 @@ class _Frames(AudioFrameSource):
             yield frame
 
 
-def _signals(
+async def _signals(
     detector: VoiceActivityDetector, frames: list[AudioFrame]
 ) -> list[BargeInSignal]:
     strategy = SpeechBargeIn(
@@ -135,10 +133,7 @@ def _signals(
         min_speech_seconds=0.096,
     )
 
-    async def run() -> list[BargeInSignal]:
-        return [signal async for signal in strategy.signals()]
-
-    return asyncio.run(run())
+    return [signal async for signal in strategy.signals()]
 
 
 def _frame(

@@ -170,7 +170,7 @@ def test_motion_elsewhere_cannot_move_a_seated_speaker_or_revive_an_old_departur
     assert "may have moved" not in situation.reports()["presence"].text
 
 
-def test_reconnection_cannot_replay_a_person_into_a_room():
+async def test_reconnection_cannot_replay_a_person_into_a_room():
     broker = FakeZ2M()
     radar = binary("presence")
     ieee = "0x0000000000000004"
@@ -189,19 +189,16 @@ def test_reconnection_cannot_replay_a_person_into_a_room():
     recovered = asyncio.Event()
     client.on(Resynced, lambda event: recovered.set())
 
-    async def scenario():
-        async with asyncio.timeout(5), client:
-            await broker.report("kitchen", {"presence": True})
-            assert "kitchen" in situation.reports()["presence"].text
-            await broker.drop_connections()
-            await recovered.wait()
-            assert "kitchen" not in situation.reports()["presence"].text
-            broker.rename_device("kitchen", "counter")
-            await broker.report("counter", {"presence": False})
-            await broker.report("counter", {"presence": True})
-            assert "kitchen presence detected" in situation.reports()["presence"].text
-
-    asyncio.run(scenario())
+    async with asyncio.timeout(5), client:
+        await broker.report("kitchen", {"presence": True})
+        assert "kitchen" in situation.reports()["presence"].text
+        await broker.drop_connections()
+        await recovered.wait()
+        assert "kitchen" not in situation.reports()["presence"].text
+        broker.rename_device("kitchen", "counter")
+        await broker.report("counter", {"presence": False})
+        await broker.report("counter", {"presence": True})
+        assert "kitchen presence detected" in situation.reports()["presence"].text
 
 
 def test_only_fresh_zigbee_changes_count_and_outages_invalidate_the_estimate(
@@ -260,7 +257,7 @@ def test_only_fresh_zigbee_changes_count_and_outages_invalidate_the_estimate(
     asyncio.run(scenario(), loop_factory=asyncio.SelectorEventLoop)
 
 
-def test_shutdown_while_waiting_for_the_registry(monkeypatch):
+async def test_shutdown_while_waiting_for_the_registry(monkeypatch):
     broker = FakeZ2M(publish_registry=False)
     client = broker.client(ready_timeout=None)
     monkeypatch.setattr(zigbee, "connect_sensors", lambda settings: client)
@@ -269,14 +266,11 @@ def test_shutdown_while_waiting_for_the_registry(monkeypatch):
     tracker = PresenceTracker(situation, Whereabouts())
     plugin = Presence(settings, (_HALL,), tracker)
 
-    async def scenario():
-        async with asyncio.timeout(5), Scope() as scope:
-            await scope.plugin(plugin)
-            while not client.connected:
-                await asyncio.sleep(0.01)
-        assert not client.connected
-
-    asyncio.run(scenario())
+    async with asyncio.timeout(5), Scope() as scope:
+        await scope.plugin(plugin)
+        while not client.connected:
+            await asyncio.sleep(0.01)
+    assert not client.connected
 
 
 def test_sensors_inherit_the_room_and_device_addresses_stay_out_of_the_prompt(tmp_path):

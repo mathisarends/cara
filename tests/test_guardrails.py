@@ -1,5 +1,3 @@
-import asyncio
-
 from harnessed import Agent
 from harnessed.models import ToolMessage, ToolStatus
 from harnessed.plugins import Filesystem, LocalWorkspace, ToolOutputPreview
@@ -8,7 +6,7 @@ from harnessed.testing import ScriptedModel, call, reply
 from cara.extensions.guardrails import ReadBeforeOverwrite
 
 
-def test_write_file_replaces_only_a_file_read_completely(tmp_path):
+async def test_write_file_replaces_only_a_file_read_completely(tmp_path):
     notes = tmp_path / "notes.md"
     notes.write_text("first\nsecond\n", encoding="utf-8")
     model = ScriptedModel(
@@ -25,11 +23,8 @@ def test_write_file_replaces_only_a_file_read_completely(tmp_path):
     plugins = [LocalWorkspace(root=tmp_path), Filesystem(), ReadBeforeOverwrite()]
     agent = Agent(model=model, plugins=plugins)
 
-    async def scenario():
-        async with agent.session() as session:
-            await session.run("Schreib die Notizen neu.")
-
-    asyncio.run(scenario())
+    async with agent.session() as session:
+        await session.run("Schreib die Notizen neu.")
 
     results = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
     statuses = [result.status for result in results]
@@ -45,7 +40,7 @@ def test_write_file_replaces_only_a_file_read_completely(tmp_path):
     assert (tmp_path / "new.md").read_text(encoding="utf-8") == "fresh\n"
 
 
-def test_a_preview_does_not_authorize_replacing_the_whole_file(tmp_path):
+async def test_a_preview_does_not_authorize_replacing_the_whole_file(tmp_path):
     notes = tmp_path / "notes.md"
     original = "A long note.\n" * 100
     notes.write_text(original, encoding="utf-8")
@@ -64,7 +59,7 @@ def test_a_preview_does_not_authorize_replacing_the_whole_file(tmp_path):
     ]
     agent = Agent(model=model, plugins=plugins)
 
-    asyncio.run(agent.run("Schreib die Notizen neu."))
+    await agent.run("Schreib die Notizen neu.")
 
     read, write = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
     assert "read_tool_output" in read.text

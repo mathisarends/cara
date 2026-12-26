@@ -1,4 +1,3 @@
-import asyncio
 import json
 from types import TracebackType
 from typing import Self
@@ -182,7 +181,7 @@ def test_a_failed_switch_keeps_the_current_model():
     assert switchable_model.selected == _SOL
 
 
-def test_a_request_drops_the_signed_state_of_another_models_answers():
+async def test_a_request_drops_the_signed_state_of_another_models_answers():
     models = {
         option.name: ScriptedModel(
             ["fertig"], info=ModelInfo(option.name, provider="openai")
@@ -197,7 +196,7 @@ def test_a_request_drops_the_signed_state_of_another_models_answers():
     request = ModelRequest((user("Hi"), own_answer, other_answer, user("Und?")))
     switchable_model.select("codex-luna")
 
-    asyncio.run(switchable_model.request(request))
+    await switchable_model.request(request)
 
     (sent,) = models["codex-luna"].requests
     assert sent.messages[1] == own_answer
@@ -205,7 +204,7 @@ def test_a_request_drops_the_signed_state_of_another_models_answers():
     assert sent.messages[2].text == "Gewechselt"
 
 
-def test_each_request_carries_the_selected_reasoning_effort():
+async def test_each_request_carries_the_selected_reasoning_effort():
     luna = LlmOption(
         name="luna",
         model="openai-codex:gpt-6-luna",
@@ -220,12 +219,12 @@ def test_each_request_carries_the_selected_reasoning_effort():
     )
     request = ModelRequest((user("Hi"),))
 
-    asyncio.run(switchable_model.request(request))
+    await switchable_model.request(request)
     switchable_model.select("luna", "high")
-    asyncio.run(switchable_model.request(request))
+    await switchable_model.request(request)
     with pytest.raises(ValueError, match="luna reasons at low, medium, high"):
         switchable_model.select("luna", "max")
-    asyncio.run(switchable_model.request(request))
+    await switchable_model.request(request)
 
     efforts = [
         sent.settings.provider_options.get("openai_reasoning_effort")
@@ -238,7 +237,7 @@ def test_each_request_carries_the_selected_reasoning_effort():
     assert switchable_model.reasoning_effort == "low"
 
 
-def test_each_openai_request_carries_the_service_tier_of_the_selected_model():
+async def test_each_openai_request_carries_the_service_tier_of_the_selected_model():
     terra = LlmOption(
         name="terra",
         model="openai:gpt-6.1-terra",
@@ -248,19 +247,19 @@ def test_each_openai_request_carries_the_service_tier_of_the_selected_model():
     )
     options = (_SOL, terra, _LUNA)
 
-    assert _requested_tiers(options, "fast") == {
+    assert await _requested_tiers(options, "fast") == {
         "sol": "fast",
         "terra": "flex",
         "codex-luna": None,
     }
-    assert _requested_tiers(options, None) == {
+    assert await _requested_tiers(options, None) == {
         "sol": None,
         "terra": "flex",
         "codex-luna": None,
     }
 
 
-def _requested_tiers(
+async def _requested_tiers(
     options: tuple[LlmOption, ...], service_tier: ServiceTier | None
 ) -> dict[str, str | None]:
     scripted_model = ScriptedModel(["a"] * len(options))
@@ -273,7 +272,7 @@ def _requested_tiers(
     request = ModelRequest((user("Hi"),))
     for option in options:
         switchable_model.select(option.name)
-        asyncio.run(switchable_model.request(request))
+        await switchable_model.request(request)
     return {
         option.name: sent.settings.provider_options.get("openai_service_tier")
         for option, sent in zip(options, scripted_model.requests, strict=True)
@@ -294,7 +293,7 @@ def test_a_service_tier_needs_a_model_on_the_openai_api():
         )
 
 
-def test_models_stay_connected_until_the_last_session_ends():
+async def test_models_stay_connected_until_the_last_session_ends():
     models = {
         "sol": _ConnectedModel(["a", "b"]),
         "codex-luna": _ConnectedModel(["c", "d"]),
@@ -304,18 +303,15 @@ def test_models_stay_connected_until_the_last_session_ends():
     )
     agent = Agent(model=switchable_model)
 
-    async def scenario() -> None:
-        async with agent.session() as conversation:
-            await conversation.run("Hi")
-            async with agent.session() as background:
-                await background.run("Check")
-            switchable_model.select("codex-luna")
-            await conversation.run("Und jetzt?")
-            await conversation.run("Danke")
-            assert [model.connections for model in models.values()] == [1, 1]
-            assert [model.disconnections for model in models.values()] == [0, 0]
-
-    asyncio.run(scenario())
+    async with agent.session() as conversation:
+        await conversation.run("Hi")
+        async with agent.session() as background:
+            await background.run("Check")
+        switchable_model.select("codex-luna")
+        await conversation.run("Und jetzt?")
+        await conversation.run("Danke")
+        assert [model.connections for model in models.values()] == [1, 1]
+        assert [model.disconnections for model in models.values()] == [0, 0]
 
     assert [model.connections for model in models.values()] == [1, 1]
     assert [model.disconnections for model in models.values()] == [1, 1]
@@ -348,7 +344,7 @@ def _state(model: str) -> ProviderState:
     )
 
 
-def test_refreshed_codex_tokens_are_written_back_for_the_codex_cli(tmp_path):
+async def test_refreshed_codex_tokens_are_written_back_for_the_codex_cli(tmp_path):
     auth_path = tmp_path / "auth.json"
     auth = {
         "OPENAI_API_KEY": None,
@@ -366,7 +362,7 @@ def test_refreshed_codex_tokens_are_written_back_for_the_codex_cli(tmp_path):
         access_token="new-access", refresh_token="new-refresh", account_id="account"
     )
 
-    asyncio.run(credential_source.save(refreshed))
+    await credential_source.save(refreshed)
 
     stored = json.loads(auth_path.read_text(encoding="utf-8"))
     assert stored["OPENAI_API_KEY"] is None
@@ -377,7 +373,7 @@ def test_refreshed_codex_tokens_are_written_back_for_the_codex_cli(tmp_path):
         "account_id": "account",
     }
     assert stored["last_refresh"] != auth["last_refresh"]
-    assert asyncio.run(credential_source.load()) == refreshed
+    assert await credential_source.load() == refreshed
 
 
 def _state_at(tokens: int) -> ContextState:

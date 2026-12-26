@@ -41,11 +41,8 @@ from cara.voice.lifecycle import (
 _END_OF_CLIP = bytes(2)
 
 
-@pytest.mark.skipif(
-    os.getenv("CARA_TEST_SPEAKERS") != "1",
-    reason="opt-in Windows speech synthesis and model download",
-)
-def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
+@pytest.fixture
+def enrolled_speakers(tmp_path: Path) -> Path:
     script = Path(__file__).with_name("synthesize.ps1")
     subprocess.run(
         ["powershell", "-NoProfile", "-File", str(script), str(tmp_path)],
@@ -62,9 +59,18 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
     for name in ("Hedda", "Stefan"):
         recordings = [str(tmp_path / f"{name}-{i}.wav") for i in (0, 1)]
         subprocess.run([*cli, "enroll", name, *recordings], check=True, timeout=120)
+    return tmp_path
 
+
+@pytest.mark.skipif(
+    os.getenv("CARA_TEST_SPEAKERS") != "1",
+    reason="opt-in Windows speech synthesis and model download",
+)
+async def test_identifies_alternating_synthetic_speakers_and_rejects_guest(
+    enrolled_speakers: Path,
+):
     probes = [
-        tmp_path / f"{name}-{i}.wav"
+        enrolled_speakers / f"{name}-{i}.wav"
         for i in (2, 3)
         for name in ("Hedda", "Stefan", "Katja")
     ]
@@ -75,18 +81,15 @@ def test_identifies_alternating_synthetic_speakers_and_rejects_guest(tmp_path):
         devices.plugin(),
         BufferedAudio(),
         offline_speech,
-        SpeakerIdentification(tmp_path),
+        SpeakerIdentification(enrolled_speakers),
         SpokenConversation(5),
         VoiceTurns(),
     ]
     model = ScriptedModel(["Hallo."] * len(probes))
     host = cara_host(model, host_plugins=plugins)
 
-    async def run():
-        async with asyncio.timeout(30):
-            await run_channels(host)
-
-    asyncio.run(run())
+    async with asyncio.timeout(30):
+        await run_channels(host)
     assert [match.name for match in results] == [
         "Hedda",
         "Stefan",

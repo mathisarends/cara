@@ -1,4 +1,3 @@
-import asyncio
 import json
 from uuid import UUID
 
@@ -25,7 +24,7 @@ _DESK_SCENE_WRITE = (
 )
 
 
-def test_agent_edits_and_manual_edits_reach_the_next_event(
+async def test_agent_edits_and_manual_edits_reach_the_next_event(
     tmp_path, monkeypatch, example_skills
 ):
     rules_path = tmp_path / ".cara" / "hue.yaml"
@@ -52,55 +51,50 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
     monkeypatch.setenv("HUE_BRIDGE_IP", "127.0.0.1")
     monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
 
-    async def exercise():
-        activity = HueActivity(rules_path)
-        wake = WakeWordDetected("hey_mycroft", 0.9, 1)
-        listening = UserTurnStarted(UUID(int=10))
-        async with Scope() as scope:
-            await scope.plugin(activity)
-            await scope.dispatch(wake)
-            existing = "idle: []\n"
-            updated = (
-                existing + "wake_word: [{kind: room, target: Office, action: pulse}]\n"
-            )
-            model = ScriptedModel(
-                [
-                    call(SkillTools.load_skill, name="hue-activity"),
-                    call(Filesystem.write_file, path="hue.yaml", text=existing),
-                    call(Filesystem.read_file, path="hue.yaml"),
-                    call(Filesystem.edit, path="hue.yaml", old=existing, new=updated),
-                    reply("Saved."),
-                ]
-            )
-            prompts = ScriptedPrompts("Pulse the Office room on the wake word.")
-            hue_skills = Skills(example_skills)
-            workspace = LocalWorkspace(root=rules_path.parent)
-            filesystem = Filesystem()
-            host = cara_host(
-                model,
-                plugins=[workspace, filesystem, hue_skills],
-                host_plugins=[prompts],
-            )
-            await run_channels(host)
-            results = [
-                m.text
-                for m in model.requests[-1].messages
-                if isinstance(m, ToolMessage)
+    activity = HueActivity(rules_path)
+    wake = WakeWordDetected("hey_mycroft", 0.9, 1)
+    listening = UserTurnStarted(UUID(int=10))
+    async with Scope() as scope:
+        await scope.plugin(activity)
+        await scope.dispatch(wake)
+        existing = "idle: []\n"
+        updated = (
+            existing + "wake_word: [{kind: room, target: Office, action: pulse}]\n"
+        )
+        model = ScriptedModel(
+            [
+                call(SkillTools.load_skill, name="hue-activity"),
+                call(Filesystem.write_file, path="hue.yaml", text=existing),
+                call(Filesystem.read_file, path="hue.yaml"),
+                call(Filesystem.edit, path="hue.yaml", old=existing, new=updated),
+                reply("Saved."),
             ]
-            assert "fade_off" in results[0]
-            assert results[2] == existing
-            assert rules_path.read_text(encoding="utf-8") == updated
-            await scope.dispatch(wake)
-            rules_path.write_text(
-                f"listening: [{{kind: light, target: {lamp_id}, action: fade_on, brightness: 35}}]",
-                encoding="utf-8",
-            )
-            await scope.dispatch(wake)
-            await scope.dispatch(listening)
-            rules_path.unlink()
-            await scope.dispatch(listening)
-
-    asyncio.run(exercise())
+        )
+        prompts = ScriptedPrompts("Pulse the Office room on the wake word.")
+        hue_skills = Skills(example_skills)
+        workspace = LocalWorkspace(root=rules_path.parent)
+        filesystem = Filesystem()
+        host = cara_host(
+            model,
+            plugins=[workspace, filesystem, hue_skills],
+            host_plugins=[prompts],
+        )
+        await run_channels(host)
+        results = [
+            m.text for m in model.requests[-1].messages if isinstance(m, ToolMessage)
+        ]
+        assert "fade_off" in results[0]
+        assert results[2] == existing
+        assert rules_path.read_text(encoding="utf-8") == updated
+        await scope.dispatch(wake)
+        rules_path.write_text(
+            f"listening: [{{kind: light, target: {lamp_id}, action: fade_on, brightness: 35}}]",
+            encoding="utf-8",
+        )
+        await scope.dispatch(wake)
+        await scope.dispatch(listening)
+        rules_path.unlink()
+        await scope.dispatch(listening)
     assert writes == [
         (f"grouped_light/{group_id}", {"alert": {"action": "breathe"}}),
         (
@@ -114,7 +108,7 @@ def test_agent_edits_and_manual_edits_reach_the_next_event(
     ]
 
 
-def _room_action_writes(tmp_path, monkeypatch, rule):
+async def _room_action_writes(tmp_path, monkeypatch, rule):
     lights = [
         {
             "id": light_id,
@@ -179,14 +173,11 @@ def _room_action_writes(tmp_path, monkeypatch, rule):
     )
     rules_path.write_text(content, encoding="utf-8")
 
-    async def exercise():
-        activity = HueActivity(rules_path)
-        wake = WakeWordDetected("hey_mycroft", 0.9, 1)
-        async with Scope() as scope:
-            await scope.plugin(activity)
-            await scope.dispatch(wake)
-
-    asyncio.run(exercise())
+    activity = HueActivity(rules_path)
+    wake = WakeWordDetected("hey_mycroft", 0.9, 1)
+    async with Scope() as scope:
+        await scope.plugin(activity)
+        await scope.dispatch(wake)
     return writes
 
 
@@ -235,14 +226,14 @@ def _room_action_writes(tmp_path, monkeypatch, rule):
         "ignore a light of another room",
     ],
 )
-def test_room_actions_respect_the_light_selection(
+async def test_room_actions_respect_the_light_selection(
     tmp_path, monkeypatch, rule, expected_writes
 ):
-    assert _room_action_writes(tmp_path, monkeypatch, rule) == expected_writes
+    assert await _room_action_writes(tmp_path, monkeypatch, rule) == expected_writes
 
 
-def test_fade_on_sends_color_to_the_selected_light(tmp_path, monkeypatch):
+async def test_fade_on_sends_color_to_the_selected_light(tmp_path, monkeypatch):
     rule = {"action": "fade_on", "color": "#ffc080", "lights": ["Desk"]}
-    [(path, payload)] = _room_action_writes(tmp_path, monkeypatch, rule)
+    [(path, payload)] = await _room_action_writes(tmp_path, monkeypatch, rule)
     assert path == f"light/{_DESK_ID}"
     assert "xy" in payload["color"]

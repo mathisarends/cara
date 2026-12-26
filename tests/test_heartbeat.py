@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from doubles import ScriptedPrompts, cara_host
+from doubles import ScriptedPrompts, cara_host, in_background
 from harnessed import Agent, Service
 from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
@@ -26,18 +26,18 @@ ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 HOURLY = "0 7-22 * * *"
 
 
-def test_a_checklist_without_entries_is_skipped_without_the_model(tmp_path):
+async def test_a_checklist_without_entries_is_skipped_without_the_model(tmp_path):
     (tmp_path / "HEARTBEAT.md").write_text(
         "# Heartbeat\n\n<!-- Follow-ups go here. -->\n- [ ]\n", encoding="utf-8"
     )
     model = ScriptedModel([])
 
-    asyncio.run(_check_once(tmp_path, model))
+    await _check_once(tmp_path, model)
 
     assert model.requests == []
 
 
-def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
+async def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
     (tmp_path / "HEARTBEAT.md").write_text(
         "- Sag Bescheid, wenn das Paket versendet wurde (bis 10.12.)\n",
         encoding="utf-8",
@@ -45,7 +45,7 @@ def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
     _leave_notice_from_earlier_check(tmp_path, "Der Waschgang ist fertig.")
     check = ScriptedModel([call("final_answer", notice="Dein Paket ist unterwegs.")])
 
-    asyncio.run(_check_once(tmp_path, check))
+    await _check_once(tmp_path, check)
 
     (check_request,) = check.requests
     check_prompt = _texts(check_request)[0]
@@ -54,7 +54,7 @@ def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
     assert "Der Waschgang ist fertig." in check_prompt
     conversation = ScriptedModel([reply("Hallo!"), reply("Gern.")])
 
-    _converse(conversation, tmp_path, ScriptedPrompts("Hallo", "Danke"))
+    await _converse(conversation, tmp_path, ScriptedPrompts("Hallo", "Danke"))
 
     first, second = conversation.requests
     notices = [text for text in _texts(first) if "<heartbeat_notice" in text]
@@ -67,13 +67,13 @@ def test_a_notice_from_a_check_reaches_the_next_conversation_once(tmp_path):
     assert _pending_notices(tmp_path) == []
 
 
-def test_a_check_looks_at_reminders_that_could_not_be_delivered(tmp_path):
-    asyncio.run(_fail_reminder(tmp_path, "Tee abgiessen"))
+async def test_a_check_looks_at_reminders_that_could_not_be_delivered(tmp_path):
+    await _fail_reminder(tmp_path, "Tee abgiessen")
     check = ScriptedModel(
         [call("final_answer", notice="Die Tee-Erinnerung kam nicht an.")]
     )
 
-    asyncio.run(_check_once(tmp_path, check))
+    await _check_once(tmp_path, check)
 
     check_prompt = _texts(check.requests[0])[0]
     assert "'Tee abgiessen'" in check_prompt
@@ -82,7 +82,7 @@ def test_a_check_looks_at_reminders_that_could_not_be_delivered(tmp_path):
     assert pending == ["Die Tee-Erinnerung kam nicht an."]
 
 
-def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch):
+async def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch):
     (tmp_path / "HEARTBEAT.md").write_text("- Paket verfolgen\n", encoding="utf-8")
     model = ScriptedModel([])
     waits_for_next_check = asyncio.Event()
@@ -93,30 +93,22 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch
 
     monkeypatch.setattr(asyncio, "sleep", sleep)
 
-    async def exercise():
-        scheduler, heartbeat = _automations(tmp_path)
-        heartbeat_tools = HeartbeatTools()
-        heartbeat_service = Service(Heartbeat, heartbeat)
-        async with (
-            scheduler,
-            mount_plugin(heartbeat_tools, services=[heartbeat_service]) as tools,
-        ):
-            with pytest.raises(ToolError, match="exactly one of for_minutes"):
-                await tools.pause_heartbeat()
-            paused = await tools.pause_heartbeat(for_minutes=120)
-            isolated_turns = IsolatedTurns(Agent(model=model))
-            runner = asyncio.create_task(heartbeat.run(isolated_turns))
-            try:
-                async with asyncio.timeout(5):
-                    await waits_for_next_check.wait()
-            finally:
-                runner.cancel()
-                await asyncio.gather(runner, return_exceptions=True)
-            skipped = await tools.heartbeat_status()
-            resumed = await tools.resume_heartbeat()
-        return paused, skipped, resumed
-
-    paused, skipped, resumed = asyncio.run(exercise())
+    scheduler, heartbeat = _automations(tmp_path)
+    heartbeat_tools = HeartbeatTools()
+    heartbeat_service = Service(Heartbeat, heartbeat)
+    async with (
+        scheduler,
+        mount_plugin(heartbeat_tools, services=[heartbeat_service]) as tools,
+    ):
+        with pytest.raises(ToolError, match="exactly one of for_minutes"):
+            await tools.pause_heartbeat()
+        paused = await tools.pause_heartbeat(for_minutes=120)
+        isolated_turns = IsolatedTurns(Agent(model=model))
+        async with in_background(heartbeat.run(isolated_turns)):
+            async with asyncio.timeout(5):
+                await waits_for_next_check.wait()
+        skipped = await tools.heartbeat_status()
+        resumed = await tools.resume_heartbeat()
 
     assert model.requests == []
     assert paused.paused_until is not None
@@ -125,7 +117,9 @@ def test_a_paused_heartbeat_skips_its_checks_until_resumed(tmp_path, monkeypatch
     assert resumed.paused_until is None
 
 
-def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -> None:
+async def _converse(
+    model: ScriptedModel, directory: Path, prompts: ScriptedPrompts
+) -> None:
     scheduler, heartbeat = _automations(directory)
     heartbeat_service = Service(Heartbeat, heartbeat)
     host = cara_host(
@@ -135,7 +129,7 @@ def _converse(model: ScriptedModel, directory: Path, prompts: ScriptedPrompts) -
         thread_store=ThreadStore(directory / "threads.sqlite3"),
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
 
 async def _check_once(directory: Path, model: ScriptedModel) -> None:
@@ -144,14 +138,10 @@ async def _check_once(directory: Path, model: ScriptedModel) -> None:
         heartbeat_service = Service(Heartbeat, heartbeat)
         agent = Agent(model=model, plugins=[heartbeat_service, HeartbeatTools()])
         isolated_turns = IsolatedTurns(agent)
-        runner = asyncio.create_task(heartbeat.run(isolated_turns))
-        try:
+        async with in_background(heartbeat.run(isolated_turns)):
             async with asyncio.timeout(5):
                 while heartbeat.status().last_check_at is None:
                     await asyncio.sleep(0.01)
-        finally:
-            runner.cancel()
-            await asyncio.gather(runner, return_exceptions=True)
 
 
 def _leave_notice_from_earlier_check(directory: Path, text: str) -> None:

@@ -1,4 +1,3 @@
-import asyncio
 import wave
 from pathlib import Path
 
@@ -28,7 +27,7 @@ def test_earcon_asset_is_16_bit_pcm_wav(earcon: Earcon) -> None:
         assert audio.getsampwidth() == 2
 
 
-def test_player_warms_cache_and_play_uses_cached_wav_bytes(
+async def test_player_warms_cache_and_play_uses_cached_wav_bytes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     sounds = {earcon: str(earcon).encode() for earcon in Earcon}
@@ -45,21 +44,18 @@ def test_player_warms_cache_and_play_uses_cached_wav_bytes(
 
     monkeypatch.setattr(Path, "read_bytes", count_read_bytes)
 
-    async def run() -> list[bytes]:
-        audio_player = _RecordingAudioPlayer()
-        integration = Earcons(sounds_dir=tmp_path)
-        assert reads == 0
-        async with Scope() as scope:
-            await scope.plugin(integration)
-            opening = VoiceOpening(audio_player)
-            await scope.dispatch(opening)
-            assert reads == 1
-            wake = WakeWordDetected("hey_mycroft", 0.9, 1)
-            await scope.dispatch(wake)
-            await scope.dispatch(wake)
-        return audio_player.audio
-
-    requested = asyncio.run(run())
+    audio_player = _RecordingAudioPlayer()
+    integration = Earcons(sounds_dir=tmp_path)
+    assert reads == 0
+    async with Scope() as scope:
+        await scope.plugin(integration)
+        opening = VoiceOpening(audio_player)
+        await scope.dispatch(opening)
+        assert reads == 1
+        wake = WakeWordDetected("hey_mycroft", 0.9, 1)
+        await scope.dispatch(wake)
+        await scope.dispatch(wake)
+    requested = audio_player.audio
 
     assert requested == [sounds[Earcon.WAKE], sounds[Earcon.WAKE]]
     assert reads == 1

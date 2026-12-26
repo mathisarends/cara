@@ -77,7 +77,9 @@ async def _recognize(tmp_path, frames, fallback, *, ambiguous=False):
         return [event async for event in stream]
 
 
-def test_local_match_does_not_send_audio_to_general_recognition(tmp_path, decoder):
+async def test_local_match_does_not_send_audio_to_general_recognition(
+    tmp_path, decoder
+):
     decoder.FinalResult.return_value = json.dumps(
         {
             "text": "szene stadt regen",
@@ -86,7 +88,7 @@ def test_local_match_does_not_send_audio_to_general_recognition(tmp_path, decode
     )
     fallback = _GeneralRecognition()
     frames = [_SPEECH] * 9 + [_SILENCE] * 8
-    events = asyncio.run(_recognize(tmp_path, frames, fallback))
+    events = await _recognize(tmp_path, frames, fallback)
     assert events == [SpeechDetected(), FinalTranscript("szene stadtregen")]
     assert fallback.frames == []
 
@@ -100,7 +102,7 @@ def test_local_match_does_not_send_audio_to_general_recognition(tmp_path, decode
         (1.0, 55, False, 0.72),
     ],
 )
-def test_rejected_speech_replays_whole_turn_in_order(
+async def test_rejected_speech_replays_whole_turn_in_order(
     tmp_path, decoder, confidence, duration, ambiguous, end
 ):
     decoder.FinalResult.return_value = json.dumps(
@@ -111,7 +113,7 @@ def test_rejected_speech_replays_whole_turn_in_order(
     )
     fallback = _GeneralRecognition()
     frames = [_SILENCE] + [_SPEECH] * duration + [_SILENCE] * 10 + [_SPEECH]
-    events = asyncio.run(_recognize(tmp_path, frames, fallback, ambiguous=ambiguous))
+    events = await _recognize(tmp_path, frames, fallback, ambiguous=ambiguous)
     assert events == [SpeechDetected(), FinalTranscript("general")]
     assert fallback.frames == frames
     assert fallback.previous == "Welche Szene?"
