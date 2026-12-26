@@ -11,105 +11,243 @@ project:
     "scripts/**": Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
 
 architecture:
-  # Every package below cara.extensions is a feature (an extension). Extensions
-  # build on the shared core and never import each other.
-  features: {root: cara.extensions}
-  shared:
-    - cara.agent
-    - cara.audio
-    - cara.devices
-    - cara.extras
-    - cara.file_changes
-    - cara.llms
-    - cara.providers
-    - cara.situation
-    - cara.speech
-    - cara.tasks
-    - cara.threads
-    - cara.video
-    - cara.voice
+  # Domains own their contracts. Each adapter can use its domain and the
+  # dependencies listed here. Only the hosts and entry points wire them together.
+  layer_root: cara
+  layers:
+    agent:
+      may_depend_on: [situation, threads]
+      third_party: {allow: [harnessed]}
+    audio:
+      may_depend_on: [situation]
+      third_party: {allow: [harnessed, pydantic]}
+    audio.echo_cancellation:
+      may_depend_on: [audio]
+      third_party: {allow: [harnessed, numpy, pydantic, pywebrtc_audio]}
+    audio.local:
+      may_depend_on: [audio]
+      third_party: {allow: [pyaudio, pyaudiowpatch, pydantic]}
+    audio.sonos:
+      may_depend_on: [audio]
+      third_party: {allow: [pydantic, sonosify]}
+    automations:
+      may_depend_on: [agent, situation, tasks]
+      third_party: {allow: [aiosqlite, croniter, harnessed, pydantic, tzlocal]}
+    automations.heartbeat:
+      may_depend_on: [agent]
+      third_party: {allow: [croniter, harnessed, pydantic, tzlocal]}
+    chat:
+      may_depend_on: [agent, threads, voice, voice.acknowledgements, voice.recordings]
+      third_party: {allow: [harnessed, rich]}
+    devices:
+      may_depend_on: [situation]
+      third_party: {allow: [numpy, pydantic]}
+    devices.camera:
+      may_depend_on: [devices]
+      third_party: {allow: [cv2, harnessed, numpy, pydantic]}
+    devices.nodes:
+      may_depend_on: [audio, devices]
+      third_party: {allow: [harnessed, pydantic, websockets]}
+    extras: {}
+    file_changes:
+      third_party: {allow: [harnessed]}
+    home: {}
+    home.hue:
+      may_depend_on: [voice]
+      third_party: {allow: [harnessed, httpx2, hueify, pydantic, yaml]}
+    home.presence:
+      may_depend_on: [situation]
+      third_party: {allow: [harnessed, pydantic, z2mify]}
+    listening_history:
+      third_party: {allow: [aiosqlite, harnessed, pydantic, spotifyify]}
+    llms:
+      may_depend_on: [extras]
+      third_party: {allow: [harnessed, pydantic, pydantic_ai]}
+    lookup:
+      third_party: {allow: [httpx2, pydantic]}
+    lookup.weather:
+      may_depend_on: [lookup]
+      third_party: {allow: [harnessed, httpx2, pydantic]}
+    lookup.web_search:
+      may_depend_on: [lookup]
+      third_party: {allow: [harnessed, httpx2, pydantic]}
+    situation:
+      third_party: {allow: [harnessed, pydantic, tzlocal]}
+    speech:
+      may_depend_on: [audio]
+      third_party: {allow: [harnessed, numpy, pysilero_vad, vocalbin]}
+    speech.deepgram:
+      may_depend_on: [speech]
+      third_party: {allow: [harnessed, pydantic, vocalbin]}
+    speech.openai_transcription:
+      may_depend_on: [audio, speech]
+      third_party: {allow: [harnessed, pydantic, vocalbin]}
+    speech.speaker_identification:
+      may_depend_on: [speech]
+      third_party: {allow: [harnessed, numpy, sherpa_onnx]}
+    tasks: {}
+    tasks.codex:
+      may_depend_on: [tasks]
+      third_party: {allow: [pydantic]}
+    threads:
+      may_depend_on: [situation]
+      third_party: {allow: [aiosqlite, harnessed, pydantic]}
+    tracing:
+      may_depend_on: [voice, voice.acknowledgements]
+      third_party: {allow: [harnessed, opentelemetry, pydantic]}
+    voice:
+      may_depend_on: [agent, audio, situation, speech, voice.acknowledgements, voice.language, voice.recordings]
+      third_party: {allow: [harnessed, numpy, pydantic]}
+    voice.acknowledgements:
+      may_depend_on: [llms, voice.language]
+      third_party: {allow: [harnessed, pydantic]}
+    voice.backends.openai_live:
+      may_depend_on: [agent, audio, devices, situation, speech, voice]
+      third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic, vocalbin]}
+    voice.backends.pipeline:
+      may_depend_on: [agent, audio, situation, speech, speech.deepgram, speech.openai_transcription, voice, voice.acknowledgements, voice.recordings]
+      third_party: {allow: [harnessed]}
+    voice.barge_in:
+      may_depend_on: [audio, speech, voice]
+      third_party: {allow: [harnessed, numpy]}
+    voice.earcons:
+      may_depend_on: [audio, voice]
+      third_party: {allow: [harnessed]}
+    voice.language:
+      third_party: {allow: [harnessed]}
+    voice.recordings:
+      may_depend_on: [audio]
+      third_party: {allow: [harnessed, minio, numpy, pydantic, urllib3]}
+    voice.wake_word:
+      may_depend_on: [audio, voice]
+      third_party: {allow: [harnessed, pydantic, wakewordkit]}
+    workspace:
+      may_depend_on: [threads, workspace.bundles, workspace.memory, workspace.skills]
+      third_party: {allow: [harnessed]}
+    workspace.bundles:
+      third_party: {allow: [harnessed, pydantic, yaml]}
+    workspace.memory:
+      may_depend_on: [file_changes, threads]
+      third_party: {allow: [harnessed, pydantic, tzlocal]}
+    workspace.skills:
+      may_depend_on: [file_changes, threads]
+      third_party: {allow: [harnessed, pydantic]}
   composition_root: [cara.__main__, cara.composition]
-  # Settings assemble every extension's options, and the settings file applies
-  # them while Cara runs; extension CLIs wire a feature into a standalone process.
-  wiring: [cara.settings, cara.settings.*, cara.extensions.*.__main__]
-  # Cara starts and reads cara.yml without any extra. An extension's facade loads
-  # what needs its extra on first access.
+  wiring: [cara.settings, cara.settings.*, cara.*.__main__, cara.*.*.__main__]
+  # Keep settings, startup and integration facades usable without extras.
   optional_imports:
     default_entries: [cara.__main__, cara.settings]
     extras:
-      camera: {add_entries: [cara.extensions.camera], imports: [cv2]}
-      hue: {add_entries: [cara.extensions.hue], imports: [hueify]}
-      openai-live: {add_entries: [cara.extensions.openai_live], imports: [aiortc, av]}
-      presence: {add_entries: [cara.extensions.presence], imports: [z2mify]}
-      recordings: {add_entries: [cara.extensions.voice_recordings], imports: [minio, urllib3]}
-      sonos: {add_entries: [cara.extensions.sonos], imports: [sonosify]}
-      speakers: {add_entries: [cara.extensions.speakers], imports: [sherpa_onnx]}
-      spotify: {add_entries: [cara.extensions.listening_history], imports: [spotifyify]}
-      tracing: {add_entries: [cara.extensions.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
+      camera: {add_entries: [cara.devices.camera], imports: [cv2]}
+      hue: {add_entries: [cara.home.hue], imports: [hueify]}
+      openai-live: {add_entries: [cara.voice.backends.openai_live], imports: [aiortc, av]}
+      presence: {add_entries: [cara.home.presence], imports: [z2mify]}
+      recordings: {add_entries: [cara.voice.recordings], imports: [minio, urllib3]}
+      sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
+      speakers: {add_entries: [cara.speech.speaker_identification], imports: [sherpa_onnx]}
+      spotify: {add_entries: [cara.listening_history], imports: [spotifyify]}
+      tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
       typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
   # The libraries of an extra stay behind the one package that integrates them.
   importers:
     camera:
       dependencies: [cv2]
-      only: [cara.extensions.camera.**]
-      reason: Only the camera extension uses OpenCV.
+      only: [cara.devices.camera.**]
+      reason: Only the camera integration uses OpenCV.
     hue:
       dependencies: [hueify]
-      only: [cara.extensions.hue.**]
-      reason: Only the hue extension talks to the Hue bridge.
+      only: [cara.home.hue.**]
+      reason: Only the Hue integration talks to the Hue bridge.
     openai-live:
       dependencies: [aiortc, av]
-      only: [cara.extensions.openai_live.**]
-      reason: Only the OpenAI Live extension converts PCM audio for WebSocket and WebRTC.
+      only: [cara.voice.backends.openai_live.**]
+      reason: Only the OpenAI Live integration converts PCM audio for WebSocket and WebRTC.
     presence:
       dependencies: [z2mify]
-      only: [cara.extensions.presence.**]
-      reason: Only the presence extension reads Zigbee2MQTT sensors.
+      only: [cara.home.presence.**]
+      reason: Only the presence integration reads Zigbee2MQTT sensors.
     recordings:
       dependencies: [minio, urllib3]
-      only: [cara.extensions.voice_recordings.**]
-      reason: Only the voice_recordings extension uploads to object storage.
+      only: [cara.voice.recordings.**]
+      reason: Only the recording service uploads to object storage.
     sonos:
       dependencies: [sonosify]
-      only: [cara.extensions.sonos.**]
-      reason: Only the sonos extension talks to the speakers.
+      only: [cara.audio.sonos.**]
+      reason: Only the Sonos integration talks to the speakers.
     speakers:
       dependencies: [sherpa_onnx]
-      only: [cara.extensions.speakers.**]
-      reason: Only the speakers extension recognizes voices.
+      only: [cara.speech.speaker_identification.**]
+      reason: Only speaker identification recognizes voices.
     spotify:
       dependencies: [spotifyify]
-      only: [cara.extensions.listening_history.**]
-      reason: Only the listening_history extension reads Spotify.
+      only: [cara.listening_history.**]
+      reason: Only listening history reads Spotify.
     tracing:
       dependencies: [opentelemetry.sdk, opentelemetry.exporter]
-      only: [cara.extensions.tracing.**]
-      reason: Only the tracing extension exports spans.
+      only: [cara.tracing.**]
+      reason: Only the tracing integration exports spans.
     typesafe:
       dependencies: [pydantic_ai.models.typesafe]
       only: [cara.llms.**]
       reason: Only the llms package builds the typed decision model.
   packages:
-    # Outside code uses a package only through its facade.
+    # Each domain exposes its facade and the facades of its named subpackages.
+    - match: cara.audio
+      public: ['.', echo_cancellation, local, sonos]
+    - match: cara.automations
+      public: ['.', alarms, heartbeat]
+    - match: cara.devices
+      public: ['.', camera, nodes]
+    - match: cara.home
+      public: [hue, presence]
+    - match: cara.lookup
+      public: ['.', weather, web_search]
+    - match: cara.speech
+      public: ['.', deepgram, openai_transcription, speaker_identification]
+    - match: cara.tasks
+      public: ['.', codex]
+    - match: cara.voice
+      public:
+        - '.'
+        - acknowledgements
+        - backends
+        - backends.openai_live
+        - backends.pipeline
+        - barge_in
+        - earcons
+        - lifecycle
+        - recordings
+        - wake_word
+    - match: cara.voice.backends
+      public: ['.', openai_live, pipeline]
+    - match: cara.workspace
+      public: ['.', bundles, memory, skills]
     - match:
         - cara.agent
-        - cara.audio
-        - cara.devices
+        - cara.audio.*
+        - cara.audio.echo_cancellation.cancellers
+        - cara.automations.*
+        - cara.chat
+        - cara.devices.*
+        - cara.home.*
+        - cara.listening_history
         - cara.llms
-        - cara.providers
+        - cara.lookup.*
+        - cara.lookup.*.providers
         - cara.situation
-        - cara.speech
-        - cara.tasks
+        - cara.speech.*
+        - cara.tasks.*
         - cara.threads
-        - cara.video
-        - cara.voice.*
-        - cara.extensions.*
-        - cara.extensions.*.*
+        - cara.tracing
+        - cara.voice.acknowledgements
+        - cara.voice.backends.*
+        - cara.voice.barge_in
+        - cara.voice.earcons
+        - cara.voice.lifecycle
+        - cara.voice.recordings
+        - cara.voice.wake_word
+        - cara.workspace.*
       public: ['.']
-    # Extensions follow the voice loop through its lifecycle events. A voice
-    # backend implements the port in cara.voice.spoken.
-    - match: cara.voice
-      public: ['.', lifecycle, spoken]
 
 style:
   public_attribute_boundary: class
@@ -123,17 +261,13 @@ overrides:
     match: cara.voice
     style:
       docstring_readers: [pydantic.BaseModel, enum.StrEnum]
-  wake-word-schema:
-    match: cara.extensions.wake_word
-    style:
-      docstring_readers: [pydantic.BaseModel, enum.StrEnum]
   voice-effect-schema:
     match: cara.speech
     style:
       docstring_readers: [pydantic.BaseModel, enum.StrEnum]
   # Users write `action` in ~/.cara/hue.yaml.
   hue-actions:
-    match: cara.extensions.hue
+    match: cara.home.hue
     style: {discriminator_name: action}
 
 docs:
@@ -147,7 +281,7 @@ docs:
     docs/hue.md: 450
     docs/setup.md: 3500
     docs/workspace.md: 800
-    cara/extensions/wake_word/resources/README.md: 300
+    cara/voice/wake_word/resources/README.md: 300
 
 ignore:
   - rule: api/forbidden-module-import
@@ -155,23 +289,22 @@ ignore:
     reason: Tests are grouped by behavior, not by module, and exercise internals such as providers, controllers and cancellers directly.
   - rule: tests/missing-outcome-check
     paths:
-      - tests/test_hue_ambient.py
-      - tests/test_nodes.py
+      - tests/home/test_hue_ambient.py
+      - tests/devices/test_nodes.py
     reason: These tests check their outcome through a wait that raises on timeout.
   - rule: modeling/missing-dataclass-option
     paths: ["cara/voice/hooks.py"]
     reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
   - rule: modeling/prefer-str-enum-discriminator
     paths:
-      - cara/extensions/local_audio/settings.py
-      - cara/extensions/nodes/settings.py
-      - cara/extensions/sonos/settings.py
-    reason: Each extension owns the one type name of its speaker; a shared enum would make the core list its extensions.
+      - cara/audio/local/settings.py
+      - cara/devices/nodes/settings.py
+      - cara/audio/sonos/settings.py
+    reason: Each audio output defines its own type so the audio contract stays independent of the available speakers.
   - rule: complexity/excess-module-imports
     paths:
-      - cara/voice/plugin.py
       - cara/voice/runtime.py
-      - cara/voice/spoken/turns.py
+      - cara/voice/backends/pipeline/turns.py
     reason: These modules wire the voice loop from many small siblings.
 
 rules:

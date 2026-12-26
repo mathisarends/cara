@@ -30,13 +30,13 @@ from rich.console import Console
 from rich.table import Table
 from vocalbin import LiveAudio, deepgram, events, openai
 
-from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.openai_transcription import (
+from cara.audio.local import LocalMicrophone
+from cara.settings import load_settings
+from cara.speech import FinalTranscript
+from cara.speech.openai_transcription import (
     OpenAITranscriptionSettings,
     RealtimeRecognition,
 )
-from cara.settings import load_settings
-from cara.speech import FinalTranscript
 
 _SAMPLE_RATE = 16_000
 _BYTES_PER_SAMPLE = 2

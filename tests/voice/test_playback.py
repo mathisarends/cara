@@ -6,13 +6,13 @@ from doubles import CHUNK, RecordingAudioOutput, settle
 
 from cara.audio import AudioFormat
 from cara.voice import playback
+from cara.voice.backends import BackendAudioEnd, BackendAudioFrame, TurnRef
 from cara.voice.playback import (
     PlaybackController,
     PlaybackFinished,
     PlaybackSignal,
     PlaybackStarted,
 )
-from cara.voice.spoken import BackendAudioEnd, BackendAudioFrame, TurnRef
 
 _CHUNK_SECONDS = len(CHUNK) / 2 / 24_000
 

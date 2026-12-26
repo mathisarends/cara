@@ -3,10 +3,10 @@ from functools import partial
 
 from harnessed import Plugin
 
-from cara.extensions.nodes import NodeHub, remote_cameras
+from cara.devices import LiveCameras, VideoSource
+from cara.devices.nodes import NodeHub, remote_cameras
 from cara.extras import Extra, installed, require_extra
 from cara.settings import CaraSettings
-from cara.video import LiveCameras, VideoSource
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +32,7 @@ def build_video(settings: CaraSettings, node_hub: NodeHub) -> VideoDevices:
             raise ValueError("Live video needs a local camera or a camera node")
         return VideoDevices(cameras)
 
-    from cara.extensions.camera import CameraRecording, Webcam
+    from cara.devices.camera import CameraRecording, Webcam
 
     recording = CameraRecording.create(camera)
     if live:

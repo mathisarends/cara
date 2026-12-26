@@ -1,7 +1,7 @@
 import pytest
 
-import cara.extensions.local_audio.portaudio as portaudio_module
-from cara.extensions.local_audio.portaudio import PortAudio
+import cara.audio.local.portaudio as portaudio_module
+from cara.audio.local.portaudio import PortAudio
 
 
 class _PyAudio:

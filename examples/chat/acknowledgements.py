@@ -21,10 +21,9 @@ from pathlib import Path
 from harnessed import Plugin
 from harnessed.kernel import Scope
 
-from cara.extensions.acknowledgements import SpokenAcknowledgements
 from cara.llms import SwitchableModel
 from cara.settings import CaraSettings, load_settings
-from cara.voice import ACKNOWLEDGE, Acknowledge
+from cara.voice.acknowledgements import ACKNOWLEDGE, Acknowledge, SpokenAcknowledgements
 
 ACKNOWLEDGED = (
     "Mach das Licht im Flur aus.",

@@ -3,19 +3,18 @@ from pathlib import Path
 
 from harnessed import Plugin, Service
 
-from cara.extensions.automations import (
-    AlarmPlanner,
-    AlarmTools,
+from cara.automations import (
     Automations,
     AutomationStore,
     AutomationTools,
     BackgroundTasks,
     Scheduler,
 )
-from cara.extensions.codex import CodexTasks
-from cara.extensions.heartbeat import Heartbeat, HeartbeatChecks, HeartbeatTools
+from cara.automations.alarms import AlarmPlanner, AlarmTools
+from cara.automations.heartbeat import Heartbeat, HeartbeatChecks, HeartbeatTools
 from cara.settings import CaraSettings
 from cara.situation import RoomRouting
+from cara.tasks.codex import CodexTasks
 
 
 @dataclass(frozen=True, slots=True)

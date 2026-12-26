@@ -2,17 +2,16 @@ from collections.abc import Sequence
 from contextlib import AsyncExitStack
 
 from cara.audio import AudioDevices
-from cara.devices import DeviceName
-from cara.extensions.camera import CameraSettings
-from cara.extensions.echo_cancellation import EchoCancellation, EchoCancellationSettings
-from cara.extensions.local_audio import (
+from cara.audio.echo_cancellation import EchoCancellation, EchoCancellationSettings
+from cara.audio.local import (
     LocalMicrophone,
     LocalOutputSettings,
     LocalSpeaker,
 )
-from cara.extensions.nodes import NodeClient, NodeDevices
+from cara.devices import DeviceName, VideoSource
+from cara.devices.camera import CameraSettings
+from cara.devices.nodes import NodeClient, NodeDevices
 from cara.extras import Extra, require_extra
-from cara.video import VideoSource
 
 
 async def run_node(
@@ -55,7 +54,7 @@ def _node_cameras(
     if not cameras:
         return {}
     require_extra(Extra.CAMERA, "--camera")
-    from cara.extensions.camera import Webcam
+    from cara.devices.camera import Webcam
 
     sources = {}
     indices: set[int] = set()

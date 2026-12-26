@@ -3,9 +3,9 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from cara.extensions.local_audio import LocalOutputSettings
-from cara.extensions.nodes import NodeSpeakerSettings
-from cara.extensions.sonos import SonosSettings
+from cara.audio.local import LocalOutputSettings
+from cara.audio.sonos import SonosSettings
+from cara.devices.nodes import NodeSpeakerSettings
 from cara.situation import RoomLabel
 
 type AnyAudioOutputSettings = Annotated[

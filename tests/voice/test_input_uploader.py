@@ -6,8 +6,8 @@ from uuid import UUID
 from doubles import CHUNK, EndInput, FakeVoiceBackend
 
 from cara.audio import AudioFrame, AudioReader
+from cara.voice.backends import TurnRef
 from cara.voice.input_uploader import TurnInputUploader
-from cara.voice.spoken import TurnRef
 
 _TURN = TurnRef(UUID(int=10))
 

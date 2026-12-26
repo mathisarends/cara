@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 
-from cara.extensions.listening_history import ListeningStore
-from cara.extensions.listening_history.models import Count, Play
-from cara.extensions.listening_history.profiles import listening_profile
+from cara.listening_history import ListeningStore
+from cara.listening_history.models import Count, Play
+from cara.listening_history.profiles import listening_profile
 
 MONDAY_EVENING = datetime.fromisoformat("2026-11-30T19:00:00+01:00")
 SATURDAY_MORNING = datetime.fromisoformat("2026-12-05T08:00:00+01:00")

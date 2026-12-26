@@ -12,7 +12,7 @@ from harnessed.models import (
 from harnessed.testing import ScriptedModel, reply
 
 from cara import run_channels
-from cara.extensions.chat import ChatTerminal, TextChat
+from cara.chat import ChatTerminal, TextChat
 from cara.threads import ThreadStore
 
 

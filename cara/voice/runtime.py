@@ -9,12 +9,20 @@ from cara.agent import PromptActivation
 from cara.audio import AudioFormat, AudioOutput, BufferedAudioInput
 from cara.situation import RoomRouting
 
-from . import spoken as backend
+from . import backends as backend
 from .activation import (
     Activation,
     ActivationKind,
     ActivationSource,
     ListenActivation,
+)
+from .backends import (
+    BackendEvent,
+    BackendStreamEndedError,
+    StartTurn,
+    TurnAlreadyActiveError,
+    TurnRef,
+    VoiceBackend,
 )
 from .capture import CaptureController
 from .hooks import (
@@ -55,14 +63,6 @@ from .signals import (
     ListenerMoved,
     Signal,
     StopRequested,
-)
-from .spoken import (
-    BackendEvent,
-    BackendStreamEndedError,
-    StartTurn,
-    TurnAlreadyActiveError,
-    TurnRef,
-    VoiceBackend,
 )
 from .supervision import PumpSupervisor
 from .turn_state import Capturing, Playing, Ready, TurnState, WaitingForAssistant

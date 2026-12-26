@@ -5,28 +5,28 @@ from typing import Annotated, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from cara.extensions.acknowledgements import AcknowledgementSettings
-from cara.extensions.automations import AutomationSettings
-from cara.extensions.camera import CameraSettings
-from cara.extensions.codex import CodexSettings
-from cara.extensions.deepgram import DeepgramSettings
-from cara.extensions.heartbeat import HeartbeatSettings
-from cara.extensions.hue import BeatSyncSettings
-from cara.extensions.listening_history import ListeningSettings
-from cara.extensions.memory import DreamingSettings
-from cara.extensions.nodes import NodeSettings
-from cara.extensions.openai_live import OpenAILiveSettings
-from cara.extensions.openai_transcription import OpenAITranscriptionSettings
-from cara.extensions.presence import PresenceSettings, room_sensors
-from cara.extensions.skills import SkillReviewSettings
-from cara.extensions.tracing import TracingSettings
-from cara.extensions.voice_recordings import VoiceRecordingSettings
-from cara.extensions.wake_word import WakeWordSettings
+from cara.automations import AutomationSettings
+from cara.automations.heartbeat import HeartbeatSettings
+from cara.devices.camera import CameraSettings
+from cara.devices.nodes import NodeSettings
+from cara.home.hue import BeatSyncSettings
+from cara.home.presence import PresenceSettings, room_sensors
+from cara.listening_history import ListeningSettings
 from cara.llms import LlmSettings
 from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.speech import VoiceEffect
+from cara.speech.deepgram import DeepgramSettings
+from cara.speech.openai_transcription import OpenAITranscriptionSettings
+from cara.tasks.codex import CodexSettings
 from cara.threads import ThreadSettings
+from cara.tracing import TracingSettings
 from cara.voice import TurnTakingSettings
+from cara.voice.acknowledgements import AcknowledgementSettings
+from cara.voice.backends.openai_live import OpenAILiveSettings
+from cara.voice.recordings import VoiceRecordingSettings
+from cara.voice.wake_word import WakeWordSettings
+from cara.workspace.memory import DreamingSettings
+from cara.workspace.skills import SkillReviewSettings
 
 from .audio import AudioSettings
 

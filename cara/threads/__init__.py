@@ -1,3 +1,4 @@
+from .history import ThreadHistory
 from .settings import ThreadSettings
 from .store import (
     CONVERSATIONS_DATABASE,
@@ -12,6 +13,7 @@ __all__ = [
     "CompletedThread",
     "StoredMessage",
     "StoredThread",
+    "ThreadHistory",
     "ThreadSettings",
     "ThreadStore",
 ]

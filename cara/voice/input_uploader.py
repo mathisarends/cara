@@ -3,7 +3,7 @@ import logging
 
 from cara.audio import AudioReader
 
-from .spoken import TurnRef, VoiceBackend
+from .backends import TurnRef, VoiceBackend
 
 logger = logging.getLogger(__name__)
 

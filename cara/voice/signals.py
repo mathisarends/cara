@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 
 from .activation import Activation
+from .backends import BackendEvent, TurnRef
 from .hooks import BargeInSignal
 from .playback import PlaybackSignal
-from .spoken import BackendEvent, TurnRef
 
 
 @dataclass(frozen=True, slots=True)

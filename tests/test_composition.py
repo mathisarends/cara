@@ -1,20 +1,44 @@
 import asyncio
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from harnessed import Agent
 from harnessed.testing import ScriptedModel
 
+from cara.automations.heartbeat import Heartbeat, HeartbeatChecks
+from cara.chat import parse_chat_options
 from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
-from cara.extensions.chat import parse_chat_options
-from cara.extensions.heartbeat import Heartbeat, HeartbeatChecks
 from cara.extras import Extra, installed
 from cara.settings import CaraSettings
+
+_HOME_PLUGINS = frozenset(
+    {"VoiceTurns", "Devices", "SettingsReload", "Dreaming", "SkillReview"}
+)
+_CHAT_PLUGINS = frozenset({"TextChat"})
 
 
 def _home_host(root: Path):
     return create_host()
+
+
+def test_chat_help_without_tracing_extra():
+    command = (
+        "import runpy, sys\n"
+        "sys.modules['opentelemetry.sdk'] = None\n"
+        "sys.modules['opentelemetry.exporter'] = None\n"
+        "runpy.run_module('cara', run_name='__main__')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", command, "chat", "--help"],
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=90,
+    )
+    assert "python -m cara chat" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -67,18 +91,28 @@ def _chat_host(root: Path):
     return create_chat_host(options)
 
 
+def test_text_chat_needs_no_live_camera(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
+    (tmp_path / "cara.yml").write_text(
+        "openai_live: {video: true}\ncamera: null\n", encoding="utf-8"
+    )
+    plugins = {type(plugin).__name__ for plugin in _chat_host(tmp_path)}
+    assert "TextChat" in plugins
+    assert plugins.isdisjoint({"OpenAILive", "VoiceTurns", "CameraRecording"})
+
+
 @pytest.mark.parametrize(
     (
         "build_host",
         "heartbeat_schedule",
-        "channel_plugin",
+        "channel_plugins",
         "heartbeat_tool",
         "beat_sync",
     ),
     [
-        (_home_host, '"0 8 * * *"', "VoiceTurns", True, False),
-        (_home_host, "null", "VoiceTurns", False, True),
-        (_chat_host, '"0 8 * * *"', "TextChat", False, True),
+        (_home_host, '"0 8 * * *"', _HOME_PLUGINS, True, False),
+        (_home_host, "null", _HOME_PLUGINS, False, True),
+        (_chat_host, '"0 8 * * *"', _CHAT_PLUGINS, False, True),
     ],
 )
 async def test_channel_and_session_plugins(
@@ -86,7 +120,7 @@ async def test_channel_and_session_plugins(
     monkeypatch,
     build_host,
     heartbeat_schedule,
-    channel_plugin,
+    channel_plugins,
     heartbeat_tool,
     beat_sync,
 ):
@@ -110,7 +144,9 @@ async def test_channel_and_session_plugins(
     host_plugins = {type(plugin).__name__ for plugin in host}
     (agent,) = conversation_agents
     session_plugins = {plugin.name for plugin in agent.describe().plugins}
-    assert {channel_plugin, "Conversations", "Automations"} <= host_plugins
+    assert {"Conversations", "Automations", "ListeningHistory"} <= host_plugins
+    assert host_plugins & (_HOME_PLUGINS | _CHAT_PLUGINS) == channel_plugins
+    assert ("HeartbeatChecks" in host_plugins) is heartbeat_tool
     assert {
         "AutomationTools",
         "AlarmTools",

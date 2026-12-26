@@ -1,21 +1,23 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from cara.audio import AudioInput, Speaker, SwitchableOutput
-from cara.extensions.local_audio import (
+from harnessed import Plugin
+
+from cara.audio import AudioInput, OutputSwitching, Speaker, SwitchableOutput
+from cara.audio.local import (
     LocalMicrophone,
     LocalOutputSettings,
     LocalSpeaker,
 )
-from cara.extensions.nodes import (
+from cara.audio.sonos import SonosSettings
+from cara.devices.nodes import (
     NodeHub,
     NodeSpeakerSettings,
     RemoteMicrophone,
     RemoteSpeaker,
 )
-from cara.extensions.sonos import SonosSettings
-from cara.extensions.wake_word import SwitchableWakeWord
 from cara.extras import Extra, require_extra
+from cara.home.hue import BeatSyncTools, HueBeatSync
 from cara.settings import (
     AnyAudioOutputSettings,
     CaraSettings,
@@ -23,6 +25,7 @@ from cara.settings import (
     SettingsFile,
 )
 from cara.situation import RoomRouting
+from cara.voice.wake_word import SwitchableWakeWord, WakeWordSwitching
 
 from .video import VideoDevices, build_video
 
@@ -35,6 +38,7 @@ class DeviceRouting:
     wake_word: SwitchableWakeWord
     settings_file: SettingsFile
     rooms: RoomRouting | None
+    beat_sync: HueBeatSync | None
 
 
 def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
@@ -51,6 +55,9 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
         listeners=[lambda changed: switchable_wake_word.apply(changed.wake_word)],
     )
     room_routing = _room_routing(settings, switchable_output)
+    beat_sync = None
+    if settings.hue_beatsync is not None:
+        beat_sync = HueBeatSync(settings.hue_beatsync)
     return DeviceRouting(
         node_hub,
         video,
@@ -58,6 +65,16 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
         switchable_wake_word,
         settings_file,
         room_routing,
+        beat_sync,
+    )
+
+
+def device_tools(devices: DeviceRouting) -> tuple[Plugin | None, ...]:
+    return (
+        WakeWordSwitching(devices.wake_word, devices.settings_file),
+        OutputSwitching(devices.output, room_routing_enabled=devices.rooms is not None),
+        devices.video.tools,
+        BeatSyncTools(devices.beat_sync) if devices.beat_sync is not None else None,
     )
 
 
@@ -76,7 +93,7 @@ def _speaker(output_settings: AnyAudioOutputSettings, node_hub: NodeHub) -> Spea
             return LocalSpeaker(output_settings)
         case SonosSettings():
             require_extra(Extra.SONOS, "Sonos outputs")
-            from cara.extensions.sonos import SonosSpeaker
+            from cara.audio.sonos import SonosSpeaker
 
             return SonosSpeaker(output_settings)
         case NodeSpeakerSettings():

@@ -125,7 +125,7 @@ audio:
     #   name: buero
     #   description: Raspberry Pi in the office.
 # Optional. Nodes can share microphones, speakers and selected cameras. Each
-# node runs `python -m cara.extensions.nodes ws://<this host>:8765 --name
+# node runs `python -m cara.devices.nodes ws://<this host>:8765 --name
 # <name>` with its token in CARA_NODE_TOKEN. The hub only listens once a node
 # is listed here.
 # nodes:
@@ -140,7 +140,7 @@ audio:
 #     buero: replace-with-a-long-random-token
 #     pi: replace-with-a-different-random-token
 # On the Pi with CARA_NODE_TOKEN set, share only pi.overhead and pi.side:
-# uv run --extra camera python -m cara.extensions.nodes ws://cara-host:8765 --name pi --no-audio --camera "overhead=0:Workbench from above" --camera side=1
+# uv run --extra camera python -m cara.devices.nodes ws://cara-host:8765 --name pi --no-audio --camera "overhead=0:Workbench from above" --camera side=1
 turn_taking:
   # What Cara does once you have likely finished speaking, before it is
   # certain. off waits for the certain end of your turn. prepare identifies

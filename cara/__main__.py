@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from .agent import run_channels
+from .chat import parse_chat_options, prepare_sandbox
 from .composition import create_chat_host, create_host
-from .extensions.chat import parse_chat_options, prepare_sandbox
 
 
 def _run_agent() -> None:

@@ -6,33 +6,32 @@ from pathlib import Path
 from harnessed import Plugin
 from harnessed.kernel import Scope
 
-from cara.extensions.acknowledgements import SpokenAcknowledgements
-from cara.extensions.deepgram import Deepgram
-from cara.extensions.openai_transcription import OpenAITranscription
-from cara.extensions.speakers import DATABASE_FILENAME, SpeakerIdentification
-from cara.extensions.voice_recordings import VoiceRecordings
+from cara.devices import LiveCameras
 from cara.extras import Extra, require_extra
 from cara.llms import SwitchableModel
 from cara.settings import CaraSettings
 from cara.situation import VoiceOrigin
-from cara.speech import SPEECH_SYNTHESIS, SpeechSynthesis, SpeechToText, TextToSpeech
-from cara.voice import SpokenConversation
+from cara.speech import SPEECH_SYNTHESIS, SpeechSynthesis, TextToSpeech
+from cara.speech.deepgram import Deepgram
+from cara.speech.speaker_identification import DATABASE_FILENAME, SpeakerIdentification
+from cara.voice.acknowledgements import SpokenAcknowledgements
+from cara.voice.backends.pipeline import SpokenConversation, speech_plugins
+from cara.voice.recordings import VoiceRecordings
 
-from .conversations import ConversationWorkspace
-from .devices import DeviceRouting
+from .workspace import ConversationWorkspace
 
 
 def voice_plugins(
     settings: CaraSettings,
     workspace: ConversationWorkspace,
-    devices: DeviceRouting,
+    cameras: LiveCameras,
     *,
     on_speech: Callable[[VoiceOrigin], None] | None,
 ) -> Iterator[Plugin | None]:
     turn_taking = settings.turn_taking
     if settings.openai_live is not None:
         require_extra(Extra.OPENAI_LIVE, "openai_live")
-        from cara.extensions.openai_live import OpenAILive
+        from cara.voice.backends.openai_live import OpenAILive
 
         announcements = partial(_announcement_voice, settings)
         yield OpenAILive(
@@ -40,14 +39,17 @@ def voice_plugins(
             language=settings.language,
             speech_start_timeout_seconds=turn_taking.speech_start_timeout_seconds,
             announcement_voice=announcements,
-            cameras=devices.video.cameras,
+            cameras=cameras,
             on_speech=on_speech,
         )
         return
 
-    yield _deepgram(settings)
-    yield _speech_recognition(settings)
-    yield TextToSpeech(voice_effect=settings.voice_effect)
+    yield from speech_plugins(
+        settings.deepgram,
+        turn_taking,
+        transcription=settings.openai_transcription,
+        voice_effect=settings.voice_effect,
+    )
     yield acknowledgements(settings, workspace.model)
     yield _speaker_identification(workspace.root / "speakers")
     yield _voice_recordings(settings)
@@ -71,27 +73,6 @@ def acknowledgements(
     return SpokenAcknowledgements(
         model, language=language, service_tier=acknowledgements.service_tier
     )
-
-
-def _deepgram(settings: CaraSettings) -> Deepgram:
-    deepgram = settings.deepgram
-    turn_taking = settings.turn_taking
-    stt_model = deepgram.stt_model if settings.openai_transcription is None else None
-    return Deepgram(
-        stt_model=stt_model,
-        tts_model=deepgram.tts_model,
-        language_hints=deepgram.stt_languages,
-        keyterms=deepgram.stt_keyterms,
-        eot_threshold=turn_taking.end_confidence,
-        eager_eot_threshold=turn_taking.likely_end_threshold,
-    )
-
-
-def _speech_recognition(settings: CaraSettings) -> Plugin:
-    transcription = settings.openai_transcription
-    if transcription is None:
-        return SpeechToText()
-    return OpenAITranscription(transcription, keyterms=settings.deepgram.stt_keyterms)
 
 
 def _speaker_identification(speakers: Path) -> SpeakerIdentification | None:

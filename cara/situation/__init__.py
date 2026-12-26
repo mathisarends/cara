@@ -1,3 +1,4 @@
+from .clock import Clock
 from .plugin import SituationalAwareness
 from .rooms import (
     VOICE_ORIGIN,
@@ -12,6 +13,7 @@ from .whereabouts import Whereabouts
 
 __all__ = [
     "VOICE_ORIGIN",
+    "Clock",
     "RoomId",
     "RoomLabel",
     "RoomRouting",
