@@ -4,8 +4,8 @@ import httpx2
 from harnessed.tracing import traced
 from pydantic import BaseModel
 
-from cara.lookup import ProviderError
-from cara.lookup.weather.coordinates import Coordinates
+from cara.providers import ProviderError
+from cara.weather.coordinates import Coordinates
 
 from .models import Forecast, ForecastDay
 

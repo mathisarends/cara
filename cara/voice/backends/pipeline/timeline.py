@@ -39,13 +39,6 @@ class SpeechTimeline:
     def interrupt(self, played_seconds: float) -> None:
         self._played_seconds = played_seconds
 
-    def heard_text(self) -> str | None:
-        if self._played_seconds is None:
-            return None
-        text = "".join(self._spoken)
-        heard_length = self._heard_length(text, self._played_seconds)
-        return text[:heard_length]
-
     def reply(self, turn_id: UUID) -> SpokenReply:
         text = "".join(self._spoken)
         played_seconds = self._played_seconds

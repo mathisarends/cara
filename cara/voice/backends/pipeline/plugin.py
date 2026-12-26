@@ -15,7 +15,6 @@ from cara.voice import (
 )
 from cara.voice.acknowledgements import ACKNOWLEDGE
 from cara.voice.backends import VoiceBackend
-from cara.voice.recordings import VOICE_RECORDER
 
 from .recognition import TurnRecognition
 from .turns import SpokenTurns
@@ -28,7 +27,6 @@ class SpokenConversation(Plugin):
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
-    _recorder = observes(VOICE_RECORDER)
 
     def __init__(
         self,
@@ -55,7 +53,6 @@ class SpokenConversation(Plugin):
             self._live_thread,
             acknowledge=self._acknowledge,
             early_response=self._early_response,
-            recorder=self._recorder,
             notice_interruption=self._notice_interruption,
             on_speech=self._on_speech,
         )

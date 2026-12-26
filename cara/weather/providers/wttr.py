@@ -4,7 +4,7 @@ import httpx2
 from harnessed.tracing import traced
 from pydantic import AliasPath, BaseModel, Field
 
-from cara.lookup.weather.coordinates import Coordinates
+from cara.weather.coordinates import Coordinates
 
 from .models import Forecast, ForecastDay
 

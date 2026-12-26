@@ -39,7 +39,6 @@ from cara.voice.backends import (
     VoiceBackend,
 )
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
-from cara.voice.recordings import VoiceRecording
 
 CHUNK = b"\x00\x00" * 1_280
 
@@ -386,15 +385,6 @@ class TextSynthesizer:
     async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
         async for phrase in phrases:
             yield phrase.encode()
-
-
-class MemoryRecorder:
-    def __init__(self) -> None:
-        self.recordings: list[VoiceRecording] = []
-
-    def record(self, recording: VoiceRecording) -> str:
-        self.recordings.append(recording)
-        return f"memory://{recording.turn_id}/{recording.role}.wav"
 
 
 def cara_host(

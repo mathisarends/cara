@@ -7,10 +7,10 @@ from doubles import ScriptedPrompts, cara_host
 from harnessed.models import ToolMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import run_channels
-from cara.lookup import ProviderError, providers as provider_ring
-from cara.lookup.web_search import WebSearch
-from cara.lookup.web_search.ring import SearchProvider, SearchRing
+from cara import providers as provider_ring, run_channels
+from cara.providers import ProviderError
+from cara.websearch import WebSearch
+from cara.websearch.ring import SearchProvider, SearchRing
 
 
 async def test_web_search_returns_sources_through_the_agent(monkeypatch):

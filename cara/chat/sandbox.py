@@ -1,6 +1,4 @@
 import shutil
-import sqlite3
-from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +12,6 @@ _SEEDED_FILES = (
     "bundles.yaml",
 )
 _SEEDED_DIRECTORIES = ("skills", "bundles")
-_SEEDED_DATABASES = ("listening.sqlite3",)
 _MARKER = ".cara-chat"
 
 
@@ -42,15 +39,3 @@ def _seed(source: Path, home: Path) -> None:
     for name in _SEEDED_DIRECTORIES:
         if (source / name).is_dir():
             shutil.copytree(source / name, home / name)
-    for name in _SEEDED_DATABASES:
-        if (source / name).is_file():
-            _snapshot(source / name, home / name)
-
-
-def _snapshot(database: Path, copy: Path) -> None:
-    read_only = f"{database.resolve().as_uri()}?mode=ro"
-    with (
-        closing(sqlite3.connect(read_only, uri=True)) as original,
-        closing(sqlite3.connect(copy)) as snapshot,
-    ):
-        original.backup(snapshot)

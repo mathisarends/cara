@@ -11,7 +11,6 @@ from cara.devices.camera import CameraSettings
 from cara.devices.nodes import NodeSettings
 from cara.home.hue import BeatSyncSettings
 from cara.home.presence import PresenceSettings, room_sensors
-from cara.listening_history import ListeningSettings
 from cara.llms import LlmSettings
 from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.speech import VoiceEffect
@@ -23,7 +22,6 @@ from cara.tracing import TracingSettings
 from cara.voice import TurnTakingSettings
 from cara.voice.acknowledgements import AcknowledgementSettings
 from cara.voice.backends.openai_live import OpenAILiveSettings
-from cara.voice.recordings import VoiceRecordingSettings
 from cara.voice.wake_word import WakeWordSettings
 from cara.workspace.memory import DreamingSettings
 from cara.workspace.skills import SkillReviewSettings
@@ -62,10 +60,6 @@ class CaraSettings(BaseModel):
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings | None = Field(default_factory=CameraSettings)
-    listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
-    voice_recordings: VoiceRecordingSettings = Field(
-        default_factory=VoiceRecordingSettings
-    )
     tracing: TracingSettings = Field(default_factory=TracingSettings)
 
     @model_validator(mode="after")

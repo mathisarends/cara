@@ -2,14 +2,13 @@ from harnessed import Agent, Limits, Plugin, Service
 from harnessed.context import Compaction, Context
 
 from cara.agent import Conversations, ProactivePrompts, ProgressUpdates, ToolLog
-from cara.listening_history import ListeningStore, ListeningTools
 from cara.llms import ModelSwitching
-from cara.lookup.weather import Weather
-from cara.lookup.web_search import WebSearch
 from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Clock, SituationalAwareness
 from cara.threads import ThreadHistory, ThreadStore
 from cara.voice import Language, RoomAnnouncements, SpokenReplies
+from cara.weather import Weather
+from cara.websearch import WebSearch
 from cara.workspace.memory import Memory
 
 from .devices import DeviceRouting, device_tools
@@ -42,8 +41,6 @@ def build_conversations(
         Clock(situation),
         SituationalAwareness(situation),
         *workspace.files.tools(),
-        Service(ListeningStore, workspace.listening_store),
-        ListeningTools(),
         SettingsGuard(devices.settings_file, root),
         workspace.tracing.agent_tracer() if workspace.tracing is not None else None,
         ModelSwitching(workspace.model),

@@ -37,7 +37,7 @@ architecture:
       may_depend_on: [agent]
       third_party: {allow: [croniter, harnessed, pydantic, tzlocal]}
     chat:
-      may_depend_on: [agent, threads, voice, voice.acknowledgements, voice.recordings]
+      may_depend_on: [agent, threads, voice, voice.acknowledgements]
       third_party: {allow: [harnessed, rich]}
     devices:
       may_depend_on: [situation]
@@ -58,19 +58,11 @@ architecture:
     home.presence:
       may_depend_on: [situation]
       third_party: {allow: [harnessed, pydantic, z2mify]}
-    listening_history:
-      third_party: {allow: [aiosqlite, harnessed, pydantic, spotifyify]}
     llms:
       may_depend_on: [extras]
       third_party: {allow: [harnessed, pydantic, pydantic_ai]}
-    lookup:
+    providers:
       third_party: {allow: [httpx2, pydantic]}
-    lookup.weather:
-      may_depend_on: [lookup]
-      third_party: {allow: [harnessed, httpx2, pydantic]}
-    lookup.web_search:
-      may_depend_on: [lookup]
-      third_party: {allow: [harnessed, httpx2, pydantic]}
     situation:
       third_party: {allow: [harnessed, pydantic, tzlocal]}
     speech:
@@ -96,7 +88,7 @@ architecture:
       may_depend_on: [voice, voice.acknowledgements]
       third_party: {allow: [harnessed, opentelemetry, pydantic]}
     voice:
-      may_depend_on: [agent, audio, situation, speech, voice.acknowledgements, voice.language, voice.recordings]
+      may_depend_on: [agent, audio, situation, speech, voice.acknowledgements, voice.language]
       third_party: {allow: [harnessed, numpy, pydantic]}
     voice.acknowledgements:
       may_depend_on: [llms, voice.language]
@@ -105,7 +97,7 @@ architecture:
       may_depend_on: [agent, audio, devices, situation, speech, voice]
       third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic, vocalbin]}
     voice.backends.pipeline:
-      may_depend_on: [agent, audio, situation, speech, speech.deepgram, speech.openai_transcription, voice, voice.acknowledgements, voice.recordings]
+      may_depend_on: [agent, audio, situation, speech, speech.deepgram, speech.openai_transcription, voice, voice.acknowledgements]
       third_party: {allow: [harnessed]}
     voice.barge_in:
       may_depend_on: [audio, speech, voice]
@@ -115,12 +107,15 @@ architecture:
       third_party: {allow: [harnessed]}
     voice.language:
       third_party: {allow: [harnessed]}
-    voice.recordings:
-      may_depend_on: [audio]
-      third_party: {allow: [harnessed, minio, numpy, pydantic, urllib3]}
     voice.wake_word:
       may_depend_on: [audio, voice]
       third_party: {allow: [harnessed, pydantic, wakewordkit]}
+    weather:
+      may_depend_on: [providers]
+      third_party: {allow: [harnessed, httpx2, pydantic]}
+    websearch:
+      may_depend_on: [providers]
+      third_party: {allow: [harnessed, httpx2, pydantic]}
     workspace:
       may_depend_on: [threads, workspace.bundles, workspace.memory, workspace.skills]
       third_party: {allow: [harnessed]}
@@ -133,7 +128,7 @@ architecture:
       may_depend_on: [file_changes, threads]
       third_party: {allow: [harnessed, pydantic]}
   composition_root: [cara.__main__, cara.composition]
-  wiring: [cara.settings, cara.settings.*, cara.*.__main__, cara.*.*.__main__]
+  wiring: [cara.settings, cara.settings.*, cara.*.*.__main__]
   # Keep settings, startup and integration facades usable without extras.
   optional_imports:
     default_entries: [cara.__main__, cara.settings]
@@ -142,10 +137,8 @@ architecture:
       hue: {add_entries: [cara.home.hue], imports: [hueify]}
       openai-live: {add_entries: [cara.voice.backends.openai_live], imports: [aiortc, av]}
       presence: {add_entries: [cara.home.presence], imports: [z2mify]}
-      recordings: {add_entries: [cara.voice.recordings], imports: [minio, urllib3]}
       sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
       speakers: {add_entries: [cara.speech.speaker_identification], imports: [sherpa_onnx]}
-      spotify: {add_entries: [cara.listening_history], imports: [spotifyify]}
       tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
       typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
   # The libraries of an extra stay behind the one package that integrates them.
@@ -166,10 +159,6 @@ architecture:
       dependencies: [z2mify]
       only: [cara.home.presence.**]
       reason: Only the presence integration reads Zigbee2MQTT sensors.
-    recordings:
-      dependencies: [minio, urllib3]
-      only: [cara.voice.recordings.**]
-      reason: Only the recording service uploads to object storage.
     sonos:
       dependencies: [sonosify]
       only: [cara.audio.sonos.**]
@@ -178,10 +167,6 @@ architecture:
       dependencies: [sherpa_onnx]
       only: [cara.speech.speaker_identification.**]
       reason: Only speaker identification recognizes voices.
-    spotify:
-      dependencies: [spotifyify]
-      only: [cara.listening_history.**]
-      reason: Only listening history reads Spotify.
     tracing:
       dependencies: [opentelemetry.sdk, opentelemetry.exporter]
       only: [cara.tracing.**]
@@ -200,8 +185,6 @@ architecture:
       public: ['.', camera, nodes]
     - match: cara.home
       public: [hue, presence]
-    - match: cara.lookup
-      public: ['.', weather, web_search]
     - match: cara.speech
       public: ['.', deepgram, openai_transcription, speaker_identification]
     - match: cara.tasks
@@ -216,7 +199,6 @@ architecture:
         - barge_in
         - earcons
         - lifecycle
-        - recordings
         - wake_word
     - match: cara.voice.backends
       public: ['.', openai_live, pipeline]
@@ -230,10 +212,7 @@ architecture:
         - cara.chat
         - cara.devices.*
         - cara.home.*
-        - cara.listening_history
         - cara.llms
-        - cara.lookup.*
-        - cara.lookup.*.providers
         - cara.situation
         - cara.speech.*
         - cara.tasks.*
@@ -244,8 +223,11 @@ architecture:
         - cara.voice.barge_in
         - cara.voice.earcons
         - cara.voice.lifecycle
-        - cara.voice.recordings
         - cara.voice.wake_word
+        - cara.weather
+        - cara.weather.providers
+        - cara.websearch
+        - cara.websearch.providers
         - cara.workspace.*
       public: ['.']
 

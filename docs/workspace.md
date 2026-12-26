@@ -18,7 +18,6 @@ Cara keeps everything she knows in `~/.cara`:
 ├── bundles/                   one folder per bundle, described by its bundle.yaml
 ├── bundles.yaml               which bundles are enabled
 ├── conversations.sqlite3      conversations
-├── listening.sqlite3          tracks you played on Spotify
 ├── traces/                    turn log, one JSON line per turn (optional)
 └── automations.sqlite3        reminders, routines and notices from the checks
 ```

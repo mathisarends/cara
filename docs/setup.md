@@ -13,8 +13,6 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | `openai-live` | GPT-Live conversations over WebSocket or WebRTC |
 | `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
-| `spotify`    | fetching the listening history from Spotify          |
-| `recordings` | voice recordings in an S3-compatible store           |
 | `tracing`    | traces in Phoenix and the turn log                   |
 | `speakers`   | local speaker identification                         |
 | `all`        | everything above                                     |
@@ -23,7 +21,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 uv sync --extra hue --extra sonos   # or: uv sync --all-extras
 ```
 
-Camera, Hue and the Spotify fetch turn on when their extra is installed. A Sonos output, voice recordings, tracing or enrolled speakers in `~/.cara` without their extra stop Cara at startup with the command that installs it.
+Camera and Hue turn on when their extra is installed. A Sonos output, tracing or enrolled speakers in `~/.cara` without their extra stop Cara at startup with the command that installs it.
 
 Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
 
@@ -48,7 +46,7 @@ Audio defaults to WebSocket. Follow-ups share the room’s thread and call until
 
 For GPT-Live 1.2 video, set `video: true` and use WebRTC. Install `camera` where each webcam is attached. Ask which cameras are available, share `desktop.webcam`, switch to `pi.overhead` or stop. Listing opens nothing. Sharing ends with the call. Earlier frames can remain in context.
 
-`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). Live skips speaker identification, recordings and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
+`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). Live skips speaker identification and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
 
 Try `uv run --extra openai-live python scripts/live_voice.py --microphone` with headphones (billable, no home tools or saved threads). For existing calls, replace `--microphone` with `--attach SESSION_ID`.
 
@@ -202,7 +200,6 @@ The connection is not encrypted. Use it on your home network, or over a private 
   Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](../examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set `HUE_CLIENT_KEY` to the `client_key` from the same setup and create a Hue Entertainment area containing exactly those lamps.
 - For a silent conversation-end signal, use the [status light example](../examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
-- **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run --extra spotify python -m cara.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` to turn it off. Then ask “What was playing last night?” or “What do I like to listen to in the evening?”
 - **Sunrise alarm**: set up `huego` as described for Hue lights, install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huerise@latest`, and copy [the bundle](../examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
 - **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](../examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
@@ -211,18 +208,6 @@ The connection is not encrypted. Use it on your home network, or over a private 
   uv run --extra speakers python -m cara.speech.speaker_identification enroll Anna
   uv run --extra speakers python -m cara
   ```
-
-## Voice recordings
-
-To check how well Cara hears you and where the microphones work best, she can keep every turn in an S3-compatible store such as SeaweedFS or MinIO. Per turn she stores what the recognizer received, after echo cancellation, with its transcript, and what she said with its text: a WAV file and a JSON file each, under `<day>/<conversation>/<time>_<turn>_<user|assistant>`, and `<day>/<conversation>/conversation.wav` joins both sides of all turns to listen through.
-
-Start a store, for example SeaweedFS:
-
-```sh
-docker run -d -p 8333:8333 -p 8888:8888 -e AWS_ACCESS_KEY_ID=cara -e AWS_SECRET_ACCESS_KEY=<secret> -e S3_BUCKET=cara-recordings -v seaweed-data:/data chrislusf/seaweedfs
-```
-
-Set `voice_recordings.endpoint: localhost:8333` and export the same keys as `RECORDINGS_S3_ACCESS_KEY` and `RECORDINGS_S3_SECRET_KEY`. With `voice_recordings.audio_url: http://localhost:8888/buckets/cara-recordings`, the audio links in traces open through SeaweedFS's filer without signed requests. The recordings contain everything said to Cara, so keep the store private.
 
 ## Tracing
 
