@@ -184,11 +184,6 @@ ignore:
       - cara/extensions/nodes/settings.py
       - cara/extensions/sonos/settings.py
     reason: Each extension names its own speaker type; a shared enum would make the core list its extensions.
-  - rule: typing/prefer-type-statement
-    paths:
-      - cara/extensions/deepgram/settings.py
-      - cara/extensions/openai_transcription/settings.py
-    reason: Pydantic would publish the private alias names in the settings schema (smelt#832).
   - rule: complexity/excess-module-imports
     paths:
       - cara/voice/plugin.py
