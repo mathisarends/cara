@@ -5,7 +5,7 @@ from pathlib import Path
 from harnessed import Plugin, PluginScope, hook
 from harnessed.hooks import ExecuteTool, Next
 from harnessed.models import ToolResult
-from harnessed.plugins import FilesystemAction
+from harnessed.plugins import FileAction
 
 from cara.file_changes import changed_file, normalized_path
 
@@ -39,7 +39,7 @@ class SettingsGuard(Plugin):
         settings_path = normalized_path(self._settings_file.path)
         if path != settings_path:
             return await next_()
-        if event.matches(FilesystemAction.DELETE):
+        if event.matches(FileAction.DELETE):
             return ToolResult.denied("Cara needs cara.yml; change it instead.")
         try:
             async with self._settings_file.edit():

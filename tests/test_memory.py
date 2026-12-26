@@ -1,6 +1,6 @@
 from harnessed import Agent
 from harnessed.models import ToolMessage, ToolStatus
-from harnessed.plugins import Filesystem, LocalWorkspace
+from harnessed.plugins import FileTools, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.extensions.memory import Memory, MemoryNotes, MemoryTool
@@ -11,7 +11,7 @@ async def _run(tmp_path, steps) -> list[ToolMessage]:
     memory_tool = MemoryTool(MemoryNotes(tmp_path))
     plugins = [
         LocalWorkspace(root=tmp_path),
-        Filesystem(),
+        FileTools(),
         memory_tool,
         Memory(tmp_path),
     ]

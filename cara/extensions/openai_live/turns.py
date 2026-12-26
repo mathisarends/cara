@@ -14,6 +14,7 @@ from cara.voice import spoken as backend
 
 from .conversation import LiveConversation
 from .media import INPUT_FORMAT, OUTPUT_FORMAT
+from .settings import LiveTransport
 
 logger = logging.getLogger(__name__)
 
@@ -25,11 +26,13 @@ class LiveTurns(backend.VoiceBackend):
         self,
         voice_agent: VoiceAgent,
         *,
+        transport: LiveTransport,
         speech_start_timeout_seconds: float,
         announcement_voice: AnnouncementVoice,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         self._voice_agent = voice_agent
+        self._transport = transport
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._announcement_voice = announcement_voice
         self._on_speech = on_speech
@@ -162,6 +165,7 @@ class LiveTurns(backend.VoiceBackend):
                     self._voice_agent,
                     self._events,
                     self._audio,
+                    transport=self._transport,
                     speech_start_timeout_seconds=self._speech_start_timeout_seconds,
                     on_speech=self._on_speech,
                     origin=origin,
@@ -186,7 +190,8 @@ class LiveTurns(backend.VoiceBackend):
         except Exception as error:
             logger.exception("Live conversation failed")
             if self._turn is not None:
-                self._events.put_nowait(backend.TurnFailed(self._turn, str(error)))
+                failure = backend.TurnFailed(self._turn, _failure_message(error))
+                self._events.put_nowait(failure)
             self._end("error")
         finally:
             VOICE_ORIGIN.reset(token)
@@ -227,3 +232,9 @@ class LiveTurns(backend.VoiceBackend):
 
 async def _phrase(prompt: str) -> AsyncGenerator[str]:
     yield prompt
+
+
+def _failure_message(error: Exception) -> str:
+    while isinstance(error, ExceptionGroup) and len(error.exceptions) == 1:
+        error = error.exceptions[0]
+    return str(error)

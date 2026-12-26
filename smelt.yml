@@ -63,7 +63,7 @@ architecture:
     openai-live:
       dependencies: [aiortc, av]
       only: [cara.extensions.openai_live.**]
-      reason: Only the OpenAI Live extension bridges PCM audio to WebRTC.
+      reason: Only the OpenAI Live extension converts PCM audio for WebSocket and WebRTC.
     presence:
       dependencies: [z2mify]
       only: [cara.extensions.presence.**]

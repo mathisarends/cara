@@ -1,6 +1,6 @@
 from harnessed import Agent
 from harnessed.models import ToolMessage, ToolStatus
-from harnessed.plugins import Filesystem, LocalWorkspace, ToolOutputPreview
+from harnessed.plugins import FileTools, LocalWorkspace, ToolOutputPreview
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.extensions.guardrails import ReadBeforeOverwrite
@@ -20,7 +20,7 @@ async def test_write_file_replaces_only_a_file_read_completely(tmp_path):
             reply("Fertig."),
         ]
     )
-    plugins = [LocalWorkspace(root=tmp_path), Filesystem(), ReadBeforeOverwrite()]
+    plugins = [LocalWorkspace(root=tmp_path), FileTools(), ReadBeforeOverwrite()]
     agent = Agent(model=model, plugins=plugins)
 
     async with agent.session() as session:
@@ -53,7 +53,7 @@ async def test_a_preview_does_not_authorize_replacing_the_whole_file(tmp_path):
     )
     plugins = [
         LocalWorkspace(root=tmp_path),
-        Filesystem(),
+        FileTools(),
         ReadBeforeOverwrite(),
         ToolOutputPreview(threshold_tokens=100),
     ]

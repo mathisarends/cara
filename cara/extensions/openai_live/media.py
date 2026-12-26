@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
@@ -13,9 +14,19 @@ from aiortc import (
     RTCPeerConnection,
     RTCSessionDescription,
 )
-from harnessed.integrations.openai_live import VoiceAgent, VoiceStream
+from harnessed.integrations.openai_live import (
+    LiveEvent,
+    SocketVoiceStream,
+    VoiceAgent,
+    VoiceStream,
+)
+from openai.types.live import SessionClosedEvent
 
 from cara.audio import AudioFormat
+
+from .settings import LiveTransport
+
+logger = logging.getLogger(__name__)
 
 INPUT_FORMAT = AudioFormat()
 OUTPUT_FORMAT = AudioFormat(sample_rate=24_000)
@@ -59,12 +70,68 @@ class MicrophoneTrack(AudioStreamTrack):
 
 @dataclass(frozen=True, slots=True)
 class LiveCall:
-    stream: VoiceStream
+    stream: VoiceStream | SocketVoiceStream
     audio: AsyncIterator[bytes]
 
 
 @asynccontextmanager
 async def connect(
+    voice_agent: VoiceAgent, microphone: MicrophoneTrack, transport: LiveTransport
+) -> AsyncGenerator[LiveCall]:
+    try:
+        open_call = _websocket if transport is LiveTransport.WEBSOCKET else _webrtc
+        async with open_call(voice_agent, microphone) as call:
+            yield call
+    finally:
+        microphone.stop()
+
+
+def observe_usage(event: LiveEvent) -> None:
+    if isinstance(event, SessionClosedEvent):
+        usage = event.usage
+        logger.info(
+            "GPT-Live closed (%s), billable seconds=%s, active=%s, paused=%s",
+            event.reason,
+            usage.seconds,
+            usage.active_seconds,
+            usage.paused_seconds,
+        )
+
+
+@asynccontextmanager
+async def _websocket(
+    voice_agent: VoiceAgent, microphone: MicrophoneTrack
+) -> AsyncGenerator[LiveCall]:
+    playback = asyncio.Queue[bytes](maxsize=128)
+    async with (
+        voice_agent.websocket(
+            on_audio=playback.put_nowait, on_event=observe_usage
+        ) as stream,
+        aclosing(_playback(playback)) as audio,
+        asyncio.TaskGroup() as group,
+    ):
+        sender = group.create_task(_send_microphone(microphone, stream))
+        try:
+            yield LiveCall(stream, audio)
+        finally:
+            sender.cancel()
+
+
+async def _send_microphone(
+    microphone: MicrophoneTrack, stream: SocketVoiceStream
+) -> None:
+    async with aclosing(_receive(microphone)) as audio:
+        async for pcm in audio:
+            await stream.live.input_audio.append(pcm)
+
+
+async def _playback(playback: asyncio.Queue[bytes]) -> AsyncGenerator[bytes]:
+    while True:
+        yield await playback.get()
+
+
+@asynccontextmanager
+async def _webrtc(
     voice_agent: VoiceAgent, microphone: MicrophoneTrack
 ) -> AsyncGenerator[LiveCall]:
     configuration = RTCConfiguration(iceServers=[])
@@ -84,7 +151,9 @@ async def connect(
         description = peer.localDescription
         if description is None:
             raise ConnectionError("WebRTC did not produce an offer")
-        async with voice_agent.stream(description.sdp) as stream:
+        async with voice_agent.stream(
+            description.sdp, on_event=observe_usage
+        ) as stream:
             answer = RTCSessionDescription(sdp=stream.sdp_answer, type="answer")
             await peer.setRemoteDescription(answer)
             async with asyncio.timeout(_CONNECT_SECONDS):
@@ -100,7 +169,6 @@ async def connect(
             async with aclosing(_receive(track)) as audio:
                 yield LiveCall(stream, audio)
     finally:
-        microphone.stop()
         await peer.close()
 
 

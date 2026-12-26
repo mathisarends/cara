@@ -2,7 +2,7 @@ import json
 
 from harnessed import Agent
 from harnessed.models import SystemMessage, ToolMessage, ToolStatus
-from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+from harnessed.plugins import FileTools, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.extensions.skills import SkillFiles, WorkspaceSkills
@@ -46,7 +46,7 @@ async def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     )
     plugins = [
         LocalWorkspace(root=tmp_path),
-        Filesystem(),
+        FileTools(),
         WorkspaceSkills(SkillFiles(skills, versions), tmp_path),
         Skills(bundle_skills),
     ]

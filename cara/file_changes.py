@@ -2,12 +2,12 @@ import os
 from pathlib import Path
 
 from harnessed.hooks import ExecuteTool
-from harnessed.plugins import FilesystemAction
+from harnessed.plugins import FileAction
 
 _CHANGING_ACTIONS = (
-    FilesystemAction.WRITE,
-    FilesystemAction.EDIT,
-    FilesystemAction.DELETE,
+    FileAction.WRITE,
+    FileAction.EDIT,
+    FileAction.DELETE,
 )
 
 

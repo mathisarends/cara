@@ -7,16 +7,17 @@ from tempfile import TemporaryDirectory
 
 from harnessed import Agent, Plugin, hook
 
-from cara import Conversations, run_channels
+from cara import Conversations, LiveThread, run_channels
 from cara.agent import ProactivePrompts
 from cara.audio import BufferedAudio, Devices
 from cara.composition.conversations import build_workspace
 from cara.composition.devices import build_device_routing
 from cara.composition.plugins import present_plugins
 from cara.composition.voice import voice_plugins
+from cara.extensions import openai_live
 from cara.extensions.barge_in import InterruptOnSpeech
 from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.openai_live import OpenAILiveSettings
+from cara.extras import Extra, require_extra
 from cara.settings import CaraSettings
 from cara.voice import (
     Activation,
@@ -49,12 +50,19 @@ class _OneConversation(Plugin, ActivationSource):
             self._ended.set()
 
 
-async def _run(root: Path) -> None:
-    live = OpenAILiveSettings()
+async def _run(
+    root: Path, transport: openai_live.LiveTransport, session_id: str | None
+) -> None:
+    live = openai_live.OpenAILiveSettings(transport=transport)
     settings = CaraSettings(openai_live=live)
     workspace = build_workspace(root, settings)
-    devices = build_device_routing(root, settings)
     agent = Agent(model=workspace.model)
+    if session_id is not None:
+        thread = LiveThread(agent)
+        result = await openai_live.attach_live(thread, session_id)
+        print(f"Call ended ({result.reason}).")
+        return
+    devices = build_device_routing(root, settings)
     prompts = ProactivePrompts()
     microphone = LocalMicrophone()
     plugins = [
@@ -72,19 +80,30 @@ async def _run(root: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Try one GPT-Live call using the default microphone and "
-        "headphones. "
-        "Sends audio to OpenAI and uses billable API calls. Uses no home "
-        "tools or saved threads."
+        description="Try a paid GPT-Live call without home tools or saved threads."
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--microphone", action="store_true", help="send local audio to OpenAI"
+    )
+    mode.add_argument(
+        "--attach", metavar="SESSION_ID", help="handle an existing call's delegations"
     )
     parser.add_argument(
-        "--microphone", action="store_true", required=True, help="start the call"
+        "--transport",
+        type=openai_live.LiveTransport,
+        choices=list(openai_live.LiveTransport),
+        help="transport for --microphone (default: websocket)",
     )
-    parser.parse_args()
+    args = parser.parse_args()
+    if args.attach is not None and args.transport is not None:
+        parser.error("--transport applies only to --microphone")
+    require_extra(Extra.OPENAI_LIVE, "GPT-Live")
     logging.basicConfig(level=logging.INFO)
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        asyncio.run(_run(root))
+        transport = args.transport or openai_live.LiveTransport.WEBSOCKET
+        asyncio.run(_run(root, transport, args.attach))
 
 
 if __name__ == "__main__":

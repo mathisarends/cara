@@ -2,7 +2,7 @@ import sys
 
 from doubles import ScriptedPrompts, cara_host
 from harnessed.models import SystemMessage, ToolMessage
-from harnessed.plugins import LocalWorkspace, Shell, Skills
+from harnessed.plugins import LocalWorkspace, ShellTools, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
@@ -19,13 +19,13 @@ def _tool_results(model: ScriptedModel) -> list[ToolMessage]:
 async def test_shell_runs_any_program_without_an_allowlist(tmp_path):
     model = ScriptedModel(
         [
-            call(Shell.run_command, argv=[sys.executable, "-c", "print('hallo')"]),
+            call(ShellTools.run_command, argv=[sys.executable, "-c", "print('hallo')"]),
             reply("Fertig."),
         ]
     )
     workspace = LocalWorkspace(root=tmp_path)
     prompts = ScriptedPrompts("Sag hallo.")
-    host = cara_host(model, plugins=[workspace, Shell()], host_plugins=[prompts])
+    host = cara_host(model, plugins=[workspace, ShellTools()], host_plugins=[prompts])
 
     await run_channels(host)
 

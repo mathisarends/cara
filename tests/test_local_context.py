@@ -7,7 +7,7 @@ import pytest
 from doubles import ScriptedPrompts, cara_host
 from harnessed import Plugin
 from harnessed.models import ModelRequest, SystemMessage
-from harnessed.plugins import Filesystem, LocalWorkspace
+from harnessed.plugins import FileTools, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
 from cara import run_channels
@@ -105,7 +105,7 @@ def _workspace_host(
     model: ScriptedModel, workspace: Path, prompts: ScriptedPrompts
 ) -> list[Plugin]:
     local_workspace = LocalWorkspace(root=workspace)
-    filesystem = Filesystem()
+    filesystem = FileTools()
     memory_tool = MemoryTool(MemoryNotes(workspace))
     memory = Memory(workspace)
     store = ThreadStore(workspace / "threads.sqlite3")

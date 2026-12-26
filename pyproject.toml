@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Cara voice agent with configurable plugins."
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "harnessed[mcp,openai,skills]==0.39.0",
+    "harnessed[mcp,openai,skills]==0.40.0",
     "vocalbin[deepgram,realtime]==0.12.0",
     "numpy>=2.4.6",
     "onnxruntime>=1.24.3",
@@ -38,7 +38,7 @@ local-commands = [
     "vosk==0.3.45",
 ]
 openai-live = [
-    "harnessed[openai-live]==0.39.0",
+    "harnessed[openai-live]==0.40.0",
     "aiortc>=1.14,<2",
     "av>=16,<20",
 ]
@@ -59,7 +59,7 @@ spotify = [
     "spotifyify>=0.9.0",
 ]
 tracing = [
-    "harnessed[otel]==0.39.0",
+    "harnessed[otel]==0.40.0",
 ]
 typesafe = [
     "pydantic-ai-slim[typesafe]>=2.67,<3",

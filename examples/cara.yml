@@ -219,6 +219,13 @@ deepgram:
 # openai_live:
 #   model: gpt-live-1.2
 #   voice: juni
+#   # WebSocket carries microphone and reply audio directly. Use webrtc
+#   # for the previous media connection.
+#   transport: websocket
+#   # How soon to reply during pauses. Choose low, medium or high.
+#   speech_eagerness: medium
+#   # Wait before requesting a spoken acknowledgement of delegated work.
+#   acknowledgement_delay_ms: 400
 # Optional. metallic lays a thin metallic layer under Cara's voice, so she
 # sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
 # for the plain voice.

@@ -2,7 +2,7 @@ from pathlib import Path
 
 from harnessed import Agent
 from harnessed.models import ToolMessage
-from harnessed.plugins import Filesystem, LocalWorkspace
+from harnessed.plugins import FileTools, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara.extensions.wake_word import (
@@ -26,7 +26,7 @@ async def _run(
     model = ScriptedModel([*steps, reply("Done.")])
     plugins = [
         LocalWorkspace(root=tmp_path),
-        Filesystem(),
+        FileTools(),
         SettingsGuard(settings_file, tmp_path),
         WakeWordSwitching(switchable_wake_word, settings_file),
     ]

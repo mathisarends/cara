@@ -8,7 +8,7 @@ from doubles import ScriptedPrompts, cara_host
 from harnessed import SkillTools
 from harnessed.kernel import Scope
 from harnessed.models import ToolMessage
-from harnessed.plugins import Filesystem, LocalWorkspace, Skills
+from harnessed.plugins import FileTools, LocalWorkspace, Skills
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
@@ -64,16 +64,16 @@ async def test_agent_edits_and_manual_edits_reach_the_next_event(
         model = ScriptedModel(
             [
                 call(SkillTools.load_skill, name="hue-activity"),
-                call(Filesystem.write_file, path="hue.yaml", text=existing),
-                call(Filesystem.read_file, path="hue.yaml"),
-                call(Filesystem.edit, path="hue.yaml", old=existing, new=updated),
+                call(FileTools.write_file, path="hue.yaml", text=existing),
+                call(FileTools.read_file, path="hue.yaml"),
+                call(FileTools.edit, path="hue.yaml", old=existing, new=updated),
                 reply("Saved."),
             ]
         )
         prompts = ScriptedPrompts("Pulse the Office room on the wake word.")
         hue_skills = Skills(example_skills)
         workspace = LocalWorkspace(root=rules_path.parent)
-        filesystem = Filesystem()
+        filesystem = FileTools()
         host = cara_host(
             model,
             plugins=[workspace, filesystem, hue_skills],

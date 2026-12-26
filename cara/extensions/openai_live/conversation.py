@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable
 from enum import Enum, auto
 from typing import Any
@@ -14,9 +15,12 @@ from harnessed.events import (
 from harnessed.events.stream import StreamItem
 from harnessed.integrations.openai_live import (
     DelegationEvent,
+    ReplyChannel,
+    SocketVoiceStream,
     Speaker,
     SpeechDeltaEvent,
     VoiceAgent,
+    VoiceDeliveryFailedEvent,
     VoiceStream,
 )
 from harnessed.models import InputOrigin, UserMessage
@@ -25,6 +29,9 @@ from cara.situation import VoiceOrigin
 from cara.voice import SpokenReply, interruption_notice, spoken as backend
 
 from .media import OUTPUT_FORMAT, MicrophoneTrack, connect
+from .settings import LiveTransport
+
+logger = logging.getLogger(__name__)
 
 _REPLY_TIMEOUT_SECONDS = 30.0
 _SPEECH_PAUSE_SECONDS = 1.2
@@ -39,18 +46,22 @@ class LiveConversation:
         events: asyncio.Queue[backend.BackendEvent],
         audio: asyncio.Queue[backend.BackendAudio],
         *,
+        transport: LiveTransport,
         speech_start_timeout_seconds: float,
         on_speech: Callable[[VoiceOrigin], None] | None,
         origin: VoiceOrigin | None,
     ) -> None:
         self._voice_agent = voice_agent
+        self._transport = transport
         self._events = events
         self._audio = audio
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._on_speech = on_speech
         self._origin = origin
         self._microphone = MicrophoneTrack()
-        self._stream: VoiceStream | None = None
+        self._stream: VoiceStream | SocketVoiceStream | None = None
+        self._delegation_id: str | None = None
+        self._interruption: str | None = None
         self._turn: backend.TurnRef | None = None
         self._phase = _Phase.LISTENING
         self._working = False
@@ -62,6 +73,7 @@ class LiveConversation:
 
     def begin(self, turn: backend.TurnRef, *, listening: bool = True) -> None:
         self._turn = turn
+        self._delegation_id = None
         self._phase = _Phase.LISTENING if listening else _Phase.WAITING
         self._text.clear()
         self._audio_bytes = 0
@@ -92,9 +104,13 @@ class LiveConversation:
         notice = await interruption_notice(reply)
         if notice is not None:
             stream.session.observe(notice, source="voice_interruption")
+            self._interruption = notice.text
+            self._changed.set()
 
     async def run(self, prompt: str | None) -> None:
-        async with connect(self._voice_agent, self._microphone) as call:
+        async with connect(
+            self._voice_agent, self._microphone, self._transport
+        ) as call:
             self._stream = call.stream
             if prompt is not None:
                 message = UserMessage(prompt, origin=InputOrigin.APPLICATION)
@@ -102,13 +118,16 @@ class LiveConversation:
             async with asyncio.TaskGroup() as group:
                 events = group.create_task(self._read_events(call.stream))
                 audio = group.create_task(self._read_audio(call.audio))
-                await self._watch()
+                await self._watch(call.stream)
                 events.cancel()
                 audio.cancel()
 
-    async def _watch(self) -> None:
+    async def _watch(self, stream: VoiceStream | SocketVoiceStream) -> None:
         while True:
             self._changed.clear()
+            if self._interruption is not None:
+                context, self._interruption = self._interruption, None
+                await stream.live.thinking.append(context)
             deadline = asyncio.timeout(None)
             try:
                 async with deadline:
@@ -133,24 +152,28 @@ class LiveConversation:
             end = backend.BackendAudioEnd(turn)
             await self._audio.put(end)
 
-    async def _read_events(self, stream: VoiceStream) -> None:
+    async def _read_events(self, stream: VoiceStream | SocketVoiceStream) -> None:
         async for event in stream:
             if isinstance(event, ApprovalNeededEvent):
                 await stream.session.approvals.deny(event.request_id)
             else:
                 self._handle(event)
-        raise ConnectionError("GPT-Live closed the conversation")
+        result = await stream.result()
+        raise ConnectionError(f"GPT-Live closed the conversation ({result.reason})")
 
     def _handle(self, event: StreamItem[Any]) -> None:
         if isinstance(event, SessionStatusChangedEvent):
             self._on_status(event.status)
+        if isinstance(event, VoiceDeliveryFailedEvent):
+            self._delivery_failed(event)
         turn = self._turn
         if turn is None:
             return
         match event:
             case SpeechDeltaEvent(speaker=Speaker.USER):
                 self._on_user_speech(turn)
-            case DelegationEvent() if self._phase is not _Phase.LISTENING:
+            case DelegationEvent(delegation_id=delegation_id):
+                self._delegation_id = delegation_id
                 self._respond(turn)
                 self._phase = _Phase.WAITING
                 self._reset_timeout()
@@ -164,11 +187,20 @@ class LiveConversation:
             case ToolCallFinishedEvent(call=call):
                 self._events.put_nowait(backend.AssistantToolCompleted(turn, call.name))
 
+    def _delivery_failed(self, event: VoiceDeliveryFailedEvent) -> None:
+        if (
+            event.channel is ReplyChannel.SPOKEN
+            and self._turn is not None
+            and self._delegation_id == event.delegation_id
+        ):
+            raise ConnectionError(f"GPT-Live rejected the reply ({event.code})")
+        logger.warning("GPT-Live rejected a %s update (%s)", event.channel, event.code)
+
     def _on_status(self, status: SessionStatus) -> None:
         self._working = status is not SessionStatus.IDLE
         if self._turn is None or self._phase is _Phase.LISTENING:
             return
-        if self._phase is _Phase.SPEAKING:
+        if self._working and self._phase is _Phase.SPEAKING:
             self._phase = _Phase.WAITING
         self._reset_timeout()
 
@@ -210,7 +242,7 @@ class LiveConversation:
         raise ConnectionError("GPT-Live stopped sending audio")
 
     def _respond(self, turn: backend.TurnRef) -> None:
-        if self._phase is _Phase.HEARING:
+        if self._phase in (_Phase.LISTENING, _Phase.HEARING):
             self._microphone.clear()
             self._events.put_nowait(backend.TranscriptCompleted(turn))
 

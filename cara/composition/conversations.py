@@ -4,10 +4,10 @@ from pathlib import Path
 from harnessed import Agent, Limits, Plugin, Service
 from harnessed.context import Compaction, Context
 from harnessed.plugins import (
-    Filesystem,
+    FileTools,
     Introspection,
     LocalWorkspace,
-    Shell,
+    ShellTools,
     ToolOutputPreview,
 )
 
@@ -122,9 +122,9 @@ def build_conversations(
         Clock(situation),
         SituationalAwareness(situation),
         LocalWorkspace(root=root),
-        Filesystem(),
+        FileTools(),
         ReadBeforeOverwrite(),
-        Shell(),
+        ShellTools(),
         ToolOutputPreview(),
         Introspection(),
         WorkspaceSkills(workspace.skill_files, root),

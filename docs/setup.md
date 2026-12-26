@@ -11,7 +11,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | `camera`     | photos and recordings through the device camera      |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
 | `local-commands` | German voice commands with a local Vosk model |
-| `openai-live` | GPT-Live conversations over WebRTC |
+| `openai-live` | GPT-Live conversations over WebSocket or WebRTC |
 | `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `spotify`    | fetching the listening history from Spotify          |
@@ -88,17 +88,22 @@ Cara ignores the retired `commands` section when loading older `cara.yml` files.
 
 ### GPT-Live
 
-Run `uv sync --extra openai-live` with your other extras. Set `OPENAI_API_KEY`, remove `openai_transcription`, add this section and restart Cara. Remove it and restart to restore the previous pipeline.
+Run `uv sync --extra openai-live` alongside your extras. Set `OPENAI_API_KEY`, remove `openai_transcription`, add this section and restart.
 
 ```yaml
 openai_live:
   model: gpt-live-1.2
   voice: juni
+  transport: websocket
+  speech_eagerness: medium
+  acknowledgement_delay_ms: 400
 ```
 
-After activation, GPT-Live handles speech over WebRTC and delegates work to Cara's agent in the room's thread. Follow-ups share the call until `turn_taking.speech_start_timeout_seconds` expires. Cara estimates the end of a reply from silence. Live mode skips `fast_path`, speaker identification, recordings and separate acknowledgements. Only verbatim announcements use Deepgram and need `DEEPGRAM_API_KEY`.
+GPT-Live uses WebSocket by default (`transport: webrtc` keeps WebRTC). Follow-ups share the room’s thread and call until `turn_taking.speech_start_timeout_seconds` expires. Cara detects reply endings from silence and logs final billable seconds.
 
-To try a single paid call with headphones and no home tools, run `uv run --extra openai-live python scripts/live_voice.py --microphone`.
+`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). `acknowledgement_delay_ms` delays automatic acknowledgements during delegated work. Live skips `fast_path`, speaker identification, recordings and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
+
+Try `uv run --extra openai-live python scripts/live_voice.py --microphone` with headphones (billable, no home tools or saved threads). Substitute `--attach SESSION_ID` for `--microphone` to handle client delegations from existing WebRTC or SIP calls. Share images only with consent.
 
 ### Separate recognition and synthesis
 

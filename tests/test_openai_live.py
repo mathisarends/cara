@@ -1,5 +1,7 @@
 import asyncio
 import json
+import logging
+from base64 import b64decode, b64encode
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 
@@ -8,14 +10,22 @@ import pytest
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from av import AudioFrame as MediaFrame
 from doubles import TextSynthesizer
-from harnessed import Agent, Plugin, tool
-from harnessed.integrations.openai_live import VoiceAgent
+from harnessed import Agent, Inject, Plugin, Service, ToolContext, tool
+from harnessed.integrations.openai_live import VoiceAgent, VoiceEndReason
+from harnessed.kernel import Scope
+from harnessed.models import ImagePart, InputOrigin, UserMessage
 from harnessed.testing import ScriptedModel, call
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from websockets.asyncio.server import ServerConnection, serve
 
 from cara import LiveThread
 from cara.audio import AudioFormat, AudioFrame
+from cara.extensions.openai_live import (
+    LiveTransport,
+    OpenAILive,
+    OpenAILiveSettings,
+    attach_live,
+)
 from cara.extensions.openai_live.media import MicrophoneTrack
 from cara.extensions.openai_live.turns import LiveTurns
 from cara.situation import VOICE_ORIGIN
@@ -27,7 +37,8 @@ _SIGNAL = b"\x00\x18\x00\x18\x00\xe8\x00\xe8" * 640
 
 class _Locate(Plugin):
     @tool(description="Identify the room.", readonly=True)
-    def locate(self) -> str:
+    async def locate(self, context: Inject[ToolContext]) -> str:
+        await context.progress("Checking the room.")
         origin = VOICE_ORIGIN.get()
         return origin.room_id if origin is not None else "unknown"
 
@@ -39,7 +50,11 @@ async def _announcements() -> AsyncGenerator[TextSynthesizer]:
     yield voice
 
 
-async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(tmp_path):
+@pytest.mark.parametrize("transport", list(LiveTransport))
+async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
+    tmp_path, transport, caplog
+):
+    caplog.set_level(logging.INFO, logger="cara.extensions.openai_live")
     peer = _LivePeer()
     async with asyncio.timeout(15), AsyncExitStack() as resources:
         openai = await resources.enter_async_context(_live_client(peer))
@@ -50,10 +65,9 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(tmp_pa
         store = ThreadStore(tmp_path / "live.sqlite3")
         await resources.enter_async_context(store)
         thread = LiveThread(agent, store)
-        turns = _live_turns(thread, openai)
+        turns = _live_turns(thread, openai, transport)
         resources.push_async_callback(turns.close)
         events = turns.events()
-        audio = turns.output_audio()
         request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="kitchen")
         turn = await _speak_a_turn(turns, request)
         await _expect(events, backend.ConversationStarted)
@@ -67,23 +81,25 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(tmp_pa
             backend.AssistantToolStarted,
             backend.AssistantToolCompleted,
         )
+        assert await peer.thinking.get() == "Checking the room."
         assert await peer.commentary.get() == "In the kitchen."
         assert any(message.text == "kitchen" for message in model.requests[-1].messages)
-        peer.speak()
+        await peer.speak()
         await _expect(events, backend.AssistantTextStarted)
-        assert any(await _spoken_audio(audio, turn))
+        assert any(await _spoken_audio(turns.output_audio(), turn))
         await turns.playback_completed(turn)
         await _expect(events, backend.TurnCompleted)
         follow_up = await anext(events)
         assert isinstance(follow_up, backend.TurnStarted)
         await peer.transcribe("Repeat that.", start_ms=2000, end_ms=2200)
         await _expect(events, backend.InputSpeechStarted)
-        peer.speak()
+        await peer.speak()
         await _expect(events, backend.TranscriptCompleted, backend.AssistantTextStarted)
         interruption = backend.Interruption(5, 0)
         await turns.interrupt(follow_up.turn, interruption)
         correction = backend.StartTurn(ActivationKind.BARGE_IN, room_id="kitchen")
         replacement = await turns.start_turn(correction)
+        assert "interrupted" in await peer.thinking.get()
         await turns.playback_completed(follow_up.turn)
         with pytest.raises(backend.TurnAlreadyActiveError):
             await turns.start_turn(request)
@@ -92,6 +108,83 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(tmp_pa
         assert thread.thread_id is None
         assert await _saved_messages(store, "room:kitchen") >= 2
         assert await store.latest_thread() is None
+        assert caplog.text.count("billable seconds=2") == 1
+
+
+async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatch):
+    peer = _LivePeer(reject_reply=True)
+    model = ScriptedModel(["Done."])
+    agent = Agent(model=model)
+    thread = LiveThread(agent)
+    conversations = Service(LiveThread, thread)
+    settings = OpenAILiveSettings(speech_eagerness="low", acknowledgement_delay_ms=850)
+    live = OpenAILive(
+        settings,
+        language="de",
+        speech_start_timeout_seconds=3,
+        announcement_voice=_announcements,
+    )
+    async with (
+        asyncio.timeout(15),
+        _live_server(peer, monkeypatch),
+        Scope() as scope,
+    ):
+        await scope.install([conversations, live], strict=True, settle=True)
+        turns = scope[backend.VoiceBackend]
+        events = turns.events()
+        request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="kitchen")
+        started = await turns.start_turn(request)
+        await _expect(events, backend.ConversationStarted)
+        session = await peer.started.get()
+        assert session["audio"] == {
+            "format": {"type": "audio/pcm", "rate": 24_000},
+            "output": {"voice": "juni"},
+        }
+        assert session["speech_eagerness"] == "low"
+        assert session["delegation"] == {
+            "type": "client",
+            "acknowledgement_delay_ms": 850,
+        }
+        await peer.transcribe("Lights off", start_ms=0, end_ms=500)
+        await peer.delegate(offset_ms=500)
+        await _expect(events, backend.InputSpeechStarted, backend.TranscriptCompleted)
+        failure = await anext(events)
+        assert isinstance(failure, backend.TurnFailed)
+        assert failure.turn == started.turn
+        assert "reply_rejected" in failure.message
+        await _expect(events, backend.ConversationEnded)
+        assert thread.thread_id is None
+        assert len(model.requests) == 1
+
+
+async def test_existing_call_delegates_speech_and_a_frame_without_local_audio(
+    monkeypatch,
+):
+    peer = _LivePeer()
+    model = ScriptedModel(["A pixel."])
+    agent = Agent(model=model)
+    thread = LiveThread(agent)
+    async with (
+        asyncio.timeout(15),
+        _live_server(peer, monkeypatch),
+        asyncio.TaskGroup() as group,
+    ):
+        listener = group.create_task(attach_live(thread, "existing"))
+        await peer.transcribe("What do you see?", start_ms=0, end_ms=800)
+        await peer.delegate(offset_ms=800, frames=1)
+        await peer.send_picture()
+        assert await peer.commentary.get() == "A pixel."
+        await peer.hang_up("remote_hangup")
+    assert listener.result().reason is VoiceEndReason.USER_LEFT
+    assert thread.thread_id is None
+    assert peer.started.empty()
+    (message,) = [
+        item
+        for item in model.requests[0].messages
+        if isinstance(item, UserMessage) and item.origin is InputOrigin.USER
+    ]
+    assert message.text == "What do you see?"
+    assert isinstance(message.content[1], ImagePart)
 
 
 async def test_failed_connection_releases_the_thread_for_the_next_activation():
@@ -104,7 +197,7 @@ async def test_failed_connection_releases_the_thread_for_the_next_activation():
     model = ScriptedModel([])
     agent = Agent(model=model)
     thread = LiveThread(agent)
-    turns = _live_turns(thread, openai)
+    turns = _live_turns(thread, openai, LiveTransport.WEBRTC)
     async with asyncio.timeout(10), openai, AsyncExitStack() as resources:
         resources.push_async_callback(turns.close)
         events = turns.events()
@@ -129,7 +222,10 @@ async def test_verbatim_announcements_need_no_live_connection():
     agent = Agent(model=model)
     voice = VoiceAgent(agent)
     turns = LiveTurns(
-        voice, speech_start_timeout_seconds=3, announcement_voice=_announcements
+        voice,
+        transport=LiveTransport.WEBSOCKET,
+        speech_start_timeout_seconds=3,
+        announcement_voice=_announcements,
     )
     async with asyncio.timeout(5), AsyncExitStack() as resources:
         resources.push_async_callback(turns.close)
@@ -150,10 +246,15 @@ async def test_verbatim_announcements_need_no_live_connection():
         assert not model.requests
 
 
-def _live_turns(thread: LiveThread, client: AsyncOpenAI) -> LiveTurns:
+def _live_turns(
+    thread: LiveThread, client: AsyncOpenAI, transport: LiveTransport
+) -> LiveTurns:
     voice = VoiceAgent(thread, client=client)
     return LiveTurns(
-        voice, speech_start_timeout_seconds=3, announcement_voice=_announcements
+        voice,
+        transport=transport,
+        speech_start_timeout_seconds=3,
+        announcement_voice=_announcements,
     )
 
 
@@ -192,7 +293,10 @@ async def _spoken_audio(
 
 
 class _LivePeer:
-    def __init__(self) -> None:
+    def __init__(self, *, reject_reply: bool = False) -> None:
+        self._reject_reply = reject_reply
+        self._webrtc = False
+        self._heard = asyncio.Event()
         configuration = RTCConfiguration(iceServers=[])
         self._connection = RTCPeerConnection(configuration)
         self._voice = MicrophoneTrack()
@@ -201,11 +305,14 @@ class _LivePeer:
             asyncio.get_running_loop().create_future()
         )
         self.commentary: asyncio.Queue[str] = asyncio.Queue()
+        self.thinking: asyncio.Queue[str] = asyncio.Queue()
+        self.started: asyncio.Queue[dict[str, object]] = asyncio.Queue()
 
     async def close(self) -> None:
         await self._connection.close()
 
     async def negotiate(self, request: httpx2.Request) -> httpx2.Response:
+        self._webrtc = True
         body = json.loads(request.content)
         offer = RTCSessionDescription(sdp=body["transport"]["sdp"], type="offer")
         await self._connection.setRemoteDescription(offer)
@@ -221,26 +328,49 @@ class _LivePeer:
             },
         )
 
-    async def sideband(self, socket: ServerConnection) -> None:
+    async def handle(self, socket: ServerConnection) -> None:
         self._socket.set_result(socket)
         async for data in socket:
             command = json.loads(data)
-            if command["type"] == "session.commentary.append":
-                self.commentary.put_nowait(command["content"])
-            if command["type"] == "session.close":
-                await self._send(
-                    {
-                        "type": "session.closed",
-                        "event_id": "closed",
-                        "reason": "close_requested",
-                        "usage": {"seconds": 2},
-                        "session": {},
-                    }
-                )
-                return
+            match command["type"]:
+                case "session.start":
+                    self.started.put_nowait(command["session"])
+                    await self._send(
+                        {
+                            "type": "session.started",
+                            "event_id": "started",
+                            "session": {"id": "test-call"},
+                        }
+                    )
+                case "session.input_audio.append":
+                    if any(b64decode(command["audio"])):
+                        self._heard.set()
+                case "session.thinking.append":
+                    self.thinking.put_nowait(command["content"])
+                case "session.commentary.append":
+                    self.commentary.put_nowait(command["content"])
+                    if self._reject_reply:
+                        await self._reject(command["event_id"])
+                case "session.close":
+                    await self.hang_up("close_requested")
+                    return
+
+    async def hang_up(self, reason: str) -> None:
+        await self._send(
+            {
+                "type": "session.closed",
+                "event_id": "closed",
+                "reason": reason,
+                "usage": {"seconds": 2},
+                "session": {},
+            }
+        )
 
     async def hear_the_microphone(self) -> None:
         await self._socket
+        if not self._webrtc:
+            await self._heard.wait()
+            return
         remote = self._connection.getReceivers()[0].track
         assert remote is not None
         while True:
@@ -248,8 +378,16 @@ class _LivePeer:
             if isinstance(frame, MediaFrame) and frame.to_ndarray().max() > 200:
                 return
 
-    def speak(self) -> None:
-        self._voice.append(_SIGNAL)
+    async def speak(self) -> None:
+        if self._webrtc:
+            self._voice.append(_SIGNAL)
+        else:
+            await self._send(
+                {
+                    "type": "session.output_audio.delta",
+                    "delta": b64encode(_SIGNAL).decode("ascii"),
+                }
+            )
 
     async def transcribe(self, text: str, *, start_ms: int, end_ms: int) -> None:
         await self._send(
@@ -262,13 +400,50 @@ class _LivePeer:
             }
         )
 
-    async def delegate(self, *, offset_ms: int) -> None:
+    async def delegate(self, *, offset_ms: int, frames: int = 0) -> None:
         await self._send(
             {
                 "type": "session.delegation.created",
                 "event_id": "work",
                 "offset_ms": offset_ms,
-                "delegation": {"id": "job", "type": "delegation", "target": "client"},
+                "delegation": {
+                    "id": "job",
+                    "type": "delegation",
+                    "target": "client",
+                    "video_frame_count": frames,
+                },
+            }
+        )
+
+    async def send_picture(self) -> None:
+        await self._send(
+            {
+                "type": "session.delegation.video.delta",
+                "event_id": "picture",
+                "delegation_id": "job",
+                "frame_index": 0,
+                "chunk_index": 0,
+                "chunk_count": 1,
+                "offset_ms": 400,
+                "mime_type": "image/png",
+                "delta": (
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+                    "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                ),
+            }
+        )
+
+    async def _reject(self, event_id: str) -> None:
+        await self._send(
+            {
+                "type": "error",
+                "event_id": "rejected",
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "reply_rejected",
+                    "message": "Reply rejected",
+                    "client_event_id": event_id,
+                },
             }
         )
 
@@ -278,10 +453,24 @@ class _LivePeer:
 
 
 @asynccontextmanager
+async def _live_server(
+    peer: _LivePeer, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[None]:
+    async with serve(peer.handle, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        monkeypatch.setenv("OPENAI_API_KEY", "offline")
+        monkeypatch.setenv("OPENAI_BASE_URL", f"http://127.0.0.1:{port}/v1")
+        try:
+            yield
+        finally:
+            await peer.close()
+
+
+@asynccontextmanager
 async def _live_client(peer: _LivePeer) -> AsyncGenerator[AsyncOpenAI]:
     transport = httpx2.MockTransport(peer.negotiate)
     http_client = DefaultAsyncHttpxClient(transport=transport)
-    async with serve(peer.sideband, "127.0.0.1", 0) as server:
+    async with serve(peer.handle, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         openai = AsyncOpenAI(
             api_key="offline",

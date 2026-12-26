@@ -1,11 +1,11 @@
 from typing import TYPE_CHECKING
 
-from .settings import OpenAILiveSettings
+from .settings import LiveTransport, OpenAILiveSettings
 
 if TYPE_CHECKING:
-    from .plugin import OpenAILive
+    from .plugin import OpenAILive, attach_live
 
-__all__ = ["OpenAILive", "OpenAILiveSettings"]
+__all__ = ["LiveTransport", "OpenAILive", "OpenAILiveSettings", "attach_live"]
 
 
 def __getattr__(name: str) -> object:
@@ -13,4 +13,8 @@ def __getattr__(name: str) -> object:
         from .plugin import OpenAILive
 
         return OpenAILive
+    if name == "attach_live":
+        from .plugin import attach_live
+
+        return attach_live
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -4,14 +4,14 @@ from pathlib import PurePath
 from typing import override
 
 from harnessed import Plugin, PluginScope, hook, needs
-from harnessed.filesystem import FilesystemBackend
+from harnessed.filesystem import Filesystem
 from harnessed.hooks import ExecuteTool, Next, ReviewToolResult
 from harnessed.models import ToolResult, ToolStatus
-from harnessed.plugins import Filesystem
+from harnessed.plugins import FileTools
 
 
 class ReadBeforeOverwrite(Plugin, slot="read_before_overwrite"):
-    _files = needs(FilesystemBackend)
+    _files = needs(Filesystem)
 
     @override
     async def setup(self, scope: PluginScope) -> None:
@@ -19,9 +19,9 @@ class ReadBeforeOverwrite(Plugin, slot="read_before_overwrite"):
 
     @hook(ExecuteTool)
     async def guard(self, event: ExecuteTool, next_: Next[ToolResult]) -> ToolResult:
-        if event.matches(Filesystem.write_file):
+        if event.matches(FileTools.write_file):
             return await self._overwrite(event, next_)
-        if event.matches(Filesystem.edit):
+        if event.matches(FileTools.edit):
             result = await next_()
             await self._remember_change(event, result)
             return result
@@ -32,7 +32,7 @@ class ReadBeforeOverwrite(Plugin, slot="read_before_overwrite"):
         self, event: ReviewToolResult, next_: Next[ToolResult]
     ) -> ToolResult:
         result = await next_()
-        if not event.matches(Filesystem.read_file) or not _is_complete(event, result):
+        if not event.matches(FileTools.read_file) or not _is_complete(event, result):
             return result
         path = _path(event)
         text = await self._files.read(path)
