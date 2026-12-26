@@ -1,5 +1,6 @@
 # pyright: reportIncompatibleVariableOverride=false
 
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -83,7 +84,7 @@ class DynamicTool(_Wire):
     type: Literal[ToolType.FUNCTION] = ToolType.FUNCTION
     name: str
     description: str
-    input_schema: dict[str, JsonValue]
+    input_schema: Mapping[str, JsonValue]
 
 
 class ThreadOptions(ClientRequest):
@@ -331,7 +332,7 @@ class FileChangeApprovalRequest(ThreadRequest):
 
 
 class PermissionsParams(ApprovalParams):
-    permissions: dict[str, JsonValue] = Field(default_factory=dict)
+    permissions: Mapping[str, JsonValue] = Field(default_factory=dict)
 
 
 class PermissionsApprovalRequest(ThreadRequest):
@@ -377,7 +378,7 @@ class ApprovalDecision(_Wire):
 
 
 class PermissionsGrant(_Wire):
-    permissions: dict[str, JsonValue]
+    permissions: Mapping[str, JsonValue]
     scope: Literal["turn"] = "turn"
 
 
@@ -386,7 +387,7 @@ class UserAnswer(_Wire):
 
 
 class UserInputAnswers(_Wire):
-    answers: dict[str, UserAnswer]
+    answers: Mapping[str, UserAnswer]
 
 
 class ElicitationDecline(_Wire):
@@ -402,7 +403,7 @@ class RpcError(_Wire):
 
 class Response(_Wire):
     id: int
-    result: dict[str, JsonValue] | None = None
+    result: Mapping[str, JsonValue] | None = None
 
 
 class ErrorResponse(_Wire):
@@ -432,7 +433,7 @@ type IncomingMessage = Annotated[
 class OutgoingRequest(_Wire):
     id: int
     method: str
-    params: dict[str, JsonValue]
+    params: Mapping[str, JsonValue]
 
 
 class OutgoingNotification(_Wire):
@@ -441,7 +442,7 @@ class OutgoingNotification(_Wire):
 
 class Reply(_Wire):
     id: RequestId
-    result: dict[str, JsonValue]
+    result: Mapping[str, JsonValue]
 
 
 class ErrorReply(_Wire):

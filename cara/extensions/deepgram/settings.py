@@ -10,10 +10,10 @@ from pydantic import (
 
 _ENGLISH_ONLY_STT_MODEL = "flux-general-en"
 
-_LanguageCode = Annotated[
+type _LanguageCode = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z]{2}$")
 ]
-_Keyterm = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+type _Keyterm = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class DeepgramSettings(BaseModel):

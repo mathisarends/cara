@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Awaitable, Callable
 from typing import Self
 from uuid import UUID
 
@@ -19,13 +18,13 @@ from doubles import (
 )
 from harnessed.kernel import Scope
 
+from cara.agent import PromptActivation
 from cara.audio import BufferedAudioInput
 from cara.extensions.barge_in import InterruptOnWakeWord
-from cara.voice import CollectVoiceInputs
-from cara.voice.activation import (
+from cara.voice import (
     ActivationKind,
+    CollectVoiceInputs,
     ListenActivation,
-    PromptActivation,
     WakeWordDetection,
 )
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
@@ -114,10 +113,6 @@ class _Harness:
         await settle()
 
 
-def _run(scenario: Callable[[], Awaitable[None]]) -> None:
-    asyncio.run(scenario())
-
-
 def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None:
     async def scenario() -> None:
         async with _Harness() as harness:
@@ -155,7 +150,7 @@ def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None:
             "SessionStopped",
         ]
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> None:
@@ -181,7 +176,7 @@ def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> 
         assert "AssistantSpeechStarted" not in harness.observer.names
         assert harness.observer.names[5] == "VoiceTurnEnded"
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_rejects_an_activation_while_a_turn_is_active(
@@ -205,7 +200,7 @@ def test_rejects_an_activation_while_a_turn_is_active(
             assert "WakeWordDetected" in harness.observer.names
 
     with caplog.at_level("INFO", logger="cara.voice.runtime"):
-        _run(scenario)
+        asyncio.run(scenario())
 
     assert "Ignoring the wake_word activation" in caplog.text
 
@@ -244,7 +239,7 @@ def test_a_prompted_turn_waits_until_the_backend_is_free() -> None:
             "SessionStopped",
         ]
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_shutdown_declines_a_queued_room_announcement() -> None:
@@ -261,7 +256,7 @@ def test_shutdown_declines_a_queued_room_announcement() -> None:
 
         assert delivery.result() is False
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_barge_in_is_ignored_while_the_user_holds_the_floor() -> None:
@@ -275,7 +270,7 @@ def test_barge_in_is_ignored_while_the_user_holds_the_floor() -> None:
             assert harness.backend.commands == []
             assert "VoiceTurnInterrupted" not in harness.observer.names
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
@@ -302,7 +297,7 @@ def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
 
         assert not harness.output.ducked
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_a_follow_up_turn_ducks_only_once_the_user_speaks() -> None:
@@ -324,7 +319,7 @@ def test_a_follow_up_turn_ducks_only_once_the_user_speaks() -> None:
             await settle()
             assert not harness.output.ducked
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_wake_word_barge_in_interrupts_through_the_activation() -> None:
@@ -340,7 +335,7 @@ def test_wake_word_barge_in_interrupts_through_the_activation() -> None:
                 activation=ActivationKind.BARGE_IN, pre_roll_sequence=4
             )
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_an_activation_timeout_ends_the_turn_input() -> None:
@@ -349,14 +344,16 @@ def test_an_activation_timeout_ends_the_turn_input() -> None:
             harness.activations.activate(
                 ListenActivation(speech_start_timeout_seconds=0.01)
             )
-            await asyncio.sleep(0.05)
+            async with asyncio.timeout(1):
+                while not harness.backend.commands:
+                    await asyncio.sleep(0)
             await settle()
             turn = harness.backend.started_turns[0]
 
             assert harness.backend.commands == [EndInput(turn, 0)]
             assert not harness.output.ducked
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_a_failed_upload_fails_and_ends_the_turn() -> None:
@@ -376,13 +373,12 @@ def test_a_failed_upload_fails_and_ends_the_turn() -> None:
             assert failure.message == "upload lost"
             assert harness.observer.names[-1] == "VoiceTurnEnded"
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_a_backend_failure_releases_the_turn_and_raises() -> None:
     async def scenario() -> None:
-        harness = _Harness()
-        async with harness:
+        async with _Harness() as harness:
             turn = await harness.activate(sequence=0)
             harness.backend.emit(ConnectionError("gateway gone"))
             with pytest.raises(ConnectionError, match="gateway gone"):
@@ -398,49 +394,45 @@ def test_a_backend_failure_releases_the_turn_and_raises() -> None:
         assert harness.output.stop_calls == 1
         assert _leftover_tasks() == set()
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_a_capture_failure_raises_from_run() -> None:
     async def scenario() -> None:
-        harness = _Harness()
-        async with harness:
+        async with _Harness() as harness:
             harness.microphone.emit(OSError("microphone unplugged"))
             with pytest.raises(OSError, match="microphone unplugged"):
                 await harness.finished()
 
         assert _leftover_tasks() == set()
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_an_ended_event_stream_is_an_error() -> None:
     async def scenario() -> None:
-        harness = _Harness()
-        async with harness:
+        async with _Harness() as harness:
             harness.backend.emit(None)
             with pytest.raises(BackendStreamEndedError):
                 await harness.finished()
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_a_closed_backend_session_ends_the_run_normally() -> None:
     async def scenario() -> None:
-        harness = _Harness()
-        async with harness:
+        async with _Harness() as harness:
             harness.backend.emit(SessionClosed(reason="replaced"))
             await harness.finished()
 
         assert harness.observer.names == ["SessionStarted", "SessionStopped"]
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def test_stop_is_idempotent_and_run_only_runs_once() -> None:
     async def scenario() -> None:
-        harness = _Harness()
-        async with harness:
+        async with _Harness() as harness:
             pass
         await harness.runtime.stop()
 
@@ -448,7 +440,7 @@ def test_stop_is_idempotent_and_run_only_runs_once() -> None:
             await harness.runtime.run()
         assert harness.microphone.stop_calls == 1
 
-    _run(scenario)
+    asyncio.run(scenario())
 
 
 def _leftover_tasks() -> set[asyncio.Task[object]]:

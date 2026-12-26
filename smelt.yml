@@ -93,23 +93,24 @@ architecture:
       only: [cara.llms.**]
       reason: Only the llms package builds the typed decision model.
   packages:
-    # Outside code uses an extension only through its package facade.
-    - match: cara.extensions.*
-      public: ['.']
-      min_imports_to_bundle: 2
+    # Outside code uses a package only through its facade.
     - match:
+        - cara.agent
         - cara.audio
         - cara.llms
+        - cara.providers
         - cara.situation
         - cara.speech
         - cara.tasks
         - cara.threads
-        - cara.voice
         - cara.voice.*
+        - cara.extensions.*
         - cara.extensions.*.*
-      # These packages have facades of their own below them, such as
-      # cara.voice.spoken, so two paths into one are normal.
-      min_imports_to_bundle: 3
+      public: ['.']
+    # Extensions follow the voice loop through its lifecycle events. A voice
+    # backend implements the port in cara.voice.spoken.
+    - match: cara.voice
+      public: ['.', lifecycle, spoken]
 
 style:
   public_attribute_boundary: class
@@ -152,10 +153,7 @@ docs:
 ignore:
   - rule: api/forbidden-module-import
     paths: ["tests/**"]
-    reason: Unit tests exercise extension internals such as cancellers and devices directly.
-  - rule: api/excess-package-import-paths
-    paths: ["tests/**"]
-    reason: A test imports the internals it exercises next to the facade that wires them.
+    reason: Tests are grouped by behavior, not by module, and exercise internals such as providers, controllers and cancellers directly.
   - rule: tests/missing-outcome-check
     paths:
       - tests/audio/test_switchable_output.py
@@ -172,12 +170,8 @@ ignore:
       - tests/test_presence.py
       - tests/test_rooms.py
       - tests/test_web_search.py
-      - tests/voice/test_runtime.py
       - tests/voice/test_spoken_turns.py
-    reason: The rule does not accept an assertion inside `async with` of a class from this project (smelt#834) or behind a second helper.
-  - rule: tests/private-access
-    paths: ["tests/echo_cancellation/cancellers/test_nlms.py"]
-    reason: The divergence guard only runs inside the adaptation step, so the test drives it directly.
+    reason: Every test asserts, but inside `async with` of an object the rule cannot follow, such as a Harnessed Scope or a context manager kept in a variable, or through a wait that raises on timeout.
   - rule: modeling/missing-dataclass-option
     paths: ["cara/voice/hooks.py"]
     reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
@@ -186,26 +180,18 @@ ignore:
       - cara/extensions/local_audio/settings.py
       - cara/extensions/nodes/settings.py
       - cara/extensions/sonos/settings.py
-    reason: Each extension names its own speaker type; a shared enum would make the core list its extensions.
-  - rule: typing/prefer-type-statement
-    paths:
-      - cara/extensions/deepgram/settings.py
-      - cara/extensions/openai_transcription/settings.py
-    reason: Pydantic would publish the private alias names in the settings schema (smelt#832).
+    reason: Each extension owns the one type name of its speaker; a shared enum would make the core list its extensions.
   - rule: complexity/excess-module-imports
     paths:
       - cara/voice/plugin.py
       - cara/voice/runtime.py
       - cara/voice/spoken/turns.py
     reason: These modules wire the voice loop from many small siblings.
-  - rule: pydantic/mutable-field-in-frozen-model
-    paths: ["cara/extensions/codex/protocol.py"]
-    reason: These dicts are JSON objects of the Codex protocol; a message is built or parsed once, sent or answered, and dropped.
 
 rules:
-  # `self._registration_service.register()` reads without looking up the
-  # attribute's type; `self._registration_service()` does not.
-  idioms/prefer-callable-instance: off
+  idioms/prefer-callable-instance:
+    state: off
+    reason: Collaborators are called by what they do, as in `self._dreamer.dream()`. Most of the reported classes also keep state between calls or implement a port.
   docs/excess-instruction-words: {max: 500}
   docs/missing-document-budget: on
   docs/excess-paragraph-words: {max: 80}

@@ -92,7 +92,6 @@ pythonpath = ["tests"]
 [tool.ruff]
 extend = ".smelt/ruff.toml"
 target-version = "py313"
-extend-exclude = [".agents", "temp"]
 
 [tool.ruff.lint]
 extend-select = [
@@ -104,14 +103,11 @@ extend-select = [
     "W",    # pycodestyle warnings
 ]
 
-ignore = [
-    # Ports give optional hooks an empty default on purpose.
-    "B027",
-]
-
 [tool.ruff.lint.extend-per-file-ignores]
 # Command-line entry points and examples talk to the terminal.
 "**/__main__.py" = ["T20"]
+# Ports give optional hooks an empty default on purpose.
+"**/ports.py" = ["B027"]
 # What needs an extra loads on first access or where the plugin is built. Smelt
 # checks the rest under architecture.optional_imports in smelt.yml.
 "cara/composition/*.py" = ["PLC0415"]

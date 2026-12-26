@@ -5,11 +5,8 @@ from uuid import UUID
 from harnessed.kernel import Scope
 
 from cara.audio import AudioPlayback
-from cara.extensions.earcons.plugin import (
-    DEFAULT_SOUNDS_DIR,
-    Earcon,
-    Earcons,
-)
+from cara.extensions.earcons import Earcon, Earcons
+from cara.extensions.earcons.plugin import DEFAULT_SOUNDS_DIR
 from cara.voice.lifecycle import (
     AssistantTurnStarted,
     SessionStopped,

@@ -3,7 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from vocalbin.openai.live import Eagerness, LiveModel
 
-_LanguageCode = Annotated[
+type _LanguageCode = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z]{2}$")
 ]
 
