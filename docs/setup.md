@@ -94,16 +94,18 @@ Run `uv sync --extra openai-live` alongside your extras. Set `OPENAI_API_KEY`, r
 openai_live:
   model: gpt-live-1.2
   voice: juni
-  transport: websocket
+  video: false
   speech_eagerness: medium
   acknowledgement_delay_ms: 400
 ```
 
-GPT-Live uses WebSocket by default (`transport: webrtc` keeps WebRTC). Follow-ups share the room’s thread and call until `turn_taking.speech_start_timeout_seconds` expires. Cara detects reply endings from silence and logs final billable seconds.
+Audio defaults to WebSocket. Follow-ups share the room’s thread and call until `turn_taking.speech_start_timeout_seconds` expires.
 
-`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). `acknowledgement_delay_ms` delays automatic acknowledgements during delegated work. Live skips `fast_path`, speaker identification, recordings and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
+For live video, install `camera` too and set `video: true` (GPT-Live 1.2, WebRTC). Leave `transport` unset or choose `webrtc`. The camera starts off. Ask Cara to start or stop sharing. Sharing ends automatically with the call. Earlier frames can remain in context.
 
-Try `uv run --extra openai-live python scripts/live_voice.py --microphone` with headphones (billable, no home tools or saved threads). Substitute `--attach SESSION_ID` for `--microphone` to handle client delegations from existing WebRTC or SIP calls. Share images only with consent.
+`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). Live skips `fast_path`, speaker identification, recordings and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
+
+Try `uv run --extra openai-live python scripts/live_voice.py --microphone` with headphones (billable, no home tools or saved threads). For existing calls, replace `--microphone` with `--attach SESSION_ID`.
 
 ### Separate recognition and synthesis
 

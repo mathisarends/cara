@@ -35,12 +35,20 @@ def voice_plugins(
         require_extra(Extra.OPENAI_LIVE, "openai_live")
         from cara.extensions.openai_live import OpenAILive
 
+        video_source = None
+        if settings.openai_live.video:
+            require_extra(Extra.CAMERA, "openai_live.video")
+            camera = workspace.camera_recording
+            if camera is None:
+                raise RuntimeError("Live video needs a camera")
+            video_source = camera.live_frames
         announcements = partial(_announcement_voice, settings)
         yield OpenAILive(
             settings.openai_live,
             language=settings.language,
             speech_start_timeout_seconds=turn_taking.speech_start_timeout_seconds,
             announcement_voice=announcements,
+            video_source=video_source,
             on_speech=on_speech,
         )
         return

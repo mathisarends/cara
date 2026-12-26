@@ -46,6 +46,25 @@ def test_live_voice_and_standalone_transcription_are_mutually_exclusive(tmp_path
         load_settings(path)
 
 
+def test_live_video_is_opt_in_and_selects_webrtc():
+    audio = CaraSettings.model_validate({"openai_live": {}})
+    video = CaraSettings.model_validate({"openai_live": {"video": True}})
+    assert audio.openai_live is not None
+    assert audio.openai_live.video is False
+    assert audio.openai_live.transport == "websocket"
+    assert video.openai_live is not None
+    assert video.openai_live.transport == "webrtc"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("transport", "websocket"), ("model", "gpt-live-1.1")],
+)
+def test_live_video_rejects_audio_only_settings(field, value):
+    with pytest.raises(ValidationError, match=r"openai_live\.video requires"):
+        CaraSettings.model_validate({"openai_live": {"video": True, field: value}})
+
+
 def test_settings_ignore_the_retired_commands_section(tmp_path):
     path = tmp_path / "cara.yml"
     path.write_text("language: de\ncommands: {language: en}\n", encoding="utf-8")

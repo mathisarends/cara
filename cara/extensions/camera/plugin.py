@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Generator
 from typing import Annotated, Self
 
 from harnessed import Plugin, PluginScope, ToolError, tool
@@ -40,6 +41,14 @@ class CameraRecording(Plugin):
 
     def tools(self) -> Camera:
         return Camera(self._webcam, self._recorder)
+
+    def live_frames(self) -> Generator[Frame]:
+        stream = self._webcam.open()
+        try:
+            while True:
+                yield stream.read()
+        finally:
+            stream.close()
 
     async def setup(self, scope: PluginScope) -> None:
         scope.effect(lambda: asyncio.to_thread(self._recorder.close))

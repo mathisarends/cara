@@ -29,7 +29,7 @@ from cara.situation import VoiceOrigin
 from cara.voice import SpokenReply, interruption_notice, spoken as backend
 
 from .media import OUTPUT_FORMAT, MicrophoneTrack, connect
-from .settings import LiveTransport
+from .settings import OpenAILiveSettings
 
 logger = logging.getLogger(__name__)
 
@@ -46,13 +46,13 @@ class LiveConversation:
         events: asyncio.Queue[backend.BackendEvent],
         audio: asyncio.Queue[backend.BackendAudio],
         *,
-        transport: LiveTransport,
+        live_settings: OpenAILiveSettings,
         speech_start_timeout_seconds: float,
         on_speech: Callable[[VoiceOrigin], None] | None,
         origin: VoiceOrigin | None,
     ) -> None:
         self._voice_agent = voice_agent
-        self._transport = transport
+        self._live_settings = live_settings
         self._events = events
         self._audio = audio
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
@@ -109,7 +109,7 @@ class LiveConversation:
 
     async def run(self, prompt: str | None) -> None:
         async with connect(
-            self._voice_agent, self._microphone, self._transport
+            self._voice_agent, self._microphone, self._live_settings
         ) as call:
             self._stream = call.stream
             if prompt is not None:

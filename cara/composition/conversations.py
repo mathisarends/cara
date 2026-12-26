@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from harnessed import Agent, Limits, Plugin, Service
 from harnessed.context import Compaction, Context
@@ -37,6 +40,9 @@ from cara.voice import RoomAnnouncements, SpokenReplies
 from .devices import DeviceRouting
 from .plugins import present_plugins
 
+if TYPE_CHECKING:
+    from cara.extensions.camera import CameraRecording
+
 
 @dataclass(frozen=True, slots=True)
 class ConversationWorkspace:
@@ -47,7 +53,7 @@ class ConversationWorkspace:
     skill_files: SkillFiles
     tracing: Tracing | None
     listening_store: ListeningStore
-    camera_recording: Plugin | None
+    camera_recording: CameraRecording | None
     camera_tools: Plugin | None
     beat_sync: HueBeatSync | None
     situation: Situation = field(default_factory=Situation)

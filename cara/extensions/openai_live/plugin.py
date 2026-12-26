@@ -21,9 +21,19 @@ from cara.voice.spoken import VoiceBackend
 
 from .media import observe_usage
 from .settings import OpenAILiveSettings
+from .track import VideoSource
 from .turns import AnnouncementVoice, LiveTurns
+from .video import VideoSessions
 
 logger = logging.getLogger(__name__)
+
+_VIDEO_POLICY = (
+    "The camera starts off. Delegate explicit requests to share live video or "
+    "turn on the camera to start_live_video. Always delegate requests to stop "
+    "sharing or turn the camera off to stop_live_video immediately. Do not "
+    "substitute photos or recordings. Let the user know when sharing changes. "
+    "Use the live view directly for visual questions only while sharing."
+)
 
 
 class OpenAILive(Plugin):
@@ -36,6 +46,7 @@ class OpenAILive(Plugin):
         language: str | None,
         speech_start_timeout_seconds: float,
         announcement_voice: AnnouncementVoice,
+        video_source: VideoSource | None = None,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         super().__init__()
@@ -43,12 +54,21 @@ class OpenAILive(Plugin):
         self._language = language
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._announcement_voice = announcement_voice
+        self._video_source = video_source
         self._on_speech = on_speech
 
     async def setup(self, scope: PluginScope) -> None:
         openai = _live_client()
         await scope.enter(openai)
+        sessions: LiveThread | VideoSessions = self._live_thread
+        delegation = VoiceInstructions().delegation
+        if self._live_settings.video:
+            if self._video_source is None:
+                raise ValueError("Live video needs a camera")
+            sessions = VideoSessions(self._live_thread, self._video_source)
+            delegation += "\n\n" + _VIDEO_POLICY
         instructions = VoiceInstructions(
+            delegation=delegation,
             persona=(
                 "You are Cara, a voice assistant at home. Give short spoken replies. "
                 + reply_language_instruction(self._language)
@@ -66,7 +86,7 @@ class OpenAILive(Plugin):
             },
         )
         voice_agent = VoiceAgent(
-            self._live_thread,
+            sessions,
             model=self._live_settings.model,
             voice=self._live_settings.voice,
             instructions=instructions,
@@ -76,7 +96,7 @@ class OpenAILive(Plugin):
         )
         backend = LiveTurns(
             voice_agent,
-            transport=self._live_settings.transport,
+            live_settings=self._live_settings,
             speech_start_timeout_seconds=self._speech_start_timeout_seconds,
             announcement_voice=self._announcement_voice,
             on_speech=self._on_speech,
