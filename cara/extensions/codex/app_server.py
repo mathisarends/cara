@@ -2,7 +2,7 @@ import asyncio
 import itertools
 import logging
 import shutil
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Mapping
 from typing import Any, Protocol
 
 from pydantic import BaseModel, JsonValue, ValidationError
@@ -56,7 +56,7 @@ class CodexAppServer:
         self._starting = asyncio.Lock()
         self._writing = asyncio.Lock()
         self._request_ids = itertools.count(1)
-        self._pending: dict[int, asyncio.Future[dict[str, JsonValue]]] = {}
+        self._pending: dict[int, asyncio.Future[Mapping[str, JsonValue]]] = {}
         self._listeners: dict[str, ThreadListener] = {}
         self._background: set[asyncio.Task[None]] = set()
 
@@ -113,7 +113,7 @@ class CodexAppServer:
                 await _stop(process)
                 raise
 
-    async def _call(self, request: ClientRequest) -> dict[str, JsonValue]:
+    async def _call(self, request: ClientRequest) -> Mapping[str, JsonValue]:
         request_id = next(self._request_ids)
         result = asyncio.get_running_loop().create_future()
         self._pending[request_id] = result
@@ -205,7 +205,7 @@ class CodexAppServer:
                 raise CodexError("The Codex app-server stopped") from error
 
     def _settle(
-        self, request_id: int, outcome: dict[str, JsonValue] | CodexError
+        self, request_id: int, outcome: Mapping[str, JsonValue] | CodexError
     ) -> None:
         pending = self._pending.get(request_id)
         if pending is None or pending.done():

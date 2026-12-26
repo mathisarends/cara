@@ -195,9 +195,6 @@ ignore:
       - cara/voice/runtime.py
       - cara/voice/spoken/turns.py
     reason: These modules wire the voice loop from many small siblings.
-  - rule: pydantic/mutable-field-in-frozen-model
-    paths: ["cara/extensions/codex/protocol.py"]
-    reason: These dicts are JSON objects of the Codex protocol; a message is built or parsed once, sent or answered, and dropped.
 
 rules:
   # `self._registration_service.register()` reads without looking up the
