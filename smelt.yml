@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.36.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.37.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 
@@ -194,11 +194,10 @@ ignore:
     reason: Pydantic would publish the private alias names in the settings schema (smelt#832).
   - rule: complexity/excess-module-imports
     paths:
-      - cara/settings/schema.py
       - cara/voice/plugin.py
       - cara/voice/runtime.py
       - cara/voice/spoken/turns.py
-    reason: These modules assemble small siblings; schema.py collects the settings of every extension, the others wire the voice loop.
+    reason: These modules wire the voice loop from many small siblings.
   - rule: pydantic/mutable-field-in-frozen-model
     paths: ["cara/extensions/codex/protocol.py"]
     reason: These dicts are JSON objects of the Codex protocol; a message is built or parsed once, sent or answered, and dropped.
