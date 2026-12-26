@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 
@@ -16,9 +15,6 @@ from pydantic import (
     field_validator,
 )
 
-logger = logging.getLogger(__name__)
-
-_SHORTCUT_TIMEOUT_SECONDS = 2
 _HTTP_TIMEOUT_SECONDS = 8
 
 type _AreaName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -58,7 +54,6 @@ class HueBeatSync:
     def __init__(self, settings: BeatSyncSettings) -> None:
         self._url = str(settings.url)
         self._switch = asyncio.Lock()
-        self._started_area: str | None = None
         self._clear_ambient: Callable[[], Awaitable[None]] | None = None
 
     def bind_ambient(self, clear: Callable[[], Awaitable[None]] | None) -> None:
@@ -73,9 +68,7 @@ class HueBeatSync:
             if self._clear_ambient is not None:
                 await self._clear_ambient()
             response = await self._request("POST", "start", body)
-            started = _status(response)
-            self._started_area = started.area if started.running else None
-            return started
+            return _status(response)
 
     async def stop(self, area: str | None) -> _Status:
         async with self._switch:
@@ -86,20 +79,8 @@ class HueBeatSync:
                 raise ToolError(
                     f"BeatSync is running in {current.area!r}. Left it running."
                 )
-            return await self._stop()
-
-    async def stop_with_music(self, area: str) -> None:
-        try:
-            async with asyncio.timeout(_SHORTCUT_TIMEOUT_SECONDS), self._switch:
-                if not _matches(self._started_area, area):
-                    return
-                current = await self._read_status()
-                if current.running and _matches(current.area, area):
-                    await self._stop()
-        except (ToolError, TimeoutError):
-            logger.warning(
-                "Music stopped but could not confirm Hue sync stopped in %s", area
-            )
+            response = await self._request("POST", "stop")
+            return _status(response)
 
     async def status(self) -> _Status:
         async with self._switch:
@@ -114,17 +95,7 @@ class HueBeatSync:
 
     async def _read_status(self) -> _Status:
         response = await self._request("GET", "status")
-        current = _status(response)
-        if not current.running or current.area != self._started_area:
-            self._started_area = None
-        return current
-
-    async def _stop(self) -> _Status:
-        response = await self._request("POST", "stop")
-        stopped = _status(response)
-        if not stopped.running:
-            self._started_area = None
-        return stopped
+        return _status(response)
 
     async def _request(
         self, method: str, path: str, body: dict[str, object] | None = None

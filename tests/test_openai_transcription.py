@@ -111,13 +111,10 @@ async def _recognize(
     audio: AsyncIterator[bytes],
     *,
     previous_reply: str | None = None,
-    keyterms: tuple[str, ...] = (),
     on_speech: Callable[[], None] = lambda: None,
 ) -> list[RecognitionEvent]:
     recognized: list[RecognitionEvent] = []
-    stream = recognition.recognize(
-        audio, previous_reply=previous_reply, keyterms=keyterms
-    )
+    stream = recognition.recognize(audio, previous_reply=previous_reply)
     async with asyncio.timeout(5), aclosing(stream):
         async for event in stream:
             recognized.append(event)
@@ -155,7 +152,6 @@ async def test_openai_is_told_what_cara_just_asked() -> None:
             recognition,
             _one_second_then_quiet(),
             previous_reply="Welchen Künstler?",
-            keyterms=("Sonos", "Szene Lesen"),
         )
         session = openai.sessions[0]
 
@@ -169,7 +165,7 @@ async def test_openai_is_told_what_cara_just_asked() -> None:
         "model": "gpt-transcribe",
         "languages": ["de"],
         "prompt": (
-            "Spoken requests to Cara, a voice assistant at home. Terms: Sonos, Szene Lesen. "
+            "Spoken requests to Cara, a voice assistant at home. Terms: Sonos. "
             'Cara just said: "Welchen Künstler?"'
         ),
     }

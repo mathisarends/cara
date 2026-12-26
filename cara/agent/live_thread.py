@@ -125,18 +125,6 @@ class LiveThread:
             self._tools_released.set()
             raise
 
-    async def record_command(self, request: str, summary: str) -> None:
-        self._expect(ThreadState.IDLE, "record a command")
-        session = await self._session_for_origin()
-        message = UserMessage(request, origin=InputOrigin.USER)
-        result = UserMessage(
-            f"Cara handled the preceding voice command directly. {summary} "
-            "Do not repeat the action.",
-            origin=InputOrigin.APPLICATION,
-        )
-        await session.append_message(message)
-        await session.append_message(result)
-
     def acknowledged(self, text: str) -> None:
         if self.state is ThreadState.RUNNING:
             self._acknowledged.append(text)

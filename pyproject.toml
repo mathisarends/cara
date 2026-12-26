@@ -34,9 +34,6 @@ camera = [
 hue = [
     "hueify[entertainment]==0.13.0",
 ]
-local-commands = [
-    "vosk==0.3.45",
-]
 openai-live = [
     "harnessed[openai-live]==0.40.0",
     "aiortc>=1.17,<2",
@@ -65,7 +62,7 @@ typesafe = [
     "pydantic-ai-slim[typesafe]>=2.67,<3",
 ]
 all = [
-    "cara[camera,hue,local-commands,openai-live,presence,recordings,sonos,speakers,spotify,tracing,typesafe]",
+    "cara[camera,hue,openai-live,presence,recordings,sonos,speakers,spotify,tracing,typesafe]",
 ]
 
 [build-system]

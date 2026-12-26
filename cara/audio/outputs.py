@@ -67,7 +67,7 @@ class SwitchableOutput(AudioOutput):
         self._finishing: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> Self:
-        self._active = await self.connect(self._selected.name)
+        self._active = await self._connect(self._selected.name)
         return self
 
     async def __aexit__(
@@ -95,7 +95,7 @@ class SwitchableOutput(AudioOutput):
     ) -> AudioOutputSettings:
         if music_output is not None:
             self._speaker(music_output)
-        speaker = await self.connect(name)
+        speaker = await self._connect(name)
         self._selected = speaker.settings
         self._music_output = music_output
         return self._selected
@@ -111,16 +111,8 @@ class SwitchableOutput(AudioOutput):
                 await self._hand_over(speaker, playout)
         return selected
 
-    async def connect(self, name: str) -> Speaker:
-        speaker = self._speaker(name)
-        async with self._connect_lock:
-            if name not in self._connected:
-                await self._resources.enter_async_context(speaker)
-                self._connected.add(name)
-            return speaker
-
     async def volume_control(self, name: str) -> VolumeControl | None:
-        speaker = await self.connect(name)
+        speaker = await self._connect(name)
         if isinstance(speaker, VolumeControl):
             return speaker
         return None
@@ -247,10 +239,18 @@ class SwitchableOutput(AudioOutput):
         if name is None:
             return None
         try:
-            return await self.connect(name)
+            return await self._connect(name)
         except Exception:
             logger.exception("Could not connect %s to lower its music", name)
             return None
+
+    async def _connect(self, name: str) -> Speaker:
+        speaker = self._speaker(name)
+        async with self._connect_lock:
+            if name not in self._connected:
+                await self._resources.enter_async_context(speaker)
+                self._connected.add(name)
+            return speaker
 
 
 class _Playout:

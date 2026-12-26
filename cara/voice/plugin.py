@@ -11,7 +11,6 @@ from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESI
 
 from .acknowledgement import ACKNOWLEDGE
 from .activation import ProactivePromptActivations
-from .fast_path import COMMAND_RECOGNITION, CollectCommands, CommandCatalog, CommandRule
 from .hooks import (
     CollectVoiceInputs,
     InterruptionNotice,
@@ -51,7 +50,6 @@ class SpokenConversation(Plugin):
     _live_thread = needs(LiveThread)
     _audio_input = needs(BufferedAudioInput)
     _recognition = needs(SPEECH_RECOGNITION)
-    _command_recognition = observes(COMMAND_RECOGNITION)
     _speaker_recognizer = observes(SPEAKER_RECOGNITION)
     _acknowledge = observes(ACKNOWLEDGE)
     _synthesis = needs(SPEECH_SYNTHESIS)
@@ -62,13 +60,11 @@ class SpokenConversation(Plugin):
         speech_start_timeout_seconds: float,
         *,
         early_response: EarlyResponse = EarlyResponse.OFF,
-        command_rules: Callable[[], tuple[CommandRule, ...]] = tuple,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         super().__init__()
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._early_response = early_response
-        self._command_rules = command_rules
         self._on_speech = on_speech
 
     async def setup(self, scope: PluginScope) -> None:
@@ -77,8 +73,6 @@ class SpokenConversation(Plugin):
             self._audio_input.format,
             self._speech_start_timeout_seconds,
             speaker_recognizer=self._speaker_recognizer,
-            commands_for=self._commands_for,
-            command_recognition=self._command_recognition,
         )
         backend = SpokenTurns(
             recognition,
@@ -92,13 +86,6 @@ class SpokenConversation(Plugin):
         )
         scope.effect(backend.close)
         scope.provide(VoiceBackend, backend)
-
-    async def _commands_for(self, room_id: str | None) -> CommandCatalog:
-        catalog = CommandCatalog()
-        rules = self._command_rules()
-        event = CollectCommands(room_id, catalog, rules)
-        await self.scope.dispatch(event)
-        return catalog
 
     async def _notice_interruption(self, reply: SpokenReply) -> UserMessage | None:
         notice = InterruptionNotice(reply)

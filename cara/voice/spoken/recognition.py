@@ -3,7 +3,6 @@ import contextlib
 import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
-from dataclasses import dataclass
 
 from harnessed.tracing import traced
 
@@ -17,7 +16,6 @@ from cara.speech import (
     SpeechRecognition,
     SpeechResumed,
 )
-from cara.voice.fast_path import CommandCatalog, CommandRecognition, CommandSource
 
 from .models import TurnRef
 from .reply import EarlyReply
@@ -69,12 +67,6 @@ class TurnMicrophone:
             yield frame
 
 
-@dataclass(frozen=True, slots=True)
-class PreparedRecognition:
-    commands: CommandCatalog
-    transcriber: SpeechRecognition
-
-
 class TurnRecognition:
     def __init__(
         self,
@@ -83,8 +75,6 @@ class TurnRecognition:
         speech_start_timeout_seconds: float,
         *,
         speaker_recognizer: SpeakerRecognizer | None = None,
-        commands_for: CommandSource | None = None,
-        command_recognition: CommandRecognition | None = None,
     ) -> None:
         if speaker_recognizer is not None and input_format != AudioFormat():
             raise ValueError("Speaker recognition requires 16 kHz mono PCM16")
@@ -92,8 +82,6 @@ class TurnRecognition:
         self._input_format = input_format
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._speaker_recognizer = speaker_recognizer
-        self._commands_for = commands_for
-        self._command_recognition = command_recognition
 
     @property
     def input_format(self) -> AudioFormat:
@@ -102,27 +90,10 @@ class TurnRecognition:
     def open_microphone(self) -> TurnMicrophone:
         return TurnMicrophone(keeps_speaker_sample=self._speaker_recognizer is not None)
 
-    async def prepare(
-        self, room_id: str | None, *, with_commands: bool
-    ) -> PreparedRecognition:
-        without_commands = PreparedRecognition(CommandCatalog(), self._transcriber)
-        if not with_commands or self._commands_for is None:
-            return without_commands
-        try:
-            commands = await self._commands_for(room_id)
-            transcriber = self._transcriber
-            if self._command_recognition is not None and commands.phrases:
-                transcriber = self._command_recognition(commands, transcriber)
-        except Exception:
-            logger.exception("Could not prepare voice commands")
-            return without_commands
-        return PreparedRecognition(commands, transcriber)
-
     @traced
     async def transcribe(
         self,
         microphone: TurnMicrophone,
-        prepared: PreparedRecognition,
         early_reply: EarlyReply,
         *,
         recording: TurnRecording | None,
@@ -130,9 +101,7 @@ class TurnRecognition:
         on_speech_started: Callable[[], None],
     ) -> str:
         audio = microphone.frames(recording)
-        stream = prepared.transcriber.recognize(
-            audio, previous_reply=previous_reply, keyterms=prepared.commands.keyterms
-        )
+        stream = self._transcriber.recognize(audio, previous_reply=previous_reply)
         heard_speech = False
         deadline = asyncio.timeout(self._speech_start_timeout_seconds)
         async with aclosing(audio), aclosing(stream):

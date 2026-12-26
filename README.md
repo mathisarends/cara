@@ -7,7 +7,7 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | You say                                                       | Cara                                          |
 | ------------------------------------------------------------- | --------------------------------------------- |
 | “What's the weather tomorrow?”                                | looks it up and answers                       |
-| “Licht aus.” · “Szene Lesen.” · “Lauter.”                     | controls Hue or Sonos directly                |
+| “Licht aus.” · “Szene Lesen.” · “Lauter.”                     | controls Hue or Sonos                         |
 | “Play some jazz in the living room.”                          | starts music on the speaker in that room      |
 | “Lass das Licht im Takt der Musik pulsieren.”                 | starts [Hue music sync](docs/hue.md) |
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
@@ -15,8 +15,6 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “What did I listen to last night?”                            | searches your Spotify history                 |
 | “What do you see?”                                            | takes a photo and describes it                |
 | “Remember that I don't like cilantro.”                        | remembers it from now on                      |
-
-Add your own [Hue and Sonos shortcuts](docs/setup.md#direct-voice-commands) under `fast_path.rules` in `~/.cara/cara.yml`. Cara picks up new phrases while she runs.
 
 ## What she can do
 
@@ -54,7 +52,6 @@ Each integration is an extra, so you only install what your home has.
 | Extra        | Adds                                                          |
 | ------------ | ------------------------------------------------------------- |
 | `hue`        | Hue lights, including lights that follow her voice            |
-| `local-commands` | [local German command recognition](docs/setup.md#direct-voice-commands) |
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
 | `spotify`    | your Spotify listening history                                |

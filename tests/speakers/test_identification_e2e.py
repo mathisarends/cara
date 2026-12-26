@@ -116,7 +116,7 @@ class _OfflineSpeech(Plugin):
         scope.provide(SPEECH_RECOGNITION, self)
         scope.provide(SPEECH_SYNTHESIS, self)
 
-    async def recognize(self, audio, *, previous_reply=None, keyterms=()):
+    async def recognize(self, audio, *, previous_reply=None):
         async for frame in audio:
             if frame == _END_OF_CLIP:
                 yield FinalTranscript("Hallo")

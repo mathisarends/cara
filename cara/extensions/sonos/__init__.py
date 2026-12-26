@@ -1,20 +1,14 @@
 from typing import TYPE_CHECKING
 
-from .settings import SonosRule, SonosSettings
+from .settings import SonosSettings
 
 if TYPE_CHECKING:
-    from .commands import SonosCommands
     from .speaker import SonosSpeaker
 
-__all__ = ["SonosCommands", "SonosRule", "SonosSettings", "SonosSpeaker"]
+__all__ = ["SonosSettings", "SonosSpeaker"]
 
 
 def __getattr__(name: str) -> object:
-    if name == "SonosCommands":
-        from .commands import SonosCommands
-
-        return SonosCommands
-
     if name == "SonosSpeaker":
         from .speaker import SonosSpeaker
 

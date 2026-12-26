@@ -193,16 +193,14 @@ class _Capture(Transcriber[LiveAudio]):
         api_key,
         model,
         language,
+        keyterms,
         turn_detection,
     ):
         self._provider_calls = provider_calls
         assert api_key == "offline-test"
         assert (model, language) == ("flux-general-multi", ("de", "en"))
         assert turn_detection == TurnDetection()
-
-    def with_options(self, *, keyterms):
         assert keyterms == ("Sonos", "Bully Deluxe")
-        return self
 
     async def aclose(self):
         self._provider_calls.lifecycle.append("recognition closed")

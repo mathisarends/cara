@@ -49,13 +49,11 @@ class SpeechRecognition(Protocol):
         audio: AsyncIterator[bytes],
         *,
         previous_reply: str | None = None,
-        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         """Follow one turn of the user's speech.
 
         ``previous_reply`` is what Cara said just before, which the user is
         likely answering.
-        ``keyterms`` are device names and phrases specific to this turn.
         """
         ...
 
@@ -76,9 +74,7 @@ class SpeechSynthesis(Protocol):
 SPEECH_RECOGNITION = Key[SpeechRecognition]("cara.speech.recognition")
 SPEAKER_RECOGNITION = Key[SpeakerRecognizer]("cara.speech.speaker_recognition")
 SPEECH_SYNTHESIS = Key[SpeechSynthesis]("cara.speech.synthesis")
-STREAMING_STT_FACTORY = Key[Callable[[tuple[str, ...]], Transcriber[LiveAudio]]](
-    "cara.speech.streaming_stt_factory"
-)
+STREAMING_STT = Key[Transcriber[LiveAudio]]("cara.speech.streaming_stt")
 INCREMENTAL_TTS_FACTORY = Key[Callable[[int], Voice]](
     "cara.speech.incremental_tts_factory"
 )

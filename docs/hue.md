@@ -12,7 +12,7 @@
 
    Check [areas](http://127.0.0.1:8765/areas), [audio inputs](http://127.0.0.1:8765/devices) and [status](http://127.0.0.1:8765/status) locally. Keep this unauthenticated server on loopback.
 
-4. Add the following to `~/.cara/cara.yml` and restart Cara. Text chat uses its own settings file. The tools use HTTP and work without the Cara `hue` extra. That extra enables voice feedback and direct light commands.
+4. Add the following to `~/.cara/cara.yml` and restart Cara. Text chat uses its own settings file. The tools use HTTP and work without the Cara `hue` extra. That extra enables voice feedback.
 
    ```yaml
    hue_beatsync:
@@ -24,5 +24,3 @@
 Cara starts sync on request or according to a preference you give her. Choose `pulse` for bass, `sweep` for traveling waves or `spectrum` for an equalizer. Brightness limits the output and intensity sets how strongly it reacts. Both range from 0 to 100. Changes apply to one stream and leave the server defaults intact.
 
 The server runs one stream at a time. It continues across conversations and even if Cara exits. Changing the effect requires stopping and starting the stream.
-
-With both `music_output` and `hue_area` set in a room, the direct Sonos shortcut “Musik aus” also stops a sync Cara started there. Cara checks the active area before stopping. The server identifies a stream only by area, so it cannot distinguish a replacement started in the same area between checks. Pausing, skipping a track or reaching the end of a playlist leaves sync running. Say “Lichtshow aus” to end it separately.
