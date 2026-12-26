@@ -104,8 +104,8 @@ _PATTERNS: tuple[tuple[SpeechRule, re.Pattern[str]], ...] = (
     (
         SpeechRule.FOREIGN_SCRIPT,
         re.compile(
-            r"[^\W\d_\x00-ɏḀ-ỿ]"  # noqa: RUF001 -- bounds of Unicode blocks
-            r"[^\s\x00-˿Ḁ-ỿ -⁯]*"  # noqa: RUF001 -- bounds of Unicode blocks
+            r"[^\W\d_\x00-\u024f\u1e00-\u1eff]"
+            r"[^\s\x00-\u02ff\u1e00-\u1eff\u2000-\u206f]*"
         ),
     ),
 )
