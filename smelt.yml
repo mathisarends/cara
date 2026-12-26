@@ -93,23 +93,24 @@ architecture:
       only: [cara.llms.**]
       reason: Only the llms package builds the typed decision model.
   packages:
-    # Outside code uses an extension only through its package facade.
-    - match: cara.extensions.*
-      public: ['.']
-      min_imports_to_bundle: 2
+    # Outside code uses a package only through its facade.
     - match:
+        - cara.agent
         - cara.audio
         - cara.llms
+        - cara.providers
         - cara.situation
         - cara.speech
         - cara.tasks
         - cara.threads
-        - cara.voice
         - cara.voice.*
+        - cara.extensions.*
         - cara.extensions.*.*
-      # These packages have facades of their own below them, such as
-      # cara.voice.spoken, so two paths into one are normal.
-      min_imports_to_bundle: 3
+      public: ['.']
+    # Extensions follow the voice loop through its lifecycle events. A voice
+    # backend implements the port in cara.voice.spoken.
+    - match: cara.voice
+      public: ['.', lifecycle, spoken]
 
 style:
   public_attribute_boundary: class
@@ -152,10 +153,7 @@ docs:
 ignore:
   - rule: api/forbidden-module-import
     paths: ["tests/**"]
-    reason: Unit tests exercise extension internals such as cancellers and devices directly.
-  - rule: api/excess-package-import-paths
-    paths: ["tests/**"]
-    reason: A test imports the internals it exercises next to the facade that wires them.
+    reason: Tests are grouped by behavior, not by module, and exercise internals such as providers, controllers and cancellers directly.
   - rule: tests/missing-outcome-check
     paths:
       - tests/audio/test_switchable_output.py
