@@ -124,11 +124,13 @@ audio:
     # - type: node
     #   name: buero
     #   description: Raspberry Pi in the office.
-# Optional. Other devices that lend Cara their microphone and speaker. Each
+# Optional. Nodes can share microphones, speakers and selected cameras. Each
 # node runs `python -m cara.extensions.nodes ws://<this host>:8765 --name
 # <name>` with its token in CARA_NODE_TOKEN. The hub only listens once a node
 # is listed here.
 # nodes:
+#   # Local camera names start with this ID. Keep it distinct from remote nodes.
+#   local_name: desktop
 #   # The interface and port the hub listens on. Default: every interface, 8765.
 #   host: 0.0.0.0
 #   port: 8765
@@ -136,6 +138,9 @@ audio:
 #   # python -c "import secrets; print(secrets.token_urlsafe(32))"
 #   tokens:
 #     buero: replace-with-a-long-random-token
+#     pi: replace-with-a-different-random-token
+# On the Pi with CARA_NODE_TOKEN set, share only pi.overhead and pi.side:
+# uv run --extra camera python -m cara.extensions.nodes ws://cara-host:8765 --name pi --no-audio --camera "overhead=0:Workbench from above" --camera side=1
 # Direct voice shortcuts. Edit rules while Cara runs. Set fast_path: null
 # to disable them, or use_defaults: false to start with just your rules.
 fast_path:
@@ -219,9 +224,9 @@ deepgram:
 # openai_live:
 #   model: gpt-live-1.2
 #   voice: juni
-#   # Optional. Install the camera extra too. With gpt-live-1.2, video: true
-#   # lets the agent start and stop video on request. The camera starts off
-#   # and closes at the end of the call. Uses the camera configured below.
+#   # Enable camera selection for GPT-Live 1.2 over WebRTC. Cameras start
+#   # off and close with the call. Install the camera extra where a webcam
+#   # is attached. For remote cameras only, set camera: null below.
 #   video: false
 #   # Transport defaults to websocket for audio and webrtc for video.
 #   # transport: webrtc
@@ -246,6 +251,9 @@ deepgram:
 #   arbeitszimmer:
 #     name: Arbeitszimmer
 #     microphones: [local]
+#     # Optional live camera IDs. A room change never starts or switches video.
+#     # cameras: [desktop.webcam, pi.overhead]
+#     # default_camera: desktop.webcam
 #     speech_output: desk
 #     hue_room: Arbeitszimmer
 #     sensors: {presence: arbeitszimmer/radar}
@@ -338,6 +346,14 @@ listening_history:
   # only the last 50, so stay well below the time they take. null disables it.
   spotify_poll_minutes: 20
 camera:
+  # Live ID: desktop.webcam. Photos and recordings use this primary camera.
+  name: webcam
+  description: Desk facing the monitor
+  # Extra local live views, each with a distinct camera index:
+  # additional:
+  #   side:
+  #     device: 1
+  #     description: Workbench from the side
   # The camera Cara takes a photo with when you ask what she sees, or records
   # with when she should watch you. 0 is the system's first camera. She asks
   # for this resolution and takes the closest one the camera supports.

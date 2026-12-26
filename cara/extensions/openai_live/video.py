@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -9,8 +10,10 @@ from harnessed.errors import ProviderError, SessionClosed
 from harnessed.integrations.openai_live import LiveControl, VoiceStream
 
 from cara.agent import LiveThread
+from cara.situation import VOICE_ORIGIN
+from cara.video import LiveCameras
 
-from .track import CameraTrack, VideoSource
+from .track import CameraFeed, CameraTrack
 
 logger = logging.getLogger(__name__)
 
@@ -28,24 +31,26 @@ _STOPPED = (
 
 
 class VideoSessions:
-    def __init__(self, live_thread: LiveThread, video_source: VideoSource) -> None:
+    def __init__(self, live_thread: LiveThread, cameras: LiveCameras) -> None:
         self._live_thread = live_thread
-        self._video_source = video_source
+        self._cameras = cameras
 
     @asynccontextmanager
     async def session(self) -> AsyncGenerator[Session]:
-        tools = LiveVideo(self._video_source)
+        tools = LiveVideo(self._cameras)
         async with self._live_thread.session() as session, session.mount(tools):
             yield session
 
 
 class LiveVideo(Plugin):
-    def __init__(self, video_source: VideoSource) -> None:
+    def __init__(self, cameras: LiveCameras) -> None:
         super().__init__()
-        self._video_source = video_source
+        self._cameras = cameras
         self._sender: RTCRtpSender | None = None
         self._live: LiveControl | None = None
-        self._track: CameraTrack | None = None
+        self._track = CameraTrack()
+        self._feed: CameraFeed | None = None
+        self._opening: CameraFeed | None = None
         self._monitor: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
 
@@ -60,44 +65,57 @@ class LiveVideo(Plugin):
             yield
         finally:
             self._live = None
-            if self._track is not None:
-                self._track.stop()
+            self._cancel_opening()
+            self._track.stop()
             async with self._lock:
                 await self._stop()
                 self._sender = None
 
     @tool(
         description=(
-            "Start sharing the device camera with GPT-Live for this call only. "
-            "Use only when the user explicitly asks to turn on or share live video. "
-            "Never start sharing for a photo, recording or unrelated request. "
-            "The voice model sees the video. Do not invent visual details."
+            "List camera source IDs, descriptions and the current view without "
+            "opening any camera. A listed camera may be busy or unplugged."
+        ),
+        readonly=True,
+    )
+    async def list_cameras(self) -> str:
+        cameras = self._cameras.available()
+        active = self._feed.source if self._feed is not None else None
+        views = {name: camera.description for name, camera in cameras.items()}
+        return json.dumps({"cameras": views, "active": active}, ensure_ascii=False)
+
+    @tool(
+        description=(
+            "Start sharing a camera with GPT-Live for this call only. Only on an "
+            "explicit live video request. Use a source ID from list_cameras. Omit "
+            "source for a single camera or the room default. Ask if ambiguous. "
+            "Never substitute a camera or start for a photo or recording."
         )
     )
-    async def start_live_video(self) -> str:
+    async def start_live_video(self, source: str | None = None) -> str:
         async with self._lock:
-            sender = self._sender
-            if sender is None or self._live is None:
-                raise ToolError("This call did not negotiate video. Audio is still on.")
-            if self._track is not None:
-                return "Live camera sharing is already on."
-            track = CameraTrack(self._video_source)
-            self._track = track
-            try:
-                async with asyncio.timeout(_START_TIMEOUT_SECONDS):
-                    await track.ready()
-                sender.replaceTrack(track)
-                self._monitor = asyncio.create_task(self._watch(track))
-                await self._notify(_SHARING)
-            except (MediaStreamError, TimeoutError) as error:
-                await self._stop()
+            if self._feed is not None:
+                if source is None or self._feed.source == source:
+                    return f"Already sharing {self._feed.source}."
                 raise ToolError(
-                    "Could not start the camera. Check the device or its availability."
-                ) from error
-            except BaseException:
-                await self._stop()
-                raise
-            return "Live camera sharing is on until stopped or the call ends."
+                    "Already sharing. Use switch_live_video to change cameras."
+                )
+            return await self._share(source)
+
+    @tool(
+        description=(
+            "Switch an active live view to another camera for this call. Use only "
+            "when the user requests a change of view. Select a source ID from "
+            "list_cameras and ask if ambiguous."
+        )
+    )
+    async def switch_live_video(self, source: str) -> str:
+        async with self._lock:
+            if self._feed is None:
+                raise ToolError("Live video is off. Start sharing first.")
+            if self._feed.source == source:
+                return f"Already sharing {source}."
+            return await self._share(source)
 
     @tool(
         description=(
@@ -107,33 +125,81 @@ class LiveVideo(Plugin):
         )
     )
     async def stop_live_video(self) -> str:
+        self._cancel_opening()
         async with self._lock:
-            if self._track is None:
+            if self._feed is None:
                 return "Live camera sharing is already off."
             await self._stop()
             await self._notify(_STOPPED)
             return "Live camera sharing is off."
 
+    async def _share(self, source: str | None) -> str:
+        sender = self._sender
+        if sender is None or self._live is None:
+            raise ToolError("This call did not negotiate video. Audio is still on.")
+        feed = self._open(source)
+        source = feed.source
+        self._opening = feed
+        try:
+            async with asyncio.timeout(_START_TIMEOUT_SECONDS):
+                await feed.ready()
+            if sender.track is None:
+                sender.replaceTrack(self._track)
+            self._track.select(feed)
+        except (MediaStreamError, TimeoutError) as error:
+            await _release(feed, None)
+            status = f" Still sharing {self._feed.source}." if self._feed else ""
+            raise ToolError(f"Could not start the camera {source}.{status}") from error
+        except BaseException:
+            await _release(feed, None)
+            raise
+        finally:
+            self._opening = None
+        previous = self._feed
+        monitor = self._monitor
+        self._feed = feed
+        self._monitor = asyncio.create_task(self._watch(feed))
+        if previous is not None:
+            await _release(previous, monitor)
+        if self._feed is not feed:
+            raise ToolError(f"Camera {source} stopped. Live sharing is off.")
+        await self._notify(
+            f"{_SHARING} Current camera: {source}. Earlier views are historical."
+        )
+        return f"Sharing {source} until stopped or the call ends."
+
+    def _open(self, source: str | None) -> CameraFeed:
+        cameras = self._cameras.available()
+        if not cameras:
+            raise ToolError("No cameras available. Check the camera nodes.")
+        if source is None:
+            origin = VOICE_ORIGIN.get()
+            room_id = origin.room_id if origin is not None else None
+            source = self._cameras.preferred(room_id, cameras.keys())
+            if source is None:
+                raise ToolError("No unambiguous default. Ask which camera to use.")
+        if source not in cameras:
+            raise ToolError(f"Camera {source!r} is unavailable. Use list_cameras.")
+        return CameraFeed(source, cameras[source])
+
+    def _cancel_opening(self) -> None:
+        if self._opening is not None:
+            self._opening.stop()
+
     async def _stop(self) -> None:
-        track, self._track = self._track, None
-        if track is not None:
+        feed, self._feed = self._feed, None
+        monitor, self._monitor = self._monitor, None
+        if feed is not None:
+            self._track.select(None)
             if self._sender is not None:
                 self._sender.replaceTrack(None)
-            track.stop()
-        monitor, self._monitor = self._monitor, None
-        try:
-            async with asyncio.timeout(_STOP_TIMEOUT_SECONDS):
-                if monitor is not None:
-                    await asyncio.shield(monitor)
-                elif track is not None:
-                    await track.finished()
-        except TimeoutError:
-            logger.warning("Video detached. Still waiting for the camera to close.")
+            await _release(feed, monitor)
 
-    async def _watch(self, track: CameraTrack) -> None:
-        await track.finished()
-        if self._track is track:
-            self._track = None
+    async def _watch(self, feed: CameraFeed) -> None:
+        await feed.finished()
+        if self._feed is feed:
+            self._feed = None
+            self._track.select(None)
             if self._sender is not None:
                 self._sender.replaceTrack(None)
             await self._notify(_STOPPED)
@@ -147,6 +213,18 @@ class LiveVideo(Plugin):
                 await live.instructions.append(instructions)
         except (SessionClosed, ProviderError, TimeoutError):
             logger.warning("Could not update GPT-Live about camera sharing")
+
+
+async def _release(feed: CameraFeed, monitor: asyncio.Task[None] | None) -> None:
+    feed.stop()
+    try:
+        async with asyncio.timeout(_STOP_TIMEOUT_SECONDS):
+            if monitor is None:
+                await feed.finished()
+            else:
+                await asyncio.shield(monitor)
+    except TimeoutError:
+        logger.warning("Video detached. Still waiting for the camera to close.")
 
 
 def offer_video(peer: RTCPeerConnection) -> RTCRtpTransceiver:

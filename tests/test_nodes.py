@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Callable
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 
 import pytest
 from doubles import RecordingAudioOutput, StreamingAudioInput, in_background
@@ -17,7 +17,9 @@ from cara.extensions.nodes import (
     NodeSpeakerSettings,
     RemoteMicrophone,
     RemoteSpeaker,
+    remote_cameras,
 )
+from cara.video import LiveCameras, VideoSource
 
 _TOKEN = "a-token-of-sixteen-characters"
 _SPOKEN = b"\x01\x02" * 1_280
@@ -70,6 +72,64 @@ async def _joined(hub: NodeHub, devices: NodeDevices) -> AsyncGenerator[None]:
     async with in_background(node_client.run()):
         await _until(lambda: hub.link("desk").is_connected)
         yield
+
+
+async def test_camera_node_only_opens_requested_camera_and_disappears_when_offline():
+    opened = asyncio.Event()
+    closed = asyncio.Event()
+
+    async def frames() -> AsyncGenerator[bytes]:
+        opened.set()
+        try:
+            while True:
+                yield b"jpeg"
+        finally:
+            closed.set()
+
+    camera = VideoSource(frames, "Desk")
+    devices = NodeDevices(cameras={"overhead": camera})
+    cameras = LiveCameras({})
+    async with asyncio.timeout(_WAIT_SECONDS), _hub() as hub:
+        link = hub.link("desk")
+        cameras.register("desk", lambda: remote_cameras(link))
+        assert not cameras.available()
+        async with _joined(hub, devices):
+            selected = cameras.available()["desk.overhead"]
+            assert not opened.is_set()
+            async with aclosing(selected.frames()) as feed:
+                assert await anext(feed) == b"jpeg"
+                assert opened.is_set()
+                assert await anext(feed) == b"jpeg"
+            await closed.wait()
+        await _until(lambda: not link.is_connected)
+        assert not cameras.available()
+
+
+async def test_reconnecting_a_camera_node_does_not_resume_a_previous_share():
+    closed = asyncio.Event()
+    opened = 0
+
+    async def frames() -> AsyncGenerator[bytes]:
+        nonlocal opened
+        opened += 1
+        try:
+            while True:
+                yield b"live"
+        finally:
+            closed.set()
+
+    camera = VideoSource(frames)
+    devices = NodeDevices(cameras={"overhead": camera})
+    async with asyncio.timeout(_WAIT_SECONDS), _hub() as hub:
+        link = hub.link("desk")
+        async with _joined(hub, devices):
+            feed = remote_cameras(link)["overhead"].frames()
+            assert await anext(feed) == b"live"
+        await closed.wait()
+        await _until(lambda: not link.is_connected)
+        async with _joined(hub, devices):
+            assert await anext(feed, None) is None
+            assert opened == 1
 
 
 async def test_cara_hears_what_a_node_captures_and_how_much_of_it_is_echo():

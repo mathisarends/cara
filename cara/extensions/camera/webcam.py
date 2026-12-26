@@ -1,10 +1,14 @@
+import asyncio
 import sys
 import threading
+from collections.abc import AsyncGenerator, Generator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import aclosing
 
 import cv2
 
-from .frames import Frame
-from .settings import CameraSettings
+from .frames import Frame, encode_jpeg, fit
+from .settings import WebcamSettings
 
 _EXPOSURE_WARMUP_FRAMES = 15
 
@@ -45,9 +49,26 @@ class CameraStream:
 
 
 class Webcam:
-    def __init__(self, settings: CameraSettings) -> None:
+    def __init__(self, settings: WebcamSettings) -> None:
         self._settings = settings
         self._lease = threading.Lock()
+
+    async def jpeg_frames(self) -> AsyncGenerator[bytes]:
+        async with aclosing(self.live_frames()) as frames:
+            async for pixels in frames:
+                yield await asyncio.to_thread(_preview, pixels)
+
+    async def live_frames(self) -> AsyncGenerator[Frame]:
+        loop = asyncio.get_running_loop()
+        reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="webcam")
+        frames = self._frames()
+        try:
+            while True:
+                yield await loop.run_in_executor(reader, next, frames)
+        finally:
+            closing = loop.run_in_executor(reader, frames.close)
+            reader.shutdown(wait=False)
+            await closing
 
     def capture(self) -> Frame:
         stream = self.open()
@@ -64,6 +85,14 @@ class Webcam:
         except BaseException:
             self._lease.release()
             raise
+
+    def _frames(self) -> Generator[Frame]:
+        stream = self.open()
+        try:
+            while True:
+                yield stream.read()
+        finally:
+            stream.close()
 
     def _open(self) -> CameraStream:
         resolution = [
@@ -85,6 +114,11 @@ class Webcam:
             capture.release()
             raise
         return stream
+
+
+def _preview(pixels: Frame) -> bytes:
+    preview = fit(pixels, 800)
+    return encode_jpeg(preview)
 
 
 def _backend() -> int:

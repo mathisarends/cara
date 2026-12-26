@@ -31,11 +31,13 @@ from cara.settings import CaraSettings, load_settings
 from cara.situation import (
     VOICE_ORIGIN,
     RoomRouting,
+    RoomSettings,
     Situation,
     VoiceOrigin,
     Whereabouts,
 )
 from cara.threads import ThreadStore
+from cara.video import LiveCameras
 from cara.voice import CollectVoiceInputs, ListenActivation
 from cara.voice.runtime import VoiceRuntime
 from cara.voice.spoken import (
@@ -59,6 +61,19 @@ rooms:
             music_output: kitchen, hue_room: Cuisine}
   hall: {name: Hall, speech_output: local}
 """
+
+
+def test_missing_room_camera_never_redirects_video_to_another_room():
+    office = RoomSettings(
+        name="Office",
+        cameras=("pi.overhead", "desktop.webcam"),
+        default_camera="pi.overhead",
+    )
+    cameras = LiveCameras({"office": office})
+    available = {"desktop.webcam"}
+
+    assert cameras.preferred("office", available) == "pi.overhead"
+    assert cameras.preferred("kitchen", available) is None
 
 
 @pytest.fixture

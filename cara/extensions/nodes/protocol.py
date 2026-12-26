@@ -1,10 +1,13 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from cara.audio import AudioFormat
+from cara.devices import DeviceName
 
 MICROPHONE_FORMAT = AudioFormat(sample_rate=16_000, channels=1)
 
@@ -18,6 +21,11 @@ class NodeCapability(StrEnum):
 
 class MessageType(StrEnum):
     HELLO = "hello"
+    CAMERA_START = "camera.start"
+    CAMERA_NEXT = "camera.next"
+    CAMERA_STOP = "camera.stop"
+    CAMERA_FRAME = "camera.frame"
+    CAMERA_CLOSED = "camera.closed"
     SPEAKER_PLAYING = "speaker.playing"
     SPEAKER_FINISHED = "speaker.finished"
     SPEAKER_START = "speaker.start"
@@ -35,6 +43,36 @@ class Hello(_Message):
 
     type: Literal[MessageType.HELLO] = MessageType.HELLO
     capabilities: frozenset[NodeCapability]
+    cameras: Mapping[DeviceName, Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=dict
+    )
+
+
+class CameraStart(_Message):
+    type: Literal[MessageType.CAMERA_START] = MessageType.CAMERA_START
+    stream: UUID
+    camera: DeviceName
+
+
+class CameraNext(_Message):
+    type: Literal[MessageType.CAMERA_NEXT] = MessageType.CAMERA_NEXT
+    stream: UUID
+
+
+class CameraStop(_Message):
+    type: Literal[MessageType.CAMERA_STOP] = MessageType.CAMERA_STOP
+    stream: UUID
+
+
+class CameraFrame(_Message):
+    type: Literal[MessageType.CAMERA_FRAME] = MessageType.CAMERA_FRAME
+    stream: UUID
+    jpeg: str
+
+
+class CameraClosed(_Message):
+    type: Literal[MessageType.CAMERA_CLOSED] = MessageType.CAMERA_CLOSED
+    stream: UUID
 
 
 class SpeakerPlaying(_Message):
@@ -80,10 +118,17 @@ class SpeakerVolume(_Message):
 
 
 type NodeMessage = Annotated[
-    Hello | SpeakerPlaying | SpeakerFinished, Field(discriminator="type")
+    Hello | SpeakerPlaying | SpeakerFinished | CameraFrame | CameraClosed,
+    Field(discriminator="type"),
 ]
 type HubMessage = Annotated[
-    SpeakerStart | SpeakerFinish | SpeakerClear | SpeakerVolume,
+    SpeakerStart
+    | SpeakerFinish
+    | SpeakerClear
+    | SpeakerVolume
+    | CameraStart
+    | CameraNext
+    | CameraStop,
     Field(discriminator="type"),
 ]
 
