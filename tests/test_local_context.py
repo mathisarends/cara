@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -18,28 +17,25 @@ from cara.situation import Situation
 from cara.threads import ThreadStore
 
 
-def test_clock_resolves_date_and_weekday_across_the_date_line():
+async def test_clock_resolves_date_and_weekday_across_the_date_line():
     instant = datetime.fromisoformat("2026-11-30T02:00:00+00:00")
 
-    async def exercise():
-        clock = Clock(Situation())
-        async with mount_plugin(clock) as plugin:
-            with patch.object(clock_plugin, "datetime") as clock_time:
-                clock_time.now.side_effect = instant.astimezone
-                west = await plugin.local_datetime("Pacific/Honolulu")
-                east = await plugin.local_datetime("Pacific/Kiritimati")
-            assert west.local_datetime.isoformat() == "2026-11-29T16:00:00-10:00"
-            assert east.local_datetime.isoformat() == "2026-11-30T16:00:00+14:00"
-            assert east.weekday == instant.astimezone(ZoneInfo(east.timezone)).strftime(
-                "%A"
-            )
-            with pytest.raises(ValueError, match="IANA"):
-                await plugin.local_datetime("Mars/Olympus")
-
-    asyncio.run(exercise())
+    clock = Clock(Situation())
+    async with mount_plugin(clock) as plugin:
+        with patch.object(clock_plugin, "datetime") as clock_time:
+            clock_time.now.side_effect = instant.astimezone
+            west = await plugin.local_datetime("Pacific/Honolulu")
+            east = await plugin.local_datetime("Pacific/Kiritimati")
+        assert west.local_datetime.isoformat() == "2026-11-29T16:00:00-10:00"
+        assert east.local_datetime.isoformat() == "2026-11-30T16:00:00+14:00"
+        assert east.weekday == instant.astimezone(ZoneInfo(east.timezone)).strftime(
+            "%A"
+        )
+        with pytest.raises(ValueError, match="IANA"):
+            await plugin.local_datetime("Mars/Olympus")
 
 
-def test_saved_location_reaches_the_system_prompt_after_restart(tmp_path):
+async def test_saved_location_reaches_the_system_prompt_after_restart(tmp_path):
     profile = "- Device location: 10178 Berlin (said)\n"
     first = ScriptedModel(
         [
@@ -60,14 +56,14 @@ def test_saved_location_reaches_the_system_prompt_after_restart(tmp_path):
     ]:
         scripted_prompts = ScriptedPrompts(*prompts)
         host = _workspace_host(model, tmp_path, scripted_prompts)
-        asyncio.run(run_channels(host))
+        await run_channels(host)
 
     assert (tmp_path / "USER.md").read_text(encoding="utf-8") == profile
     assert "10178 Berlin" not in _system_text(first.requests[0])
     assert profile.strip() in _system_text(returning.requests[0])
 
 
-def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path):
+async def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path):
     files = {
         "MEMORY.md": "- The book club reads The Hobbit in December. (said)",
         "USER.md": "- Prefers short answers. (said)",
@@ -92,7 +88,7 @@ def test_workspace_files_form_a_stable_system_prompt_for_every_request(tmp_path)
     prompts = ScriptedPrompts("Der Buchclub liest doch Dune.", "Wie antwortest du?")
     host = _workspace_host(model, tmp_path, prompts)
 
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
     system_texts = {_system_text(request) for request in model.requests}
     (system_text,) = system_texts

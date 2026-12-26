@@ -1,4 +1,3 @@
-import asyncio
 import struct
 
 import pytest
@@ -37,22 +36,19 @@ class _PyAudio:
         self.terminated = True
 
 
-def test_local_speaker_plays_volume_adjusted_pcm_and_releases_the_device(
+async def test_local_speaker_plays_volume_adjusted_pcm_and_releases_the_device(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     backend = _PyAudio()
     monkeypatch.setattr(portaudio_module.pyaudio, "PyAudio", lambda: backend)
 
-    async def run() -> None:
-        settings = LocalOutputSettings()
-        async with LocalSpeaker(settings, trailing_silence_seconds=0) as speaker:
-            await speaker.set_volume(50)
-            await speaker.start(sample_rate=16_000, channels=1)
-            await speaker.play_chunk(struct.pack("<2h", 100, -100))
-            await speaker.stop()
-            assert not backend.terminated
-
-    asyncio.run(run())
+    settings = LocalOutputSettings()
+    async with LocalSpeaker(settings, trailing_silence_seconds=0) as speaker:
+        await speaker.set_volume(50)
+        await speaker.start(sample_rate=16_000, channels=1)
+        await speaker.play_chunk(struct.pack("<2h", 100, -100))
+        await speaker.stop()
+        assert not backend.terminated
 
     assert backend.stream.writes == [struct.pack("<2h", 50, -50)]
     assert backend.stream.stopped

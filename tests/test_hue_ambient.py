@@ -166,7 +166,9 @@ def _plugin(tmp_path, beat_sync=None):
     return HueActivity(rules, beat_sync=beat_sync)
 
 
-def test_music_gets_the_bridge_and_failed_start_releases_it(tmp_path, monkeypatch):
+async def test_music_gets_the_bridge_and_failed_start_releases_it(
+    tmp_path, monkeypatch
+):
     bridge = _Bridge(monkeypatch)
     settings = BeatSyncSettings()
     beat_sync = HueBeatSync(settings)
@@ -174,38 +176,33 @@ def test_music_gets_the_bridge_and_failed_start_releases_it(tmp_path, monkeypatc
     turn = UUID(int=1)
     bridge_send = httpx2.AsyncClient.send
 
-    async def run():
-        async with asyncio.timeout(5), Scope() as scope:
+    async with asyncio.timeout(5), Scope() as scope:
 
-            async def send(http_client, request, **kwargs):
-                if request.url.path != "/start":
-                    return await bridge_send(http_client, request, **kwargs)
-                assert [body for _, body in bridge.writes] == [
-                    {"action": "start"},
-                    {"action": "stop"},
-                ]
-                await scope.dispatch(AssistantSpeechStarted(turn))
-                await scope.dispatch(VoiceTurnInterrupted(turn))
-                return httpx2.Response(
-                    409, json={"detail": "No input"}, request=request
-                )
+        async def send(http_client, request, **kwargs):
+            if request.url.path != "/start":
+                return await bridge_send(http_client, request, **kwargs)
+            assert [body for _, body in bridge.writes] == [
+                {"action": "start"},
+                {"action": "stop"},
+            ]
+            await scope.dispatch(AssistantSpeechStarted(turn))
+            await scope.dispatch(VoiceTurnInterrupted(turn))
+            return httpx2.Response(409, json={"detail": "No input"}, request=request)
 
-            monkeypatch.setattr(httpx2.AsyncClient, "send", send)
-            await scope.plugin(activity)
-            await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(turn))
-            await _until(lambda: bridge.frames)
-            with pytest.raises(ToolError, match="No input"):
-                await beat_sync.start({})
-            assert len(bridge.writes) == 2
-            await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
-            await _until(lambda: len(bridge.writes) >= 3)
-            assert bridge.writes[2][1] == {"action": "start"}
-
-    asyncio.run(run())
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+        await scope.plugin(activity)
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(AssistantTurnStarted(turn))
+        await _until(lambda: bridge.frames)
+        with pytest.raises(ToolError, match="No input"):
+            await beat_sync.start({})
+        assert len(bridge.writes) == 2
+        await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
+        await _until(lambda: len(bridge.writes) >= 3)
+        assert bridge.writes[2][1] == {"action": "start"}
 
 
-def test_observing_a_room_without_ambient_rules_reports_only_power_transitions(
+async def test_observing_a_room_without_ambient_rules_reports_only_power_transitions(
     tmp_path, monkeypatch
 ):
     bridge = _Bridge(monkeypatch)
@@ -216,23 +213,20 @@ def test_observing_a_room_without_ambient_rules_reports_only_power_transitions(
         on_light_change=lambda room, *, on: changes.append((room, on)),
     )
 
-    async def run():
-        async with asyncio.timeout(5), Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(SessionStarted())
-            await _until(lambda: "entertainment" in bridge.reads)
-            bridge.change(0, dimming={"brightness": 20})
-            bridge.change(0, on={"on": False})
-            bridge.change(1, on={"on": False})
-            bridge.change(0, on={"on": True})
-            await _until(lambda: len(changes) >= 2)
-
-    asyncio.run(run())
+    async with asyncio.timeout(5), Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        await _until(lambda: "entertainment" in bridge.reads)
+        bridge.change(0, dimming={"brightness": 20})
+        bridge.change(0, on={"on": False})
+        bridge.change(1, on={"on": False})
+        bridge.change(0, on={"on": True})
+        await _until(lambda: len(changes) >= 2)
     assert changes == [("study", False), ("study", True)]
     assert bridge.writes == []
 
 
-def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
+async def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
     tmp_path, monkeypatch
 ):
     bridge = _Bridge(monkeypatch)
@@ -245,48 +239,45 @@ def test_udp_follows_voice_uses_current_colors_and_releases_on_interruption(
     )
     response = TurnRef(turn)
 
-    async def run():
-        async with Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(VoiceOpening(playback, playback.observe_speech))
-            await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(turn))
-            await _until(lambda: len(bridge.frames) >= 2)
-            await playback.select(response)
-            await playback.accept(BackendAudioFrame(response, bytes(1600)))
-            await scope.dispatch(AssistantSpeechStarted(turn))
-            await _until(lambda: bridge.frames[-1][0][0] < 0.405 * 65535)
-            idle_rgb = bridge.frames[-1][0]
-            await playback.accept(
-                BackendAudioFrame(response, struct.pack("<h", 14000) * 16000)
-            )
-            await _until(lambda: bridge.frames[-1][0][0] > 0.46 * 65535)
-            loud_rgb = bridge.frames[-1][0]
-            assert loud_rgb[1] / loud_rgb[0] == pytest.approx(
-                idle_rgb[1] / idle_rgb[0], abs=0.001
-            )
-            bridge.change(0, dimming={"brightness": 20})
-            await _until(lambda: bridge.frames[-1][0][0] < 0.26 * 65535)
-            await playback.interrupt()
-            await scope.dispatch(VoiceTurnInterrupted(turn))
-            assert bridge.frames[-1][0][0] == round(0.2 * 65535)
-            assert bridge.frames[-1][1][0] == round(0.4 * 65535)
-            assert [body for _, body in bridge.writes] == [
-                {"action": "start"},
-                {"action": "stop"},
-            ]
-            assert sorted(bridge.reads) == [
-                "entertainment",
-                "entertainment_configuration",
-                "entertainment_configuration",
-                "light",
-                "room",
-            ]
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(VoiceOpening(playback, playback.observe_speech))
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(AssistantTurnStarted(turn))
+        await _until(lambda: len(bridge.frames) >= 2)
+        await playback.select(response)
+        await playback.accept(BackendAudioFrame(response, bytes(1600)))
+        await scope.dispatch(AssistantSpeechStarted(turn))
+        await _until(lambda: bridge.frames[-1][0][0] < 0.405 * 65535)
+        idle_rgb = bridge.frames[-1][0]
+        await playback.accept(
+            BackendAudioFrame(response, struct.pack("<h", 14000) * 16000)
+        )
+        await _until(lambda: bridge.frames[-1][0][0] > 0.46 * 65535)
+        loud_rgb = bridge.frames[-1][0]
+        assert loud_rgb[1] / loud_rgb[0] == pytest.approx(
+            idle_rgb[1] / idle_rgb[0], abs=0.001
+        )
+        bridge.change(0, dimming={"brightness": 20})
+        await _until(lambda: bridge.frames[-1][0][0] < 0.26 * 65535)
+        await playback.interrupt()
+        await scope.dispatch(VoiceTurnInterrupted(turn))
+        assert bridge.frames[-1][0][0] == round(0.2 * 65535)
+        assert bridge.frames[-1][1][0] == round(0.4 * 65535)
+        assert [body for _, body in bridge.writes] == [
+            {"action": "start"},
+            {"action": "stop"},
+        ]
+        assert sorted(bridge.reads) == [
+            "entertainment",
+            "entertainment_configuration",
+            "entertainment_configuration",
+            "light",
+            "room",
+        ]
 
 
-def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
+async def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
     tmp_path, monkeypatch
 ):
     bridge = _Bridge(monkeypatch)
@@ -294,64 +285,54 @@ def test_rest_keeps_dark_lights_off_and_restores_the_latest_manual_level(
     plugin = _plugin(tmp_path)
     turn = UUID(int=1)
 
-    async def run():
-        async with Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(turn))
-            await _until(lambda: bridge.writes)
-            bridge.change(0, dimming={"brightness": 28})
-            await _until(
-                lambda: 28 < bridge.writes[-1][1]["dimming"]["brightness"] < 35
-            )
-            await scope.dispatch(VoiceTurnInterrupted(turn))
-            assert bridge.writes[-1][1]["dimming"]["brightness"] == 28
-            assert all(
-                path == "light/" + bridge.lights[0]["id"]
-                and set(body) == {"dimming", "dynamics"}
-                for path, body in bridge.writes
-            )
-            bridge.change(0, on={"on": False})
-            await settle()
-            previous = len(bridge.writes)
-            await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
-            await settle()
-            assert len(bridge.writes) == previous
-            bridge.change(1, on={"on": True})
-            await _until(lambda: len(bridge.writes) > previous)
-            assert {path for path, _ in bridge.writes[previous:]} == {
-                "light/" + bridge.lights[1]["id"]
-            }
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(AssistantTurnStarted(turn))
+        await _until(lambda: bridge.writes)
+        bridge.change(0, dimming={"brightness": 28})
+        await _until(lambda: 28 < bridge.writes[-1][1]["dimming"]["brightness"] < 35)
+        await scope.dispatch(VoiceTurnInterrupted(turn))
+        assert bridge.writes[-1][1]["dimming"]["brightness"] == 28
+        assert all(
+            path == "light/" + bridge.lights[0]["id"]
+            and set(body) == {"dimming", "dynamics"}
+            for path, body in bridge.writes
+        )
+        bridge.change(0, on={"on": False})
+        await settle()
+        previous = len(bridge.writes)
+        await scope.dispatch(AssistantTurnStarted(UUID(int=2)))
+        await settle()
+        assert len(bridge.writes) == previous
+        bridge.change(1, on={"on": True})
+        await _until(lambda: len(bridge.writes) > previous)
+        assert {path for path, _ in bridge.writes[previous:]} == {
+            "light/" + bridge.lights[1]["id"]
+        }
 
 
-def test_switching_off_during_udp_releases_area_and_only_dims_remaining_lamp(
+async def test_switching_off_during_udp_releases_area_and_only_dims_remaining_lamp(
     tmp_path, monkeypatch
 ):
     bridge = _Bridge(monkeypatch)
     plugin = _plugin(tmp_path)
 
-    async def run():
-        async with Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
-            await _until(lambda: bridge.frames)
-            bridge.change(0, on={"on": False})
-            await _until(lambda: len(bridge.writes) >= 3)
-            assert bridge.frames[-1][0] == (0, 0, 0)
-            assert bridge.writes[1][1] == {"action": "stop"}
-        dimming_writes = bridge.writes[2:]
-        assert {path for path, _ in dimming_writes} == {
-            "light/" + bridge.lights[1]["id"]
-        }
-        assert all("on" not in body for _, body in dimming_writes)
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
+        await _until(lambda: bridge.frames)
+        bridge.change(0, on={"on": False})
+        await _until(lambda: len(bridge.writes) >= 3)
+        assert bridge.frames[-1][0] == (0, 0, 0)
+        assert bridge.writes[1][1] == {"action": "stop"}
+    dimming_writes = bridge.writes[2:]
+    assert {path for path, _ in dimming_writes} == {"light/" + bridge.lights[1]["id"]}
+    assert all("on" not in body for _, body in dimming_writes)
 
 
-def test_failed_dtls_handshake_releases_area_and_speech_uses_dimming(
+async def test_failed_dtls_handshake_releases_area_and_speech_uses_dimming(
     tmp_path, monkeypatch
 ):
     bridge = _Bridge(monkeypatch)
@@ -362,61 +343,54 @@ def test_failed_dtls_handshake_releases_area_and_speech_uses_dimming(
 
     monkeypatch.setattr(DtlsPskConnection, "connect", unavailable)
 
-    async def run():
-        async with Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
-            await _until(lambda: len(bridge.writes) >= 4)
-        assert [body for _, body in bridge.writes[:2]] == [
-            {"action": "start"},
-            {"action": "stop"},
-        ]
-        assert all(
-            path.startswith("light/") and "on" not in body
-            for path, body in bridge.writes[2:]
-        )
-        assert all(lamp["dimming"]["brightness"] == 40 for lamp in bridge.lights)
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
+        await _until(lambda: len(bridge.writes) >= 4)
+    assert [body for _, body in bridge.writes[:2]] == [
+        {"action": "start"},
+        {"action": "stop"},
+    ]
+    assert all(
+        path.startswith("light/") and "on" not in body
+        for path, body in bridge.writes[2:]
+    )
+    assert all(lamp["dimming"]["brightness"] == 40 for lamp in bridge.lights)
 
 
-def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeypatch):
+async def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeypatch):
     bridge = _Bridge(monkeypatch)
     plugin = _plugin(tmp_path)
     bridge.lights[1]["on"] = {"on": False}
 
-    async def run():
-        async with Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(SessionStarted())
-            turn = UUID(int=1)
-            await scope.dispatch(AssistantTurnStarted(turn))
-            await _until(lambda: bridge.writes)
-            bridge.events.messages.put_nowait(None)
-            await settle()
-            bridge.change_unnoticed(0, dimming={"brightness": 18})
-            await scope.dispatch(VoiceTurnInterrupted(turn))
-            await _until(lambda: bridge.reads.count("entertainment") == 2)
-        assert bridge.lights[0]["dimming"]["brightness"] == 18
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        turn = UUID(int=1)
+        await scope.dispatch(AssistantTurnStarted(turn))
+        await _until(lambda: bridge.writes)
+        bridge.events.messages.put_nowait(None)
+        await settle()
+        bridge.change_unnoticed(0, dimming={"brightness": 18})
+        await scope.dispatch(VoiceTurnInterrupted(turn))
+        await _until(lambda: bridge.reads.count("entertainment") == 2)
+    assert bridge.lights[0]["dimming"]["brightness"] == 18
 
 
-def test_a_burst_of_events_does_not_freeze_the_light_settings(tmp_path, monkeypatch):
+async def test_a_burst_of_events_does_not_freeze_the_light_settings(
+    tmp_path, monkeypatch
+):
     bridge = _Bridge(monkeypatch)
     plugin = _plugin(tmp_path)
 
-    async def run():
-        async with Scope() as scope:
-            await scope.plugin(plugin)
-            await scope.dispatch(SessionStarted())
-            await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
-            await _until(lambda: bridge.frames)
-            for brightness in range(_MORE_EVENTS_THAN_A_WATCH_BUFFERS):
-                bridge.change(0, dimming={"brightness": brightness % 100})
-            await _until(lambda: bridge.reads.count("light") == 2)
-            bridge.change(0, dimming={"brightness": 10})
-            await _until(lambda: 0 < bridge.frames[-1][0][0] < 0.13 * 65535)
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(AssistantTurnStarted(UUID(int=1)))
+        await _until(lambda: bridge.frames)
+        for brightness in range(_MORE_EVENTS_THAN_A_WATCH_BUFFERS):
+            bridge.change(0, dimming={"brightness": brightness % 100})
+        await _until(lambda: bridge.reads.count("light") == 2)
+        bridge.change(0, dimming={"brightness": 10})
+        await _until(lambda: 0 < bridge.frames[-1][0][0] < 0.13 * 65535)

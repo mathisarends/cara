@@ -1,4 +1,3 @@
-import asyncio
 import os
 from pathlib import Path
 
@@ -37,13 +36,13 @@ class _AppliedSettings:
         self.applied.append(settings)
 
 
-def test_set_value_keeps_comments_and_applies_the_change(tmp_path: Path) -> None:
+async def test_set_value_keeps_comments_and_applies_the_change(tmp_path: Path) -> None:
     path = tmp_path / "cara.yml"
     path.write_text(_CONTENT, encoding="utf-8")
     applied = _AppliedSettings()
     settings_file = SettingsFile(path, listeners=[applied])
 
-    asyncio.run(settings_file.set_value("wake_word", "wake_word", "hey_friday"))
+    await settings_file.set_value("wake_word", "wake_word", "hey_friday")
 
     expected = _CONTENT.replace("wake_word: hey_mycroft", "wake_word: hey_friday")
     assert path.read_text(encoding="utf-8") == expected
@@ -52,62 +51,56 @@ def test_set_value_keeps_comments_and_applies_the_change(tmp_path: Path) -> None
     ]
 
 
-def test_set_value_adds_a_missing_section(tmp_path: Path) -> None:
+async def test_set_value_adds_a_missing_section(tmp_path: Path) -> None:
     path = tmp_path / "cara.yml"
     settings_file = SettingsFile(path, listeners=[])
 
-    asyncio.run(settings_file.set_value("wake_word", "wake_word", "alfred"))
+    await settings_file.set_value("wake_word", "wake_word", "alfred")
 
     assert path.read_text(encoding="utf-8") == "wake_word:\n  wake_word: alfred\n"
 
 
-def test_set_value_rejects_an_unknown_wake_word(tmp_path: Path) -> None:
+async def test_set_value_rejects_an_unknown_wake_word(tmp_path: Path) -> None:
     path = tmp_path / "cara.yml"
     path.write_text(_CONTENT, encoding="utf-8")
     applied = _AppliedSettings()
     settings_file = SettingsFile(path, listeners=[applied])
 
     with pytest.raises(SettingsError, match="wake_word"):
-        asyncio.run(settings_file.set_value("wake_word", "wake_word", "hey_siri"))
+        await settings_file.set_value("wake_word", "wake_word", "hey_siri")
 
     assert path.read_text(encoding="utf-8") == _CONTENT
     assert applied.applied == []
 
 
-def test_an_invalid_edit_is_undone(tmp_path: Path) -> None:
+async def test_an_invalid_edit_is_undone(tmp_path: Path) -> None:
     path = tmp_path / "cara.yml"
     path.write_text(_CONTENT, encoding="utf-8")
     applied = _AppliedSettings()
     settings_file = SettingsFile(path, listeners=[applied])
 
-    async def edit() -> None:
+    with pytest.raises(SettingsError, match="sensitivity"):
         async with settings_file.edit():
             path.write_text(_CONTENT.replace("0.5", "1.5"), encoding="utf-8")
-
-    with pytest.raises(SettingsError, match="sensitivity"):
-        asyncio.run(edit())
 
     assert path.read_text(encoding="utf-8") == _CONTENT
     assert applied.applied == []
 
 
-def test_an_edit_that_cannot_be_applied_is_undone(tmp_path: Path) -> None:
+async def test_an_edit_that_cannot_be_applied_is_undone(tmp_path: Path) -> None:
     path = tmp_path / "cara.yml"
     path.write_text(_CONTENT, encoding="utf-8")
     settings_file = SettingsFile(path, listeners=[_AppliedSettings(fails=True)])
 
-    async def edit() -> None:
-        async with settings_file.edit():
-            changed = _CONTENT.replace("hey_mycroft", "ok_jarvis")
-            path.write_text(changed, encoding="utf-8")
-
+    changed = _CONTENT.replace("hey_mycroft", "ok_jarvis")
     with pytest.raises(SettingsError, match="model does not load"):
-        asyncio.run(edit())
+        async with settings_file.edit():
+            path.write_text(changed, encoding="utf-8")
 
     assert path.read_text(encoding="utf-8") == _CONTENT
 
 
-def test_reload_applies_an_outside_change_and_ignores_an_invalid_one(
+async def test_reload_applies_an_outside_change_and_ignores_an_invalid_one(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "cara.yml"
@@ -120,8 +113,8 @@ def test_reload_applies_an_outside_change_and_ignores_an_invalid_one(
         os.utime(path, ns=(modified_ns, modified_ns))
         await settings_file.reload()
 
-    asyncio.run(change(_CONTENT.replace("hey_mycroft", "mr_anderson"), 10**18))
-    asyncio.run(change(_CONTENT.replace("hey_mycroft", "hey_siri"), 2 * 10**18))
+    await change(_CONTENT.replace("hey_mycroft", "mr_anderson"), 10**18)
+    await change(_CONTENT.replace("hey_mycroft", "hey_siri"), 2 * 10**18)
 
     assert [item.wake_word.wake_word for item in applied.applied] == [
         WakeWord.MR_ANDERSON

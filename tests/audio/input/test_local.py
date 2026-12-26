@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import Callable
 from typing import Protocol, cast
 from unittest.mock import Mock
@@ -39,7 +38,7 @@ def test_rejects_invalid_audio_format(
 
 
 @pytest.mark.parametrize("device_index", [None, 3])
-def test_starts_streams_and_stops_releasing_port_audio(
+async def test_starts_streams_and_stops_releasing_port_audio(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
     device_index: int | None,
@@ -54,14 +53,11 @@ def test_starts_streams_and_stops_releasing_port_audio(
         port_audio=cast(PortAudio, audio_session),
     )
 
-    async def run() -> None:
-        await microphone.start()
-        await microphone.start()
-        assert await anext(microphone.stream_chunks()) == b"chunk"
-        await microphone.stop()
-        await microphone.stop()
-
-    asyncio.run(run())
+    await microphone.start()
+    await microphone.start()
+    assert await anext(microphone.stream_chunks()) == b"chunk"
+    await microphone.stop()
+    await microphone.stop()
 
     assert microphone.sample_rate == 24_000
     assert microphone.channels == 2
@@ -82,17 +78,14 @@ def test_starts_streams_and_stops_releasing_port_audio(
     assert audio_session.closed
 
 
-def test_streaming_requires_an_active_input() -> None:
+async def test_streaming_requires_an_active_input() -> None:
     microphone = LocalMicrophone()
 
-    async def read_one() -> bytes:
-        return await anext(microphone.stream_chunks())
-
     with pytest.raises(RuntimeError, match="not active"):
-        asyncio.run(read_one())
+        await anext(microphone.stream_chunks())
 
 
-def test_does_not_stop_a_stream_that_already_ended(
+async def test_does_not_stop_a_stream_that_already_ended(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
 ) -> None:
@@ -100,17 +93,14 @@ def test_does_not_stop_a_stream_that_already_ended(
     audio_session.streams.append(stream)
     microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
 
-    async def run() -> None:
-        await microphone.start()
-        await microphone.stop()
-
-    asyncio.run(run())
+    await microphone.start()
+    await microphone.stop()
 
     assert stream.stop_stream.call_count == 0
     assert stream.close.call_count == 1
 
 
-def test_recovers_from_input_overflow(
+async def test_recovers_from_input_overflow(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
     caplog,
@@ -121,29 +111,23 @@ def test_recovers_from_input_overflow(
     audio_session.streams.extend([failed_stream, replacement])
     microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
 
-    async def run() -> None:
-        await microphone.start()
-        assert await anext(microphone.stream_chunks()) == b"recovered"
-        await microphone.stop()
-
-    asyncio.run(run())
+    await microphone.start()
+    assert await anext(microphone.stream_chunks()) == b"recovered"
+    await microphone.stop()
 
     assert len(audio_session.open_calls) == 2
     failed_stream.close.assert_called_once_with()
     assert "Audio input overflow" in caplog.text
 
 
-def test_propagates_unexpected_read_errors(
+async def test_propagates_unexpected_read_errors(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
 ) -> None:
     audio_session.streams.append(stream_factory(OSError(5, "device failed")))
     microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
 
-    async def run() -> None:
-        await microphone.start()
-        with pytest.raises(OSError, match="device failed"):
-            await anext(microphone.stream_chunks())
-        await microphone.stop()
-
-    asyncio.run(run())
+    await microphone.start()
+    with pytest.raises(OSError, match="device failed"):
+        await anext(microphone.stream_chunks())
+    await microphone.stop()

@@ -7,7 +7,12 @@ from typing import Self
 from zoneinfo import ZoneInfo
 
 import pytest
-from doubles import ScriptedPrompts, cara_host, is_conversation_notice
+from doubles import (
+    ScriptedPrompts,
+    cara_host,
+    in_background,
+    is_conversation_notice,
+)
 from harnessed import Agent, Service
 from harnessed.models import AssistantMessage, ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
@@ -31,7 +36,7 @@ from cara.threads import ThreadSettings, ThreadStore
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 
 
-def test_a_due_reminder_starts_a_turn_in_the_current_thread(tmp_path):
+async def test_a_due_reminder_starts_a_turn_in_the_current_thread(tmp_path):
     model = ScriptedModel(
         [
             call(AutomationTools.remind, message="Tee abgiessen", in_minutes=0.01),
@@ -40,47 +45,39 @@ def test_a_due_reminder_starts_a_turn_in_the_current_thread(tmp_path):
         ]
     )
 
-    _run(model, tmp_path, ScriptedPrompts("Erinner mich gleich.", proactive=1))
+    await _run(model, tmp_path, ScriptedPrompts("Erinner mich gleich.", proactive=1))
 
     *earlier, reminder = _dialogue(model.requests[-1])
     assert earlier == ["Erinner mich gleich.", "Mache ich."]
     assert reminder.startswith("[Automation]")
     assert "Reminder: Tee abgiessen" in reminder
-    (done,) = asyncio.run(_automations(tmp_path))
+    (done,) = await _automations(tmp_path)
     assert done.status is AutomationStatus.DONE
 
 
-def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
-    async def exercise():
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        settings = AutomationSettings(catch_up_hours=12)
-        async with Scheduler(automation_store, settings) as scheduler:
-            now = _now()
-            routine = await automation_store.add(
-                AutomationKind.ROUTINE,
-                "Wetterbericht",
-                now - timedelta(hours=14),
-                cron="0 7 * * *",
-                timezone="Europe/Berlin",
-            )
-            await scheduler.remind("Pflanzen giessen", now - timedelta(hours=13))
-            await scheduler.remind("Muell rausbringen", now - timedelta(hours=2))
-            proactive_prompts = ProactivePrompts()
-            agent = Agent(model=ScriptedModel([]))
-            runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, IsolatedTurns(agent))
-            )
-            try:
-                async with asyncio.timeout(5):
-                    prompt = await anext(aiter(proactive_prompts.prompts()))
-            finally:
-                runner.cancel()
-                await asyncio.gather(runner, return_exceptions=True)
-            automations = await scheduler.automations(include_finished=True)
-            runs = await automation_store.runs(routine.automation_id)
-        return now, prompt, automations, runs
-
-    now, prompt, automations, runs = asyncio.run(exercise())
+async def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    settings = AutomationSettings(catch_up_hours=12)
+    async with Scheduler(automation_store, settings) as scheduler:
+        now = _now()
+        routine = await automation_store.add(
+            AutomationKind.ROUTINE,
+            "Wetterbericht",
+            now - timedelta(hours=14),
+            cron="0 7 * * *",
+            timezone="Europe/Berlin",
+        )
+        await scheduler.remind("Pflanzen giessen", now - timedelta(hours=13))
+        await scheduler.remind("Muell rausbringen", now - timedelta(hours=2))
+        proactive_prompts = ProactivePrompts()
+        agent = Agent(model=ScriptedModel([]))
+        async with in_background(
+            scheduler.run(proactive_prompts, IsolatedTurns(agent))
+        ):
+            async with asyncio.timeout(5):
+                prompt = await anext(aiter(proactive_prompts.prompts()))
+        automations = await scheduler.automations(include_finished=True)
+        runs = await automation_store.runs(routine.automation_id)
 
     assert "Reminder: Muell rausbringen" in prompt.prompt
     assert "comes late" in prompt.prompt
@@ -95,13 +92,13 @@ def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
     assert [run.outcome for run in runs] == [RunOutcome.MISSED]
 
 
-def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_path):
+async def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_path):
     greeting = ScriptedModel([reply("Gern.")])
-    _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
-    routine = asyncio.run(_add_due_routine(tmp_path, "Wetterbericht"))
+    await _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
+    routine = await _add_due_routine(tmp_path, "Wetterbericht")
     model = ScriptedModel([reply("Heute 5 Grad."), reply("Es wird kalt.")])
 
-    _run(model, tmp_path, ScriptedPrompts(proactive=1))
+    await _run(model, tmp_path, ScriptedPrompts(proactive=1))
 
     isolated, relayed = model.requests
     (routine_prompt,) = _dialogue(isolated)
@@ -109,49 +106,41 @@ def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_path):
     *earlier, report = _dialogue(relayed)
     assert earlier == ["Ich trinke gerne Tee.", "Gern."]
     assert "Heute 5 Grad." in report
-    (scheduled,) = asyncio.run(_automations(tmp_path))
+    (scheduled,) = await _automations(tmp_path)
     assert scheduled.status is AutomationStatus.SCHEDULED
     assert scheduled.next_run_at is not None
     assert scheduled.next_run_at > routine.created_at
 
 
-def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
-    async def exercise():
-        routine = await _add_due_routine(tmp_path, "Wetterbericht")
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        async with Scheduler(automation_store) as scheduler:
-            proactive_prompts = ProactivePrompts()
-            failing_model = ScriptedModel([])
-            agent = Agent(model=failing_model)
-            runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, IsolatedTurns(agent))
-            )
-            try:
-                async with asyncio.timeout(5):
-                    prompt = await anext(aiter(proactive_prompts.prompts()))
-            finally:
-                runner.cancel()
-                await asyncio.gather(runner, return_exceptions=True)
-            runs = await automation_store.runs(routine.automation_id)
-        return prompt, runs
-
-    prompt, runs = asyncio.run(exercise())
+async def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
+    routine = await _add_due_routine(tmp_path, "Wetterbericht")
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    async with Scheduler(automation_store) as scheduler:
+        proactive_prompts = ProactivePrompts()
+        failing_model = ScriptedModel([])
+        agent = Agent(model=failing_model)
+        async with in_background(
+            scheduler.run(proactive_prompts, IsolatedTurns(agent))
+        ):
+            async with asyncio.timeout(5):
+                prompt = await anext(aiter(proactive_prompts.prompts()))
+        runs = await automation_store.runs(routine.automation_id)
 
     assert prompt.prompt.startswith("[Automation]")
     assert "'Wetterbericht' failed" in prompt.prompt
     assert [run.outcome for run in runs] == [RunOutcome.FAILED]
 
 
-def test_a_background_task_works_apart_from_the_thread_and_reports_its_result(
+async def test_a_background_task_works_apart_from_the_thread_and_reports_its_result(
     tmp_path,
 ):
     workers = ScriptedWorkers(_answer("Sencha ist mild."))
     greeting = ScriptedModel([reply("Gern.")])
-    _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
-    asyncio.run(_start_task(tmp_path, "Teesorten vergleichen", workers))
+    await _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
+    await _start_task(tmp_path, "Teesorten vergleichen", workers)
     model = ScriptedModel([reply("Sencha passt zu dir.")])
 
-    _run(model, tmp_path, ScriptedPrompts(proactive=1), workers)
+    await _run(model, tmp_path, ScriptedPrompts(proactive=1), workers)
 
     ((assignment, task_prompt),) = workers.runs
     assert "Work on this task now: Teesorten vergleichen" in task_prompt
@@ -160,20 +149,20 @@ def test_a_background_task_works_apart_from_the_thread_and_reports_its_result(
     *earlier, report = _dialogue(relayed)
     assert earlier == ["Ich trinke gerne Tee.", "Gern."]
     assert "Sencha ist mild." in report
-    (done,) = asyncio.run(_automations(tmp_path))
+    (done,) = await _automations(tmp_path)
     assert done.status is AutomationStatus.DONE
 
 
-def test_a_follow_up_continues_the_finished_task_in_its_session(tmp_path):
+async def test_a_follow_up_continues_the_finished_task_in_its_session(tmp_path):
     workers = ScriptedWorkers(_answer("Sencha ist mild."))
-    task = asyncio.run(_start_task(tmp_path, "Teesorten vergleichen", workers))
+    task = await _start_task(tmp_path, "Teesorten vergleichen", workers)
     first = ScriptedModel([reply("Sencha passt zu dir.")])
-    _run(first, tmp_path, ScriptedPrompts(proactive=1), workers)
-    asyncio.run(_tell(tmp_path, task.automation_id, "Und wie ist Matcha?"))
+    await _run(first, tmp_path, ScriptedPrompts(proactive=1), workers)
+    await _tell(tmp_path, task.automation_id, "Und wie ist Matcha?")
     workers.work = _answer("Matcha ist kraeftiger.")
     model = ScriptedModel([reply("Matcha ist kraeftig.")])
 
-    _run(model, tmp_path, ScriptedPrompts(proactive=1), workers)
+    await _run(model, tmp_path, ScriptedPrompts(proactive=1), workers)
 
     (first_assignment, _), (follow_up_assignment, follow_up) = workers.runs
     assert follow_up_assignment.session_id == first_assignment.session_id
@@ -181,69 +170,59 @@ def test_a_follow_up_continues_the_finished_task_in_its_session(tmp_path):
     report = _dialogue(model.requests[-1])[-1]
     assert "The follow-up 'Und wie ist Matcha?'" in report
     assert "Matcha ist kraeftiger." in report
-    (done,) = asyncio.run(_automations(tmp_path))
+    (done,) = await _automations(tmp_path)
     assert done.status is AutomationStatus.DONE
     assert done.follow_up is None
 
 
-def test_a_running_task_waits_for_the_user_off_the_clock_and_takes_what_they_add(
+async def test_a_running_task_waits_for_the_user_off_the_clock_and_takes_what_they_add(
     tmp_path, monkeypatch
 ):
-    async def exercise():
-        added: list[str] = []
+    added: list[str] = []
 
-        async def compare(worker: ScriptedWorker, prompt: str) -> str:
-            worker.note("Ich frage nach dem Budget.")
-            budget = await worker.assignment.ask_user("Welches Budget?")
-            worker.act("compare", note=f"Ich vergleiche Tee {budget}.")
-            message = await worker.next_message()
-            added.append(message)
-            return "Bio-Sencha unter 50 Euro."
+    async def compare(worker: ScriptedWorker, prompt: str) -> str:
+        worker.note("Ich frage nach dem Budget.")
+        budget = await worker.assignment.ask_user("Welches Budget?")
+        worker.act("compare", note=f"Ich vergleiche Tee {budget}.")
+        message = await worker.next_message()
+        added.append(message)
+        return "Bio-Sencha unter 50 Euro."
 
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        settings = AutomationSettings(
-            task_time_limit_minutes=1, task_question_wait_minutes=5
-        )
-        workers = ScriptedWorkers(compare)
-        scheduler = Scheduler(automation_store, settings, task_workers=workers)
-        async with (
-            scheduler,
-            mount_plugin(
-                AutomationTools(),
-                services=[
-                    Service(Scheduler, scheduler),
-                    Service(BackgroundTasks, scheduler.background_tasks),
-                ],
-            ) as tools,
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    settings = AutomationSettings(
+        task_time_limit_minutes=1, task_question_wait_minutes=5
+    )
+    workers = ScriptedWorkers(compare)
+    scheduler = Scheduler(automation_store, settings, task_workers=workers)
+    async with (
+        scheduler,
+        mount_plugin(
+            AutomationTools(),
+            services=[
+                Service(Scheduler, scheduler),
+                Service(BackgroundTasks, scheduler.background_tasks),
+            ],
+        ) as tools,
+    ):
+        proactive_prompts = ProactivePrompts()
+        prompts = aiter(proactive_prompts.prompts())
+        agent = Agent(model=ScriptedModel([]))
+        async with in_background(
+            scheduler.run(proactive_prompts, IsolatedTurns(agent))
         ):
-            proactive_prompts = ProactivePrompts()
-            prompts = aiter(proactive_prompts.prompts())
-            agent = Agent(model=ScriptedModel([]))
-            runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, IsolatedTurns(agent))
-            )
-            try:
-                task = await tools.start_background_task("Teesorten vergleichen")
-                async with asyncio.timeout(5):
-                    question = await anext(prompts)
-                    waiting = await tools.background_task_progress(task.automation_id)
-                _advance_loop_clock(monkeypatch, minutes=4)
-                async with asyncio.timeout(5):
-                    await tools.message_background_task(
-                        task.automation_id, "unter 50 Euro"
-                    )
-                    await workers.acted.wait()
-                    working = await tools.background_task_progress(task.automation_id)
-                    await tools.message_background_task(task.automation_id, "nur Bio")
-                    report = await anext(prompts)
-            finally:
-                runner.cancel()
-                await asyncio.gather(runner, return_exceptions=True)
-        return question.prompt, waiting, working, added, report.prompt
+            task = await tools.start_background_task("Teesorten vergleichen")
+            async with asyncio.timeout(5):
+                question = await anext(prompts)
+                waiting = await tools.background_task_progress(task.automation_id)
+            _advance_loop_clock(monkeypatch, minutes=4)
+            async with asyncio.timeout(5):
+                await tools.message_background_task(task.automation_id, "unter 50 Euro")
+                await workers.acted.wait()
+                working = await tools.background_task_progress(task.automation_id)
+                await tools.message_background_task(task.automation_id, "nur Bio")
+                report = await anext(prompts)
 
-    question, waiting, working, added, report = asyncio.run(exercise())
-
-    assert "asks the user: Welches Budget?" in question
+    assert "asks the user: Welches Budget?" in question.prompt
     assert waiting.open_question == "Welches Budget?"
     assert waiting.latest_note == "Ich frage nach dem Budget."
     assert working.open_question is None
@@ -252,188 +231,165 @@ def test_a_running_task_waits_for_the_user_off_the_clock_and_takes_what_they_add
     assert working.latest_note == "Ich vergleiche Tee unter 50 Euro."
     (message,) = added
     assert "nur Bio" in message
-    assert "is done" in report
-    assert "Bio-Sencha unter 50 Euro." in report
+    assert "is done" in report.prompt
+    assert "Bio-Sencha unter 50 Euro." in report.prompt
 
 
-def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
-    async def exercise():
-        stopped = asyncio.Event()
+async def test_cancelling_a_running_task_stops_its_work_without_a_report(tmp_path):
+    stopped = asyncio.Event()
 
-        async def work_forever(worker: ScriptedWorker, prompt: str) -> str:
-            worker.act("search")
-            try:
-                await asyncio.Event().wait()
-            finally:
-                stopped.set()
-            return ""
+    async def work_forever(worker: ScriptedWorker, prompt: str) -> str:
+        worker.act("search")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+        return ""
 
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        settings = AutomationSettings(max_background_tasks=1)
-        workers = ScriptedWorkers(work_forever)
-        scheduler = Scheduler(automation_store, settings, task_workers=workers)
-        async with (
-            scheduler,
-            mount_plugin(
-                AutomationTools(),
-                services=[
-                    Service(Scheduler, scheduler),
-                    Service(BackgroundTasks, scheduler.background_tasks),
-                ],
-            ) as tools,
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    settings = AutomationSettings(max_background_tasks=1)
+    workers = ScriptedWorkers(work_forever)
+    scheduler = Scheduler(automation_store, settings, task_workers=workers)
+    async with (
+        scheduler,
+        mount_plugin(
+            AutomationTools(),
+            services=[
+                Service(Scheduler, scheduler),
+                Service(BackgroundTasks, scheduler.background_tasks),
+            ],
+        ) as tools,
+    ):
+        proactive_prompts = ProactivePrompts()
+        agent = Agent(model=ScriptedModel([]))
+        async with in_background(
+            scheduler.run(proactive_prompts, IsolatedTurns(agent))
         ):
-            proactive_prompts = ProactivePrompts()
-            agent = Agent(model=ScriptedModel([]))
-            runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, IsolatedTurns(agent))
-            )
-            try:
-                task = await tools.start_background_task("Teesorten vergleichen")
-                with pytest.raises(ToolError, match="already running"):
-                    await tools.start_background_task("Kaffeesorten vergleichen")
-                async with asyncio.timeout(5):
-                    await workers.acted.wait()
-                (running,) = await tools.list_automations()
-                cancelled = await tools.cancel_automation(task.automation_id)
-            finally:
-                runner.cancel()
-                await asyncio.gather(runner, return_exceptions=True)
-            runs = await automation_store.runs(task.automation_id)
-            marker = proactive_prompts.submit("Nothing was reported before this.")
+            task = await tools.start_background_task("Teesorten vergleichen")
+            with pytest.raises(ToolError, match="already running"):
+                await tools.start_background_task("Kaffeesorten vergleichen")
             async with asyncio.timeout(5):
-                first_prompt = await anext(aiter(proactive_prompts.prompts()))
-        return running, cancelled, runs, stopped.is_set(), first_prompt is marker
-
-    running, cancelled, runs, stopped, nothing_reported = asyncio.run(exercise())
+                await workers.acted.wait()
+            (running,) = await tools.list_automations()
+            cancelled = await tools.cancel_automation(task.automation_id)
+        runs = await automation_store.runs(task.automation_id)
+        marker = proactive_prompts.submit("Nothing was reported before this.")
+        async with asyncio.timeout(5):
+            first_prompt = await anext(aiter(proactive_prompts.prompts()))
 
     assert running.status is AutomationStatus.RUNNING
     assert cancelled.status is AutomationStatus.CANCELLED
     assert [run.outcome for run in runs] == [RunOutcome.CANCELLED]
-    assert stopped
-    assert nothing_reported
+    assert stopped.is_set()
+    assert first_prompt is marker
 
 
-def test_a_task_past_its_time_limit_reports_what_it_has_found(tmp_path):
-    async def exercise():
-        async def search(worker: ScriptedWorker, prompt: str) -> str:
-            message = await worker.next_message()
-            return f"Bisher: Sencha ist mild. ({message})"
+async def test_a_task_past_its_time_limit_reports_what_it_has_found(tmp_path):
+    async def search(worker: ScriptedWorker, prompt: str) -> str:
+        message = await worker.next_message()
+        return f"Bisher: Sencha ist mild. ({message})"
 
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        settings = AutomationSettings(task_time_limit_minutes=0.0001)
-        workers = ScriptedWorkers(search)
-        scheduler = Scheduler(automation_store, settings, task_workers=workers)
-        async with scheduler:
-            await scheduler.background_tasks.start_task("Teesorten vergleichen")
-            proactive_prompts = ProactivePrompts()
-            agent = Agent(model=ScriptedModel([]))
-            runner = asyncio.create_task(
-                scheduler.run(proactive_prompts, IsolatedTurns(agent))
-            )
-            try:
-                async with asyncio.timeout(5):
-                    report = await anext(aiter(proactive_prompts.prompts()))
-            finally:
-                runner.cancel()
-                await asyncio.gather(runner, return_exceptions=True)
-        return report.prompt
-
-    report = asyncio.run(exercise())
-
-    assert "reached its limit" in report
-    assert "Bisher: Sencha ist mild. (<deadline>" in report
-
-
-def test_a_task_works_only_in_a_named_workspace(tmp_path):
-    async def exercise():
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        workers = ScriptedWorkers(_answer("Fertig."), workspaces=("cara",))
-        scheduler = Scheduler(automation_store, task_workers=workers)
-        async with (
-            scheduler,
-            mount_plugin(
-                AutomationTools(),
-                services=[
-                    Service(Scheduler, scheduler),
-                    Service(BackgroundTasks, scheduler.background_tasks),
-                ],
-            ) as tools,
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    settings = AutomationSettings(task_time_limit_minutes=0.0001)
+    workers = ScriptedWorkers(search)
+    scheduler = Scheduler(automation_store, settings, task_workers=workers)
+    async with scheduler:
+        await scheduler.background_tasks.start_task("Teesorten vergleichen")
+        proactive_prompts = ProactivePrompts()
+        agent = Agent(model=ScriptedModel([]))
+        async with in_background(
+            scheduler.run(proactive_prompts, IsolatedTurns(agent))
         ):
-            with pytest.raises(ToolError, match="No workspace is named 'harnessed'"):
-                await tools.start_background_task("Tests reparieren", "harnessed")
-            task = await tools.start_background_task("Tests reparieren", "cara")
-        other_store = AutomationStore(tmp_path / "other.sqlite3")
-        unconfigured = Scheduler(other_store)
-        async with (
-            unconfigured,
-            mount_plugin(
-                AutomationTools(),
-                services=[
-                    Service(Scheduler, unconfigured),
-                    Service(BackgroundTasks, unconfigured.background_tasks),
-                ],
-            ) as tools,
-        ):
-            with pytest.raises(ToolError, match="No background worker"):
-                await tools.start_background_task("Tests reparieren")
-        return task
+            async with asyncio.timeout(5):
+                report = await anext(aiter(proactive_prompts.prompts()))
 
-    task = asyncio.run(exercise())
+    assert "reached its limit" in report.prompt
+    assert "Bisher: Sencha ist mild. (<deadline>" in report.prompt
+
+
+async def test_a_task_works_only_in_a_named_workspace(tmp_path):
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    workers = ScriptedWorkers(_answer("Fertig."), workspaces=("cara",))
+    scheduler = Scheduler(automation_store, task_workers=workers)
+    async with (
+        scheduler,
+        mount_plugin(
+            AutomationTools(),
+            services=[
+                Service(Scheduler, scheduler),
+                Service(BackgroundTasks, scheduler.background_tasks),
+            ],
+        ) as tools,
+    ):
+        with pytest.raises(ToolError, match="No workspace is named 'harnessed'"):
+            await tools.start_background_task("Tests reparieren", "harnessed")
+        task = await tools.start_background_task("Tests reparieren", "cara")
+    other_store = AutomationStore(tmp_path / "other.sqlite3")
+    unconfigured = Scheduler(other_store)
+    async with (
+        unconfigured,
+        mount_plugin(
+            AutomationTools(),
+            services=[
+                Service(Scheduler, unconfigured),
+                Service(BackgroundTasks, unconfigured.background_tasks),
+            ],
+        ) as tools,
+    ):
+        with pytest.raises(ToolError, match="No background worker"):
+            await tools.start_background_task("Tests reparieren")
 
     assert task.workspace == "cara"
 
 
-def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
-    async def exercise():
-        automation_store = AutomationStore(tmp_path / "automations.sqlite3")
-        scheduler = Scheduler(automation_store)
-        async with (
-            scheduler,
-            mount_plugin(
-                AutomationTools(),
-                services=[
-                    Service(Scheduler, scheduler),
-                    Service(BackgroundTasks, scheduler.background_tasks),
-                ],
-            ) as tools,
-        ):
-            before = _now()
-            reminder = await tools.remind("Anrufen", in_minutes=30)
-            assert reminder.next_run_at is not None
-            assert reminder.next_run_at - before >= timedelta(minutes=30)
-            routine = await tools.schedule_routine(
-                "Nachrichten", "30 7 * * 1-5", timezone="Europe/Berlin"
-            )
-            assert routine.next_run_at is not None
-            local = routine.next_run_at.astimezone(ZoneInfo("Europe/Berlin"))
-            assert (local.hour, local.minute) == (7, 30)
-            assert local.weekday() < 5
+async def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
+    automation_store = AutomationStore(tmp_path / "automations.sqlite3")
+    scheduler = Scheduler(automation_store)
+    async with (
+        scheduler,
+        mount_plugin(
+            AutomationTools(),
+            services=[
+                Service(Scheduler, scheduler),
+                Service(BackgroundTasks, scheduler.background_tasks),
+            ],
+        ) as tools,
+    ):
+        before = _now()
+        reminder = await tools.remind("Anrufen", in_minutes=30)
+        assert reminder.next_run_at is not None
+        assert reminder.next_run_at - before >= timedelta(minutes=30)
+        routine = await tools.schedule_routine(
+            "Nachrichten", "30 7 * * 1-5", timezone="Europe/Berlin"
+        )
+        assert routine.next_run_at is not None
+        local = routine.next_run_at.astimezone(ZoneInfo("Europe/Berlin"))
+        assert (local.hour, local.minute) == (7, 30)
+        assert local.weekday() < 5
 
-            with pytest.raises(ToolError, match="exactly one"):
-                await tools.remind("Anrufen", in_minutes=5, at="2030-01-01T08:00")
-            with pytest.raises(ToolError, match="exactly one"):
-                await tools.remind("Anrufen")
-            with pytest.raises(ToolError, match="already passed"):
-                await tools.remind("Anrufen", at="2020-01-01T08:00")
-            with pytest.raises(ToolError, match="cron"):
-                await tools.schedule_routine("Nachrichten", "every morning")
-            with pytest.raises(ToolError, match="IANA"):
-                await tools.schedule_routine("Nachrichten", "0 7 * * *", "Mars/Base")
+        with pytest.raises(ToolError, match="exactly one"):
+            await tools.remind("Anrufen", in_minutes=5, at="2030-01-01T08:00")
+        with pytest.raises(ToolError, match="exactly one"):
+            await tools.remind("Anrufen")
+        with pytest.raises(ToolError, match="already passed"):
+            await tools.remind("Anrufen", at="2020-01-01T08:00")
+        with pytest.raises(ToolError, match="cron"):
+            await tools.schedule_routine("Nachrichten", "every morning")
+        with pytest.raises(ToolError, match="IANA"):
+            await tools.schedule_routine("Nachrichten", "0 7 * * *", "Mars/Base")
 
-            cancelled = await tools.cancel_automation(reminder.automation_id)
-            assert cancelled.status is AutomationStatus.CANCELLED
-            assert await tools.list_automations() == [routine]
-            with pytest.raises(ToolError, match="No automation"):
-                await tools.cancel_automation("unknown")
+        cancelled = await tools.cancel_automation(reminder.automation_id)
+        assert cancelled.status is AutomationStatus.CANCELLED
+        assert await tools.list_automations() == [routine]
+        with pytest.raises(ToolError, match="No automation"):
+            await tools.cancel_automation("unknown")
 
-            delivered = await tools.remind("Lueften", in_minutes=1)
-            await automation_store.claim(
-                delivered, status=AutomationStatus.DONE, next_run_at=None
-            )
-            with pytest.raises(ToolError, match="already finished"):
-                await tools.cancel_automation(delivered.automation_id)
-
-    asyncio.run(exercise())
+        delivered = await tools.remind("Lueften", in_minutes=1)
+        await automation_store.claim(
+            delivered, status=AutomationStatus.DONE, next_run_at=None
+        )
+        with pytest.raises(ToolError, match="already finished"):
+            await tools.cancel_automation(delivered.automation_id)
 
 
 class ScriptedWorker:
@@ -519,7 +475,7 @@ def _answer(text: str) -> Callable[[ScriptedWorker, str], Awaitable[str]]:
     return work
 
 
-def _run(
+async def _run(
     model: ScriptedModel,
     directory: Path,
     prompts: ScriptedPrompts,
@@ -538,7 +494,7 @@ def _run(
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
 
 async def _add_due_routine(directory: Path, instruction: str):

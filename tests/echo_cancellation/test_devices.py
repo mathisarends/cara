@@ -1,4 +1,3 @@
-import asyncio
 import io
 import wave
 from pathlib import Path
@@ -30,23 +29,22 @@ _SAMPLE_RATE = 16_000
 _FRAMES = 160
 
 
-def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> None:
-    async def run() -> None:
-        hardware = FakeAudioDevices()
-        devices = hardware.plugin()
-        buffered = BufferedAudio()
-        settings = EchoCancellationSettings()
-        cancellation = EchoCancellation(settings)
+async def test_buffered_audio_uses_the_echo_cancellation_plugin_when_installed() -> (
+    None
+):
+    hardware = FakeAudioDevices()
+    devices = hardware.plugin()
+    buffered = BufferedAudio()
+    settings = EchoCancellationSettings()
+    cancellation = EchoCancellation(settings)
 
-        async with Scope() as scope:
-            await scope.install([devices, buffered], strict=True)
-            assert scope.get(AudioOutput) is hardware.output
+    async with Scope() as scope:
+        await scope.install([devices, buffered], strict=True)
+        assert scope.get(AudioOutput) is hardware.output
 
-        async with Scope() as scope:
-            await scope.install([devices, buffered, cancellation], strict=True)
-            assert isinstance(scope.get(AudioOutput), ReferenceTapOutput)
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        await scope.install([devices, buffered, cancellation], strict=True)
+        assert isinstance(scope.get(AudioOutput), ReferenceTapOutput)
 
 
 class _SelfCancellingMicrophone(StreamingAudioInput, EchoPresence):
@@ -55,27 +53,26 @@ class _SelfCancellingMicrophone(StreamingAudioInput, EchoPresence):
         return 0.0
 
 
-def test_only_microphones_that_did_not_cancel_their_own_echo_are_filtered() -> None:
+async def test_only_microphones_that_did_not_cancel_their_own_echo_are_filtered() -> (
+    None
+):
     plain = StreamingAudioInput()
     cleaned = _SelfCancellingMicrophone()
     microphones = {"desk": plain, "node": cleaned}
     devices = Devices(microphones, RecordingAudioOutput())
     cancellation = EchoCancellation(EchoCancellationSettings())
 
-    async def run() -> None:
-        async with Scope() as scope:
-            await scope.install([devices], strict=True)
-            opened = scope[AudioDevices]
+    async with Scope() as scope:
+        await scope.install([devices], strict=True)
+        opened = scope[AudioDevices]
 
-            filtered = cancellation(opened)
+        filtered = cancellation(opened)
 
-            assert filtered.input is not plain
-            assert filtered.echo_presence is filtered.input
-            (node,) = filtered.additional_microphones
-            assert node.input is cleaned
-            assert node.echo_presence is cleaned
-
-    asyncio.run(run())
+        assert filtered.input is not plain
+        assert filtered.echo_presence is filtered.input
+        (node,) = filtered.additional_microphones
+        assert node.input is cleaned
+        assert node.echo_presence is cleaned
 
 
 def _wav() -> bytes:
@@ -88,7 +85,7 @@ def _wav() -> bytes:
     return buffer.getvalue()
 
 
-def test_earcon_playback_is_available_as_mono_microphone_reference(
+async def test_earcon_playback_is_available_as_mono_microphone_reference(
     tmp_path: Path,
 ) -> None:
     for earcon in Earcon:
@@ -103,17 +100,14 @@ def test_earcon_playback_is_available_as_mono_microphone_reference(
         notify=lambda _: None,
     )
 
-    async def run() -> None:
-        async with Scope() as scope:
-            earcons = Earcons(sounds_dir=tmp_path)
-            await scope.plugin(earcons)
-            opening = VoiceOpening(playback)
-            await scope.dispatch(opening)
-            detected = WakeWordDetected(score=0.9, sequence=1, name="hey_mycroft")
-            await scope.dispatch(detected)
-        await playback.stop()
-
-    asyncio.run(run())
+    async with Scope() as scope:
+        earcons = Earcons(sounds_dir=tmp_path)
+        await scope.plugin(earcons)
+        opening = VoiceOpening(playback)
+        await scope.dispatch(opening)
+        detected = WakeWordDetected(score=0.9, sequence=1, name="hey_mycroft")
+        await scope.dispatch(detected)
+    await playback.stop()
 
     assert set(output.start_formats) == {(44_100, 2)}
     assert reference.read(0, _FRAMES) == (
@@ -121,7 +115,9 @@ def test_earcon_playback_is_available_as_mono_microphone_reference(
     )
 
 
-def test_fractional_rate_reference_is_independent_of_stereo_chunk_boundaries() -> None:
+async def test_fractional_rate_reference_is_independent_of_stereo_chunk_boundaries() -> (
+    None
+):
     rng = np.random.default_rng(101)
     stereo = rng.integers(-16384, 16384, (44100, 2), dtype="<i2")
 
@@ -135,12 +131,14 @@ def test_fractional_rate_reference_is_independent_of_stereo_chunk_boundaries() -
         assert b"".join(output.chunks) == stereo.tobytes()
         return reference.snapshot().pcm
 
-    whole = asyncio.run(render(len(stereo)))
+    whole = await render(len(stereo))
     assert len(whole) == 2 * _SAMPLE_RATE
-    assert asyncio.run(render(67)) == whole
+    assert await render(67) == whole
 
 
-def test_large_tts_burst_keeps_audible_samples_in_history(monkeypatch, clock) -> None:
+async def test_large_tts_burst_keeps_audible_samples_in_history(
+    monkeypatch, clock
+) -> None:
     reference = PlaybackReference(_SAMPLE_RATE, history_seconds=2)
     output = RecordingAudioOutput()
     tap = ReferenceTapOutput(output, reference)
@@ -160,17 +158,14 @@ def test_large_tts_burst_keeps_audible_samples_in_history(monkeypatch, clock) ->
     monkeypatch.setattr(echo_devices, "monotonic", clock)
     monkeypatch.setattr(echo_devices, "sleep", advance)
 
-    async def run() -> None:
-        await tap.start(sample_rate=_SAMPLE_RATE, channels=1)
-        await tap.play_chunk(data.tobytes())
-
-    asyncio.run(run())
+    await tap.start(sample_rate=_SAMPLE_RATE, channels=1)
+    await tap.play_chunk(data.tobytes())
     assert checked
     assert checked[-1] >= 4 * _SAMPLE_RATE
     assert b"".join(output.chunks) == data.tobytes()
 
 
-def test_interrupted_burst_does_not_resume_after_clear(monkeypatch) -> None:
+async def test_interrupted_burst_does_not_resume_after_clear(monkeypatch) -> None:
     reference = PlaybackReference(_SAMPLE_RATE, history_seconds=1)
     output = RecordingAudioOutput()
     tap = ReferenceTapOutput(output, reference)
@@ -180,9 +175,6 @@ def test_interrupted_burst_does_not_resume_after_clear(monkeypatch) -> None:
 
     monkeypatch.setattr(echo_devices, "sleep", interrupt)
 
-    async def run() -> None:
-        await tap.start(sample_rate=_SAMPLE_RATE, channels=1)
-        await tap.play_chunk(bytes(4 * _SAMPLE_RATE))
-
-    asyncio.run(run())
+    await tap.start(sample_rate=_SAMPLE_RATE, channels=1)
+    await tap.play_chunk(bytes(4 * _SAMPLE_RATE))
     assert len(b"".join(output.chunks)) == _SAMPLE_RATE

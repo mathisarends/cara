@@ -1,5 +1,3 @@
-import asyncio
-
 import pytest
 from doubles import ScriptedPrompts, cara_host
 from harnessed.kernel import Scope
@@ -22,7 +20,7 @@ from cara.voice import ACKNOWLEDGE
         ("{}", "Reply in the user's language"),
     ],
 )
-def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction):
+async def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction):
     path = tmp_path / "cara.yml"
     path.write_text(yaml, encoding="utf-8")
     language = load_settings(path).language
@@ -36,13 +34,10 @@ def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction)
     )
     acknowledgements = SpokenAcknowledgements(feedback_model, language=language)
 
-    async def run():
-        await run_channels(host)
-        async with Scope() as scope:
-            await scope.install([acknowledgements], strict=True)
-            await scope[ACKNOWLEDGE](question)
-
-    asyncio.run(run())
+    await run_channels(host)
+    async with Scope() as scope:
+        await scope.install([acknowledgements], strict=True)
+        await scope[ACKNOWLEDGE](question)
     for model in (conversation_model, feedback_model):
         (request,) = model.requests
         assert any(

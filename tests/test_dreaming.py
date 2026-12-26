@@ -1,4 +1,3 @@
-import asyncio
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
@@ -16,14 +15,14 @@ _BEFORE_ANY_MESSAGE = datetime(2000, 1, 1, tzinfo=UTC)
 _AFTER_ANY_MESSAGE = datetime(2100, 1, 1, tzinfo=UTC)
 
 
-def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path):
+async def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path):
     (tmp_path / "USER.md").write_text(
         "# User\n- Wohnt in Bonn (said)\n", encoding="utf-8"
     )
     (tmp_path / "MEMORY.md").write_text(
         "- Trinkt Kaffee schwarz (said)\n", encoding="utf-8"
     )
-    _talk(
+    await _talk(
         tmp_path,
         "Ich mag keinen Koriander.",
         "[Automation] Carry out this routine now: Wetter ansagen",
@@ -52,7 +51,7 @@ def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path
         ]
     )
 
-    changes = _dream(consolidator, tmp_path)
+    changes = await _dream(consolidator, tmp_path)
 
     assert _user_messages(consolidator.requests[0]) == [
         "Ich mag keinen Koriander.",
@@ -79,17 +78,17 @@ def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path
     assert '"Ich trinke gar keinen Kaffee mehr."' in diary
 
 
-def test_a_memory_file_edited_during_the_dream_keeps_the_edit(tmp_path):
+async def test_a_memory_file_edited_during_the_dream_keeps_the_edit(tmp_path):
     memory = tmp_path / "MEMORY.md"
     memory.write_text("- Trinkt Kaffee schwarz (said)\n", encoding="utf-8")
-    _talk(tmp_path, "Ich mag keinen Koriander.")
+    await _talk(tmp_path, "Ich mag keinen Koriander.")
     responses = [
         _memory("add", "MEMORY.md", content="Mag keinen Koriander (said)"),
         call("final_answer", changes=[]),
     ]
     consolidator = _EditsMemoryOnce(responses, memory)
 
-    _dream(consolidator, tmp_path)
+    await _dream(consolidator, tmp_path)
 
     assert memory.read_text(encoding="utf-8") == (
         "- Trinkt Tee (said)\n- Mag keinen Koriander (said)\n"
@@ -132,7 +131,7 @@ def _memory(action: str, file: str, **arguments: str):
     return call("memory", action=action, file=file, **arguments)
 
 
-def _talk(directory: Path, *prompts: str) -> None:
+async def _talk(directory: Path, *prompts: str) -> None:
     replies = [reply("Okay.") for _ in prompts]
     model = ScriptedModel(replies)
     thread_store = ThreadStore(directory / "threads.sqlite3")
@@ -143,17 +142,14 @@ def _talk(directory: Path, *prompts: str) -> None:
         thread_store=thread_store,
         thread_settings=ALWAYS_CONTINUE,
     )
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
 
-def _dream(model: ScriptedModel, directory: Path):
-    async def dream():
-        async with ThreadStore(directory / "threads.sqlite3") as thread_store:
-            memory_notes = MemoryNotes(directory)
-            dreamer = Dreamer(thread_store, model, memory_notes, directory)
-            return await dreamer.dream(_BEFORE_ANY_MESSAGE, _AFTER_ANY_MESSAGE)
-
-    return asyncio.run(dream())
+async def _dream(model: ScriptedModel, directory: Path):
+    async with ThreadStore(directory / "threads.sqlite3") as thread_store:
+        memory_notes = MemoryNotes(directory)
+        dreamer = Dreamer(thread_store, model, memory_notes, directory)
+        return await dreamer.dream(_BEFORE_ANY_MESSAGE, _AFTER_ANY_MESSAGE)
 
 
 def _user_messages(request: ModelRequest) -> list[str]:

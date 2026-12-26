@@ -1,6 +1,6 @@
 import asyncio
-from collections.abc import AsyncGenerator
-from contextlib import aclosing, asynccontextmanager
+from collections.abc import AsyncGenerator, Generator
+from contextlib import AsyncExitStack, aclosing, asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -89,51 +89,48 @@ def test_invalid_room_wiring_fails_on_load(tmp_path, before, after, problem):
         load_settings(path)
 
 
-def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
-    async def scenario():
-        async with _voice_home(house) as home:
-            home.activations.activate(ListenActivation(microphone="kitchen_mic"))
-            home.activations.activate(ListenActivation(microphone="local"))
-            await settle()
-            (request,) = home.backend.start_requests
-            assert request.room_id == "kitchen"
-            (turn,) = home.backend.started_turns
-            home.local_input.emit(CHUNK)
-            await settle()
-            assert home.backend.inputs == []
-            home.kitchen_input.emit(CHUNK)
-            await settle()
-            assert home.backend.inputs == [(turn, 0)]
-            home.backend.emit(TranscriptCompleted(turn))
-            await settle()
-            home.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
-            home.backend.emit_audio(BackendAudioEnd(turn))
-            await settle()
-            assert home.kitchen.chunks == [CHUNK]
-            assert home.office.chunks == []
-            home.backend.emit(TurnCompleted(turn))
-            await settle()
-            unavailable = asyncio.get_running_loop().create_future()
-            missing = PromptActivation("Private reminder", "removed-room", unavailable)
-            home.activations.activate(missing)
-            assert await unavailable is False
-            assert home.backend.assistant_prompts == []
-            delivery = asyncio.get_running_loop().create_future()
-            announcement = PromptActivation("Dinner is ready", "hall", delivery)
-            home.activations.activate(announcement)
-            await settle()
-            announced = home.backend.started_turns[-1]
-            home.backend.emit_audio(BackendAudioFrame(announced, CHUNK))
-            home.backend.emit_audio(BackendAudioEnd(announced))
-            assert await delivery
-            assert home.office.chunks == [CHUNK]
-            home.backend.emit(TurnCompleted(announced))
-            await settle()
-            home.activations.activate(ListenActivation(microphone="kitchen_mic"))
-            await settle()
-            assert home.outputs.selected.name == "kitchen"
-
-    asyncio.run(scenario())
+async def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
+    async with _voice_home(house) as home:
+        home.activations.activate(ListenActivation(microphone="kitchen_mic"))
+        home.activations.activate(ListenActivation(microphone="local"))
+        await settle()
+        (request,) = home.backend.start_requests
+        assert request.room_id == "kitchen"
+        (turn,) = home.backend.started_turns
+        home.local_input.emit(CHUNK)
+        await settle()
+        assert home.backend.inputs == []
+        home.kitchen_input.emit(CHUNK)
+        await settle()
+        assert home.backend.inputs == [(turn, 0)]
+        home.backend.emit(TranscriptCompleted(turn))
+        await settle()
+        home.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+        home.backend.emit_audio(BackendAudioEnd(turn))
+        await settle()
+        assert home.kitchen.chunks == [CHUNK]
+        assert home.office.chunks == []
+        home.backend.emit(TurnCompleted(turn))
+        await settle()
+        unavailable = asyncio.get_running_loop().create_future()
+        missing = PromptActivation("Private reminder", "removed-room", unavailable)
+        home.activations.activate(missing)
+        assert await unavailable is False
+        assert home.backend.assistant_prompts == []
+        delivery = asyncio.get_running_loop().create_future()
+        announcement = PromptActivation("Dinner is ready", "hall", delivery)
+        home.activations.activate(announcement)
+        await settle()
+        announced = home.backend.started_turns[-1]
+        home.backend.emit_audio(BackendAudioFrame(announced, CHUNK))
+        home.backend.emit_audio(BackendAudioEnd(announced))
+        assert await delivery
+        assert home.office.chunks == [CHUNK]
+        home.backend.emit(TurnCompleted(announced))
+        await settle()
+        home.activations.activate(ListenActivation(microphone="kitchen_mic"))
+        await settle()
+        assert home.outputs.selected.name == "kitchen"
 
 
 _SENSOR_HOUSE = """
@@ -151,134 +148,123 @@ rooms:
 """
 
 
-def test_a_reply_follows_its_listener_into_the_next_room(tmp_path):
+async def test_a_reply_follows_its_listener_into_the_next_room(tmp_path):
     path = tmp_path / "cara.yml"
     path.write_text(_SENSOR_HOUSE, encoding="utf-8")
     settings = load_settings(path)
     desk, hall_pir, counter = room_sensors(settings.rooms)
 
-    async def scenario():
-        whereabouts = Whereabouts()
-        tracker = PresenceTracker(Situation(), whereabouts)
-        async with _voice_home(settings) as home:
-            whereabouts.subscribe(home.runtime.follow)
-            tracker.sensor_changed(desk, active=True)
-            home.activations.activate(ListenActivation(microphone="local"))
-            await settle()
-            (turn,) = home.backend.started_turns
-            home.backend.emit(TranscriptCompleted(turn))
-            asked_in_office = VoiceOrigin("office")
-            tracker.heard(asked_in_office)
-            home.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
-            await settle()
-            assert home.office.chunks == [CHUNK]
+    whereabouts = Whereabouts()
+    tracker = PresenceTracker(Situation(), whereabouts)
+    async with _voice_home(settings) as home:
+        whereabouts.subscribe(home.runtime.follow)
+        tracker.sensor_changed(desk, active=True)
+        home.activations.activate(ListenActivation(microphone="local"))
+        await settle()
+        (turn,) = home.backend.started_turns
+        home.backend.emit(TranscriptCompleted(turn))
+        asked_in_office = VoiceOrigin("office")
+        tracker.heard(asked_in_office)
+        home.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+        await settle()
+        assert home.office.chunks == [CHUNK]
 
-            tracker.sensor_changed(desk, active=False)
-            tracker.sensor_changed(hall_pir, active=True)
-            await settle()
-            assert (home.office.stop_calls, home.kitchen.chunks) == (0, [])
-            tracker.sensor_changed(counter, active=True)
-            await settle()
-            assert home.office.stop_calls == 1
-            assert home.kitchen.chunks == [CHUNK]
-            home.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
-            home.backend.emit_audio(BackendAudioEnd(turn))
-            await settle()
-            assert (home.office.chunks, home.kitchen.chunks) == (
-                [CHUNK],
-                [CHUNK, CHUNK],
-            )
-
-            home.backend.emit(TurnCompleted(turn))
-            await settle()
-            follow_up = TurnRef(UUID(int=1))
-            home.backend.emit(TurnStarted(follow_up))
-            await settle()
-            home.local_input.emit(CHUNK)
-            await settle()
-            assert home.backend.inputs == []
-            home.kitchen_input.emit(CHUNK)
-            await settle()
-            assert home.backend.inputs == [(follow_up, 0)]
-
-    asyncio.run(scenario())
-
-
-def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house):
-    async def run():
-        path = tmp_path / "automations.sqlite3"
-        store = AutomationStore(path)
-        scheduler = Scheduler(store)
-        speakers = [RecordingAudioOutput(option.name) for option in house.audio.outputs]
-        outputs = SwitchableOutput(speakers, "local")
-        routing = RoomRouting(
-            house.rooms, default_output="local", select_output=outputs.select
+        tracker.sensor_changed(desk, active=False)
+        tracker.sensor_changed(hall_pir, active=True)
+        await settle()
+        assert (home.office.stop_calls, home.kitchen.chunks) == (0, [])
+        tracker.sensor_changed(counter, active=True)
+        await settle()
+        assert home.office.stop_calls == 1
+        assert home.kitchen.chunks == [CHUNK]
+        home.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+        home.backend.emit_audio(BackendAudioEnd(turn))
+        await settle()
+        assert (home.office.chunks, home.kitchen.chunks) == (
+            [CHUNK],
+            [CHUNK, CHUNK],
         )
-        tools = AutomationTools(routing)
-        scheduler_service = Service(Scheduler, scheduler)
-        tasks_service = Service(BackgroundTasks, scheduler.background_tasks)
-        origin = VoiceOrigin("kitchen")
-        token = VOICE_ORIGIN.set(origin)
-        try:
-            async with (
-                scheduler,
-                mount_plugin(
-                    tools, services=[scheduler_service, tasks_service]
-                ) as plugin,
-            ):
-                await plugin.remind("Check oven", in_minutes=5)
-                await plugin.remind("Get keys", in_minutes=6, room_id="hall")
-        finally:
-            VOICE_ORIGIN.reset(token)
-        async with AutomationStore(path) as reopened:
-            reminders = await reopened.automations(include_finished=False)
-        assert [(a.instruction, a.room_id) for a in reminders] == [
-            ("Check oven", "kitchen"),
-            ("Get keys", "hall"),
-        ]
 
-    asyncio.run(run())
+        home.backend.emit(TurnCompleted(turn))
+        await settle()
+        follow_up = TurnRef(UUID(int=1))
+        home.backend.emit(TurnStarted(follow_up))
+        await settle()
+        home.local_input.emit(CHUNK)
+        await settle()
+        assert home.backend.inputs == []
+        home.kitchen_input.emit(CHUNK)
+        await settle()
+        assert home.backend.inputs == [(follow_up, 0)]
 
 
-def test_room_change_continues_a_recognized_speaker_and_separates_unknown_voices(
+async def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house):
+    path = tmp_path / "automations.sqlite3"
+    store = AutomationStore(path)
+    scheduler = Scheduler(store)
+    speakers = [RecordingAudioOutput(option.name) for option in house.audio.outputs]
+    outputs = SwitchableOutput(speakers, "local")
+    routing = RoomRouting(
+        house.rooms, default_output="local", select_output=outputs.select
+    )
+    tools = AutomationTools(routing)
+    scheduler_service = Service(Scheduler, scheduler)
+    tasks_service = Service(BackgroundTasks, scheduler.background_tasks)
+    with _spoken_from(VoiceOrigin("kitchen")):
+        async with (
+            scheduler,
+            mount_plugin(tools, services=[scheduler_service, tasks_service]) as plugin,
+        ):
+            await plugin.remind("Check oven", in_minutes=5)
+            await plugin.remind("Get keys", in_minutes=6, room_id="hall")
+    async with AutomationStore(path) as reopened:
+        reminders = await reopened.automations(include_finished=False)
+    assert [(a.instruction, a.room_id) for a in reminders] == [
+        ("Check oven", "kitchen"),
+        ("Get keys", "hall"),
+    ]
+
+
+async def test_room_change_continues_a_recognized_speaker_and_separates_unknown_voices(
     tmp_path,
 ):
-    async def run():
-        model = ScriptedModel([reply("OK") for _ in range(5)])
-        agent = Agent(model=model)
-        store = ThreadStore(tmp_path / "threads.sqlite3")
-        turns = [
-            (VoiceOrigin("office", "Anna"), "Plan my trip"),
-            (VoiceOrigin("kitchen"), "Boil the kettle"),
-            (VoiceOrigin("office"), "Turn the lights on"),
-            (VoiceOrigin("kitchen", "Anna"), "Continue my trip"),
-            (VoiceOrigin("kitchen"), "Is it ready?"),
-        ]
-        async with store:
-            live_thread = LiveThread(agent, store)
-            try:
-                for origin, prompt in turns:
-                    token = VOICE_ORIGIN.set(origin)
-                    try:
-                        answer = await live_thread.start(prompt)
-                        async with aclosing(answer) as stream:
-                            async for _ in stream:
-                                pass
-                    finally:
-                        VOICE_ORIGIN.reset(token)
-            finally:
-                await live_thread.close()
-        messages = [
-            [message.text for message in request.messages] for request in model.requests
-        ]
-        assert "Source room of this interaction: kitchen" in messages[3]
-        assert "Plan my trip" in messages[3]
-        assert "Boil the kettle" not in messages[3]
-        assert "Boil the kettle" in messages[4]
-        assert "Turn the lights on" not in messages[4]
-        assert "Plan my trip" not in messages[4]
+    model = ScriptedModel([reply("OK") for _ in range(5)])
+    agent = Agent(model=model)
+    store = ThreadStore(tmp_path / "threads.sqlite3")
+    turns = [
+        (VoiceOrigin("office", "Anna"), "Plan my trip"),
+        (VoiceOrigin("kitchen"), "Boil the kettle"),
+        (VoiceOrigin("office"), "Turn the lights on"),
+        (VoiceOrigin("kitchen", "Anna"), "Continue my trip"),
+        (VoiceOrigin("kitchen"), "Is it ready?"),
+    ]
+    async with store, AsyncExitStack() as resources:
+        live_thread = LiveThread(agent, store)
+        resources.push_async_callback(live_thread.close)
+        for origin, prompt in turns:
+            with _spoken_from(origin):
+                answer = await live_thread.start(prompt)
+                async with aclosing(answer) as stream:
+                    async for _ in stream:
+                        pass
+    messages = [
+        [message.text for message in request.messages] for request in model.requests
+    ]
+    assert "Source room of this interaction: kitchen" in messages[3]
+    assert "Plan my trip" in messages[3]
+    assert "Boil the kettle" not in messages[3]
+    assert "Boil the kettle" in messages[4]
+    assert "Turn the lights on" not in messages[4]
+    assert "Plan my trip" not in messages[4]
 
-    asyncio.run(run())
+
+@contextmanager
+def _spoken_from(origin: VoiceOrigin) -> Generator[None]:
+    token = VOICE_ORIGIN.set(origin)
+    try:
+        yield
+    finally:
+        VOICE_ORIGIN.reset(token)
 
 
 @dataclass(frozen=True, slots=True)

@@ -31,7 +31,7 @@ class Research(Plugin):
         return "Die Quellen stimmen überein."
 
 
-def test_a_quiet_turn_is_nudged_once_until_the_user_hears_progress(tmp_path):
+async def test_a_quiet_turn_is_nudged_once_until_the_user_hears_progress(tmp_path):
     progress = ModelResponse(
         AssistantMessage(
             "Ich vergleiche gerade die Quellen.",
@@ -44,7 +44,7 @@ def test_a_quiet_turn_is_nudged_once_until_the_user_hears_progress(tmp_path):
         [call(Research.read_sources), progress, reply("Alle Quellen sagen dasselbe.")]
     )
 
-    _run(model, tmp_path, "Recherchier das bitte gründlich.")
+    await _run(model, tmp_path, "Recherchier das bitte gründlich.")
 
     opening, after_slow_tool, after_progress = model.requests
     assert not _nudges(opening)
@@ -52,7 +52,7 @@ def test_a_quiet_turn_is_nudged_once_until_the_user_hears_progress(tmp_path):
     assert not _nudges(after_progress)
 
 
-def _run(model: ScriptedModel, directory: Path, prompt: str) -> None:
+async def _run(model: ScriptedModel, directory: Path, prompt: str) -> None:
     thread_store = ThreadStore(directory / "threads.sqlite3")
     progress_updates = ProgressUpdates(silence=timedelta(seconds=0.2))
     research = Research()
@@ -63,7 +63,7 @@ def _run(model: ScriptedModel, directory: Path, prompt: str) -> None:
         host_plugins=[scripted_prompts],
         thread_store=thread_store,
     )
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
 
 def _nudges(request: ModelRequest) -> list[UserMessage]:

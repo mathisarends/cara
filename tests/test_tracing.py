@@ -26,10 +26,10 @@ def tracing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tracing:
     return Tracing(settings, tmp_path)
 
 
-def test_turn_log_keeps_the_full_context_of_every_model_call(tracing, tmp_path):
+async def test_turn_log_keeps_the_full_context_of_every_model_call(tracing, tmp_path):
     model = ScriptedModel([call(Calculator.add, left=2, right=3), reply("Five.")])
 
-    _run_agent_turn(model, tracing, "What is two plus three?")
+    await _run_agent_turn(model, tracing, "What is two plus three?")
 
     (line,) = _logged_lines(tracing, tmp_path)
     assert line["voice"] is None
@@ -52,10 +52,10 @@ def test_turn_log_keeps_the_full_context_of_every_model_call(tracing, tmp_path):
     assert tool_call["result"] == "5"
 
 
-def test_turn_log_redacts_secrets_from_the_environment(tracing, tmp_path):
+async def test_turn_log_redacts_secrets_from_the_environment(tracing, tmp_path):
     model = ScriptedModel([reply("Your key is sk-weather-1234.")])
 
-    _run_agent_turn(model, tracing, "Which key is sk-weather-1234?")
+    await _run_agent_turn(model, tracing, "Which key is sk-weather-1234?")
 
     (line,) = _logged_lines(tracing, tmp_path)
     assert "sk-weather-1234" not in json.dumps(line)
@@ -63,7 +63,7 @@ def test_turn_log_redacts_secrets_from_the_environment(tracing, tmp_path):
     assert turn["output"]["content"] == "Your key is [redacted]."
 
 
-def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
+async def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
     recorder = MemoryRecorder()
 
     async def converse() -> backend.TurnRef:
@@ -92,13 +92,10 @@ def test_a_voice_turn_links_its_audio_to_what_the_model_saw(tracing, tmp_path):
 
     turns: list[backend.TurnRef] = []
 
-    async def run() -> None:
-        conversation = _Conversation(converse, turns)
-        async with asyncio.timeout(_TIMEOUT_SECONDS), Scope() as scope:
-            await scope.install([tracing.runtime_tracer(), conversation], strict=True)
-            await scope.dispatch(_Converse())
-
-    asyncio.run(run())
+    conversation = _Conversation(converse, turns)
+    async with asyncio.timeout(_TIMEOUT_SECONDS), Scope() as scope:
+        await scope.install([tracing.runtime_tracer(), conversation], strict=True)
+        await scope.dispatch(_Converse())
     (turn,) = turns
 
     (line,) = _logged_lines(tracing, tmp_path)
@@ -140,15 +137,12 @@ class _Conversation(Plugin):
         self._turns.append(turn)
 
 
-def _run_agent_turn(model: ScriptedModel, tracing: Tracing, prompt: str) -> None:
+async def _run_agent_turn(model: ScriptedModel, tracing: Tracing, prompt: str) -> None:
     plugins = (Calculator(), tracing.agent_tracer())
     agent = Agent(model=model, plugins=plugins, instructions="You are Cara.")
 
-    async def scenario() -> None:
-        async with agent.session() as session:
-            await session.run(prompt)
-
-    asyncio.run(asyncio.wait_for(scenario(), _TIMEOUT_SECONDS))
+    async with asyncio.timeout(_TIMEOUT_SECONDS), agent.session() as session:
+        await session.run(prompt)
 
 
 def _logged_lines(tracing: Tracing, directory: Path) -> list[dict[str, Any]]:

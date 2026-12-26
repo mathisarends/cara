@@ -18,7 +18,7 @@ def _tools():
     return BeatSyncTools(beat_sync)
 
 
-def test_agent_sends_only_requested_overrides_and_never_replaces_a_busy_stream(
+async def test_agent_sends_only_requested_overrides_and_never_replaces_a_busy_stream(
     monkeypatch,
 ):
     requests = []
@@ -46,7 +46,7 @@ def test_agent_sends_only_requested_overrides_and_never_replaces_a_busy_stream(
     prompts = ScriptedPrompts("Start the lights.")
     beat_sync = _tools()
     host = cara_host(model, plugins=[beat_sync], host_plugins=[prompts])
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
     assert requests == [
         ("POST", "/start", {}),
@@ -67,7 +67,7 @@ def test_agent_sends_only_requested_overrides_and_never_replaces_a_busy_stream(
     assert "already streaming to 'Studio'" in busy.text
 
 
-def test_stop_checks_the_current_area_across_sessions(monkeypatch):
+async def test_stop_checks_the_current_area_across_sessions(monkeypatch):
     requests = []
 
     async def respond(transport, request):
@@ -78,17 +78,14 @@ def test_stop_checks_the_current_area_across_sessions(monkeypatch):
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
 
-    async def exercise():
-        beat_sync = _tools()
-        async with mount_plugin(beat_sync) as first:
-            await first.start_hue_music_sync()
-        async with mount_plugin(beat_sync) as second:
-            with pytest.raises(ToolError, match="Studio"):
-                await second.stop_hue_music_sync(area="Den")
-            stopped = await second.stop_hue_music_sync(area="studio")
-            assert not stopped.running
-
-    asyncio.run(exercise())
+    beat_sync = _tools()
+    async with mount_plugin(beat_sync) as first:
+        await first.start_hue_music_sync()
+    async with mount_plugin(beat_sync) as second:
+        with pytest.raises(ToolError, match="Studio"):
+            await second.stop_hue_music_sync(area="Den")
+        stopped = await second.stop_hue_music_sync(area="studio")
+        assert not stopped.running
     assert requests == [
         ("POST", "/start"),
         ("GET", "/status"),
@@ -97,7 +94,7 @@ def test_stop_checks_the_current_area_across_sessions(monkeypatch):
     ]
 
 
-def test_unavailable_server_does_not_block_the_next_request(monkeypatch):
+async def test_unavailable_server_does_not_block_the_next_request(monkeypatch):
     async def respond(transport, request):
         if request.url.path == "/start":
             raise httpx2.ReadTimeout("timed out")
@@ -105,12 +102,9 @@ def test_unavailable_server_does_not_block_the_next_request(monkeypatch):
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
 
-    async def exercise():
-        beat_sync = _tools()
-        async with asyncio.timeout(3), mount_plugin(beat_sync) as plugin:
-            with pytest.raises(ToolError, match="hue_music_sync_status"):
-                await plugin.start_hue_music_sync()
-            status = await plugin.stop_hue_music_sync(area="Studio")
-            assert not status.running
-
-    asyncio.run(exercise())
+    beat_sync = _tools()
+    async with asyncio.timeout(3), mount_plugin(beat_sync) as plugin:
+        with pytest.raises(ToolError, match="hue_music_sync_status"):
+            await plugin.start_hue_music_sync()
+        status = await plugin.stop_hue_music_sync(area="Studio")
+        assert not status.running

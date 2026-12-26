@@ -31,7 +31,9 @@ class _Reader:
         self.closed = True
 
 
-def _upload(reader: _Reader, *, end_after: float | None = None) -> FakeVoiceBackend:
+async def _upload(
+    reader: _Reader, *, end_after: float | None = None
+) -> FakeVoiceBackend:
     backend = FakeVoiceBackend()
     uploader = TurnInputUploader(
         backend,
@@ -40,21 +42,21 @@ def _upload(reader: _Reader, *, end_after: float | None = None) -> FakeVoiceBack
         max_echo_confidence=0.5,
         end_after=end_after,
     )
-    asyncio.run(uploader.run())
+    await uploader.run()
     return backend
 
 
-def test_uploads_frames_and_ends_input_after_the_last_one() -> None:
+async def test_uploads_frames_and_ends_input_after_the_last_one() -> None:
     reader = _Reader([AudioFrame(4, CHUNK), AudioFrame(5, CHUNK)])
 
-    backend = _upload(reader)
+    backend = await _upload(reader)
 
     assert backend.inputs == [(_TURN, 4), (_TURN, 5)]
     assert backend.commands == [EndInput(_TURN, 6)]
     assert reader.closed
 
 
-def test_suppresses_frames_classified_as_playback_echo() -> None:
+async def test_suppresses_frames_classified_as_playback_echo() -> None:
     reader = _Reader(
         [
             AudioFrame(1, CHUNK, echo_confidence=0.9),
@@ -62,16 +64,16 @@ def test_suppresses_frames_classified_as_playback_echo() -> None:
         ]
     )
 
-    backend = _upload(reader)
+    backend = await _upload(reader)
 
     assert backend.inputs == [(_TURN, 2)]
     assert backend.commands == [EndInput(_TURN, 3)]
 
 
-def test_ends_input_when_the_speech_start_timeout_expires() -> None:
+async def test_ends_input_when_the_speech_start_timeout_expires() -> None:
     reader = _Reader([AudioFrame(0, CHUNK)], then_wait=True)
 
-    backend = _upload(reader, end_after=0.01)
+    backend = await _upload(reader, end_after=0.01)
 
     assert backend.inputs == [(_TURN, 0)]
     assert backend.commands == [EndInput(_TURN, 1)]

@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime, timedelta
 
 from cara.extensions.listening_history import ListeningStore
@@ -9,15 +8,11 @@ MONDAY_EVENING = datetime.fromisoformat("2026-11-30T19:00:00+01:00")
 SATURDAY_MORNING = datetime.fromisoformat("2026-12-05T08:00:00+01:00")
 
 
-def test_polling_the_same_plays_again_archives_each_play_once(tmp_path):
-    async def exercise():
-        async with ListeningStore(tmp_path / "listening.sqlite3") as listening_store:
-            first = await listening_store.add_plays([_play(0), _play(4)])
-            overlapping = await listening_store.add_plays([_play(4), _play(8)])
-            plays = await listening_store.plays()
-        return first, overlapping, plays
-
-    first, overlapping, plays = asyncio.run(exercise())
+async def test_polling_the_same_plays_again_archives_each_play_once(tmp_path):
+    async with ListeningStore(tmp_path / "listening.sqlite3") as listening_store:
+        first = await listening_store.add_plays([_play(0), _play(4)])
+        overlapping = await listening_store.add_plays([_play(4), _play(8)])
+        plays = await listening_store.plays()
 
     assert (first, overlapping) == (2, 1)
     assert [play.played_at for play in plays] == [

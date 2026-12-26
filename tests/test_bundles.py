@@ -1,4 +1,3 @@
-import asyncio
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host
@@ -38,7 +37,7 @@ def _write_echo_bundle(cara_directory: Path) -> None:
     (bundle / "plugin.py").write_text(_ECHO_PLUGIN, encoding="utf-8")
 
 
-def _run(cara_directory: Path, model: ScriptedModel) -> None:
+async def _run(cara_directory: Path, model: ScriptedModel) -> None:
     skills = cara_directory / "skills"
     skills.mkdir(exist_ok=True)
     library = BundleLibrary(cara_directory / "bundles", cara_directory / "bundles.yaml")
@@ -49,7 +48,7 @@ def _run(cara_directory: Path, model: ScriptedModel) -> None:
     ]
     prompts = ScriptedPrompts("Los.")
     host = cara_host(model, plugins=plugins, host_plugins=[prompts])
-    asyncio.run(run_channels(host))
+    await run_channels(host)
 
 
 def _tool_names(request: ModelRequest) -> set[str]:
@@ -72,7 +71,7 @@ def _tool_results(model: ScriptedModel) -> list[ToolMessage]:
     ]
 
 
-def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
+async def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
     _write_echo_bundle(tmp_path)
     model = ScriptedModel(
         [
@@ -82,7 +81,7 @@ def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
         ]
     )
 
-    _run(tmp_path, model)
+    await _run(tmp_path, model)
 
     enabled, echoed = _tool_results(model)
     assert not enabled.is_error
@@ -97,13 +96,13 @@ def test_an_enabled_bundle_contributes_everything_now_and_later(tmp_path):
     assert "Repeat what the user says." in _system_text(request)
 
     later = ScriptedModel([reply("Bereit.")])
-    _run(tmp_path, later)
+    await _run(tmp_path, later)
 
     assert "echo" in _tool_names(later.requests[0])
     assert "Echo politely." in _system_text(later.requests[0])
 
 
-def test_a_disabled_bundle_is_gone_now_and_later(tmp_path):
+async def test_a_disabled_bundle_is_gone_now_and_later(tmp_path):
     _write_echo_bundle(tmp_path)
     model = ScriptedModel(
         [
@@ -113,25 +112,25 @@ def test_a_disabled_bundle_is_gone_now_and_later(tmp_path):
         ]
     )
 
-    _run(tmp_path, model)
+    await _run(tmp_path, model)
 
     *_, disabled = _tool_results(model)
     assert not disabled.is_error
     assert "echo" not in _tool_names(model.requests[-1])
 
     later = ScriptedModel([reply("Bereit.")])
-    _run(tmp_path, later)
+    await _run(tmp_path, later)
 
     assert "echo" not in _tool_names(later.requests[0])
 
 
-def test_a_broken_plugin_is_reported_and_not_enabled(tmp_path):
+async def test_a_broken_plugin_is_reported_and_not_enabled(tmp_path):
     _write_echo_bundle(tmp_path)
     plugin = tmp_path / "bundles" / "echo" / "plugin.py"
     plugin.write_text("raise RuntimeError('kaputt')\n", encoding="utf-8")
     model = ScriptedModel([call(Bundles.enable_bundle, name="echo"), reply("Mist.")])
 
-    _run(tmp_path, model)
+    await _run(tmp_path, model)
 
     (failed,) = _tool_results(model)
     assert failed.is_error

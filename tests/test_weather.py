@@ -1,5 +1,3 @@
-import asyncio
-
 import httpx2
 from harnessed.testing import mount_plugin
 
@@ -8,7 +6,9 @@ from cara.extensions.weather.plugin import WeatherProvider
 from cara.providers import ring as provider_ring
 
 
-def test_weather_falls_back_on_incomplete_days_and_probes_open_meteo_again(monkeypatch):
+async def test_weather_falls_back_on_incomplete_days_and_probes_open_meteo_again(
+    monkeypatch,
+):
     now = 100
     monkeypatch.setattr(provider_ring, "monotonic", lambda: now)
     attempts = []
@@ -44,22 +44,18 @@ def test_weather_falls_back_on_incomplete_days_and_probes_open_meteo_again(monke
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
 
-    async def exercise():
-        nonlocal now
-        weather = Weather()
-        async with mount_plugin(weather) as plugin:
-            for _ in range(2):
-                report = await plugin.weather_forecast(latitude=52.52, longitude=13.41)
-                assert report.provider is WeatherProvider.WTTR
-                assert report.forecast.daily[1].date.isoformat() == dates[1]
-                assert report.forecast.conditions == "Light rain"
-            now += 60
+    weather = Weather()
+    async with mount_plugin(weather) as plugin:
+        for _ in range(2):
             report = await plugin.weather_forecast(latitude=52.52, longitude=13.41)
-            assert report.provider is WeatherProvider.OPEN_METEO
-            assert report.forecast.daily[1].conditions == ["partly cloudy"]
-            assert report.forecast.daily[1].high_c == 8
-
-    asyncio.run(exercise())
+            assert report.provider is WeatherProvider.WTTR
+            assert report.forecast.daily[1].date.isoformat() == dates[1]
+            assert report.forecast.conditions == "Light rain"
+        now += 60
+        report = await plugin.weather_forecast(latitude=52.52, longitude=13.41)
+        assert report.provider is WeatherProvider.OPEN_METEO
+        assert report.forecast.daily[1].conditions == ["partly cloudy"]
+        assert report.forecast.daily[1].high_c == 8
     assert attempts == [
         "api.open-meteo.com",
         "wttr.in",
@@ -68,7 +64,7 @@ def test_weather_falls_back_on_incomplete_days_and_probes_open_meteo_again(monke
     ]
 
 
-def test_find_place_narrows_a_town_by_the_country_after_the_comma(monkeypatch):
+async def test_find_place_narrows_a_town_by_the_country_after_the_comma(monkeypatch):
     searched = []
 
     def found(name, country, country_code, latitude):
@@ -91,13 +87,9 @@ def test_find_place_narrows_a_town_by_the_country_after_the_comma(monkeypatch):
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
 
-    async def exercise():
-        async with mount_plugin(Weather("de")) as plugin:
-            narrowed = await plugin.find_place("Freiburg, Deutschland")
-            unknown = await plugin.find_place("Freiburg, Westfalen")
-        return narrowed, unknown
-
-    narrowed, unknown = asyncio.run(exercise())
+    async with mount_plugin(Weather("de")) as plugin:
+        narrowed = await plugin.find_place("Freiburg, Deutschland")
+        unknown = await plugin.find_place("Freiburg, Westfalen")
 
     assert [place.country_code for place in narrowed] == ["DE"]
     assert len(unknown) == 2

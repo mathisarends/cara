@@ -1,4 +1,3 @@
-import asyncio
 import json
 
 from harnessed import Agent
@@ -13,7 +12,7 @@ _RADIO = "---\nname: radio\ndescription: Play radio.\n---\nTune in.\n"
 _TIMER = "---\nname: timer\ndescription: Set timers.\n---\nAsk for the length.\n"
 
 
-def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
+async def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     skills = tmp_path / "skills"
     (skills / "music").mkdir(parents=True)
     (skills / "music" / "SKILL.md").write_text(_MUSIC, encoding="utf-8")
@@ -53,11 +52,8 @@ def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     ]
     agent = Agent(model=model, plugins=plugins)
 
-    async def scenario():
-        async with agent.session() as session:
-            await session.run("Tidy up the skills.")
-
-    asyncio.run(scenario())
+    async with agent.session() as session:
+        await session.run("Tidy up the skills.")
 
     results = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
     errors = [result.is_error for result in results]
@@ -78,7 +74,7 @@ def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     assert kept_timer.read_text(encoding="utf-8") == _TIMER
 
 
-def test_an_edited_skill_reaches_the_conversation_without_changing_the_cached_prompt(
+async def test_an_edited_skill_reaches_the_conversation_without_changing_the_cached_prompt(
     tmp_path,
 ):
     skills = tmp_path / "skills"
@@ -101,12 +97,9 @@ def test_an_edited_skill_reaches_the_conversation_without_changing_the_cached_pr
     ]
     agent = Agent(model=model, plugins=plugins)
 
-    async def scenario():
-        async with agent.session() as session:
-            await session.run("Spiel Musik.")
-            await session.run("Danke.")
-
-    asyncio.run(scenario())
+    async with agent.session() as session:
+        await session.run("Spiel Musik.")
+        await session.run("Danke.")
 
     before_edit, after_edit, follow_up = model.requests[-3:]
     assert after_edit.messages[: len(before_edit.messages)] == before_edit.messages

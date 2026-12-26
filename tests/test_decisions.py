@@ -22,7 +22,7 @@ class _DepartmentDecision(BaseModel):
     department: ChoiceAnswer
 
 
-def test_jev_returns_the_typed_output_from_one_request() -> None:
+async def test_jev_returns_the_typed_output_from_one_request() -> None:
     state: dict[str, JsonValue] = {"message": "I was charged twice and need a refund."}
     department = Choice(
         "Which team handles the request?",
@@ -58,26 +58,24 @@ def test_jev_returns_the_typed_output_from_one_request() -> None:
             },
         )
 
-    async def run() -> _TicketDecision:
-        transport = httpx2.MockTransport(respond)
-        async with (
-            asyncio.timeout(5),
-            httpx2.AsyncClient(transport=transport) as http_client,
-        ):
-            provider = TypeSafeProvider(
-                api_key="test-key",
-                base_url="https://decisions.example",
-                http_client=http_client,
-            )
-            decision_model = TypeSafeModel("jev-test", provider=provider)
-            decision_client = DecisionClient(decision_model)
-            return await decision_client.decide(
-                state=state,
-                output_type=_TicketDecision,
-                questions={"department": department, "urgency": urgency},
-            )
+    transport = httpx2.MockTransport(respond)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=transport) as http_client,
+    ):
+        provider = TypeSafeProvider(
+            api_key="test-key",
+            base_url="https://decisions.example",
+            http_client=http_client,
+        )
+        decision_model = TypeSafeModel("jev-test", provider=provider)
+        decision_client = DecisionClient(decision_model)
+        result = await decision_client.decide(
+            state=state,
+            output_type=_TicketDecision,
+            questions={"department": department, "urgency": urgency},
+        )
 
-    result = asyncio.run(run())
     assert result.department.choice == "billing"
     assert result.department.probabilities == {"billing": 0.9, "technical": 0.1}
     assert result.urgency.choice == "routine"
@@ -104,14 +102,14 @@ def test_jev_returns_the_typed_output_from_one_request() -> None:
     }
 
 
-def test_wrong_question_name_fails_before_requesting_a_decision() -> None:
+async def test_wrong_question_name_fails_before_requesting_a_decision() -> None:
     decision_model = create_autospec(DecisionModel, instance=True)
     decision_client = DecisionClient(decision_model)
     question = Choice(
         "Which team handles the request?", options={"billing": "Payments"}
     )
 
-    async def run() -> None:
+    with pytest.raises(ValueError, match="question for each output field: department"):
         async with asyncio.timeout(5):
             await decision_client.decide(
                 state="Duplicate charge",
@@ -119,13 +117,10 @@ def test_wrong_question_name_fails_before_requesting_a_decision() -> None:
                 questions={"urgency": question},
             )
 
-    with pytest.raises(ValueError, match="question for each output field: department"):
-        asyncio.run(run())
-
     decision_model.decide.assert_not_awaited()
 
 
-def test_rejects_a_model_choice_outside_the_offered_options() -> None:
+async def test_rejects_a_model_choice_outside_the_offered_options() -> None:
     decision_model = create_autospec(DecisionModel, instance=True)
     decision_model.settings = None
     answer = ChoiceAnswer(
@@ -139,13 +134,10 @@ def test_rejects_a_model_choice_outside_the_offered_options() -> None:
         "Which team handles the request?", options={"billing": "Payments"}
     )
 
-    async def run() -> None:
+    with pytest.raises(UnexpectedModelBehavior, match="Unrecognized option 'sales'"):
         async with asyncio.timeout(5):
             await decision_client.decide(
                 state="Duplicate charge",
                 output_type=_DepartmentDecision,
                 questions={"department": question},
             )
-
-    with pytest.raises(UnexpectedModelBehavior, match="Unrecognized option 'sales'"):
-        asyncio.run(run())
