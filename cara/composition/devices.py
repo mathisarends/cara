@@ -26,10 +26,13 @@ from cara.settings import (
 from cara.situation import RoomRouting
 from cara.voice import CommandRule
 
+from .video import VideoDevices, build_video
+
 
 @dataclass(frozen=True, slots=True)
 class DeviceRouting:
     node_hub: NodeHub
+    video: VideoDevices
     output: SwitchableOutput
     wake_word: SwitchableWakeWord
     settings_file: SettingsFile
@@ -39,6 +42,7 @@ class DeviceRouting:
 
 def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
     node_hub = NodeHub(settings.nodes)
+    video = build_video(settings, node_hub)
     speakers = [
         _speaker(output_settings, node_hub)
         for output_settings in settings.audio.outputs
@@ -56,6 +60,7 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
     room_routing = _room_routing(settings, switchable_output)
     return DeviceRouting(
         node_hub,
+        video,
         switchable_output,
         switchable_wake_word,
         settings_file,

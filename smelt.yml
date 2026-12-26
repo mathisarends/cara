@@ -17,6 +17,7 @@ architecture:
   shared:
     - cara.agent
     - cara.audio
+    - cara.devices
     - cara.extras
     - cara.file_changes
     - cara.llms
@@ -25,6 +26,7 @@ architecture:
     - cara.speech
     - cara.tasks
     - cara.threads
+    - cara.video
     - cara.voice
   composition_root: [cara.__main__, cara.composition]
   # Settings assemble every extension's options, and the settings file applies
@@ -97,12 +99,14 @@ architecture:
     - match:
         - cara.agent
         - cara.audio
+        - cara.devices
         - cara.llms
         - cara.providers
         - cara.situation
         - cara.speech
         - cara.tasks
         - cara.threads
+        - cara.video
         - cara.voice.*
         - cara.extensions.*
         - cara.extensions.*.*

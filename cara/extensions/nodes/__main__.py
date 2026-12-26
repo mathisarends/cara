@@ -5,18 +5,7 @@ import logging
 import os
 import sys
 
-from cara.audio import AudioDevices
-from cara.extensions.echo_cancellation import (
-    EchoCancellation,
-    EchoCancellationSettings,
-)
-from cara.extensions.local_audio import (
-    LocalMicrophone,
-    LocalOutputSettings,
-    LocalSpeaker,
-)
-
-from .client import NodeClient, NodeDevices
+from cara.composition import run_node
 
 _TOKEN_VARIABLE = "CARA_NODE_TOKEN"
 
@@ -24,7 +13,7 @@ _TOKEN_VARIABLE = "CARA_NODE_TOKEN"
 def _main() -> None:
     parser = argparse.ArgumentParser(
         prog="python -m cara.extensions.nodes",
-        description="Join this device's microphone and speaker to Cara.",
+        description="Share this node's audio and selected cameras with Cara.",
     )
     parser.add_argument("url", help="Cara's node hub, such as ws://cara:8765")
     parser.add_argument("--name", required=True, help="this node's name in cara.yml")
@@ -38,32 +27,37 @@ def _main() -> None:
         type=int,
         help="PortAudio output device index; omit for the system default",
     )
+    parser.add_argument(
+        "--camera",
+        action="append",
+        default=[],
+        metavar="NAME=INDEX[:DESCRIPTION]",
+        help="Offer one camera for live video. Repeat to expose multiple views.",
+    )
+    parser.add_argument(
+        "--no-audio", action="store_true", help="Run a camera-only node."
+    )
     arguments = parser.parse_args()
+    if arguments.no_audio and not arguments.camera:
+        parser.error("--no-audio requires at least one --camera")
     token = os.environ.get(_TOKEN_VARIABLE)
     if not token:
         sys.exit(f"Set {_TOKEN_VARIABLE} to this node's token from cara.yml.")
     logging.basicConfig(level=logging.INFO)
+    node = run_node(
+        arguments.url,
+        node_id=arguments.name,
+        token=token,
+        cameras=arguments.camera,
+        audio=not arguments.no_audio,
+        input_device=arguments.input_device,
+        output_device=arguments.output_device,
+    )
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(_run(arguments, token))
-
-
-async def _run(arguments: argparse.Namespace, token: str) -> None:
-    microphone = LocalMicrophone(arguments.input_device)
-    output_settings = LocalOutputSettings(device_index=arguments.output_device)
-    async with LocalSpeaker(output_settings) as speaker:
-        echo_cancellation = EchoCancellation(EchoCancellationSettings())
-        local_devices = AudioDevices(microphone, speaker)
-        cancelled = echo_cancellation(local_devices)
-        devices = NodeDevices(
-            microphone=cancelled.input,
-            speaker=cancelled.output,
-            echo_presence=cancelled.echo_presence,
-            volume_control=speaker,
-        )
-        node_client = NodeClient(
-            arguments.url, node_id=arguments.name, token=token, devices=devices
-        )
-        await node_client.run()
+        try:
+            asyncio.run(node)
+        except ValueError as error:
+            parser.error(str(error))
 
 
 if __name__ == "__main__":

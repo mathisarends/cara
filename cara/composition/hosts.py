@@ -86,7 +86,7 @@ def create_host() -> list[Plugin]:
         _barge_in(settings.audio.barge_in),
         *automations.host_plugins,
         Dreaming(dreamer, settings.dreaming, root / "dreaming.json"),
-        workspace.camera_recording,
+        devices.video.recording,
         VoiceTurns(
             room_routing=devices.rooms,
             whereabouts=whereabouts if settings.presence.follow else None,
@@ -131,7 +131,7 @@ def create_chat_host(options: ChatOptions) -> list[Plugin]:
         conversations,
         acknowledgements(chat_settings, workspace.model),
         *automations.host_plugins,
-        workspace.camera_recording,
+        devices.video.recording,
         ListeningHistory(workspace.listening_store, listening_settings),
         text_chat,
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,

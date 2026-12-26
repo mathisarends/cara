@@ -101,7 +101,7 @@ openai_live:
 
 Audio defaults to WebSocket. Follow-ups share the room’s thread and call until `turn_taking.speech_start_timeout_seconds` expires.
 
-For live video, install `camera` too and set `video: true` (GPT-Live 1.2, WebRTC). Leave `transport` unset or choose `webrtc`. The camera starts off. Ask Cara to start or stop sharing. Sharing ends automatically with the call. Earlier frames can remain in context.
+For GPT-Live 1.2 video, set `video: true` and use WebRTC. Install `camera` where each webcam is attached. Ask which cameras are available, share `desktop.webcam`, switch to `pi.overhead` or stop. Listing opens nothing. Sharing ends with the call. Earlier frames can remain in context.
 
 `speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). Live skips `fast_path`, speaker identification, recordings and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
 
@@ -233,9 +233,9 @@ Pass room ids to walk a fixed route, such as `office hall kitchen --pause 3`. `-
 
 ## Nodes
 
-A node is another device that lends Cara its microphone and speaker, such as a Raspberry Pi in the office or a laptop in the living room. Cara herself keeps running in one place; a node only captures and plays audio and stays connected to her.
+Nodes share audio or cameras. Cara runs on one host.
 
-1. On the Cara host, give the node a name and a token under `nodes.tokens`, list its microphone under `audio.inputs` as `<name>: node` and its speaker under `audio.outputs` as `type: node`, and assign both to a room. The commented `nodes` example in [cara.yml](../examples/cara.yml) shows all three. Create a token with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and restart Cara.
+1. Generate a token with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Add it under `nodes.tokens.<name>` in [cara.yml](../examples/cara.yml) and restart Cara. For audio, assign the node’s microphone and speaker to a room as shown there.
 2. On the node, install Cara the same way and start it with the Cara host's address:
 
    ```sh
@@ -244,7 +244,9 @@ A node is another device that lends Cara its microphone and speaker, such as a R
 
    `--input-device` and `--output-device` take PortAudio device indices when the system defaults are not the right ones.
 
-The node needs no API keys and no `cara.yml`. It cancels the echo of its own speaker before the audio leaves, and Cara listens for the wake word on what arrives. A node may connect after Cara started and reconnects after an outage. While it is away its microphone hears nothing, and speech sent to its speaker fails like any unavailable output.
+Add `--camera "overhead=0:Workbench"` for `office.overhead`. Repeat with another name and index for more views. Add `--no-audio` for cameras alone. Set `camera: null` on a remote-only host. Both ends need this version for video.
+
+Nodes cancel their own echo and reconnect automatically. Lost video stays off until requested again.
 
 The connection is not encrypted. Use it on your home network, or over a private network such as Tailscale or WireGuard when a node is elsewhere.
 

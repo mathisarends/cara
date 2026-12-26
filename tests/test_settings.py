@@ -56,6 +56,12 @@ def test_live_video_is_opt_in_and_selects_webrtc():
     assert video.openai_live.transport == "webrtc"
 
 
+def test_live_video_rejects_duplicate_local_device_indices():
+    camera = {"device": 1, "additional": {"side": {"device": 1}}}
+    with pytest.raises(ValidationError, match="Duplicate camera device"):
+        CaraSettings.model_validate({"camera": camera})
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [("transport", "websocket"), ("model", "gpt-live-1.1")],

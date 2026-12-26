@@ -63,7 +63,7 @@ class CaraSettings(BaseModel):
     codex: CodexSettings = Field(default_factory=CodexSettings)
     dreaming: DreamingSettings = Field(default_factory=DreamingSettings)
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
-    camera: CameraSettings = Field(default_factory=CameraSettings)
+    camera: CameraSettings | None = Field(default_factory=CameraSettings)
     listening_history: ListeningSettings = Field(default_factory=ListeningSettings)
     voice_recordings: VoiceRecordingSettings = Field(
         default_factory=VoiceRecordingSettings
@@ -104,6 +104,35 @@ class CaraSettings(BaseModel):
             raise ValueError(
                 f"nodes without a token in nodes.tokens: {', '.join(sorted(unlisted))}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _check_cameras(self) -> Self:
+        local = self.nodes.local_name
+        configured: set[str] = set()
+        if self.camera is not None:
+            configured.add(self.camera.name)
+            configured.update(self.camera.additional)
+            video = self.openai_live is not None and self.openai_live.video
+            if video and local in self.nodes.tokens:
+                raise ValueError(f"Local camera node {local!r} is also a remote node")
+        assigned: set[str] = set()
+        for room_id, room in self.rooms.items():
+            if (
+                room.default_camera is not None
+                and room.default_camera not in room.cameras
+            ):
+                raise ValueError(f"default_camera must be in cameras for {room_id!r}")
+            for source in room.cameras:
+                node, _, name = source.rpartition(".")
+                known = node in self.nodes.tokens or (
+                    node == local and name in configured
+                )
+                if not known or not name:
+                    raise ValueError(f"Unknown camera source {source!r}")
+                if source in assigned:
+                    raise ValueError(f"Camera {source!r} assigned more than once")
+                assigned.add(source)
         return self
 
     @model_validator(mode="after")

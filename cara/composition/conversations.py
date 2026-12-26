@@ -1,8 +1,5 @@
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from harnessed import Agent, Limits, Plugin, Service
 from harnessed.context import Compaction, Context
@@ -30,7 +27,7 @@ from cara.extensions.tracing import Tracing
 from cara.extensions.wake_word import WakeWordSwitching
 from cara.extensions.weather import Weather
 from cara.extensions.web_search import WebSearch
-from cara.extras import Extra, installed, require_extra
+from cara.extras import Extra, require_extra
 from cara.llms import ModelSwitching, SwitchableModel
 from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Situation, SituationalAwareness
@@ -39,9 +36,6 @@ from cara.voice import RoomAnnouncements, SpokenReplies
 
 from .devices import DeviceRouting
 from .plugins import present_plugins
-
-if TYPE_CHECKING:
-    from cara.extensions.camera import CameraRecording
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +47,6 @@ class ConversationWorkspace:
     skill_files: SkillFiles
     tracing: Tracing | None
     listening_store: ListeningStore
-    camera_recording: CameraRecording | None
-    camera_tools: Plugin | None
     beat_sync: HueBeatSync | None
     situation: Situation = field(default_factory=Situation)
 
@@ -80,13 +72,6 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
     beat_sync = None
     if settings.hue_beatsync is not None:
         beat_sync = HueBeatSync(settings.hue_beatsync)
-    camera_recording = None
-    camera_tools = None
-    if installed(Extra.CAMERA):
-        from cara.extensions.camera import CameraRecording
-
-        camera_recording = CameraRecording.create(settings.camera)
-        camera_tools = camera_recording.tools()
 
     return ConversationWorkspace(
         root,
@@ -96,8 +81,6 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         skill_files,
         workspace_tracing,
         listening_store,
-        camera_recording,
-        camera_tools,
         beat_sync,
     )
 
@@ -151,7 +134,7 @@ def build_conversations(
         WakeWordSwitching(devices.wake_word, devices.settings_file),
         OutputSwitching(devices.output, room_routing_enabled=devices.rooms is not None),
         ProgressUpdates(),
-        workspace.camera_tools,
+        devices.video.tools,
         BeatSyncTools(workspace.beat_sync) if workspace.beat_sync is not None else None,
         Service(ThreadStore, workspace.threads),
         ThreadHistory(),

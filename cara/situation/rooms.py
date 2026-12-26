@@ -61,6 +61,8 @@ class RoomSettings(BaseModel):
 
     name: RoomLabel
     microphones: tuple[RoomLabel, ...] = ()
+    cameras: tuple[RoomLabel, ...] = ()
+    default_camera: RoomLabel | None = None
     speech_output: RoomLabel | None = None
     music_output: RoomLabel | None = None
     hue_room: RoomLabel | None = None

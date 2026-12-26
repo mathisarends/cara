@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
@@ -17,8 +17,14 @@ from cara.audio import (
     EchoPresence,
     VolumeControl,
 )
+from cara.devices import DeviceName
+from cara.video import VideoSource
 
+from .camera import CameraSharing
 from .protocol import (
+    CameraNext,
+    CameraStart,
+    CameraStop,
     Hello,
     HubMessage,
     MicrophoneFrame,
@@ -42,6 +48,7 @@ class NodeDevices:
     speaker: AudioOutput | None = None
     echo_presence: EchoPresence | None = None
     volume_control: VolumeControl | None = None
+    cameras: Mapping[DeviceName, VideoSource[bytes]] = field(default_factory=dict)
 
 
 class NodeClient:
@@ -66,15 +73,23 @@ class NodeClient:
             capabilities.add(NodeCapability.MICROPHONE)
         if self._devices.speaker is not None:
             capabilities.add(NodeCapability.SPEAKER)
-        hello = Hello(capabilities=frozenset(capabilities))
-        await connection.send(hello.model_dump_json())
+        cameras = {
+            name: camera.description for name, camera in self._devices.cameras.items()
+        }
+        hello = Hello(capabilities=frozenset(capabilities), cameras=cameras)
+        omitted = set() if cameras else {"cameras"}
+        await connection.send(hello.model_dump_json(exclude=omitted))
         playback = _SpeakerPlayback(connection, self._devices)
+        sharing = CameraSharing(connection, self._devices.cameras)
         try:
             async with asyncio.TaskGroup() as tasks:
                 sending = tasks.create_task(self._send_microphone(connection))
-                await self._receive(connection, playback)
+                await self._receive(connection, playback, sharing)
                 sending.cancel()
+        except* ConnectionClosed:
+            pass
         finally:
+            await sharing.close()
             await playback.cancel()
 
     async def _send_microphone(self, connection: ClientConnection) -> None:
@@ -94,14 +109,21 @@ class NodeClient:
             await microphone.stop()
 
     async def _receive(
-        self, connection: ClientConnection, playback: _SpeakerPlayback
+        self,
+        connection: ClientConnection,
+        playback: _SpeakerPlayback,
+        sharing: CameraSharing,
     ) -> None:
         async for data in connection:
             if isinstance(data, bytes):
                 playback.accept(data)
             else:
                 message = parse_hub_message(data)
-                await playback.handle(message)
+                match message:
+                    case CameraStart() | CameraNext() | CameraStop():
+                        await sharing.handle(message)
+                    case _:
+                        await playback.handle(message)
 
 
 class _SpeakerPlayback:

@@ -1,11 +1,14 @@
 import asyncio
 import logging
+from collections.abc import Mapping
 from contextlib import suppress
 
 from pydantic import ValidationError
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 from websockets.frames import CloseCode
+
+from cara.devices import DeviceName
 
 from .errors import NodeOfflineError
 from .protocol import (
@@ -43,6 +46,7 @@ class NodeLink:
         self._node_id = node_id
         self._connection: ServerConnection | None = None
         self._capabilities: frozenset[NodeCapability] = frozenset()
+        self._cameras: Mapping[DeviceName, str] = {}
         self._listeners: list[NodeListener] = []
         self._replaced: set[asyncio.Task[None]] = set()
 
@@ -53,6 +57,10 @@ class NodeLink:
     @property
     def is_connected(self) -> bool:
         return self._connection is not None
+
+    @property
+    def cameras(self) -> Mapping[DeviceName, str]:
+        return self._cameras
 
     def has(self, capability: NodeCapability) -> bool:
         return capability in self._capabilities
@@ -86,6 +94,7 @@ class NodeLink:
             closing.add_done_callback(self._replaced.discard)
         self._connection = connection
         self._capabilities = hello.capabilities
+        self._cameras = hello.cameras
         capabilities = ", ".join(sorted(hello.capabilities)) or "no devices"
         logger.info("Node %s connected with %s", self._node_id, capabilities)
         for listener in self._listeners:
@@ -122,6 +131,7 @@ class NodeLink:
             return
         self._connection = None
         self._capabilities = frozenset()
+        self._cameras = {}
         logger.info("Node %s disconnected", self._node_id)
         for listener in self._listeners:
             listener.node_disconnected()

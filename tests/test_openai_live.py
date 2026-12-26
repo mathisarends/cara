@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from base64 import b64decode, b64encode
-from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx2
@@ -21,6 +21,7 @@ from websockets.asyncio.server import ServerConnection, serve
 
 from cara import LiveThread
 from cara.audio import AudioFormat, AudioFrame
+from cara.extensions.camera.frames import encode_jpeg
 from cara.extensions.openai_live import (
     LiveTransport,
     OpenAILive,
@@ -32,6 +33,7 @@ from cara.extensions.openai_live.turns import LiveTurns
 from cara.extensions.openai_live.video import LiveVideo, VideoSessions
 from cara.situation import VOICE_ORIGIN
 from cara.threads import ThreadStore
+from cara.video import LiveCameras, VideoSource
 from cara.voice import ActivationKind, spoken as backend
 
 _SIGNAL = b"\x00\x18\x00\x18\x00\xe8\x00\xe8" * 640
@@ -198,7 +200,9 @@ async def test_video_tools_share_stop_and_restart_on_the_same_call():
     model = ScriptedModel([start, "On.", stop, "Off.", restart, "Back on."])
     agent = Agent(model=model)
     thread = LiveThread(agent)
-    sessions = VideoSessions(thread, camera.frames)
+    cameras = LiveCameras({})
+    cameras.register("desktop", lambda: {"webcam": VideoSource(camera.frames)})
+    sessions = VideoSessions(thread, cameras)
     settings = OpenAILiveSettings(video=True)
     microphone = MicrophoneTrack()
     async with asyncio.timeout(30), _live_client(peer) as openai:
@@ -225,13 +229,92 @@ async def test_video_tools_share_stop_and_restart_on_the_same_call():
             assert "start_live_video" not in ordinary.tools
 
 
+async def test_camera_switch_keeps_the_call_and_releases_the_old_view_only_on_success():
+    peer = _LivePeer()
+    camera = _Camera()
+    overhead_closed = asyncio.Event()
+
+    async def overhead() -> AsyncGenerator[bytes]:
+        pixels = np.zeros((144, 192, 3), dtype=np.uint8)
+        pixels[:, :, 1] = 255
+        jpeg = encode_jpeg(pixels)
+        try:
+            while True:
+                yield jpeg
+        finally:
+            overhead_closed.set()
+
+    cameras = LiveCameras({})
+    cameras.register("desktop", lambda: {"webcam": VideoSource(camera.frames)})
+    cameras.register(
+        "pi",
+        lambda: {
+            "overhead": VideoSource(overhead, "Workbench"),
+            "busy": VideoSource(_offline_camera),
+        },
+    )
+    model = ScriptedModel(
+        [
+            call(LiveVideo.list_cameras),
+            call(LiveVideo.start_live_video),
+            "Which camera?",
+            call(LiveVideo.start_live_video, source="desktop.webcam"),
+            "Desktop.",
+            call(LiveVideo.switch_live_video, source="pi.busy"),
+            "Busy.",
+            call(LiveVideo.switch_live_video, source="pi.overhead"),
+            "Pi.",
+            call(LiveVideo.stop_live_video),
+            "Off.",
+        ]
+    )
+    agent = Agent(model=model)
+    thread = LiveThread(agent)
+    sessions = VideoSessions(thread, cameras)
+    settings = OpenAILiveSettings(video=True)
+    microphone = MicrophoneTrack()
+    async with asyncio.timeout(30), _live_client(peer) as openai:
+        voice = VoiceAgent(sessions, client=openai)
+        async with connect(voice, microphone, settings):
+            await peer.ask("Which cameras can I use?", offset_ms=500)
+            assert await peer.commentary.get() == "Which camera?"
+            listing, ambiguous = [
+                item
+                for item in model.requests[-1].messages
+                if isinstance(item, ToolMessage)
+            ]
+            assert json.loads(listing.text)["cameras"]["pi.overhead"] == "Workbench"
+            assert ambiguous.is_error
+            assert camera.opened == 0
+            await peer.ask("Share the desktop.", offset_ms=2500)
+            assert await peer.commentary.get() == "Desktop."
+            assert "desktop.webcam" in await peer.instructions.get()
+            await peer.see_color(2)
+            await peer.ask("Switch to the busy camera.", offset_ms=4500)
+            assert await peer.commentary.get() == "Busy."
+            assert camera.closed == 0
+            await peer.see_color(2)
+            await peer.ask("Switch to overhead.", offset_ms=6500)
+            assert await peer.commentary.get() == "Pi."
+            assert "pi.overhead" in await peer.instructions.get()
+            await peer.see_color(1)
+            assert camera.closed == 1
+            microphone.append(_SIGNAL)
+            await peer.hear_the_microphone()
+            await peer.ask("Stop sharing.", offset_ms=8500)
+            assert await peer.commentary.get() == "Off."
+            assert overhead_closed.is_set()
+
+
 async def test_unavailable_live_camera_leaves_audio_connected():
     peer = _LivePeer()
     start = call(LiveVideo.start_live_video)
     model = ScriptedModel([start, "Camera unavailable."])
     agent = Agent(model=model)
     thread = LiveThread(agent)
-    sessions = VideoSessions(thread, _offline_camera)
+    cameras = LiveCameras({})
+    cameras.register("desktop", lambda: {"webcam": VideoSource(_offline_camera)})
+    sessions = VideoSessions(thread, cameras)
     settings = OpenAILiveSettings(video=True)
     microphone = MicrophoneTrack()
     async with asyncio.timeout(20), _live_client(peer) as openai:
@@ -362,7 +445,7 @@ class _Camera:
         self.opened = 0
         self.closed = 0
 
-    def frames(self) -> Generator[np.ndarray]:
+    async def frames(self) -> AsyncGenerator[np.ndarray]:
         self.opened += 1
         pixels = np.zeros((144, 192, 3), dtype=np.uint8)
         pixels[:, :, 2 if self.opened == 1 else 0] = 255
@@ -373,7 +456,7 @@ class _Camera:
             self.closed += 1
 
 
-def _offline_camera() -> Generator[np.ndarray]:
+def _offline_camera() -> AsyncGenerator[np.ndarray]:
     raise OSError("Camera unavailable")
 
 

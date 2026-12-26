@@ -1,3 +1,4 @@
+from .camera import remote_cameras
 from .client import NodeClient, NodeDevices
 from .errors import NodeCapabilityError, NodeOfflineError
 from .hub import NodeHub
@@ -19,4 +20,5 @@ __all__ = [
     "NodeSpeakerSettings",
     "RemoteMicrophone",
     "RemoteSpeaker",
+    "remote_cameras",
 ]
