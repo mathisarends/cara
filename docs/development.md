@@ -26,6 +26,14 @@ Give every model-facing tool a description with `@tool(description="...")`. For 
 
 Use names, types and tests to explain behavior. Smelt rejects prose comments and module docstrings in `cara` and `tests`. Tests also forbid class and function docstrings. In `cara`, keep docstrings for interface contracts and descriptions that Pydantic includes in generated schemas. When changing a description, check the generated schema for the tool and any enums or nested types it uses.
 
+## Optional integrations
+
+An integration that only some homes have, such as Hue or the camera, brings its libraries through an extra in `pyproject.toml`, listed in `cara.extras.Extra`.
+
+- `cara.settings` must load without any extra. An extension's facade imports only what works without its extra eagerly; library-bound exports load on first access through the facade's `__getattr__`, or the library is imported where the plugin starts using it.
+- The composition root decides: `installed(Extra.X)` for integrations that turn on by themselves, `require_extra(Extra.X, feature)` for ones `cara.yml` turns on. It imports a lazily exported class inside the function that builds it.
+- A new extra needs an entry under `architecture.optional_imports.extras` and one under `architecture.importers` in `smelt.yml`, so Smelt keeps its library out of startup and inside the package that integrates it.
+
 ## Audio streams
 
 Each node shares one WebSocket with the hub. The [node protocol](../cara/extensions/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM. In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.

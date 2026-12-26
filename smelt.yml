@@ -143,7 +143,7 @@ docs:
   markdown: [README.md, AGENTS.md, "docs/*.md", "cara/**/README.md"]
   budgets:
     README.md: 800
-    AGENTS.md: 500
+    AGENTS.md: 250
     docs/development.md: 1800
     docs/hue.md: 450
     docs/setup.md: 3500
@@ -179,6 +179,5 @@ rules:
   idioms/prefer-callable-instance:
     state: off
     reason: Collaborators are called by what they do, as in `self._dreamer.dream()`. Most of the reported classes also keep state between calls or implement a port.
-  docs/excess-instruction-words: {max: 500}
   docs/missing-document-budget: on
   docs/excess-paragraph-words: {max: 80}
