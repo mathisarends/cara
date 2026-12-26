@@ -20,16 +20,13 @@ from harnessed.kernel import Scope
 
 from cara.agent import PromptActivation
 from cara.audio import BufferedAudioInput
-from cara.extensions.barge_in import InterruptOnWakeWord
 from cara.voice import (
     ActivationKind,
     CollectVoiceInputs,
     ListenActivation,
     WakeWordDetection,
 )
-from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
-from cara.voice.runtime import VoiceRuntime
-from cara.voice.spoken import (
+from cara.voice.backends import (
     BackendAudioEnd,
     BackendAudioFrame,
     BackendStreamEndedError,
@@ -42,6 +39,9 @@ from cara.voice.spoken import (
     TurnRef,
     TurnStarted,
 )
+from cara.voice.barge_in import InterruptOnWakeWord
+from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
+from cara.voice.runtime import VoiceRuntime
 
 
 class _Harness:

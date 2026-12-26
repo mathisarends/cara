@@ -22,8 +22,8 @@ from pathlib import Path
 import numpy as np
 from openwakeword.model import Model
 
-from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.wake_word import WakeWord
+from cara.audio.local import LocalMicrophone
+from cara.voice.wake_word import WakeWord
 
 _SAMPLE_RATE = 16_000
 _SAMPLE_WIDTH_BYTES = 2

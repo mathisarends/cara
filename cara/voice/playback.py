@@ -16,13 +16,8 @@ from cara.audio import (
     PlayoutClock,
 )
 
+from .backends import BackendAudio, BackendAudioEnd, BackendAudioFrame, TurnRef
 from .envelope import SpeechEnvelope
-from .spoken import (
-    BackendAudio,
-    BackendAudioEnd,
-    BackendAudioFrame,
-    TurnRef,
-)
 
 logger = logging.getLogger(__name__)
 

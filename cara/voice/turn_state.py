@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from .spoken import TurnRef
+from .backends import TurnRef
 
 
 @dataclass(frozen=True, slots=True)

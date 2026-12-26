@@ -49,9 +49,9 @@ from rich.table import Table
 from vocalbin import LiveAudio, events
 from vocalbin.deepgram import Transcriber, TurnDetection
 
-from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.wake_word import WakeWordSettings
+from cara.audio.local import LocalMicrophone
 from cara.settings import CaraSettings, load_settings
+from cara.voice.wake_word import WakeWordSettings
 
 _SETTINGS_PATH = Path.home() / ".cara" / "cara.yml"
 _SAMPLE_RATE = 16_000

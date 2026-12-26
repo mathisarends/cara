@@ -111,7 +111,11 @@ extend-select = [
 # What needs an extra loads on first access or where the plugin is built. Smelt
 # checks the rest under architecture.optional_imports in smelt.yml.
 "cara/composition/*.py" = ["PLC0415"]
-"cara/extensions/*/__init__.py" = ["PLC0415"]
+"cara/audio/sonos/__init__.py" = ["PLC0415"]
+"cara/devices/camera/__init__.py" = ["PLC0415"]
+"cara/home/hue/__init__.py" = ["PLC0415"]
+"cara/tracing/__init__.py" = ["PLC0415"]
+"cara/voice/backends/openai_live/__init__.py" = ["PLC0415"]
 "examples/**" = ["T20"]
 "scripts/**" = ["T20"]
 

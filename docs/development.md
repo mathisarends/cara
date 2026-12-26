@@ -4,17 +4,27 @@
 
 ```
 cara/
-├── agent/, composition/       agent and the wiring of all plugins
-├── voice/                     voice loop: listening, turns, barge-in, playback
-├── audio/, speech/            audio and speech contracts
-├── llms/, threads/            model switching and conversation storage
-└── extensions/                one folder per capability (wake word, memory, hue, sonos, camera, ...)
-docs/                          guides
-examples/                      cara.yml, hue.yaml, skills and bundles to copy into ~/.cara
-tests/                         offline test suite
+  composition/             Home and Chat hosts, device routing and plugin selection
+  settings/                configuration and live reload
+  agent/, chat/            conversations, agent hooks and terminal chat
+  voice/                   voice loop, lifecycle, wake word, interruptions and feedback
+    backends/              shared contract, pipeline/ and openai_live/
+  audio/                   local and Sonos audio, echo cancellation
+  speech/                  recognition, synthesis and speaker identification
+  devices/, home/          cameras and nodes, Hue and presence
+  situation/, threads/     room context, time and conversation history
+  workspace/               memory, skills, bundles and file protection
+  automations/, tasks/     schedules, alarms, heartbeat and background work
+  lookup/                  weather and web search
+  llms/, tracing/          models and observability
+  listening_history/       listening archive and Spotify polling
+tests/                     offline tests grouped by domain
+docs/, examples/           guides and sample configuration
 ```
 
-Which plugins Cara runs, and where, is wired in [the host factories](../cara/composition/hosts.py). [AGENTS.md](../AGENTS.md) holds the code conventions.
+Keep each integration with its domain. Import a package through its facade. A backend implements [VoiceBackend](../cara/voice/backends/port.py) and publishes events and audio through [BackendStreams](../cara/voice/backends/streams.py). The loop knows the contract. The two backends are independent.
+
+[The host factories](../cara/composition/hosts.py) share one workspace, device routing and conversation setup per host. [Home](../cara/composition/home.py) adds microphones, the [selected voice backend](../cara/composition/voice.py), presence and workspace maintenance. Chat uses a terminal and leaves heartbeat and Spotify polling off. [AGENTS.md](../AGENTS.md) covers the coding conventions.
 
 ## Plugin lifetimes
 
@@ -30,15 +40,15 @@ Use names, types and tests to explain behavior. Smelt rejects prose comments and
 
 An integration that only some homes have, such as Hue or the camera, brings its libraries through an extra in `pyproject.toml`, listed in `cara.extras.Extra`.
 
-- `cara.settings` must load without any extra. An extension's facade imports only what works without its extra eagerly; library-bound exports load on first access through the facade's `__getattr__`, or the library is imported where the plugin starts using it.
-- The composition root decides: `installed(Extra.X)` for integrations that turn on by themselves, `require_extra(Extra.X, feature)` for ones `cara.yml` turns on. It imports a lazily exported class inside the function that builds it.
+- `cara.settings` must load without any extra. Keep the package facade importable too. Load library-bound exports on first access through `__getattr__` or import the library when the plugin starts using it.
+- In the composition root, use `installed(Extra.X)` for automatic integrations and `require_extra(Extra.X, feature)` for ones enabled in `cara.yml`. Import a lazily exported class inside the function that builds it.
 - A new extra needs an entry under `architecture.optional_imports.extras` and one under `architecture.importers` in `smelt.yml`, so Smelt keeps its library out of startup and inside the package that integrates it.
 
 ## Audio and video streams
 
-Each node shares one WebSocket with the hub. The [node protocol](../cara/extensions/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM. In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.
+Each node shares one WebSocket with the hub. The [node protocol](../cara/devices/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM. In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.
 
-[Sonos](../cara/extensions/sonos/speaker.py) cuts off a clip when its stream stops growing. While Cara waits for the answer after an acknowledgement, she adds silence to keep the clip playing. The amount of silence queued ahead of playback also limits how long the next words have to wait. Cara renews the volume reduction while listening so that the speaker restores playback even if Cara disconnects.
+[Sonos](../cara/audio/sonos/speaker.py) cuts off a clip when its stream stops growing. While Cara waits for the answer after an acknowledgement, she adds silence to keep the clip playing. The amount of silence queued ahead of playback also limits how long the next words have to wait. Cara renews the volume reduction while listening so that the speaker restores playback even if Cara disconnects.
 
 Camera nodes advertise names and descriptions in `hello`. A `camera.start` requests one base64 JPEG in a JSON `camera.frame`. Each `camera.next` requests another. Stream IDs separate concurrent views during a switch. Nodes release the camera on stop, disconnect or five seconds after sending a frame without a new request.
 
@@ -81,7 +91,7 @@ Each turn is traced like a voice turn, into the Phoenix project `<tracing.projec
 
 ## Tracing
 
-The [voice span](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/extensions/tracing/attributes.py). Use `session.id` to find the conversation thread and `cara.voice.turn_id` to find the matching recording.
+The [voice span](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/tracing/attributes.py). Use `session.id` to find the conversation thread and `cara.voice.turn_id` to find the matching recording.
 
 To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. A voice turn is the root of its trace: what the recognizer understood, who spoke, how long until the first audio, and with voice recordings on, links to the audio you spoke and the audio she answered with.
 
@@ -96,7 +106,7 @@ Functions marked with harnessed's `@traced`, such as the web search and weather 
 
   A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, speaker, room, thread, `acknowledgement_outcome`, `acknowledgement`, `acknowledgement_ms`, `acknowledgement_verdict`, `acknowledgement_raw_text`, `first_text_ms`, `first_audio_ms`, `user_audio`, `spoken_text`, `speech_findings`, `assistant_audio`; null for background work) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`.
 
-  An agent turn that ends after its voice turn, such as one you interrupted and continued, follows in a line of its own with the same `trace_id`. [records.py](../cara/extensions/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
+  An agent turn that ends after its voice turn, such as one you interrupted and continued, follows in a line of its own with the same `trace_id`. [records.py](../cara/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
 
 ## Decision models
 

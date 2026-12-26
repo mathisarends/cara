@@ -4,9 +4,9 @@ from contextlib import asynccontextmanager
 
 from cara.audio import AudioOutput, BufferedAudioInput
 
+from .backends import TurnRef, VoiceBackend
 from .input_uploader import TurnInputUploader
 from .signals import InputUploadFailed
-from .spoken import TurnRef, VoiceBackend
 
 _PRE_ROLL_SECONDS = 0.16
 

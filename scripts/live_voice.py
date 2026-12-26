@@ -10,13 +10,11 @@ from harnessed import Agent, Plugin, hook
 from cara import Conversations, LiveThread, run_channels
 from cara.agent import ProactivePrompts
 from cara.audio import BufferedAudio, Devices
-from cara.composition.conversations import build_workspace
+from cara.audio.local import LocalMicrophone
 from cara.composition.devices import build_device_routing
 from cara.composition.plugins import present_plugins
 from cara.composition.voice import voice_plugins
-from cara.extensions import openai_live
-from cara.extensions.barge_in import InterruptOnSpeech
-from cara.extensions.local_audio import LocalMicrophone
+from cara.composition.workspace import build_workspace
 from cara.extras import Extra, require_extra
 from cara.settings import CaraSettings
 from cara.voice import (
@@ -26,6 +24,8 @@ from cara.voice import (
     ListenActivation,
     VoiceTurns,
 )
+from cara.voice.backends import openai_live
+from cara.voice.barge_in import InterruptOnSpeech
 from cara.voice.lifecycle import VoiceConversationEnded, VoiceLifecycleEvent
 
 
@@ -69,7 +69,7 @@ async def _run(
         Conversations(agent, prompts),
         Devices({"local": microphone}, devices.output),
         BufferedAudio(),
-        *voice_plugins(settings, workspace, devices, on_speech=None),
+        *voice_plugins(settings, workspace, devices.video.cameras, on_speech=None),
         InterruptOnSpeech(),
         _OneConversation(),
         VoiceTurns(),

@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from cara.extensions.local_audio import LocalMicrophone
-from cara.extensions.local_audio.portaudio import PortAudio, pyaudio
+from cara.audio.local import LocalMicrophone
+from cara.audio.local.portaudio import PortAudio, pyaudio
 
 
 class _Stream(Protocol):

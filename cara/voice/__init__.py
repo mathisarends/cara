@@ -1,4 +1,3 @@
-from .acknowledgement import ACKNOWLEDGE, Acknowledge, AcknowledgementOutcome
 from .activation import (
     Activation,
     ActivationKind,
@@ -14,20 +13,11 @@ from .hooks import (
     SpokenReply,
     interruption_notice,
 )
-from .language import reply_language_instruction
-from .plugin import RoomAnnouncements, SpokenConversation, VoiceTurns
-from .recording import (
-    VOICE_RECORDER,
-    RecordedConversation,
-    RecordingRole,
-    VoiceRecorder,
-    VoiceRecording,
-)
+from .language import Language, reply_language_instruction
+from .plugin import RoomAnnouncements, VoiceTurns
 from .replies import SpokenReplies
 from .speech_check import SpeechFinding, SpeechRule, check_speech
 from .tracing import (
-    ACKNOWLEDGEMENT_RAW_TEXT,
-    ACKNOWLEDGEMENT_VERDICT,
     VOICE_ACKNOWLEDGEMENT,
     VOICE_ACKNOWLEDGEMENT_MS,
     VOICE_ACKNOWLEDGEMENT_OUTCOME,
@@ -53,9 +43,6 @@ from .tracing import (
 from .turn_taking import EarlyResponse, TurnTakingSettings
 
 __all__ = [
-    "ACKNOWLEDGE",
-    "ACKNOWLEDGEMENT_RAW_TEXT",
-    "ACKNOWLEDGEMENT_VERDICT",
     "VOICE_ACKNOWLEDGEMENT",
     "VOICE_ACKNOWLEDGEMENT_MS",
     "VOICE_ACKNOWLEDGEMENT_OUTCOME",
@@ -64,7 +51,6 @@ __all__ = [
     "VOICE_FIRST_AUDIO_MS",
     "VOICE_FIRST_TEXT_MS",
     "VOICE_INITIATED_BY",
-    "VOICE_RECORDER",
     "VOICE_ROOM_ID",
     "VOICE_SPEAKER",
     "VOICE_SPEECH_FINDINGS",
@@ -73,8 +59,6 @@ __all__ = [
     "VOICE_TURN_ID",
     "VOICE_TURN_SPAN",
     "VOICE_USER_AUDIO",
-    "Acknowledge",
-    "AcknowledgementOutcome",
     "Activation",
     "ActivationKind",
     "ActivationSource",
@@ -82,19 +66,15 @@ __all__ = [
     "CollectVoiceInputs",
     "EarlyResponse",
     "InterruptionNotice",
+    "Language",
     "ListenActivation",
-    "RecordedConversation",
-    "RecordingRole",
     "RespondingActivation",
     "RoomAnnouncements",
     "SpeechFinding",
     "SpeechRule",
-    "SpokenConversation",
     "SpokenReplies",
     "SpokenReply",
     "TurnTakingSettings",
-    "VoiceRecorder",
-    "VoiceRecording",
     "VoiceTurns",
     "WakeWordDetection",
     "check_speech",

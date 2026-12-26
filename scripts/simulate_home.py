@@ -35,7 +35,7 @@ import aiomqtt
 from z2mify.testing import FakeZ2M, binary
 from z2mify.transport import BrokerAddress, Message
 
-from cara.extensions.presence import room_sensors
+from cara.home.presence import room_sensors
 from cara.settings import load_settings
 
 _CLIENT_ID = "cara-simulated-home"

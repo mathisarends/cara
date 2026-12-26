@@ -1,27 +1,15 @@
-from collections.abc import Callable
-
-from harnessed import Plugin, PluginScope, hook, needs, observes, tool
-from harnessed.models import UserMessage
+from harnessed import Plugin, PluginScope, hook, needs, tool
 from harnessed.tools import ToolError
 
-from cara.agent import AgentStarted, LiveThread, ProactivePrompts
-from cara.audio import MICROPHONE_BUFFERS, AudioOutput, BufferedAudioInput
-from cara.situation import RoomRouting, VoiceOrigin, Whereabouts
-from cara.speech import SPEAKER_RECOGNITION, SPEECH_RECOGNITION, SPEECH_SYNTHESIS
+from cara.agent import AgentStarted, ProactivePrompts
+from cara.audio import MICROPHONE_BUFFERS, AudioOutput
+from cara.situation import RoomRouting, Whereabouts
 
-from .acknowledgement import ACKNOWLEDGE
 from .activation import ProactivePromptActivations
-from .hooks import (
-    CollectVoiceInputs,
-    InterruptionNotice,
-    SpokenReply,
-    interruption_notice,
-)
+from .backends import VoiceBackend
+from .hooks import CollectVoiceInputs
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
-from .recording import VOICE_RECORDER
 from .runtime import VoiceRuntime
-from .spoken import SpokenTurns, TurnRecognition, VoiceBackend
-from .turn_taking import EarlyResponse
 
 
 class RoomAnnouncements(Plugin):
@@ -44,54 +32,6 @@ class RoomAnnouncements(Plugin):
             raise ToolError("An announcement needs a message")
         self._proactive_prompts.submit(message, room_id=room_id, verbatim=True)
         return f"Announcement queued for {room_id}"
-
-
-class SpokenConversation(Plugin):
-    _live_thread = needs(LiveThread)
-    _audio_input = needs(BufferedAudioInput)
-    _recognition = needs(SPEECH_RECOGNITION)
-    _speaker_recognizer = observes(SPEAKER_RECOGNITION)
-    _acknowledge = observes(ACKNOWLEDGE)
-    _synthesis = needs(SPEECH_SYNTHESIS)
-    _recorder = observes(VOICE_RECORDER)
-
-    def __init__(
-        self,
-        speech_start_timeout_seconds: float,
-        *,
-        early_response: EarlyResponse = EarlyResponse.OFF,
-        on_speech: Callable[[VoiceOrigin], None] | None = None,
-    ) -> None:
-        super().__init__()
-        self._speech_start_timeout_seconds = speech_start_timeout_seconds
-        self._early_response = early_response
-        self._on_speech = on_speech
-
-    async def setup(self, scope: PluginScope) -> None:
-        recognition = TurnRecognition(
-            self._recognition,
-            self._audio_input.format,
-            self._speech_start_timeout_seconds,
-            speaker_recognizer=self._speaker_recognizer,
-        )
-        backend = SpokenTurns(
-            recognition,
-            self._synthesis,
-            self._live_thread,
-            acknowledge=self._acknowledge,
-            early_response=self._early_response,
-            recorder=self._recorder,
-            notice_interruption=self._notice_interruption,
-            on_speech=self._on_speech,
-        )
-        scope.effect(backend.close)
-        scope.provide(VoiceBackend, backend)
-
-    async def _notice_interruption(self, reply: SpokenReply) -> UserMessage | None:
-        notice = InterruptionNotice(reply)
-        return await self.scope.dispatch(
-            notice, default=lambda: interruption_notice(reply)
-        )
 
 
 class VoiceTurns(Plugin):

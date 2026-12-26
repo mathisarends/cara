@@ -66,7 +66,7 @@ On German recordings this reduced word errors from about 50 % to 11 % versus Flu
 
 ### Wake word
 
-Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/extensions/wake_word/resources/README.md).
+Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/voice/wake_word/resources/README.md).
 
 After the wake word, Cara plays the Alexa wake tone while the microphone is already listening. To use your own cue, save a short 16-bit PCM WAV as `~/.cara/sounds/wake.wav` and restart Cara. The bundled recording comes from [Amazon’s Alexa Voice Service SDK](https://github.com/alexa/avs-device-sdk/blob/84aabe99d0205610dfd30fbd5be134c92fd332e9/ApplicationUtilities/Resources/Audio/include/Audio/Data/med_ui_wakesound.wav.h) (copyright 2019–2022 Amazon.com, Inc. or its affiliates).
 
@@ -184,7 +184,7 @@ Nodes share audio or cameras. Cara runs on one host.
 2. On the node, install Cara the same way and start it with the Cara host's address:
 
    ```sh
-   CARA_NODE_TOKEN=... uv run python -m cara.extensions.nodes ws://cara-host:8765 --name office
+   CARA_NODE_TOKEN=... uv run python -m cara.devices.nodes ws://cara-host:8765 --name office
    ```
 
    `--input-device` and `--output-device` take PortAudio device indices when the system defaults are not the right ones.
@@ -202,13 +202,13 @@ The connection is not encrypted. Use it on your home network, or over a private 
   Ask Cara which lit lamps should breathe with her voice, or copy [the example rules](../examples/hue.yaml) to `~/.cara/hue.yaml`. For faster feedback, set `HUE_CLIENT_KEY` to the `client_key` from the same setup and create a Hue Entertainment area containing exactly those lamps.
 - For a silent conversation-end signal, use the [status light example](../examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It stays lit between turns and fades out when the wake word is required again.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
-- **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run python -m cara.extensions.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` to turn it off. Then ask “What was playing last night?” or “What do I like to listen to in the evening?”
+- **Listening history**: Spotify keeps only your last 50 played tracks, so Cara fetches them every 20 minutes and archives them in `~/.cara/listening.sqlite3`. Register an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8888/callback`, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI`, and sign in once with `uv run --extra spotify python -m cara.listening_history login`. Set `listening_history.spotify_poll_minutes` to `null` to turn it off. Then ask “What was playing last night?” or “What do I like to listen to in the evening?”
 - **Sunrise alarm**: set up `huego` as described for Hue lights, install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huerise@latest`, and copy [the bundle](../examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
 - **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](../examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
 - **Speaker identification**: enroll each person once, then start Cara with the extra:
 
   ```sh
-  uv run --extra speakers python -m cara.extensions.speakers enroll Anna
+  uv run --extra speakers python -m cara.speech.speaker_identification enroll Anna
   uv run --extra speakers python -m cara
   ```
 

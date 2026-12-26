@@ -2,8 +2,8 @@ import struct
 
 import pytest
 
-import cara.extensions.local_audio.portaudio as portaudio_module
-from cara.extensions.local_audio import LocalOutputSettings, LocalSpeaker
+import cara.audio.local.portaudio as portaudio_module
+from cara.audio.local import LocalOutputSettings, LocalSpeaker
 
 
 class _OutputStream:

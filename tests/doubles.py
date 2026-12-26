@@ -27,9 +27,8 @@ from cara.audio import (
 )
 from cara.speech import FinalTranscript, SpeechDetected
 from cara.threads import ThreadSettings, ThreadStore
-from cara.voice import Activation, ActivationSource, BargeInSignal, VoiceRecording
-from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
-from cara.voice.spoken import (
+from cara.voice import Activation, ActivationSource, BargeInSignal
+from cara.voice.backends import (
     BackendAudio,
     BackendEvent,
     Interruption,
@@ -39,6 +38,8 @@ from cara.voice.spoken import (
     TurnRef,
     VoiceBackend,
 )
+from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceLifecycleObserver
+from cara.voice.recordings import VoiceRecording
 
 CHUNK = b"\x00\x00" * 1_280
 

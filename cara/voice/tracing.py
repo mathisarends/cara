@@ -6,8 +6,8 @@ from uuid import UUID
 
 from harnessed.tracing import Span, span
 
-from .acknowledgement import AcknowledgementOutcome
-from .recording import RecordingRole
+from .acknowledgements import AcknowledgementOutcome
+from .recordings import RecordingRole
 from .speech_check import SpeechFinding, check_speech
 
 VOICE_TURN_SPAN = "cara.voice_turn"
@@ -26,8 +26,6 @@ VOICE_SPEECH_FINDINGS = "cara.voice.speech_findings"
 VOICE_ACKNOWLEDGEMENT_OUTCOME = "cara.voice.acknowledgement_outcome"
 VOICE_ACKNOWLEDGEMENT = "cara.voice.acknowledgement"
 VOICE_ACKNOWLEDGEMENT_MS = "cara.voice.acknowledgement_ms"
-ACKNOWLEDGEMENT_RAW_TEXT = "cara.acknowledgement.raw_text"
-ACKNOWLEDGEMENT_VERDICT = "cara.acknowledgement.verdict"
 
 
 def voice_turn_span(
