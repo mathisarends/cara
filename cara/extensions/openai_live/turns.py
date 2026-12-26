@@ -14,7 +14,7 @@ from cara.voice import spoken as backend
 
 from .conversation import LiveConversation
 from .media import INPUT_FORMAT, OUTPUT_FORMAT
-from .settings import LiveTransport
+from .settings import OpenAILiveSettings
 
 logger = logging.getLogger(__name__)
 
@@ -26,13 +26,13 @@ class LiveTurns(backend.VoiceBackend):
         self,
         voice_agent: VoiceAgent,
         *,
-        transport: LiveTransport,
+        live_settings: OpenAILiveSettings,
         speech_start_timeout_seconds: float,
         announcement_voice: AnnouncementVoice,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         self._voice_agent = voice_agent
-        self._transport = transport
+        self._live_settings = live_settings
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._announcement_voice = announcement_voice
         self._on_speech = on_speech
@@ -165,7 +165,7 @@ class LiveTurns(backend.VoiceBackend):
                     self._voice_agent,
                     self._events,
                     self._audio,
-                    transport=self._transport,
+                    live_settings=self._live_settings,
                     speech_start_timeout_seconds=self._speech_start_timeout_seconds,
                     on_speech=self._on_speech,
                     origin=origin,

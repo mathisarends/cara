@@ -1,4 +1,5 @@
 import sys
+import threading
 
 import cv2
 
@@ -13,9 +14,12 @@ class CameraUnavailableError(RuntimeError):
 
 
 class CameraStream:
-    def __init__(self, capture: cv2.VideoCapture, device: int) -> None:
+    def __init__(
+        self, capture: cv2.VideoCapture, device: int, lease: threading.Lock
+    ) -> None:
         self._capture = capture
         self._device = device
+        self._lease = lease
 
     def read(self) -> Frame:
         delivered, frame = self._capture.read()
@@ -34,12 +38,16 @@ class CameraStream:
             raise CameraUnavailableError(f"Camera {self._device} delivered no picture")
 
     def close(self) -> None:
-        self._capture.release()
+        try:
+            self._capture.release()
+        finally:
+            self._lease.release()
 
 
 class Webcam:
     def __init__(self, settings: CameraSettings) -> None:
         self._settings = settings
+        self._lease = threading.Lock()
 
     def capture(self) -> Frame:
         stream = self.open()
@@ -49,6 +57,15 @@ class Webcam:
             stream.close()
 
     def open(self) -> CameraStream:
+        if not self._lease.acquire(blocking=False):
+            raise CameraUnavailableError("The camera is already in use")
+        try:
+            return self._open()
+        except BaseException:
+            self._lease.release()
+            raise
+
+    def _open(self) -> CameraStream:
         resolution = [
             cv2.CAP_PROP_FRAME_WIDTH,
             self._settings.width,
@@ -61,11 +78,11 @@ class Webcam:
             raise CameraUnavailableError(
                 f"Camera {self._settings.device} is not connected or in use"
             )
-        stream = CameraStream(capture, self._settings.device)
+        stream = CameraStream(capture, self._settings.device, self._lease)
         try:
             stream.settle()
-        except CameraUnavailableError:
-            stream.close()
+        except BaseException:
+            capture.release()
             raise
         return stream
 

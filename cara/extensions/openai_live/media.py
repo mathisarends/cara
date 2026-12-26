@@ -24,7 +24,8 @@ from openai.types.live import SessionClosedEvent
 
 from cara.audio import AudioFormat
 
-from .settings import LiveTransport
+from .settings import LiveTransport, OpenAILiveSettings
+from .video import offer_video, video_connection
 
 logger = logging.getLogger(__name__)
 
@@ -76,11 +77,16 @@ class LiveCall:
 
 @asynccontextmanager
 async def connect(
-    voice_agent: VoiceAgent, microphone: MicrophoneTrack, transport: LiveTransport
+    voice_agent: VoiceAgent,
+    microphone: MicrophoneTrack,
+    live_settings: OpenAILiveSettings,
 ) -> AsyncGenerator[LiveCall]:
     try:
-        open_call = _websocket if transport is LiveTransport.WEBSOCKET else _webrtc
-        async with open_call(voice_agent, microphone) as call:
+        if live_settings.transport is LiveTransport.WEBSOCKET:
+            connection = _websocket(voice_agent, microphone)
+        else:
+            connection = _webrtc(voice_agent, microphone, video=live_settings.video)
+        async with connection as call:
             yield call
     finally:
         microphone.stop()
@@ -132,7 +138,7 @@ async def _playback(playback: asyncio.Queue[bytes]) -> AsyncGenerator[bytes]:
 
 @asynccontextmanager
 async def _webrtc(
-    voice_agent: VoiceAgent, microphone: MicrophoneTrack
+    voice_agent: VoiceAgent, microphone: MicrophoneTrack, *, video: bool
 ) -> AsyncGenerator[LiveCall]:
     configuration = RTCConfiguration(iceServers=[])
     peer = RTCPeerConnection(configuration)
@@ -145,6 +151,7 @@ async def _webrtc(
 
     try:
         sender = peer.addTrack(microphone)
+        camera = offer_video(peer) if video else None
         peer.createDataChannel("oai-events")
         offer = await peer.createOffer()
         await peer.setLocalDescription(offer)
@@ -166,7 +173,10 @@ async def _webrtc(
             track = transceiver.receiver.track
             if track is None:
                 raise ConnectionError("GPT-Live did not offer an audio track")
-            async with aclosing(_receive(track)) as audio:
+            async with (
+                aclosing(_receive(track)) as audio,
+                video_connection(stream, camera),
+            ):
                 yield LiveCall(stream, audio)
     finally:
         await peer.close()
