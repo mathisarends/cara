@@ -9,7 +9,6 @@ from cara.agent import LiveThread, ThreadState
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
 from cara.speech import SpeakerMatch
 from cara.voice.acknowledgement import Acknowledge
-from cara.voice.fast_path import CommandCatalog, VoiceCommand
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,6 @@ class Reply:
     steering: bool = False
     acknowledgement: asyncio.Task[str | None] | None = None
     answer: AsyncGenerator[StreamItem[None]] | None = None
-    command: VoiceCommand | None = None
 
     async def cancel_acknowledgement(self) -> None:
         if self.acknowledgement is not None:
@@ -62,13 +60,10 @@ class ReplyPreparation:
     async def prepare(
         self,
         request: HeardRequest,
-        commands: CommandCatalog,
         *,
         barge_in: bool,
         speculate: bool,
     ) -> Reply:
-        if command := commands.match(request.transcript):
-            return Reply(request, command=command)
         steering = barge_in and self._continues_last_request(request)
         acknowledgement = None
         if self._acknowledge is not None:

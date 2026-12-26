@@ -20,7 +20,6 @@ from cara.voice import SpokenConversation
 
 from .conversations import ConversationWorkspace
 from .devices import DeviceRouting
-from .fast_path import command_plugins
 
 
 def voice_plugins(
@@ -48,9 +47,6 @@ def voice_plugins(
 
     yield _deepgram(settings)
     yield _speech_recognition(settings)
-    yield from command_plugins(
-        workspace.root, settings, devices.output, beat_sync=workspace.beat_sync
-    )
     yield TextToSpeech(voice_effect=settings.voice_effect)
     yield acknowledgements(settings, workspace.model)
     yield _speaker_identification(workspace.root / "speakers")
@@ -58,7 +54,6 @@ def voice_plugins(
     yield SpokenConversation(
         turn_taking.speech_start_timeout_seconds,
         early_response=turn_taking.early_response,
-        command_rules=devices.command_rules,
         on_speech=on_speech,
     )
 

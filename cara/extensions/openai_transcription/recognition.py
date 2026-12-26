@@ -39,15 +39,13 @@ class RealtimeRecognition:
         audio: AsyncIterator[bytes],
         *,
         previous_reply: str | None = None,
-        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
         first_chunk = await anext(audio, None)
         if first_chunk is None:
             return
         chunks = starting_with(first_chunk, audio)
         live_audio = LiveAudio(chunks, sample_rate=self._sample_rate)
-        terms = tuple(dict.fromkeys((*self._keyterms, *keyterms)))
-        prompt = _prompt(terms, previous_reply)
+        prompt = _prompt(self._keyterms, previous_reply)
         transcriber = self._transcriber.with_options(prompt=prompt)
         async with transcriber.listen(live_audio) as turns:
             async for event in turns:

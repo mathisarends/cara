@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +23,6 @@ from cara.settings import (
     SettingsFile,
 )
 from cara.situation import RoomRouting
-from cara.voice import CommandRule
 
 from .video import VideoDevices, build_video
 
@@ -37,7 +35,6 @@ class DeviceRouting:
     wake_word: SwitchableWakeWord
     settings_file: SettingsFile
     rooms: RoomRouting | None
-    command_rules: Callable[[], tuple[CommandRule, ...]]
 
 
 def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
@@ -49,14 +46,10 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
     ]
     switchable_output = SwitchableOutput(speakers, settings.audio.default)
     switchable_wake_word = SwitchableWakeWord(settings.wake_word)
-    command_rules = settings.command_rules
-
-    async def apply_settings(changed: CaraSettings) -> None:
-        nonlocal command_rules
-        await switchable_wake_word.apply(changed.wake_word)
-        command_rules = changed.command_rules
-
-    settings_file = SettingsFile(root / "cara.yml", listeners=[apply_settings])
+    settings_file = SettingsFile(
+        root / "cara.yml",
+        listeners=[lambda changed: switchable_wake_word.apply(changed.wake_word)],
+    )
     room_routing = _room_routing(settings, switchable_output)
     return DeviceRouting(
         node_hub,
@@ -65,7 +58,6 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
         switchable_wake_word,
         settings_file,
         room_routing,
-        command_rules=lambda: command_rules,
     )
 
 

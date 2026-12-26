@@ -26,10 +26,9 @@ from cara.llms import LlmSettings
 from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.speech import VoiceEffect
 from cara.threads import ThreadSettings
-from cara.voice import CommandRule, TurnTakingSettings
+from cara.voice import TurnTakingSettings
 
 from .audio import AudioSettings
-from .fast_path import FastPathSettings
 
 
 class CaraSettings(BaseModel):
@@ -47,7 +46,6 @@ class CaraSettings(BaseModel):
     )
     audio: AudioSettings = Field(default_factory=AudioSettings)
     turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
-    fast_path: FastPathSettings | None = Field(default_factory=FastPathSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
     openai_live: OpenAILiveSettings | None = None
@@ -70,21 +68,10 @@ class CaraSettings(BaseModel):
     )
     tracing: TracingSettings = Field(default_factory=TracingSettings)
 
-    @property
-    def command_rules(self) -> tuple[CommandRule, ...]:
-        return self.fast_path.enabled_rules() if self.fast_path is not None else ()
-
     @model_validator(mode="after")
     def _check_voice_backend(self) -> Self:
         if self.openai_live is not None and self.openai_transcription is not None:
             raise ValueError("Choose either openai_live or openai_transcription")
-        return self
-
-    @model_validator(mode="after")
-    def _check_command_rooms(self) -> Self:
-        for rule in self.command_rules:
-            if rule.room is not None and rule.room not in self.rooms:
-                raise ValueError(f"Unknown fast_path room {rule.room!r}")
         return self
 
     @model_validator(mode="after")
@@ -189,6 +176,7 @@ def parse_settings(content: str) -> CaraSettings:
         return CaraSettings()
     if isinstance(data, dict):
         data.pop("commands", None)
+        data.pop("fast_path", None)
     return CaraSettings.model_validate(data)
 
 

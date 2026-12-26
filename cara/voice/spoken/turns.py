@@ -26,7 +26,6 @@ from cara.voice.acknowledgement import (
     acknowledged_phrases,
 )
 from cara.voice.activation import ActivationKind
-from cara.voice.fast_path import VoiceCommand
 from cara.voice.hooks import SpokenReply, interruption_notice
 from cara.voice.recording import (
     RecordedConversation,
@@ -34,9 +33,6 @@ from cara.voice.recording import (
     VoiceRecorder,
 )
 from cara.voice.tracing import (
-    VOICE_COMMAND,
-    VOICE_COMMAND_FAILED,
-    VOICE_COMMAND_MS,
     record_acknowledgement,
     record_heard,
     record_thread,
@@ -50,15 +46,13 @@ from .models import TurnRef
 from .output import SpokenOutput, elapsed_ms
 from .phrases import speakable_phrases
 from .port import VoiceBackend
-from .recognition import PreparedRecognition, TurnMicrophone, TurnRecognition
+from .recognition import TurnMicrophone, TurnRecognition
 from .reply import EarlyReply, HeardRequest, Reply, ReplyPreparation
 from .timeline import SpeechTimeline
 from .turn_recording import TurnRecording
 from .user_turn import UserTurn
 
 logger = logging.getLogger(__name__)
-
-_COMMAND_TIMEOUT_SECONDS = 4
 
 type NoticeInterruption = Callable[[SpokenReply], Awaitable[UserMessage | None]]
 
@@ -229,12 +223,7 @@ class SpokenTurns(VoiceBackend):
     async def _take_turn(
         self, user_turn: UserTurn, *, barge_in: bool, previous_reply: str | None
     ) -> None:
-        prepared = await self._recognition.prepare(
-            self._room_id, with_commands=not barge_in
-        )
-        prepare_reply = partial(
-            self._prepare_reply, user_turn, prepared, barge_in=barge_in
-        )
+        prepare_reply = partial(self._prepare_reply, user_turn, barge_in=barge_in)
         speculate = self._early_response is EarlyResponse.SPECULATE
         early_reply = EarlyReply(
             partial(prepare_reply, speculate=speculate),
@@ -245,7 +234,6 @@ class SpokenTurns(VoiceBackend):
         speech_started = models.InputSpeechStarted(user_turn.ref)
         transcript = await self._recognition.transcribe(
             user_turn.microphone,
-            prepared,
             early_reply,
             recording=user_turn.recording,
             previous_reply=previous_reply,
@@ -262,17 +250,11 @@ class SpokenTurns(VoiceBackend):
             reply = await prepare_reply(transcript, speculate=False)
         user_turn.answer_with(reply)
         self._note_request(user_turn, reply.request)
-        if reply.command is None:
-            await self._answer_user(user_turn, reply, started)
-        else:
-            await self._execute_command(
-                user_turn, reply, reply.command, started=started
-            )
+        await self._answer_user(user_turn, reply, started)
 
     async def _prepare_reply(
         self,
         user_turn: UserTurn,
-        prepared: PreparedRecognition,
         transcript: str,
         *,
         barge_in: bool,
@@ -281,7 +263,7 @@ class SpokenTurns(VoiceBackend):
         speaker = await self._recognition.identify(user_turn.ref, user_turn.microphone)
         request = HeardRequest(transcript, self._room_id, speaker)
         return await self._reply_preparation.prepare(
-            request, prepared.commands, barge_in=barge_in, speculate=speculate
+            request, barge_in=barge_in, speculate=speculate
         )
 
     def _note_request(self, user_turn: UserTurn, request: HeardRequest) -> None:
@@ -315,41 +297,6 @@ class SpokenTurns(VoiceBackend):
                 timeline=user_turn.timeline,
                 acknowledgement=reply.acknowledgement,
             )
-        finally:
-            VOICE_ORIGIN.reset(token)
-
-    async def _execute_command(
-        self,
-        user_turn: UserTurn,
-        reply: Reply,
-        command: VoiceCommand,
-        *,
-        started: float,
-    ) -> None:
-        token = VOICE_ORIGIN.set(reply.request.origin)
-        try:
-            await self._live_thread.stop()
-            user_turn.span.set_attribute(VOICE_COMMAND, command.summary)
-            succeeded = await _succeeds(command)
-            command_ms = round(elapsed_ms(started))
-            user_turn.span.set_attribute(VOICE_COMMAND_FAILED, not succeeded)
-            user_turn.span.set_attribute(VOICE_COMMAND_MS, command_ms)
-            summary = (
-                f"Completed {command.summary}."
-                if succeeded
-                else f"Could not confirm execution of {command.summary}."
-            )
-            await self._live_thread.record_command(reply.request.transcript, summary)
-            self._note_thread(user_turn.span)
-            if succeeded:
-                end = models.BackendAudioEnd(user_turn.ref)
-                await self._audio.put(end)
-                return
-            message = "Ich konnte die Aktion nicht bestätigen."
-            async with aclosing(_announcement_text(message)) as phrases:
-                await self._output.speak(
-                    user_turn.ref, phrases, started, turn_span=user_turn.span
-                )
         finally:
             VOICE_ORIGIN.reset(token)
 
@@ -541,16 +488,6 @@ class SpokenTurns(VoiceBackend):
         self._reply_preparation.forget()
         self._previous_reply = None
         self._events.put_nowait(models.ConversationEnded(reason))
-
-
-async def _succeeds(command: VoiceCommand) -> bool:
-    try:
-        async with asyncio.timeout(_COMMAND_TIMEOUT_SECONDS):
-            await command.execute()
-    except Exception:
-        logger.exception("Voice command failed: %s", command.summary)
-        return False
-    return True
 
 
 async def _announcement_text(message: str) -> AsyncGenerator[str]:

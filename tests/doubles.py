@@ -369,7 +369,6 @@ class TextTranscriber:
         audio: AsyncIterator[bytes],
         *,
         previous_reply: str | None = None,
-        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
         self.previous_replies.append(previous_reply)
         async for frame in audio:

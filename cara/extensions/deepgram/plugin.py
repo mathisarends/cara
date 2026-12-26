@@ -1,10 +1,10 @@
 from collections.abc import Sequence
 
 from harnessed import Plugin, PluginScope
-from vocalbin import AudioFormat, Encoding, LiveAudio, ports
+from vocalbin import AudioFormat, Encoding, ports
 from vocalbin.deepgram import Credentials, Transcriber, TurnDetection, Voice
 
-from cara.speech import INCREMENTAL_TTS_FACTORY, STREAMING_STT_FACTORY
+from cara.speech import INCREMENTAL_TTS_FACTORY, STREAMING_STT
 
 
 class Deepgram(Plugin):
@@ -41,14 +41,10 @@ class Deepgram(Plugin):
                 model=self._stt_model,
                 language=self._language_hints,
                 turn_detection=turn_detection,
+                keyterms=self._keyterms,
             )
             await scope.enter(transcriber)
-
-            def create_stt(keyterms: tuple[str, ...]) -> ports.Transcriber[LiveAudio]:
-                terms = tuple(dict.fromkeys((*self._keyterms, *keyterms)))
-                return transcriber.with_options(keyterms=terms)
-
-            scope.provide(STREAMING_STT_FACTORY, create_stt)
+            scope.provide(STREAMING_STT, transcriber)
 
         if self._tts_model is not None:
             voice = Voice(self._tts_model, api_key=api_key)

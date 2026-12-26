@@ -5,7 +5,6 @@ from importlib.util import find_spec
 class Extra(StrEnum):
     CAMERA = "camera"
     HUE = "hue"
-    LOCAL_COMMANDS = "local-commands"
     OPENAI_LIVE = "openai-live"
     PRESENCE = "presence"
     RECORDINGS = "recordings"
@@ -38,7 +37,6 @@ def installed(extra: Extra) -> bool:
 _MODULES = {
     Extra.CAMERA: "cv2",
     Extra.HUE: "hueify",
-    Extra.LOCAL_COMMANDS: "vosk",
     Extra.OPENAI_LIVE: "aiortc",
     Extra.PRESENCE: "z2mify",
     Extra.RECORDINGS: "minio",

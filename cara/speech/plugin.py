@@ -13,7 +13,7 @@ from .ports import (
     INCREMENTAL_TTS_FACTORY,
     SPEECH_RECOGNITION,
     SPEECH_SYNTHESIS,
-    STREAMING_STT_FACTORY,
+    STREAMING_STT,
     FinalTranscript,
     LikelyTranscript,
     RecognitionEvent,
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
     _audio_input = needs(BufferedAudioInput)
-    _streaming_stt_factory = needs(STREAMING_STT_FACTORY)
+    _transcriber = needs(STREAMING_STT)
 
     @override
     async def setup(self, scope: PluginScope) -> None:
@@ -41,11 +41,9 @@ class SpeechToText(Plugin, provides=SPEECH_RECOGNITION):
         audio: AsyncIterator[bytes],
         *,
         previous_reply: str | None = None,  # noqa: ARG002 -- part of the recognition port
-        keyterms: tuple[str, ...] = (),
     ) -> AsyncGenerator[RecognitionEvent]:
-        transcriber = self._streaming_stt_factory(keyterms)
         live_audio = LiveAudio(audio, sample_rate=self._sample_rate)
-        async with transcriber.listen(live_audio) as turns:
+        async with self._transcriber.listen(live_audio) as turns:
             async for event in turns:
                 match event:
                     case events.TurnEnd(transcript=transcript):

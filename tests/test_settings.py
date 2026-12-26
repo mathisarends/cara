@@ -71,31 +71,14 @@ def test_live_video_rejects_audio_only_settings(field, value):
         CaraSettings.model_validate({"openai_live": {"video": True, field: value}})
 
 
-def test_settings_ignore_the_retired_commands_section(tmp_path):
+@pytest.mark.parametrize("section", ["commands", "fast_path"])
+def test_settings_ignore_retired_command_sections(tmp_path, section):
     path = tmp_path / "cara.yml"
-    path.write_text("language: de\ncommands: {language: en}\n", encoding="utf-8")
+    path.write_text(f"language: de\n{section}: {{language: en}}\n", encoding="utf-8")
 
     settings = load_settings(path)
 
     assert settings == CaraSettings(language="de")
-
-
-@pytest.mark.parametrize(
-    ("rule", "error"),
-    [
-        ("action: hue.on, phrases: []", "phrases"),
-        ("action: hue.scene, phrases: [Movie]", "fixed scene"),
-        ('action: hue.scene, scene: Movie, phrases: ["{scene}"]', "fixed scene"),
-        ('action: sonos.pause, phrases: ["Stop {scene}"]', "placeholder"),
-        ('action: hue.off, phrases: ["Lights {room.name}"]', "placeholder"),
-        ("action: hue.off, phrases: [Dark], room: missing", "Unknown fast_path room"),
-    ],
-)
-def test_invalid_shortcuts_are_rejected_when_loading_yaml(tmp_path, rule, error):
-    path = tmp_path / "cara.yml"
-    path.write_text(f"fast_path:\n  rules:\n    custom: {{{rule}}}\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match=error):
-        load_settings(path)
 
 
 def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
