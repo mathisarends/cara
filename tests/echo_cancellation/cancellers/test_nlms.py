@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 import numpy as np
+import pytest
 
 from cara.extensions.echo_cancellation import NlmsEchoCanceller
 
@@ -47,17 +48,19 @@ def test_can_disable_residual_suppression(pcm: Callable[..., bytes]) -> None:
     assert canceller.process(near, far) == near
 
 
-def test_diverging_filter_is_reduced_before_adaptation() -> None:
-    canceller = NlmsEchoCanceller(block_size=4)
-    canceller._weights.fill(2)
-    history = np.ones_like(canceller._weights)
-    residual_spectrum = np.ones(canceller._bins)
+def test_an_estimate_louder_than_the_microphone_is_halved_each_block(
+    pcm: Callable[..., bytes],
+) -> None:
+    canceller = NlmsEchoCanceller(block_size=4, residual_leakage=0)
+    far = pcm(16_000, -8_000, 4_000, -16_000)
+    silence = pcm(0, 0, 0, 0)
+    for _ in range(200):
+        canceller.process(far, far)
 
-    canceller._adapt(
-        history,
-        residual_spectrum,
-        np.ones(4),
-        residual=np.full(4, 3.0),
-    )
+    loudness = [_peak(canceller.process(silence, far)) for _ in range(4)]
 
-    assert canceller._weights.tolist() == np.ones_like(canceller._weights).tolist()
+    assert loudness == pytest.approx([16_000, 8_000, 4_000, 2_000], rel=0.01)
+
+
+def _peak(pcm: bytes) -> int:
+    return int(np.abs(np.frombuffer(pcm, dtype="<i2").astype(int)).max())

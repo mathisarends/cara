@@ -172,9 +172,6 @@ ignore:
       - tests/test_web_search.py
       - tests/voice/test_spoken_turns.py
     reason: Every test asserts, but inside `async with` of an object the rule cannot follow, such as a Harnessed Scope or a context manager kept in a variable, or through a wait that raises on timeout.
-  - rule: tests/private-access
-    paths: ["tests/echo_cancellation/cancellers/test_nlms.py"]
-    reason: The divergence guard only runs inside the adaptation step, so the test drives it directly.
   - rule: modeling/missing-dataclass-option
     paths: ["cara/voice/hooks.py"]
     reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
