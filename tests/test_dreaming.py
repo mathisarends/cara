@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host
@@ -12,6 +12,8 @@ from cara.extensions.memory.nights import next_dream_at
 from cara.threads import ThreadSettings, ThreadStore
 
 ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
+_BEFORE_ANY_MESSAGE = datetime(2000, 1, 1, tzinfo=UTC)
+_AFTER_ANY_MESSAGE = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 def test_a_dream_changes_memory_with_the_memory_tool_and_cites_messages(tmp_path):
@@ -149,8 +151,7 @@ def _dream(model: ScriptedModel, directory: Path):
         async with ThreadStore(directory / "threads.sqlite3") as thread_store:
             memory_notes = MemoryNotes(directory)
             dreamer = Dreamer(thread_store, model, memory_notes, directory)
-            until = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
-            return await dreamer.dream(until - timedelta(hours=1), until)
+            return await dreamer.dream(_BEFORE_ANY_MESSAGE, _AFTER_ANY_MESSAGE)
 
     return asyncio.run(dream())
 

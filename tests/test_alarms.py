@@ -114,9 +114,7 @@ def test_a_due_alarm_wakes_the_user_as_they_asked_and_rings_again_later(tmp_path
     assert wake_up in prompt.prompt
     assert after.status is AutomationStatus.SCHEDULED
     assert after.next_run_at is not None
-    assert (
-        after.next_run_at > datetime.now().astimezone()
-    )  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
+    assert after.next_run_at > _now()
 
 
 def _scheduler(tmp_path):
@@ -125,17 +123,17 @@ def _scheduler(tmp_path):
 
 
 def _today():
-    return (
-        datetime.now().astimezone().date()
-    )  # smelt: ignore[tests/nondeterministic-data] -- alarms are planned relative to the wall clock.
+    return _now().date()
 
 
 def _make_due(tmp_path, automation_id):
-    due_at = (
-        datetime.now().astimezone() - timedelta(minutes=1)
-    )  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
+    due_at = _now() - timedelta(minutes=1)
     with sqlite3.connect(tmp_path / "automations.sqlite3") as connection:
         connection.execute(
             "UPDATE automations SET next_run_at = ? WHERE id = ?",
             (due_at.timestamp(), automation_id),
         )
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.

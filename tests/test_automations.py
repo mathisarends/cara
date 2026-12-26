@@ -55,7 +55,7 @@ def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path):
         automation_store = AutomationStore(tmp_path / "automations.sqlite3")
         settings = AutomationSettings(catch_up_hours=12)
         async with Scheduler(automation_store, settings) as scheduler:
-            now = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
+            now = _now()
             routine = await automation_store.add(
                 AutomationKind.ROUTINE,
                 "Wetterbericht",
@@ -397,7 +397,7 @@ def test_tools_resolve_times_and_reject_unclear_schedules(tmp_path):
                 ],
             ) as tools,
         ):
-            before = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
+            before = _now()
             reminder = await tools.remind("Anrufen", in_minutes=30)
             assert reminder.next_run_at is not None
             assert reminder.next_run_at - before >= timedelta(minutes=30)
@@ -544,7 +544,7 @@ def _run(
 async def _add_due_routine(directory: Path, instruction: str):
     automation_store = AutomationStore(directory / "automations.sqlite3")
     async with automation_store:
-        now = datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
+        now = _now()
         return await automation_store.add(
             AutomationKind.ROUTINE,
             instruction,
@@ -584,3 +584,7 @@ def _dialogue(request: ModelRequest) -> list[str]:
         and message.text
         and not is_conversation_notice(message)
     ]
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()  # smelt: ignore[tests/nondeterministic-data] -- the scheduler under test reads the wall clock.
