@@ -39,16 +39,26 @@ openai_live:
   voice: juni
   video: false
   speech_eagerness: medium
-  acknowledgement_delay_ms: 400
+  acknowledgement_delay_ms: 800
 ```
 
 Audio defaults to WebSocket. Follow-ups share the room’s thread and call until `turn_taking.speech_start_timeout_seconds` expires.
 
+Choose a [voice](https://developers.openai.com/api/docs/guides/live-conversations#voice-options) for its sound. Try `vesper` for British English or `juni` and `flitz` for German. For a [custom voice](https://developers.openai.com/api/docs/guides/custom-voices), set `voice: {id: voice_123}` using the ID from your OpenAI project.
+
+Set the top-level `language` to `en` or `de`, or omit it to follow the speaker. Describe the personality, pace and tone in [SOUL.md](workspace.md#personality). The wake word only starts a conversation.
+
 For GPT-Live 1.2 video, set `video: true` and use WebRTC. Install `camera` where each webcam is attached. Ask which cameras are available, share `desktop.webcam`, switch to `pi.overhead` or stop. Listing opens nothing. Sharing ends with the call. Earlier frames can remain in context.
 
-`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). Live skips speaker identification and separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
+`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). `acknowledgement_delay_ms` controls when Live requests an [automatic acknowledgement](https://developers.openai.com/api/docs/guides/live-delegation#suppress-automatic-acknowledgments-while-tools-run) during backend work. It cannot guarantee silence. Live skips speaker identification and Cara's separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
 
-Try `uv run --extra openai-live python scripts/live_voice.py --microphone` with headphones (billable, no home tools or saved threads). For existing calls, replace `--microphone` with `--attach SESSION_ID`.
+Try one billable conversation with headphones, without home tools or saved threads. The test uses its own settings. Pass `--soul` to share a persona with both models. It reads no other workspace files.
+
+```sh
+uv run --extra openai-live python scripts/live_voice.py --microphone --soul ~/.cara/SOUL.md --voice vesper --language en
+```
+
+Compare voices with the same requests. Pause halfway through a question, interrupt an answer and ask for a correction. For an existing call use `--attach SESSION_ID` alone. Its voice and prompt were set when it started.
 
 ### Separate recognition and synthesis
 

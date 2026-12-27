@@ -28,17 +28,18 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker, a [Deepgram](https://deepgram.com/) API key, and an OpenAI API key or a Codex subscription.
+You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone and a speaker. For [GPT-Live](docs/setup.md#gpt-live), set `OPENAI_API_KEY`, install the `openai-live` extra and enable `openai_live` in your settings. Give Cara a voice and manner of her own in [SOUL.md](docs/workspace.md#personality). The [separate speech pipeline](docs/setup.md#separate-recognition-and-synthesis) uses Deepgram and an OpenAI API key or a Codex subscription.
 
 ```sh
-export DEEPGRAM_API_KEY=...
-export OPENAI_API_KEY=...            # or run `codex login` and pick a codex- model
+export OPENAI_API_KEY=...
+export DEEPGRAM_API_KEY=...          # separate speech pipeline or verbatim announcements
 
 mkdir -p ~/.cara/skills
 cp examples/cara.yml ~/.cara/cara.yml
 cp -r examples/skills/. ~/.cara/skills/
 
-uv sync --extra hue --extra sonos    # the integrations your home has, or --all-extras
+# For GPT-Live, uncomment openai_live in ~/.cara/cara.yml.
+uv sync --extra openai-live          # add the integrations your home has
 uv run python -m cara
 ```
 
@@ -50,6 +51,7 @@ Each integration is an extra, so you only install what your home has.
 
 | Extra        | Adds                                                          |
 | ------------ | ------------------------------------------------------------- |
+| `openai-live` | [GPT-Live conversations](docs/setup.md#gpt-live) with optional live video |
 | `hue`        | Hue lights, including lights that follow her voice            |
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |

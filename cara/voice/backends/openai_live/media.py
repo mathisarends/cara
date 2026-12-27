@@ -1,7 +1,7 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing, asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -14,6 +14,7 @@ from aiortc import (
     RTCPeerConnection,
     RTCSessionDescription,
 )
+from harnessed import Session
 from harnessed.integrations.openai_live import (
     LiveEvent,
     SocketVoiceStream,
@@ -75,17 +76,24 @@ class LiveCall:
     audio: AsyncIterator[bytes]
 
 
+type OpenCall = Callable[[MicrophoneTrack], AbstractAsyncContextManager[LiveCall]]
+
+
 @asynccontextmanager
 async def connect(
     voice_agent: VoiceAgent,
     microphone: MicrophoneTrack,
     live_settings: OpenAILiveSettings,
+    *,
+    session: Session | None = None,
 ) -> AsyncGenerator[LiveCall]:
     try:
         if live_settings.transport is LiveTransport.WEBSOCKET:
-            connection = _websocket(voice_agent, microphone)
+            connection = _websocket(voice_agent, microphone, session)
         else:
-            connection = _webrtc(voice_agent, microphone, video=live_settings.video)
+            connection = _webrtc(
+                voice_agent, microphone, session, video=live_settings.video
+            )
         async with connection as call:
             yield call
     finally:
@@ -106,12 +114,12 @@ def observe_usage(event: LiveEvent) -> None:
 
 @asynccontextmanager
 async def _websocket(
-    voice_agent: VoiceAgent, microphone: MicrophoneTrack
+    voice_agent: VoiceAgent, microphone: MicrophoneTrack, session: Session | None
 ) -> AsyncGenerator[LiveCall]:
     playback = asyncio.Queue[bytes](maxsize=128)
     async with (
         voice_agent.websocket(
-            on_audio=playback.put_nowait, on_event=observe_usage
+            session=session, on_audio=playback.put_nowait, on_event=observe_usage
         ) as stream,
         aclosing(_playback(playback)) as audio,
         asyncio.TaskGroup() as group,
@@ -138,7 +146,11 @@ async def _playback(playback: asyncio.Queue[bytes]) -> AsyncGenerator[bytes]:
 
 @asynccontextmanager
 async def _webrtc(
-    voice_agent: VoiceAgent, microphone: MicrophoneTrack, *, video: bool
+    voice_agent: VoiceAgent,
+    microphone: MicrophoneTrack,
+    session: Session | None,
+    *,
+    video: bool,
 ) -> AsyncGenerator[LiveCall]:
     configuration = RTCConfiguration(iceServers=[])
     peer = RTCPeerConnection(configuration)
@@ -159,7 +171,7 @@ async def _webrtc(
         if description is None:
             raise ConnectionError("WebRTC did not produce an offer")
         async with voice_agent.stream(
-            description.sdp, on_event=observe_usage
+            description.sdp, session=session, on_event=observe_usage
         ) as stream:
             answer = RTCSessionDescription(sdp=stream.sdp_answer, type="answer")
             await peer.setRemoteDescription(answer)

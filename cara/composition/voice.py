@@ -16,6 +16,7 @@ from cara.speech.deepgram import Deepgram
 from cara.speech.speaker_identification import DATABASE_FILENAME, SpeakerIdentification
 from cara.voice.acknowledgements import SpokenAcknowledgements
 from cara.voice.backends.pipeline import SpokenConversation, speech_plugins
+from cara.workspace.memory import SOUL
 
 from .workspace import ConversationWorkspace
 
@@ -35,6 +36,7 @@ def voice_plugins(
         announcements = partial(_announcement_voice, settings)
         yield OpenAILive(
             settings.openai_live,
+            persona_key=SOUL,
             language=settings.language,
             speech_start_timeout_seconds=turn_taking.speech_start_timeout_seconds,
             announcement_voice=announcements,

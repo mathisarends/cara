@@ -1,5 +1,6 @@
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 
 from harnessed import Plugin, PluginScope, needs
 from harnessed.events import ApprovalNeededEvent
@@ -7,35 +8,24 @@ from harnessed.integrations.openai_live import (
     Announcements,
     VoiceAgent,
     VoiceDeliveryFailedEvent,
-    VoiceInstructions,
-    VoiceOptions,
     VoiceResult,
 )
+from harnessed.kernel import Key
 from openai import AsyncOpenAI
 from vocalbin.openai import Credentials
 
 from cara.agent import LiveThread
 from cara.devices import LiveCameras
 from cara.situation import VoiceOrigin
-from cara.voice import reply_language_instruction
 from cara.voice.backends import VoiceBackend
 
-from .media import observe_usage
+from .media import LiveCall, MicrophoneTrack, connect, observe_usage
+from .prompts import ANSWER_INSTRUCTIONS, live_instructions, live_options
 from .settings import OpenAILiveSettings
 from .turns import AnnouncementVoice, LiveTurns
 from .video import VideoSessions
 
 logger = logging.getLogger(__name__)
-
-_VIDEO_POLICY = (
-    "The camera starts off. Delegate explicit requests to share live video or "
-    "turn on the camera to start_live_video. Delegate camera discovery to "
-    "list_cameras and explicit requests for a different view to switch_live_video. "
-    "Ask which camera if the target is ambiguous. Always delegate requests to stop "
-    "sharing or turn the camera off to stop_live_video immediately. Do not "
-    "substitute photos or recordings. Let the user know when sharing changes. "
-    "Use the live view directly for visual questions only while sharing."
-)
 
 
 class OpenAILive(Plugin):
@@ -45,6 +35,7 @@ class OpenAILive(Plugin):
         self,
         live_settings: OpenAILiveSettings,
         *,
+        persona_key: Key[str],
         language: str | None,
         speech_start_timeout_seconds: float,
         announcement_voice: AnnouncementVoice,
@@ -53,6 +44,7 @@ class OpenAILive(Plugin):
     ) -> None:
         super().__init__()
         self._live_settings = live_settings
+        self._persona_key = persona_key
         self._language = language
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._announcement_voice = announcement_voice
@@ -63,42 +55,36 @@ class OpenAILive(Plugin):
         openai = _live_client()
         await scope.enter(openai)
         sessions: LiveThread | VideoSessions = self._live_thread
-        delegation = VoiceInstructions().delegation
-        if self._live_settings.video:
+        settings = self._live_settings
+        if settings.video:
             if self._cameras is None:
                 raise ValueError("Live video needs a camera")
             sessions = VideoSessions(self._live_thread, self._cameras)
-            delegation += "\n\n" + _VIDEO_POLICY
-        instructions = VoiceInstructions(
-            delegation=delegation,
-            persona=(
-                "You are Cara, a voice assistant at home. Give short spoken replies. "
-                + reply_language_instruction(self._language)
-            ),
-            backchannels="Stay silent while the user speaks. Wait for the "
-            "backend result before speaking when you delegate.",
-        )
         announcements = Announcements(approval="")
-        delay_ms = self._live_settings.acknowledgement_delay_ms
-        options = VoiceOptions(
-            speech_eagerness=self._live_settings.speech_eagerness,
-            delegation={
-                "type": "client",
-                "acknowledgement_delay_ms": delay_ms,
-            },
-        )
-        voice_agent = VoiceAgent(
-            sessions,
-            model=self._live_settings.model,
-            voice=self._live_settings.voice,
-            instructions=instructions,
-            announcements=announcements,
-            provider_options=options,
-            client=openai,
-        )
+
+        @asynccontextmanager
+        async def open_call(microphone: MicrophoneTrack) -> AsyncGenerator[LiveCall]:
+            async with sessions.session() as session:
+                persona = session.scope.get(self._persona_key)
+                instructions = live_instructions(
+                    persona, self._language, video=settings.video
+                )
+                voice_agent = VoiceAgent(
+                    sessions,
+                    model=settings.model,
+                    instructions=instructions,
+                    answer_instructions=ANSWER_INSTRUCTIONS,
+                    announcements=announcements,
+                    provider_options=live_options(settings),
+                    client=openai,
+                )
+                async with connect(
+                    voice_agent, microphone, settings, session=session
+                ) as call:
+                    yield call
+
         backend = LiveTurns(
-            voice_agent,
-            live_settings=self._live_settings,
+            open_call,
             speech_start_timeout_seconds=self._speech_start_timeout_seconds,
             announcement_voice=self._announcement_voice,
             on_speech=self._on_speech,
@@ -111,7 +97,10 @@ async def attach_live(live_thread: LiveThread, session_id: str) -> VoiceResult:
     announcements = Announcements(approval="")
     async with _live_client() as openai:
         voice_agent = VoiceAgent(
-            live_thread, announcements=announcements, client=openai
+            live_thread,
+            answer_instructions=ANSWER_INSTRUCTIONS,
+            announcements=announcements,
+            client=openai,
         )
         async with voice_agent.attach(session_id, on_event=observe_usage) as stream:
             async for event in stream:

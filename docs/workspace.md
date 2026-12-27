@@ -22,6 +22,21 @@ Cara keeps everything she knows in `~/.cara`:
 └── automations.sqlite3        reminders, routines and notices from the checks
 ```
 
+## Personality
+
+Edit `~/.cara/SOUL.md` or ask Cara to change it. GPT-Live and the backend use the same text throughout a call. The next call picks up edits without a restart. Missing or blank files use Cara's default manner. Live also receives the call's start time, microphone room when known and available tool descriptions. Profile, memory and device notes stay with the backend, which can return relevant facts.
+
+Keep the file short. Describe [how Cara should sound and react](https://developers.openai.com/api/docs/guides/live-prompting#personality) in everyday situations.
+
+```markdown
+You are Cara, my personal assistant. Speak calmly, with crisp diction.
+Give me the outcome first. If a plan looks unwise, say why in one sentence.
+Use dry understatement when I joke. When something fails, drop the humour
+and tell me what still works.
+```
+
+Cara supplies the listening, interruption and delegation rules. Keep detailed tool procedures in skills.
+
 ## How Cara edits it
 
 Cara can edit these files herself, so most changes work by asking her. Following Hermes Agent, each kind of file has its own tool with its own rules:
