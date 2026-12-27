@@ -18,7 +18,6 @@ from harnessed.integrations.openai_live import (
     SocketVoiceStream,
     Speaker,
     SpeechDeltaEvent,
-    VoiceAgent,
     VoiceDeliveryFailedEvent,
     VoiceStream,
 )
@@ -32,8 +31,7 @@ from cara.voice import (
     interruption_notice,
 )
 
-from .media import OUTPUT_FORMAT, MicrophoneTrack, connect
-from .settings import OpenAILiveSettings
+from .media import OUTPUT_FORMAT, MicrophoneTrack, OpenCall
 
 logger = logging.getLogger(__name__)
 
@@ -45,16 +43,14 @@ _TAIL_GAP_SECONDS = 0.15
 class LiveConversation:
     def __init__(
         self,
-        voice_agent: VoiceAgent,
+        open_call: OpenCall,
         streams: backend.BackendStreams,
         *,
-        live_settings: OpenAILiveSettings,
         speech_start_timeout_seconds: float,
         on_speech: Callable[[VoiceOrigin], None] | None,
         origin: VoiceOrigin | None,
     ) -> None:
-        self._voice_agent = voice_agent
-        self._live_settings = live_settings
+        self._open_call = open_call
         self._streams = streams
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._on_speech = on_speech
@@ -109,9 +105,7 @@ class LiveConversation:
             self._changed.set()
 
     async def run(self, prompt: str | None) -> None:
-        async with connect(
-            self._voice_agent, self._microphone, self._live_settings
-        ) as call:
+        async with self._open_call(self._microphone) as call:
             self._stream = call.stream
             if prompt is not None:
                 message = UserMessage(prompt, origin=InputOrigin.APPLICATION)

@@ -5,7 +5,8 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from harnessed import Agent, Plugin, hook
+from harnessed import Agent, Plugin, Service, hook
+from harnessed.integrations.openai_live import Voice
 
 from cara import Conversations, LiveThread, run_channels
 from cara.agent import ProactivePrompts
@@ -21,12 +22,15 @@ from cara.voice import (
     Activation,
     ActivationSource,
     CollectVoiceInputs,
+    Language,
     ListenActivation,
+    SpokenReplies,
     VoiceTurns,
 )
 from cara.voice.backends import openai_live
 from cara.voice.barge_in import InterruptOnSpeech
 from cara.voice.lifecycle import VoiceConversationEnded, VoiceLifecycleEvent
+from cara.workspace.memory import SOUL
 
 
 class _OneConversation(Plugin, ActivationSource):
@@ -51,12 +55,13 @@ class _OneConversation(Plugin, ActivationSource):
 
 
 async def _run(
-    root: Path, transport: openai_live.LiveTransport, session_id: str | None
+    root: Path, settings: CaraSettings, session_id: str | None, *, persona: str
 ) -> None:
-    live = openai_live.OpenAILiveSettings(transport=transport)
-    settings = CaraSettings(openai_live=live)
     workspace = build_workspace(root, settings)
-    agent = Agent(model=workspace.model)
+    conversation: list[Plugin] = [SpokenReplies(), Language(settings.language)]
+    if persona:
+        conversation.append(Service(SOUL, persona))
+    agent = Agent(model=workspace.model, instructions=persona, plugins=conversation)
     if session_id is not None:
         thread = LiveThread(agent)
         result = await openai_live.attach_live(thread, session_id)
@@ -78,6 +83,12 @@ async def _run(
     await run_channels(host)
 
 
+def _voice(value: str) -> Voice | openai_live.CustomVoice:
+    if value.startswith("voice_"):
+        return openai_live.CustomVoice(id=value)
+    return Voice(value)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Try a paid GPT-Live call without home tools or saved threads."
@@ -95,15 +106,32 @@ def main() -> None:
         choices=list(openai_live.LiveTransport),
         help="transport for --microphone (default: websocket)",
     )
+    parser.add_argument(
+        "--soul", type=Path, help="send only this persona file to both models"
+    )
+    parser.add_argument("--voice", type=_voice, help="built-in voice or voice_... ID")
+    parser.add_argument("--language", help="two-letter reply language, e.g. en or de")
     args = parser.parse_args()
-    if args.attach is not None and args.transport is not None:
-        parser.error("--transport applies only to --microphone")
+    if args.attach is not None and any(
+        (args.transport, args.soul, args.voice, args.language)
+    ):
+        parser.error("Call settings apply only to --microphone")
+    persona = ""
+    if args.soul is not None:
+        try:
+            persona = args.soul.expanduser().read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError) as error:
+            parser.error(str(error))
+    options = {"transport": args.transport, "voice": args.voice}
+    live = openai_live.OpenAILiveSettings.model_validate(
+        {key: value for key, value in options.items() if value is not None}
+    )
+    settings = CaraSettings(openai_live=live, language=args.language)
     require_extra(Extra.OPENAI_LIVE, "GPT-Live")
     logging.basicConfig(level=logging.INFO)
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        transport = args.transport or openai_live.LiveTransport.WEBSOCKET
-        asyncio.run(_run(root, transport, args.attach))
+        asyncio.run(_run(root, settings, args.attach, persona=persona))
 
 
 if __name__ == "__main__":

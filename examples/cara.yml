@@ -203,11 +203,14 @@ deepgram:
 # Optional. Install the openai-live extra and set OPENAI_API_KEY. Choose
 # either this section or openai_transcription. Remove this section and
 # restart Cara to return to the separate recognition and synthesis plugins.
-# GPT-Live handles both sides of the conversation. Speaker identification
+# GPT-Live and the backend share ~/.cara/SOUL.md. Edit it to change the
+# personality and delivery from the next call. Speaker identification
 # and separate acknowledgements stay off.
 # Only exact announcements still use deepgram.tts_model and DEEPGRAM_API_KEY.
 # openai_live:
 #   model: gpt-live-1.2
+#   # Try vesper for British English or juni and flitz for German.
+#   # For a saved custom voice use voice: {id: voice_123}.
 #   voice: juni
 #   # Enable camera selection for GPT-Live 1.2 over WebRTC. Cameras start
 #   # off and close with the call. Install the camera extra where a webcam
@@ -218,7 +221,7 @@ deepgram:
 #   # How soon to reply during pauses. Choose low, medium or high.
 #   speech_eagerness: medium
 #   # Wait before requesting a spoken acknowledgement of delegated work.
-#   acknowledgement_delay_ms: 400
+#   acknowledgement_delay_ms: 800
 # Optional. metallic lays a thin metallic layer under Cara's voice, so she
 # sounds slightly synthetic, like a ship's computer. It adds no delay. Omit it
 # for the plain voice.

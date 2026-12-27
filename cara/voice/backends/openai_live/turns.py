@@ -5,16 +5,13 @@ from contextlib import AbstractAsyncContextManager, aclosing
 from typing import override
 from uuid import uuid4
 
-from harnessed.integrations.openai_live import VoiceAgent
-
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
 from cara.speech import SpeechSynthesis
 from cara.voice import backends as backend
 
 from .conversation import LiveConversation
-from .media import INPUT_FORMAT, OUTPUT_FORMAT
-from .settings import OpenAILiveSettings
+from .media import INPUT_FORMAT, OUTPUT_FORMAT, OpenCall
 
 logger = logging.getLogger(__name__)
 
@@ -24,15 +21,13 @@ type AnnouncementVoice = Callable[[], AbstractAsyncContextManager[SpeechSynthesi
 class LiveTurns(backend.VoiceBackend):
     def __init__(
         self,
-        voice_agent: VoiceAgent,
+        open_call: OpenCall,
         *,
-        live_settings: OpenAILiveSettings,
         speech_start_timeout_seconds: float,
         announcement_voice: AnnouncementVoice,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
-        self._voice_agent = voice_agent
-        self._live_settings = live_settings
+        self._open_call = open_call
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._announcement_voice = announcement_voice
         self._on_speech = on_speech
@@ -155,9 +150,8 @@ class LiveTurns(backend.VoiceBackend):
             origin = VoiceOrigin(room_id) if room_id is not None else None
             if not verbatim:
                 self._conversation = LiveConversation(
-                    self._voice_agent,
+                    self._open_call,
                     self._streams,
-                    live_settings=self._live_settings,
                     speech_start_timeout_seconds=self._speech_start_timeout_seconds,
                     on_speech=self._on_speech,
                     origin=origin,

@@ -14,7 +14,13 @@ from doubles import TextSynthesizer
 from harnessed import Agent, Inject, Plugin, Service, ToolContext, tool
 from harnessed.integrations.openai_live import VoiceAgent, VoiceEndReason
 from harnessed.kernel import Scope
-from harnessed.models import ImagePart, InputOrigin, ToolMessage, UserMessage
+from harnessed.models import (
+    ImagePart,
+    InputOrigin,
+    SystemMessage,
+    ToolMessage,
+    UserMessage,
+)
 from harnessed.testing import ScriptedModel, call
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from websockets.asyncio.server import ServerConnection, serve
@@ -35,6 +41,7 @@ from cara.voice.backends.openai_live import (
 from cara.voice.backends.openai_live.media import MicrophoneTrack, connect
 from cara.voice.backends.openai_live.turns import LiveTurns
 from cara.voice.backends.openai_live.video import LiveVideo, VideoSessions
+from cara.workspace.memory import SOUL, Memory
 
 _SIGNAL = b"\x00\x18\x00\x18\x00\xe8\x00\xe8" * 640
 
@@ -115,6 +122,65 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
         assert caplog.text.count("billable seconds=2") == 1
 
 
+async def test_live_and_backend_share_only_the_current_calls_persona(
+    tmp_path, monkeypatch
+):
+    soul = tmp_path / "SOUL.md"
+    soul.write_text("You are Iris. Speak softly.", encoding="utf-8")
+    (tmp_path / "USER.md").write_text("Private profile detail.", encoding="utf-8")
+    peer = _LivePeer()
+    model = ScriptedModel(["Done."])
+    agent = Agent(model=model, plugins=[Memory(tmp_path), _Locate()])
+    thread = LiveThread(agent)
+    conversations = Service(LiveThread, thread)
+    settings = OpenAILiveSettings.model_validate({"voice": {"id": "voice_example"}})
+    live = OpenAILive(
+        settings,
+        persona_key=SOUL,
+        language="en",
+        speech_start_timeout_seconds=3,
+        announcement_voice=_announcements,
+    )
+    async with asyncio.timeout(15), _live_server(peer, monkeypatch), Scope() as scope:
+        await scope.install([conversations, live], strict=True, settle=True)
+        turns = scope[backend.VoiceBackend]
+        request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="kitchen")
+        first = await turns.start_turn(request)
+        started = await peer.started.get()
+        assert started["audio"] == {
+            "format": {"type": "audio/pcm", "rate": 24_000},
+            "output": {"voice": {"id": "voice_example"}},
+        }
+        instructions = started["instructions"]
+        assert isinstance(instructions, str)
+        assert instructions.count("You are Iris. Speak softly.") == 1
+        assert "Private profile detail." not in json.dumps(started)
+        assert "kitchen" in json.dumps(started["input"])
+        assert "Identify the room." in instructions
+        assert "start_live_video" not in instructions
+        assert "Backchannel policy:" in instructions
+        assert "Interruption policy:" in instructions
+        assert "Delegation policy:" in instructions
+        soul.write_text("You are Jules. Speak briskly.", encoding="utf-8")
+        await peer.ask("Lights off", offset_ms=500)
+        assert await peer.commentary.get() == "Done."
+        system = "\n".join(
+            item.text
+            for item in model.requests[0].messages
+            if isinstance(item, SystemMessage)
+        )
+        assert system.count("You are Iris. Speak softly.") == 1
+        assert "Private profile detail." in system
+        await turns.interrupt(first.turn, None)
+
+        await turns.start_turn(request)
+        second = await peer.started.get()
+        updated = second["instructions"]
+        assert isinstance(updated, str)
+        assert "You are Jules. Speak briskly." in updated
+        assert "You are Iris" not in updated
+
+
 async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatch):
     peer = _LivePeer(reject_reply=True)
     model = ScriptedModel(["Done."])
@@ -124,6 +190,7 @@ async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatc
     settings = OpenAILiveSettings(speech_eagerness="low", acknowledgement_delay_ms=850)
     live = OpenAILive(
         settings,
+        persona_key=SOUL,
         language="de",
         speech_start_timeout_seconds=3,
         announcement_voice=_announcements,
@@ -140,6 +207,10 @@ async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatc
         started = await turns.start_turn(request)
         await _expect(events, backend.ConversationStarted)
         session = await peer.started.get()
+        instructions = session["instructions"]
+        assert isinstance(instructions, str)
+        assert "You are Cara" in instructions
+        assert "'de'" in instructions
         assert session["audio"] == {
             "format": {"type": "audio/pcm", "rate": 24_000},
             "output": {"voice": "juni"},
@@ -369,8 +440,7 @@ async def test_verbatim_announcements_need_no_live_connection():
     voice = VoiceAgent(agent)
     live_settings = OpenAILiveSettings()
     turns = LiveTurns(
-        voice,
-        live_settings=live_settings,
+        lambda microphone: connect(voice, microphone, live_settings),
         speech_start_timeout_seconds=3,
         announcement_voice=_announcements,
     )
@@ -399,8 +469,7 @@ def _live_turns(
     voice = VoiceAgent(thread, client=client)
     live_settings = OpenAILiveSettings(transport=transport)
     return LiveTurns(
-        voice,
-        live_settings=live_settings,
+        lambda microphone: connect(voice, microphone, live_settings),
         speech_start_timeout_seconds=3,
         announcement_voice=_announcements,
     )
@@ -524,6 +593,7 @@ class _LivePeer:
                         await self._reject(command["event_id"])
                 case "session.close":
                     await self.hang_up("close_requested")
+                    self._socket = asyncio.get_running_loop().create_future()
                     return
 
     async def hang_up(self, reason: str) -> None:

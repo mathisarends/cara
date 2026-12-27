@@ -1,11 +1,17 @@
 from typing import TYPE_CHECKING
 
-from .settings import LiveTransport, OpenAILiveSettings
+from .settings import CustomVoice, LiveTransport, OpenAILiveSettings
 
 if TYPE_CHECKING:
     from .plugin import OpenAILive, attach_live
 
-__all__ = ["LiveTransport", "OpenAILive", "OpenAILiveSettings", "attach_live"]
+__all__ = [
+    "CustomVoice",
+    "LiveTransport",
+    "OpenAILive",
+    "OpenAILiveSettings",
+    "attach_live",
+]
 
 
 def __getattr__(name: str) -> object:

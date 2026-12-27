@@ -3,6 +3,7 @@ from pathlib import Path
 from harnessed import Instructions, Plugin, PluginScope, hook
 from harnessed.filesystem import LocalFilesystem
 from harnessed.hooks import ExecuteTool, Next
+from harnessed.kernel import Key
 from harnessed.models import ToolResult
 
 from cara.file_changes import changed_file, normalized_path
@@ -10,11 +11,14 @@ from cara.file_changes import changed_file, normalized_path
 from .entries import CHARACTER_LIMITS
 from .workspace import DIARY, WorkspaceFile
 
+SOUL = Key[str]("cara.workspace.soul")
+
 _LIMITS = ", ".join(f"{file} {limit:,}" for file, limit in CHARACTER_LIMITS.items())
 _INSTRUCTIONS = (
     "Four Markdown files in your workspace persist across conversations:\n"
-    "- SOUL.md: your persona and speaking style. Change it with edit only when "
-    "the user asks.\n"
+    "- SOUL.md: your identity, manner and spoken delivery. Both the voice and "
+    "the backend use it from the next conversation. Edit it only at the user's "
+    "request. Keep it short and leave tool procedures in skills.\n"
     "- TOOLS.md: notes about this home's devices and tools, such as which speaker "
     "or lamp belongs to which room and the names commands expect.\n"
     "- USER.md: the user's profile, preferences, and the device location.\n"
@@ -72,22 +76,24 @@ class Memory(Plugin, slot="memory"):
             return ToolResult.denied(f"{DIARY} is written by the nightly dream only.")
         return ToolResult.denied(f"Change {file} with the memory tool.")
 
-    async def _render_files(self, _scope: PluginScope) -> str | None:
+    async def _render_files(self, scope: PluginScope) -> str | None:
         sections = []
         for workspace_file in WorkspaceFile:
             text = await _read_text(self._workspace_files, Path(workspace_file))
-            if text and text.strip():
-                section = (
-                    f'<workspace_file name="{workspace_file}">\n'
-                    f"{text.strip()}\n"
-                    "</workspace_file>"
-                )
-                sections.append(section)
+            if not text:
+                continue
+            if workspace_file is WorkspaceFile.SOUL:
+                scope.provide(SOUL, text)
+            section = (
+                f'<workspace_file name="{workspace_file}">\n{text}\n</workspace_file>'
+            )
+            sections.append(section)
         return "\n\n".join(sections) or None
 
 
-async def _read_text(workspace_files: LocalFilesystem, path: Path) -> str | None:
+async def _read_text(workspace_files: LocalFilesystem, path: Path) -> str:
     try:
-        return await workspace_files.read(path)
+        text = await workspace_files.read(path)
     except FileNotFoundError:
-        return None
+        return ""
+    return text.strip()
