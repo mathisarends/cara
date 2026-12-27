@@ -15,6 +15,7 @@ from cara.voice.lifecycle import (
     AssistantTurnStarted,
     SessionStarted,
     SessionStopped,
+    UserSpeechStarted,
     UserTurnStarted,
     VoiceConversationEnded,
     VoiceOpening,
@@ -93,6 +94,11 @@ class HueActivity(Plugin):
     @hook(UserTurnStarted)
     async def _on_listening(self, _event: UserTurnStarted) -> None:
         await self._apply_rules(Activity.LISTENING)
+
+    @hook(UserSpeechStarted)
+    def _on_user_speech(self, _event: UserSpeechStarted) -> None:
+        if self._ambient:
+            self._ambient.heard_speech()
 
     @hook(AssistantTurnStarted)
     async def _on_thinking(self, _event: AssistantTurnStarted) -> None:

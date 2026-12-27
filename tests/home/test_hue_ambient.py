@@ -13,11 +13,15 @@ from hueify.entertainment.dtls import DtlsPskConnection
 
 from cara.audio import AudioFormat
 from cara.home.hue import BeatSyncSettings, HueActivity, HueBeatSync
+from cara.home.hue.glow import VoiceGlow, ambient_brightness
+from cara.home.hue.rules import Activity
 from cara.voice.backends import BackendAudioFrame, TurnRef
 from cara.voice.lifecycle import (
     AssistantSpeechStarted,
     AssistantTurnStarted,
     SessionStarted,
+    UserSpeechStarted,
+    UserTurnStarted,
     VoiceOpening,
     VoiceTurnInterrupted,
 )
@@ -161,9 +165,73 @@ async def _until(predicate):
 def _plugin(tmp_path, beat_sync=None):
     rules = tmp_path / "hue.yaml"
     rules.write_text(
-        "thinking: &rules [{kind: room, target: Office, action: ambient}]\nspeaking: *rules\n"
+        "listening: &rules [{kind: room, target: Office, action: ambient}]\n"
+        "thinking: *rules\nspeaking: *rules\n"
     )
     return HueActivity(rules, beat_sync=beat_sync)
+
+
+def test_syllables_stand_apart_even_at_the_limits_of_the_dimmer():
+    glow = VoiceGlow()
+    voice = 1.0
+    glow.show(Activity.SPEAKING, lambda: voice, 0)
+    accent = glow.sample(0.06)
+    voice = 0.0
+    pause = glow.sample(0.19)
+    assert 0.8 < accent <= 1
+    assert 0 < pause < 0.3
+    assert 6.96 < ambient_brightness(6, accent) <= 7.2
+    assert 48.8 < ambient_brightness(40, accent) <= 51
+    assert 94 <= ambient_brightness(100, accent) < ambient_brightness(100, pause)
+    assert ambient_brightness(0, accent) == 0
+
+
+def test_listening_settles_to_a_steady_glow_until_thinking_starts():
+    glow = VoiceGlow()
+    glow.show(Activity.LISTENING, None, 0)
+    assert glow.sample(1) == 0
+    glow.heard_speech(1)
+    onset = glow.sample(1.3)
+    hold = glow.sample(5)
+    assert onset > hold
+    assert ambient_brightness(6, hold) == pytest.approx(6.96, abs=0.01)
+    assert ambient_brightness(40, hold) == pytest.approx(48.8, abs=0.01)
+    assert glow.sample(10) == pytest.approx(hold, abs=0.001)
+    glow.show(Activity.THINKING, None, 10)
+    assert 0 < glow.sample(11) < hold
+
+
+async def test_red_night_light_acknowledges_speech_and_keeps_one_stream(
+    tmp_path, monkeypatch
+):
+    bridge = _Bridge(monkeypatch)
+    lamp = bridge.lights[0]
+    lamp["color"] = {"xy": {"x": 0.7006, "y": 0.2993}}
+    lamp["dimming"] = {"brightness": 6}
+    plugin = _plugin(tmp_path)
+    turn = UUID(int=1)
+    baseline = round(0.06 * 65535)
+
+    async with asyncio.timeout(6), Scope() as scope:
+        await scope.plugin(plugin)
+        await scope.dispatch(SessionStarted())
+        await scope.dispatch(UserTurnStarted(turn))
+        await _until(lambda: len(bridge.frames) >= 3)
+        assert all(frame[0] == (baseline, 0, 0) for frame in bridge.frames)
+        await scope.dispatch(UserSpeechStarted(turn))
+        await _until(lambda: bridge.frames[-1][0][0] > 0.0695 * 65535)
+        await scope.dispatch(AssistantTurnStarted(turn))
+        await scope.dispatch(AssistantSpeechStarted(turn))
+        await scope.dispatch(VoiceTurnInterrupted(turn))
+        assert bridge.frames[-1][0] == (baseline, 0, 0)
+        for frame in bridge.frames:
+            red, green, blue = frame[0]
+            assert baseline <= red <= round(0.072 * 65535)
+            assert green == blue == 0
+        assert [body for _, body in bridge.writes] == [
+            {"action": "start"},
+            {"action": "stop"},
+        ]
 
 
 async def test_music_gets_the_bridge_and_failed_start_releases_it(
@@ -258,11 +326,18 @@ async def test_udp_follows_voice_uses_current_colors_and_releases_on_interruptio
         assert loud_rgb[1] / loud_rgb[0] == pytest.approx(
             idle_rgb[1] / idle_rgb[0], abs=0.001
         )
-        bridge.change(0, dimming={"brightness": 20})
+        bridge.change(0, color_temperature={"mirek": 153, "mirek_valid": True})
+        await _until(lambda: bridge.frames[-1][0][2] > bridge.frames[-1][0][0])
+        bridge.change(
+            0,
+            dimming={"brightness": 20},
+            color={"xy": {"x": 0.7006, "y": 0.2993}},
+        )
         await _until(lambda: bridge.frames[-1][0][0] < 0.26 * 65535)
+        assert bridge.frames[-1][0][1:] == (0, 0)
         await playback.interrupt()
         await scope.dispatch(VoiceTurnInterrupted(turn))
-        assert bridge.frames[-1][0][0] == round(0.2 * 65535)
+        assert bridge.frames[-1][0] == (round(0.2 * 65535), 0, 0)
         assert bridge.frames[-1][1][0] == round(0.4 * 65535)
         assert [body for _, body in bridge.writes] == [
             {"action": "start"},

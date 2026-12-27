@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from math import cos, exp, tau
 from time import monotonic
 from uuid import UUID
 
@@ -10,11 +9,12 @@ from hueify import Frame, Hue, LightState, Tick
 from hueify.clip import models as m
 from hueify.color import RGB
 
+from .glow import VoiceGlow, ambient_brightness
 from .rules import Activity, Ambient
 from .state import HueState, RoomObserver, adjustable_brightness
 
 logger = logging.getLogger(__name__)
-_FRAME_RATE = 25
+_FRAME_RATE = 50
 _REST_INTERVAL_SECONDS = 0.125
 _HANDSHAKE_TIMEOUT_SECONDS = 2
 
@@ -27,11 +27,7 @@ class AmbientLighting:
         self._settled = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
         self._rules: list[Ambient] = []
-        self._activity = Activity.IDLE
-        self._speech_level: Callable[[], float] | None = None
-        self._phase_start = 0.0
-        self._level = 0.0
-        self._last_sample = 0.0
+        self._glow = VoiceGlow()
         self._failed_area: UUID | None = None
 
     async def start(self) -> None:
@@ -59,14 +55,14 @@ class AmbientLighting:
         rules: list[Ambient],
         speech_level: Callable[[], float] | None,
     ) -> None:
-        self._phase_start = monotonic()
-        if not self._rules:
-            self._last_sample = self._phase_start - 1 / _FRAME_RATE
-        self._activity = activity
+        self._glow.show(activity, speech_level, monotonic())
         self._rules = rules
-        self._speech_level = speech_level
         self._failed_area = None
         self._settled.clear()
+        self._changed.set()
+
+    def heard_speech(self) -> None:
+        self._glow.heard_speech(monotonic())
         self._changed.set()
 
     async def _run(self) -> None:
@@ -93,7 +89,6 @@ class AmbientLighting:
                 if self._changed.is_set():
                     continue
                 if not self._rules:
-                    self._level = 0.0
                     self._settled.set()
                 if targets:
                     await self._dim_least_recently_adjusted(targets)
@@ -119,14 +114,14 @@ class AmbientLighting:
 
     async def _dim_least_recently_adjusted(self, targets: set[UUID]) -> None:
         now = monotonic()
-        level = self._intensity(now)
+        level = self._glow.sample(now)
         commands = []
         for light_id in targets:
             baseline = adjustable_brightness(self._state.light(light_id))
             if baseline is None:
                 continue
             last = self._state.last_write(light_id, baseline)
-            brightness = _brightness(baseline, level)
+            brightness = ambient_brightness(baseline, level)
             if (
                 abs(brightness - last.brightness) >= 0.8
                 and now - last.changed_at >= 0.4
@@ -158,7 +153,7 @@ class AmbientLighting:
         palette = {}
 
         def render(frame: Frame, _tick: Tick) -> None:
-            _paint(frame, palette, self._intensity(monotonic()))
+            _paint(frame, palette, self._glow.sample(monotonic()))
 
         rendering = asyncio.create_task(stream.run(render))
         rendering.add_done_callback(lambda _: self._changed.set())
@@ -210,29 +205,11 @@ class AmbientLighting:
             palette[channel] = (color, lamp.brightness)
         return palette
 
-    def _intensity(self, now: float) -> float:
-        if self._activity == Activity.SPEAKING and self._speech_level is not None:
-            target = self._speech_level()
-        elif self._activity == Activity.THINKING:
-            target = 0.42 + 0.33 * cos(tau * (now - self._phase_start) / 3.6)
-        elif self._activity == Activity.LISTENING:
-            target = 0.4
-        else:
-            target = 0.0
-        elapsed = now - self._last_sample
-        self._last_sample = now
-        smoothing = 0.055 if target > self._level else 0.20
-        self._level += (target - self._level) * (1 - exp(-elapsed / smoothing))
-        return self._level
-
 
 def _paint(frame: Frame, palette: dict[int, tuple[RGB, float]], level: float) -> None:
     for channel, (color, base) in palette.items():
-        frame.set(channel, color, brightness_fraction=_brightness(base, level) / 100)
-
-
-def _brightness(base: float, level: float) -> float:
-    return min(100, base + min(8, base * 0.25) * level)
+        brightness = ambient_brightness(base, level)
+        frame.set(channel, color, brightness_fraction=brightness / 100)
 
 
 def _stream_color(lamp: m.Light) -> RGB | None:
