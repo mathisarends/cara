@@ -11,7 +11,7 @@
 
 `smelt.yml` turns Cara's code conventions and package boundaries into checks.
 
-- After editing, run `uv run smelt check --changed` and fix the findings rather than suppressing them. `uv run smelt verify` runs what CI runs.
+- After editing, run `uv run smelt check --changed` and fix the findings rather than suppressing them. CI runs the four checks in `.github/workflows/smelt.yml`.
 - Use domain facades. Select integrations in `cara.composition`.
 - Before adding an integration that needs its own library, read [Optional integrations](docs/development.md#optional-integrations).
 
