@@ -21,7 +21,7 @@ class _LevelWindow:
 class SpeechEnvelope:
     def __init__(self, audio_format: AudioFormat) -> None:
         self._samples_per_second = audio_format.sample_rate * audio_format.channels
-        self._window = max(1, audio_format.sample_rate // 20) * audio_format.channels
+        self._window = max(1, audio_format.sample_rate // 50) * audio_format.channels
         self._windows: deque[_LevelWindow] = deque()
         self._origin: float | None = None
         self._end = 0.0

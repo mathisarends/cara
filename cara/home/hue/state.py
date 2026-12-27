@@ -273,6 +273,12 @@ class HueState:
             else:
                 self._overlays.pop(event.id, None)
         data = lamp.model_dump()
+        if (
+            event.xy is not None
+            and event.color_temperature is None
+            and lamp.color_temperature is not None
+        ):
+            data["color_temperature"].update(mirek=None, mirek_valid=None)
         for key, value in fields.items():
             if isinstance(value, dict) and isinstance(data.get(key), dict):
                 data[key].update(value)
