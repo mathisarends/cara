@@ -1,7 +1,7 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from collections.abc import Callable
+from contextlib import AsyncExitStack, suppress
 from time import monotonic
 from types import TracebackType
 from typing import Self
@@ -18,8 +18,9 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio import Speaker, VolumeControl
+from cara.audio import Ducking, Speaker, VolumeControl
 
+from .ducking import SonosDucking
 from .settings import SonosSettings
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,6 @@ _CLIP_NAME = "Cara"
 _BYTES_PER_SAMPLE = 2
 _MIN_CLIP_DURATION_SECONDS = 1.5
 _MAX_CLIP_VOLUME = 100
-_DUCK_EXPIRY_SECONDS = 12
 _GAP_FILL_LEAD_SECONDS = 0.3
 _GAP_FILL_INTERVAL_SECONDS = 0.1
 _ACTIVE_REPORT_TIMEOUT_SECONDS = 1.0
@@ -41,6 +41,7 @@ class SonosSpeaker(Speaker, VolumeControl):
     ) -> None:
         self._settings = settings
         self._sonos_client = sonos_client
+        self._ducking: SonosDucking | None = None
         self._connection = AsyncExitStack()
         self._sample_rate: int | None = None
         self._channels: int | None = None
@@ -66,8 +67,11 @@ class SonosSpeaker(Speaker, VolumeControl):
         _exc_value: BaseException | None,
         _traceback: TracebackType | None,
     ) -> None:
-        await self.stop()
-        await self._connection.aclose()
+        try:
+            await self.stop()
+        finally:
+            await self.set_ducking(Ducking.OFF)
+            await self._connection.aclose()
 
     @property
     def settings(self) -> SonosSettings:
@@ -87,36 +91,11 @@ class SonosSpeaker(Speaker, VolumeControl):
     def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
         self._gap_listener = listener
 
-    @asynccontextmanager
-    async def duck_while_listening(self) -> AsyncGenerator[None]:
-        finished = asyncio.Event()
-        ducking = asyncio.create_task(self._maintain_ducking(finished))
-        try:
-            yield
-        finally:
-            finished.set()
-            await ducking
+    async def set_ducking(self, level: Ducking) -> None:
+        await self._music.set_level(level)
 
-    async def _maintain_ducking(self, finished: asyncio.Event) -> None:
-        if finished.is_set():
-            return
-        try:
-            while not finished.is_set():
-                try:
-                    await self._client.duck(duration_millis=_DUCK_EXPIRY_SECONDS * 1000)
-                except Exception:
-                    logger.exception("Could not duck Sonos playback while listening.")
-                try:
-                    await asyncio.wait_for(
-                        finished.wait(), timeout=_DUCK_EXPIRY_SECONDS / 2
-                    )
-                except TimeoutError:
-                    continue
-        finally:
-            try:
-                await self._client.unduck()
-            except Exception:
-                logger.exception("Could not release Sonos playback ducking.")
+    async def music_playing(self) -> bool:
+        return await self._music.music_playing()
 
     async def start(self, *, sample_rate: int, channels: int) -> None:
         if sample_rate <= 0:
@@ -128,7 +107,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         client = self._client
         frame_size = channels * _BYTES_PER_SAMPLE
         prebuffer_seconds = self._settings.clip_prebuffer_seconds
-        volume = await self._clip_volume(client)
+        volume = await self._clip_volume()
         options = AudioClipOptions(
             app_id=_CLIP_APP_ID,
             name=_CLIP_NAME,
@@ -219,10 +198,18 @@ class SonosSpeaker(Speaker, VolumeControl):
                 await task
 
     async def get_volume(self) -> int:
-        return await self._client.get_volume()
+        return await self._music.get_volume()
 
     async def set_volume(self, volume: int) -> None:
-        await self._client.set_volume(volume)
+        await self._music.set_volume(volume)
+
+    @property
+    def _music(self) -> SonosDucking:
+        if self._ducking is None:
+            self._ducking = SonosDucking(
+                self._client, self._settings.thinking_volume_percent
+            )
+        return self._ducking
 
     @property
     def _client(self) -> SpeakerClient:
@@ -231,6 +218,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         return self._sonos_client
 
     def _forget_client(self) -> None:
+        self._ducking = None
         self._sonos_client = None
 
     async def _pad_to_minimum_duration(self, stream: AudioClipStream) -> None:
@@ -305,8 +293,8 @@ class SonosSpeaker(Speaker, VolumeControl):
         except Exception:
             logger.exception("Could not abort Sonos audio clip stream.")
 
-    async def _clip_volume(self, client: SpeakerClient) -> int | None:
+    async def _clip_volume(self) -> int | None:
         boost = self._settings.clip_volume_boost
         if boost == 0:
             return None
-        return min(await client.get_volume() + boost, _MAX_CLIP_VOLUME)
+        return min(await self.get_volume() + boost, _MAX_CLIP_VOLUME)

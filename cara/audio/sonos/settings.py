@@ -14,6 +14,7 @@ class SonosSettings(AudioOutputSettings):
     local_host: str | None = None
     clip_volume_boost: int = Field(default=15, ge=0, le=100)
     clip_prebuffer_seconds: float = Field(default=0.25, ge=0.0)
+    thinking_volume_percent: int = Field(default=75, ge=1, le=100)
 
     @property
     def music_device(self) -> str:

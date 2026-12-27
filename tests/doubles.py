@@ -23,6 +23,7 @@ from cara.audio import (
     AudioInput,
     AudioOutputSettings,
     Devices,
+    Ducking,
     Speaker,
 )
 from cara.speech import FinalTranscript, SpeechDetected
@@ -217,7 +218,8 @@ class RecordingAudioOutput(Speaker):
         self.connect_calls = 0
         self.disconnect_calls = 0
         self.connect_error: Exception | None = None
-        self.ducked = False
+        self.levels: list[Ducking] = []
+        self.music = False
 
     async def __aenter__(self) -> Self:
         if self.connect_error is not None:
@@ -237,13 +239,15 @@ class RecordingAudioOutput(Speaker):
     def settings(self) -> AudioOutputSettings:
         return self._settings
 
-    @asynccontextmanager
-    async def duck_while_listening(self) -> AsyncGenerator[None]:
-        self.ducked = True
-        try:
-            yield
-        finally:
-            self.ducked = False
+    @property
+    def ducked(self) -> bool:
+        return bool(self.levels) and self.levels[-1] is Ducking.SPEECH
+
+    async def set_ducking(self, level: Ducking) -> None:
+        self.levels.append(level)
+
+    async def music_playing(self) -> bool:
+        return self.music
 
     @property
     def is_playing(self) -> bool:

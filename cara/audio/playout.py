@@ -7,6 +7,10 @@ class PlayoutClock:
         self._end = 0.0
         self._spans: list[_Span] = []
 
+    @property
+    def ends_at(self) -> float | None:
+        return None if self._origin is None else self._origin + self._end
+
     def start(self, now: float) -> None:
         if self._origin is None:
             self._origin = now

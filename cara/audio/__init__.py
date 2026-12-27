@@ -15,6 +15,7 @@ from .ports import (
     AudioInput,
     AudioOutput,
     AudioPlayback,
+    Ducking,
     EchoPresence,
 )
 from .settings import AudioOutputSettings
@@ -37,6 +38,7 @@ __all__ = [
     "BufferedAudio",
     "BufferedAudioInput",
     "Devices",
+    "Ducking",
     "EchoPresence",
     "NamedMicrophone",
     "OutputSwitching",

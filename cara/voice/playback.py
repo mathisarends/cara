@@ -17,7 +17,8 @@ from cara.audio import (
 )
 
 from .backends import BackendAudio, BackendAudioEnd, BackendAudioFrame, TurnRef
-from .envelope import SpeechEnvelope
+from .ducking import ConversationDucking
+from .envelope import SpeechEnvelope, audible_pcm
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +48,12 @@ class PlaybackController(AudioPlayback):
         notify: Callable[[PlaybackSignal], None],
         queue_size: int = 8,
         prebuffer_seconds: float = 0.0,
+        ducking: ConversationDucking | None = None,
     ) -> None:
         if queue_size <= 0:
             raise ValueError("queue_size must be positive")
         self._player = AudioPlayer(output)
+        self._ducking = ducking
         self._output = output
         self._format = audio_format
         self._notify = notify
@@ -128,19 +131,17 @@ class PlaybackController(AudioPlayback):
     ) -> None:
         clock_task: asyncio.Task[None] | None = None
         envelope: SpeechEnvelope | None = None
-        bytes_per_second = _bytes_per_second(self._format)
 
         async def chunks() -> AsyncIterator[bytes]:
             nonlocal clock_task, envelope
             buffered = _jitter_buffered(queue, self._format, self._prebuffer_bytes)
             async for chunk in buffered:
-                now = monotonic()
+                now = await self._queue_playout(clock, chunk)
                 if self._metering and envelope is None:
                     envelope = SpeechEnvelope(self._format)
                     self._metered_turn = (turn.id, envelope)
                 if clock_task is None:
                     clock_task = asyncio.create_task(self._start_clock(clock, envelope))
-                clock.append(len(chunk) / bytes_per_second, now)
                 if envelope is not None:
                     envelope.append(chunk, now)
                 yield chunk
@@ -165,6 +166,16 @@ class PlaybackController(AudioPlayback):
                 await asyncio.gather(clock_task, return_exceptions=True)
         self._notify(PlaybackFinished(turn))
 
+    async def _queue_playout(self, clock: PlayoutClock, chunk: bytes) -> float:
+        ducking = self._ducking if audible_pcm(chunk) else None
+        if ducking is not None:
+            await ducking.speech()
+        now = monotonic()
+        clock.append(len(chunk) / _bytes_per_second(self._format), now)
+        if ducking is not None:
+            ducking.waiting(clock)
+        return now
+
     async def _start_clock(
         self, clock: PlayoutClock, envelope: SpeechEnvelope | None
     ) -> None:
@@ -174,6 +185,8 @@ class PlaybackController(AudioPlayback):
             if started_at is None:
                 started_at = monotonic()
             clock.start(started_at)
+            if self._ducking is not None:
+                self._ducking.waiting(clock)
             if envelope is not None:
                 envelope.start(started_at)
         except Exception:

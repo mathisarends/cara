@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, nullcontext
+from enum import Enum, auto
 
 from .models import AudioFormat, AudioFrame
 from .settings import AudioOutputSettings
@@ -66,6 +66,12 @@ class AudioInput(ABC):
     def stream_chunks(self) -> AsyncIterator[bytes]: ...
 
 
+class Ducking(Enum):
+    OFF = auto()
+    SPEECH = auto()
+    THINKING = auto()
+
+
 class AudioOutput(ABC):
     @property
     def playout_started_at(self) -> float | None:
@@ -77,8 +83,11 @@ class AudioOutput(ABC):
     async def wait_for_playout(self) -> None:
         pass
 
-    def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
-        return nullcontext()
+    async def set_ducking(self, level: Ducking) -> None:
+        pass
+
+    async def music_playing(self) -> bool:
+        return False
 
     @property
     @abstractmethod

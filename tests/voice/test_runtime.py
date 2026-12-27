@@ -19,12 +19,13 @@ from doubles import (
 from harnessed.kernel import Scope
 
 from cara.agent import PromptActivation
-from cara.audio import BufferedAudioInput
+from cara.audio import BufferedAudioInput, Ducking
 from cara.voice import (
     ActivationKind,
     CollectVoiceInputs,
     ListenActivation,
     WakeWordDetection,
+    ducking,
 )
 from cara.voice.backends import (
     BackendAudioEnd,
@@ -36,12 +37,15 @@ from cara.voice.backends import (
     StartTurn,
     TranscriptCompleted,
     TurnCompleted,
+    TurnDiscarded,
     TurnRef,
     TurnStarted,
 )
 from cara.voice.barge_in import InterruptOnWakeWord
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
 from cara.voice.runtime import VoiceRuntime
+
+_SPOKEN = b"\x00\x18" * 4800
 
 
 class _Harness:
@@ -263,7 +267,7 @@ async def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
         turn = await harness.activate(sequence=0)
         assert harness.output.ducked
         await harness.respond(turn)
-        assert not harness.output.ducked
+        assert harness.output.ducked
 
         barge_in.signal(sequence=7)
         await settle()
@@ -281,7 +285,7 @@ async def test_barge_in_interrupts_the_response_and_starts_a_new_turn() -> None:
     assert not harness.output.ducked
 
 
-async def test_a_follow_up_turn_ducks_only_once_the_user_speaks() -> None:
+async def test_a_follow_up_keeps_music_down_until_the_microphone_closes() -> None:
     async with _Harness() as harness:
         turn = await harness.activate(sequence=0)
         await harness.respond(turn)
@@ -289,15 +293,73 @@ async def test_a_follow_up_turn_ducks_only_once_the_user_speaks() -> None:
         follow_up = TurnRef(UUID(int=1))
         harness.backend.emit(TurnStarted(follow_up))
         await settle()
-        assert not harness.output.ducked
+        assert harness.output.levels == [Ducking.SPEECH]
 
         harness.backend.emit(InputSpeechStarted(follow_up))
         await settle()
         assert harness.output.ducked
 
-        harness.backend.emit(TranscriptCompleted(follow_up))
+        harness.backend.emit(TurnDiscarded(follow_up))
+        await settle()
+        assert harness.output.levels == [Ducking.SPEECH, Ducking.OFF]
+
+
+async def test_thinking_lifts_music_until_audio_and_neither_phase_uploads_room_sound(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(ducking, "_THINKING_DELAY_SECONDS", 0.0)
+    async with _Harness() as harness:
+        turn = await harness.activate(sequence=0)
+        harness.backend.emit(TranscriptCompleted(turn))
+        await settle()
+        harness.capture(2)
+        await settle()
+        assert harness.output.levels == [Ducking.SPEECH, Ducking.THINKING]
+        harness.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+        await settle()
+        assert harness.output.levels[-1] is Ducking.THINKING
+        harness.backend.emit_audio(BackendAudioFrame(turn, _SPOKEN))
+        await settle()
+        harness.capture(2)
+        await settle()
+        assert harness.output.ducked
+        assert harness.backend.inputs == []
+    assert harness.output.levels[-1] is Ducking.OFF
+
+
+async def test_sonos_background_alone_never_reaches_recognition() -> None:
+    async with _Harness() as harness:
+        harness.output.music = True
+        harness.capture(4)
+        await settle()
+        turn = await harness.activate(sequence=3)
+        harness.capture(10)
+        await settle()
+        assert harness.output.ducked
+        assert harness.backend.inputs == []
+        harness.backend.emit(TurnDiscarded(turn))
         await settle()
         assert not harness.output.ducked
+
+
+async def test_long_gap_after_an_acknowledgement_lifts_music_then_ducks_again(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(ducking, "_THINKING_DELAY_SECONDS", 0.0)
+    async with _Harness() as harness:
+        turn = await harness.activate(sequence=0)
+        harness.backend.emit(TranscriptCompleted(turn))
+        await settle()
+        harness.backend.emit_audio(BackendAudioFrame(turn, _SPOKEN))
+        await settle()
+        assert harness.output.ducked
+        async with asyncio.timeout(2):
+            while harness.output.ducked:
+                await asyncio.sleep(0)
+        assert harness.output.levels[-1] is Ducking.THINKING
+        harness.backend.emit_audio(BackendAudioFrame(turn, _SPOKEN))
+        await settle()
+        assert harness.output.ducked
 
 
 async def test_wake_word_barge_in_interrupts_through_the_activation() -> None:
@@ -311,6 +373,24 @@ async def test_wake_word_barge_in_interrupts_through_the_activation() -> None:
         assert harness.backend.start_requests[-1] == StartTurn(
             activation=ActivationKind.BARGE_IN, pre_roll_sequence=4
         )
+
+
+async def test_music_requires_a_wake_word_to_interrupt_even_in_speech_mode() -> None:
+    barge_in = ManualBargeIn()
+    async with _Harness(barge_in=barge_in) as harness:
+        harness.output.music = True
+        turn = await harness.activate(sequence=0)
+        harness.backend.emit(TranscriptCompleted(turn))
+        await settle()
+        barge_in.signal(sequence=1)
+        await settle()
+        harness.backend.emit_audio(BackendAudioFrame(turn, CHUNK))
+        await settle()
+        barge_in.signal(sequence=2)
+        await settle()
+        assert harness.backend.commands == []
+        await harness.activate(sequence=3)
+        assert harness.backend.commands == [Interrupt(turn, 3)]
 
 
 async def test_an_activation_timeout_ends_the_turn_input() -> None:

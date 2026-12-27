@@ -1,11 +1,10 @@
 from asyncio import sleep
 from collections.abc import AsyncIterator
-from contextlib import AbstractAsyncContextManager
 from time import monotonic
 
 import numpy as np
 
-from cara.audio import AudioInput, AudioOutput, EchoPresence, SwitchableOutput
+from cara.audio import AudioInput, AudioOutput, Ducking, EchoPresence, SwitchableOutput
 
 from .alignment import ReferenceAligner
 from .ports import EchoCanceller
@@ -33,8 +32,11 @@ class ReferenceTapOutput(AudioOutput):
     def playout_started_at(self) -> float | None:
         return self._output.playout_started_at
 
-    def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
-        return self._output.duck_while_listening()
+    async def set_ducking(self, level: Ducking) -> None:
+        await self._output.set_ducking(level)
+
+    async def music_playing(self) -> bool:
+        return await self._output.music_playing()
 
     async def wait_for_playout(self) -> None:
         await self._output.wait_for_playout()
