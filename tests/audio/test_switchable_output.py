@@ -5,7 +5,7 @@ from doubles import RecordingAudioOutput, settle
 from harnessed.testing import mount_plugin
 from harnessed.tools import ToolError
 
-from cara.audio import OutputSwitching, SwitchableOutput, VolumeControl
+from cara.audio import Ducking, OutputSwitching, SwitchableOutput, VolumeControl
 
 
 class _VolumeOutput(RecordingAudioOutput, VolumeControl):
@@ -112,8 +112,14 @@ async def test_listening_ducks_the_music_output_beside_another_speech_output():
     switchable_output = SwitchableOutput((speakerphone, sonos), "space")
     async with switchable_output:
         await switchable_output.select("space", "sonos")
-        async with switchable_output.duck_while_listening():
-            assert (speakerphone.ducked, sonos.ducked) == (True, True)
+        sonos.music = True
+        await switchable_output.set_ducking(Ducking.SPEECH)
+        assert await switchable_output.music_playing()
+        assert (speakerphone.ducked, sonos.ducked) == (True, True)
+        await switchable_output.move("space")
+        assert (speakerphone.ducked, sonos.ducked) == (True, False)
+        assert not await switchable_output.music_playing()
+        await switchable_output.set_ducking(Ducking.OFF)
         assert (speakerphone.ducked, sonos.ducked) == (False, False)
 
 
@@ -125,8 +131,8 @@ async def test_an_unreachable_music_output_does_not_keep_the_user_from_being_hea
     switchable_output = SwitchableOutput((speakerphone, sonos), "space")
     async with switchable_output:
         await switchable_output.select("space", "sonos")
-        async with switchable_output.duck_while_listening():
-            assert (speakerphone.ducked, sonos.ducked) == (True, False)
+        await switchable_output.set_ducking(Ducking.SPEECH)
+        assert (speakerphone.ducked, sonos.ducked) == (True, False)
 
 
 async def test_volume_changes_are_relative_or_absolute_and_stay_in_range():

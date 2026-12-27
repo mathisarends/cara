@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator, Callable
 from enum import Enum, auto
 from typing import Any
 
-import numpy as np
 from harnessed.events import (
     ApprovalNeededEvent,
     SessionStatus,
@@ -26,7 +25,12 @@ from harnessed.integrations.openai_live import (
 from harnessed.models import InputOrigin, UserMessage
 
 from cara.situation import VoiceOrigin
-from cara.voice import SpokenReply, backends as backend, interruption_notice
+from cara.voice import (
+    SpokenReply,
+    audible_pcm,
+    backends as backend,
+    interruption_notice,
+)
 
 from .media import OUTPUT_FORMAT, MicrophoneTrack, connect
 from .settings import OpenAILiveSettings
@@ -36,7 +40,6 @@ logger = logging.getLogger(__name__)
 _REPLY_TIMEOUT_SECONDS = 30.0
 _SPEECH_PAUSE_SECONDS = 1.2
 _TAIL_GAP_SECONDS = 0.15
-_ACTIVE_PEAK = 96
 
 
 class LiveConversation:
@@ -217,10 +220,7 @@ class LiveConversation:
     async def _read_audio(self, audio: AsyncIterator[bytes]) -> None:
         async for pcm in audio:
             turn = self._turn
-            samples = np.frombuffer(pcm, dtype="<i2")
-            active = samples.size and (
-                samples.max() >= _ACTIVE_PEAK or samples.min() <= -_ACTIVE_PEAK
-            )
+            active = audible_pcm(pcm)
             if self._last_interrupted_audio is not None:
                 now = asyncio.get_running_loop().time()
                 if now - self._last_interrupted_audio < _TAIL_GAP_SECONDS:

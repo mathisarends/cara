@@ -94,7 +94,7 @@ The check never speaks: what you should know is kept as a notice that she mentio
 
 The default setup uses one microphone and the selected speech output. To enable room routing, uncomment the `rooms` example in [cara.yml](../examples/cara.yml).
 
-List each microphone in exactly one room. Give that room a `speech_output` for voice replies. A room can also have a `music_output` and a `hue_room`, and can receive commands from another room even if it has no microphone. While you speak, the room's `music_output` lowers its music, even when the room's `speech_output` is another speaker, such as a speakerphone next to a Sonos.
+List each microphone in exactly one room. Give that room a `speech_output` for voice replies. A room can also have a `music_output` and a `hue_room`, and can receive commands from another room even if it has no microphone.
 
 For example, from the office, “Play some jazz in the living room” uses the living room's music output and Cara confirms on the office speaker. “Lights off in here” addresses the office Hue room. Sonos music outputs use the speaker's configured IP. For local music outputs, use the Spotify Connect device name as the output name. “Tell the living room that dinner is ready” queues a spoken announcement there after the current conversation.
 
@@ -103,6 +103,14 @@ For a second microphone, set `audio.inputs` to a mapping of microphone IDs to Po
 The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Enrolled speakers can continue their thread across rooms. Unidentified voices resume the thread for their room.
 
 Reminders and routines remember the room where they were requested unless another destination is specified. If that room's output is unavailable, the delivery fails and the scheduler records the failure. Restart Cara after changing room or device assignments.
+
+### Talking over Sonos music
+
+The wake word lowers music on the selected Sonos and the room's separate Sonos `music_output`, if any. Music stays low while Cara listens, including the follow-up window, and while she speaks. After a second of thinking or a gap between spoken updates, Cara lets music rise to 75% of the previous volume setting. At 40, for example, the temporary setting is 30. Cara restores 40 when she ducks the music again or the turn ends, unless someone moved the slider.
+
+Set `thinking_volume_percent` on each Sonos output to change this. At 100 Cara uses only Sonos's temporary ducking. At lower values, a power loss or disconnection during a pause can leave the slider at the reduced setting.
+
+When Sonos reports playback, Cara waits for local speech detection before forwarding microphone audio. Say the wake word to interrupt her during music, even with `barge_in: speech`. During thinking and playback the microphone contributes no room audio to the reply. Echo cancellation uses Cara's own audio as its reference. Spotify Connect streams directly to Sonos, so loud vocals can still sound like speech to the microphone.
 
 ## Room activity
 

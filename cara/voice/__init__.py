@@ -5,6 +5,7 @@ from .activation import (
     ListenActivation,
     WakeWordDetection,
 )
+from .envelope import audible_pcm
 from .hooks import (
     BargeInSignal,
     CollectVoiceInputs,
@@ -73,6 +74,7 @@ __all__ = [
     "TurnTakingSettings",
     "VoiceTurns",
     "WakeWordDetection",
+    "audible_pcm",
     "check_speech",
     "interruption_notice",
     "record_acknowledgement",

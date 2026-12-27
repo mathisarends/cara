@@ -157,6 +157,7 @@ async def test_openai_is_told_what_cara_just_asked() -> None:
 
     audio_input = session.session_update["session"]["audio"]["input"]
     assert audio_input["format"] == {"type": "audio/pcm", "rate": 24_000}
+    assert audio_input["noise_reduction"] == {"type": "far_field"}
     assert audio_input["turn_detection"] == {
         "type": "semantic_vad",
         "eagerness": "high",

@@ -31,7 +31,7 @@ class RealtimeRecognition:
             model=transcription_settings.model,
             language=transcription_settings.language,
             turn_detection=turn_detection,
-            noise_reduction=None,
+            noise_reduction=transcription_settings.noise_reduction,
         )
 
     async def recognize(

@@ -9,6 +9,15 @@ from cara.audio import AudioFormat
 _QUIET_SPEECH_DBFS = -48
 _LOUD_SPEECH_DBFS = -12
 _SPEECH_RANGE_DB = _LOUD_SPEECH_DBFS - _QUIET_SPEECH_DBFS
+_ACTIVE_PEAK = 96
+
+
+def audible_pcm(pcm: bytes) -> bool:
+    samples = np.frombuffer(pcm, dtype="<i2", count=len(pcm) // 2)
+    return bool(
+        samples.size
+        and (samples.max() >= _ACTIVE_PEAK or samples.min() <= -_ACTIVE_PEAK)
+    )
 
 
 @dataclass(frozen=True, slots=True)

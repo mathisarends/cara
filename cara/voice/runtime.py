@@ -25,6 +25,7 @@ from .backends import (
     VoiceBackend,
 )
 from .capture import CaptureController
+from .ducking import ConversationDucking
 from .hooks import (
     BargeInSignal,
     CollectVoiceInputs,
@@ -91,15 +92,17 @@ class VoiceRuntime:
         self._signals: asyncio.Queue[Signal] = asyncio.Queue()
         if speech_prebuffer_seconds is None:
             speech_prebuffer_seconds = backend.speech_prebuffer_seconds
+        self._ducking = ConversationDucking(audio_output)
         self._playback = PlaybackController(
             audio_output,
+            ducking=self._ducking,
             audio_format=backend.output_format,
             notify=self._signals.put_nowait,
             prebuffer_seconds=speech_prebuffer_seconds,
         )
         self._capture = CaptureController(
             backend,
-            audio_output,
+            self._ducking,
             notify=self._signals.put_nowait,
             max_echo_confidence=max_echo_confidence,
         )
@@ -233,6 +236,13 @@ class VoiceRuntime:
             case WaitingForAssistant() | Playing() as responding:
                 responding_activation = RespondingActivation(activation)
                 signal = await self._scope.dispatch(responding_activation)
+                if (
+                    signal is None
+                    and activation.kind is ActivationKind.WAKE_WORD
+                    and activation.sequence is not None
+                    and await self._ducking.music_playing()
+                ):
+                    signal = BargeInSignal(activation.sequence)
                 if signal is not None:
                     await self._interrupt(responding.turn, signal)
                     return
@@ -283,6 +293,8 @@ class VoiceRuntime:
             return
         match self._state:
             case WaitingForAssistant() | Playing() as responding:
+                if await self._ducking.music_playing():
+                    return
                 await self._interrupt(responding.turn, signal)
             case _:
                 logger.debug(
@@ -349,6 +361,7 @@ class VoiceRuntime:
             started.turn,
             from_sequence=activation.sequence,
             end_after=activation.speech_start_timeout_seconds,
+            activation=activation.kind,
         )
 
     async def _on_backend_event(self, event: BackendEvent) -> None:
@@ -382,7 +395,7 @@ class VoiceRuntime:
                 logger.exception("Cannot route the follow-up turn")
                 await self._backend.interrupt(turn, None)
                 return
-        await self._begin_capture(turn, follow_up=True)
+        await self._begin_capture(turn, activation=ActivationKind.FOLLOW_UP)
 
     async def _begin_capture(
         self,
@@ -390,9 +403,9 @@ class VoiceRuntime:
         *,
         from_sequence: int | None = None,
         end_after: float | None = None,
-        follow_up: bool = False,
+        activation: ActivationKind,
     ) -> None:
-        self._state = Capturing(turn, follow_up=follow_up)
+        self._state = Capturing(turn, follow_up=activation is ActivationKind.FOLLOW_UP)
         self._answers_listener = True
         await self._playback.select(turn)
         self._publish(UserTurnStarted(turn_id=turn.id))
@@ -402,7 +415,7 @@ class VoiceRuntime:
             microphone,
             from_sequence=from_sequence,
             end_after=end_after,
-            follow_up=follow_up,
+            activation=activation,
         )
 
     async def _on_transcript_completed(
@@ -414,6 +427,7 @@ class VoiceRuntime:
             logger.debug("Ignoring the transcript of inactive voice turn %s", turn.id)
             return
         await self._capture.stop()
+        self._ducking.waiting()
         if not capturing.speech_detected:
             self._publish(UserSpeechStarted(turn_id=turn.id))
         self._publish(UserSpeechEnded(turn_id=turn.id, speaker=completed.speaker))
@@ -430,7 +444,6 @@ class VoiceRuntime:
                 capturing.turn == turn
             ):
                 self._state = replace(capturing, speech_detected=True)
-                self._capture.speech_detected()
                 self._publish(UserSpeechStarted(turn_id=turn.id))
 
     async def _on_upload_failed(self, turn: TurnRef, error: Exception) -> None:
@@ -497,6 +510,10 @@ class VoiceRuntime:
             return
         await self._capture.stop()
         await self._playback.release(turn)
+        if isinstance(self._state, Playing):
+            self._ducking.finish_playback()
+        else:
+            await self._ducking.stop()
         self._prompt_delivery.finish(delivered=False)
         self._state = Ready()
         logger.info("Voice turn %s ended", turn.id)
@@ -538,6 +555,7 @@ class VoiceRuntime:
             ("stop capturing", self._capture.stop),
             ("stop the lifecycle observers", self._stop_observers),
             ("stop playback", self._playback.stop),
+            ("restore background playback", self._ducking.stop),
             *stop_microphones,
         )
 

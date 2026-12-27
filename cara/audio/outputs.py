@@ -3,14 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from abc import abstractmethod
-from collections.abc import AsyncGenerator, Callable, Iterable
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import Callable, Iterable
+from contextlib import AsyncExitStack
 from time import monotonic
 from types import TracebackType
 from typing import Self
 
 from .playout import PlayoutClock
-from .ports import AudioOutput
+from .ports import AudioOutput, Ducking
 from .settings import AudioOutputSettings
 from .volume import VolumeControl
 
@@ -57,6 +57,9 @@ class SwitchableOutput(AudioOutput):
         self._speakers = {speaker.settings.name: speaker for speaker in speakers}
         self._selected = self._speaker(default).settings
         self._music_output: str | None = None
+        self._ducking = Ducking.OFF
+        self._ducked: set[Speaker] = set()
+        self._ducking_lock = asyncio.Lock()
         self._connected: set[str] = set()
         self._active: Speaker | None = None
         self._resources = AsyncExitStack()
@@ -76,6 +79,7 @@ class SwitchableOutput(AudioOutput):
         _exc_value: BaseException | None,
         _traceback: TracebackType | None,
     ) -> None:
+        await self.set_ducking(Ducking.OFF)
         self._playout = None
         await self._stop_anchoring()
         self._active = None
@@ -100,8 +104,11 @@ class SwitchableOutput(AudioOutput):
         if music_output is not None:
             self._speaker(music_output)
         speaker = await self._connect(name)
-        self._selected = speaker.settings
-        self._music_output = music_output
+        async with self._ducking_lock:
+            self._selected = speaker.settings
+            self._music_output = music_output
+            if self._ducking is not Ducking.OFF:
+                await self._apply_ducking()
         return self._selected
 
     async def move(
@@ -133,15 +140,16 @@ class SwitchableOutput(AudioOutput):
         for speaker in self._speakers.values():
             speaker.set_gap_listener(listener)
 
-    @asynccontextmanager
-    async def duck_while_listening(self) -> AsyncGenerator[None]:
-        selected = self._speaker(self._selected.name)
-        async with AsyncExitStack() as ducking:
-            await ducking.enter_async_context(selected.duck_while_listening())
-            music_speaker = await self._music_speaker()
-            if music_speaker is not None and music_speaker is not selected:
-                await ducking.enter_async_context(music_speaker.duck_while_listening())
-            yield
+    async def set_ducking(self, level: Ducking) -> None:
+        async with self._ducking_lock:
+            self._ducking = level
+            await self._apply_ducking()
+
+    async def music_playing(self) -> bool:
+        for speaker in await self._room_speakers():
+            if await speaker.music_playing():
+                return True
+        return False
 
     async def wait_for_playout(self) -> None:
         await self._current.wait_for_playout()
@@ -245,6 +253,21 @@ class SwitchableOutput(AudioOutput):
         if anchoring is not None and not anchoring.done():
             anchoring.cancel()
             await asyncio.gather(anchoring, return_exceptions=True)
+
+    async def _apply_ducking(self) -> None:
+        targets = set() if self._ducking is Ducking.OFF else await self._room_speakers()
+        for previous in self._ducked - targets:
+            await previous.set_ducking(Ducking.OFF)
+        self._ducked = targets
+        for speaker in targets:
+            await speaker.set_ducking(self._ducking)
+
+    async def _room_speakers(self) -> set[Speaker]:
+        targets = {self._speaker(self._selected.name)}
+        music = await self._music_speaker()
+        if music is not None:
+            targets.add(music)
+        return targets
 
     async def _music_speaker(self) -> Speaker | None:
         name = self._music_output
