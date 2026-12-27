@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 
 from .models import AudioFormat, AudioFrame
+from .settings import AudioOutputSettings
 
 
 class AudioPlayback(ABC):
@@ -17,6 +18,9 @@ class EchoPresence(ABC):
     @abstractmethod
     def echo_confidence(self) -> float:
         """The playback's share of the recent microphone audio, in 0..1."""
+
+    def cancels_echo_from(self, _output: AudioOutputSettings, /) -> bool:
+        return True
 
 
 class AudioFrameSource(ABC):
@@ -63,6 +67,13 @@ class AudioInput(ABC):
 
 
 class AudioOutput(ABC):
+    @property
+    def playout_started_at(self) -> float | None:
+        return None
+
+    def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
+        pass
+
     async def wait_for_playout(self) -> None:
         pass
 

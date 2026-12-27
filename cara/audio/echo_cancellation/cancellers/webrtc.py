@@ -88,11 +88,16 @@ _UNVERIFIED_AFTER_SILENT_FRAMES = round(0.3 * _FRAMES_PER_SECOND)
 _NOTICEABLE_ECHO_SHARE = 0.12
 _SECOND_TALKER_RESIDUAL_SHARE = 0.2
 _INDEPENDENT_OF_ECHO_CORRELATION = 0.4
+_MIN_SPEECH_MIX = 0.01
+_CONTINUING_SPEECH_SHARE = 0.0005
+_NEW_SPEECH_SHARE = 0.01
+_UNVERIFIED_SPEECH_SHARE = 0.03
 
 
 class _DoubleTalkProtection:
     def __init__(self) -> None:
-        self._moments = np.zeros(4)
+        self._moments = np.zeros(5)
+        self._frames_since_shift = 0
         self._verified = False
         self._converged_frames = 0
         self._silent_frames = 0
@@ -101,6 +106,7 @@ class _DoubleTalkProtection:
     def distrust(self) -> None:
         self._verified = False
         self._converged_frames = 0
+        self._frames_since_shift = 0
 
     def apply(
         self,
@@ -114,14 +120,22 @@ class _DoubleTalkProtection:
         near = capture.astype(float)
         residual = linear.astype(float)
         echo = near - residual
+        native = output.astype(float)
         observation = np.array(
-            [near @ near, residual @ residual, echo @ echo, residual @ echo]
+            [
+                near @ near,
+                residual @ residual,
+                echo @ echo,
+                residual @ echo,
+                native @ native,
+            ]
         )
         self._moments = (
             _EVIDENCE_KEPT_PER_FRAME * self._moments
             + (1 - _EVIDENCE_KEPT_PER_FRAME) * observation
         )
-        near_power, residual_power, echo_power, cross = self._moments
+        near_power, residual_power, echo_power, cross, output_power = self._moments
+        self._frames_since_shift += 1
         audible = near_power > _AUDIBLE_RMS**2 * near.size
         if audible and residual_power < _CONVERGED_RESIDUAL_SHARE * near_power:
             self._converged_frames += 1
@@ -136,14 +150,23 @@ class _DoubleTalkProtection:
             if self._silent_frames >= _UNVERIFIED_AFTER_SILENT_FRAMES:
                 self._verified = False
 
-        double_talk = (
-            self._verified
-            and echo_power > _NOTICEABLE_ECHO_SHARE * near_power
+        if self._mix > _MIN_SPEECH_MIX:
+            required_share = _CONTINUING_SPEECH_SHARE
+        elif self._verified:
+            required_share = _NEW_SPEECH_SHARE
+        else:
+            required_share = _UNVERIFIED_SPEECH_SHARE
+        native_hears_speech = (
+            self._frames_since_shift >= _CONVERGED_AFTER_FRAMES
+            and output_power > required_share * near_power
+        )
+        independent_voice = (
+            echo_power > _NOTICEABLE_ECHO_SHARE * near_power
             and residual_power > _SECOND_TALKER_RESIDUAL_SHARE * near_power
             and cross**2
             < _INDEPENDENT_OF_ECHO_CORRELATION**2 * residual_power * echo_power
         )
-        mix = 0.5 * (self._mix + float(double_talk))
+        mix = 0.5 * (self._mix + float(native_hears_speech and independent_voice))
         if mix > 0.001 or self._mix > 0.001:
             fade = np.linspace(self._mix, mix, near.size)
             output[:] = fade * delayed + (1 - fade) * output

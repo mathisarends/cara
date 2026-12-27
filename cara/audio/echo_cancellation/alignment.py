@@ -14,6 +14,10 @@ _INT16_PEAK = 32_768.0
 _SILENCE_DBFS = -120.0
 _EPSILON = 1e-12
 _TRUSTED_LOCK_CORRELATION = 0.5
+_MIN_OPENING_CORRELATION = 0.75
+_PURE_PLAYBACK_CORRELATION = 0.99
+_MIN_OPENING_SECONDS = 0.04
+_TAPER_SECONDS = 0.002
 _CHALLENGE_MARGIN = 0.15
 _MIN_DIRECT_PATH_SHARPNESS = 6.0
 _DIRECT_PATH_BAND_HZ = (200.0, 3_800.0)
@@ -104,9 +108,12 @@ class ReferenceAligner(EchoPresence):
     def residual_echo_confidence(self, cleaned: bytes) -> float:
         if self._next_reference_sample is None:
             return self._echo_confidence
+        first_frame = self._residual_history.size == 0
         self._residual_history = np.concatenate(
             (self._residual_history, _decode(cleaned))
         )[-self._window_samples :]
+        if first_frame and self._echo_confidence >= _PURE_PLAYBACK_CORRELATION:
+            return self._echo_confidence
         if _level_dbfs(self._residual_history) < self._min_level_dbfs:
             return self._echo_confidence
 
@@ -165,7 +172,10 @@ class ReferenceAligner(EchoPresence):
         self._residual_history = np.zeros(0)
 
     def _measure(self) -> int | None:
-        if self._near_history.size < self._window_samples:
+        if self._near_history.size < self._window_samples and (
+            self.is_aligned
+            or self._near_history.size < _MIN_OPENING_SECONDS * self._sample_rate
+        ):
             return None
         if self._samples_since_search < self._interval_samples:
             return None
@@ -186,9 +196,39 @@ class ReferenceAligner(EchoPresence):
             first_sample = -self._window_samples
 
         predicted = self._next_reference_sample
-        if predicted is None:
-            return self._acquire(reference, first_sample, from_the_start=from_the_start)
-        return self._hold_or_move(reference, first_sample, predicted)
+        if predicted is not None:
+            return self._hold_or_move(reference, first_sample, predicted)
+        start = self._match_playout(reference, first_sample)
+        if start is None:
+            start = self._acquire(
+                reference, first_sample, from_the_start=from_the_start
+            )
+        return start
+
+    def _match_playout(self, reference: np.ndarray, first_sample: int) -> int | None:
+        end = self._reference.playout_sample
+        if end is None:
+            return None
+        expected = end - self._near_history.size
+        match = self._nearby_match(reference, first_sample, expected)
+        if match is None or match[1] < max(
+            self._min_correlation, _MIN_OPENING_CORRELATION
+        ):
+            return None
+        direct = self._direct_path(
+            reference,
+            first_sample,
+            expected,
+            radius=self._tracking_samples,
+            held_start=None,
+        )
+        if direct is None or abs(direct.start - match[0]) > self._same_path_samples:
+            return None
+        self._echo_confidence = match[1]
+        logger.info(
+            "AEC reference acquired near reported playout (correlation=%.2f)", match[1]
+        )
+        return self._lock(direct.start, reference.size, first_sample)
 
     def _acquire(
         self, reference: np.ndarray, first_sample: int, *, from_the_start: bool
@@ -201,11 +241,17 @@ class ReferenceAligner(EchoPresence):
         start, correlation = match
         if correlation < self._min_correlation:
             return None
+        limited_history = self._near_history.size < self._window_samples
+        if limited_history and (start > 0 or correlation < _MIN_OPENING_CORRELATION):
+            return None
+        radius = 2 * self._tracking_samples
+        if start < 0:
+            radius = min(radius, (start + self._near_history.size) // 2)
         direct = self._direct_path(
             reference,
             first_sample,
             start,
-            radius=2 * self._tracking_samples,
+            radius=radius,
             held_start=None,
         )
         if direct is None:
@@ -224,9 +270,8 @@ class ReferenceAligner(EchoPresence):
         self, reference: np.ndarray, first_sample: int, predicted: int
     ) -> int | None:
         held_start = predicted - self._near_history.size - self._lead_samples
-        self._echo_confidence = self._tracked_correlation(
-            reference, first_sample, held_start
-        )
+        match = self._nearby_match(reference, first_sample, held_start)
+        self._echo_confidence = match[1] if match is not None else 0.0
         nearby = self._direct_path(
             reference,
             first_sample,
@@ -295,7 +340,10 @@ class ReferenceAligner(EchoPresence):
 
     def _lock(self, direct_start: int, reference_size: int, first_sample: int) -> int:
         last_start = first_sample + reference_size - self._near_history.size
-        measured = min(direct_start + self._filter_headroom_samples, last_start)
+        capture_start = self._captured_samples - self._near_history.size
+        available_lead = max(0, capture_start - direct_start)
+        lead = min(self._filter_headroom_samples, available_lead)
+        measured = min(direct_start + lead, last_start)
         self._lead_samples = measured - direct_start
         self._sightings.clear()
         self._confirmations = 0
@@ -328,21 +376,22 @@ class ReferenceAligner(EchoPresence):
         self._sightings.append(sighting)
         return support
 
-    def _tracked_correlation(
-        self, reference: np.ndarray, first_sample: int, held_start: int
-    ) -> float:
-        lower = max(held_start - self._tracking_samples, first_sample)
+    def _nearby_match(
+        self, reference: np.ndarray, first_sample: int, expected: int
+    ) -> tuple[int, float] | None:
+        lower = max(expected - self._tracking_samples, first_sample)
         upper = min(
-            held_start + self._tracking_samples + self._near_history.size,
+            expected + self._tracking_samples + self._near_history.size,
             first_sample + reference.size,
         )
-        match = _locate(
+        if upper - lower < self._near_history.size:
+            return None
+        return _locate(
             reference[lower - first_sample : upper - first_sample],
             self._near_history,
             self._decimation,
             first_sample=lower,
         )
-        return match[1] if match is not None else 0.0
 
     def _direct_path(
         self,
@@ -360,10 +409,13 @@ class ReferenceAligner(EchoPresence):
         if lags < 1:
             return None
         segment = reference[lower - first_sample : upper - first_sample]
+        near = self._near_history
+        if center < 0:
+            taper_length = min(size // 2, round(_TAPER_SECONDS * self._sample_rate))
+            segment = _taper_edges(segment, taper_length)
+            near = _taper_edges(near, taper_length)
         fft_size = 1 << (segment.size + size - 1).bit_length()
-        cross = np.fft.rfft(segment, fft_size) * np.conj(
-            np.fft.rfft(self._near_history, fft_size)
-        )
+        cross = np.fft.rfft(segment, fft_size) * np.conj(np.fft.rfft(near, fft_size))
         magnitude = np.abs(cross)
         frequencies = np.fft.rfftfreq(fft_size, 1 / self._sample_rate)
         low, high = _DIRECT_PATH_BAND_HZ
@@ -395,6 +447,16 @@ class ReferenceAligner(EchoPresence):
             and float(np.max(around)) >= _HELD_PATH_MIN_PEAK_SHARE * peak
         )
         return _DirectPath(lower + lag, held=held)
+
+
+def _taper_edges(samples: np.ndarray, length: int) -> np.ndarray:
+    if not length:
+        return samples
+    ramp = np.linspace(0.0, 1.0, length)
+    tapered = samples.copy()
+    tapered[:length] *= ramp
+    tapered[-length:] *= ramp[::-1]
+    return tapered
 
 
 def _check_analysis(

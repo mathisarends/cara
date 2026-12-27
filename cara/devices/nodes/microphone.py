@@ -2,10 +2,11 @@ import asyncio
 from collections import deque
 from collections.abc import AsyncIterator
 
-from cara.audio import AudioInput, EchoPresence
+from cara.audio import AudioInput, AudioOutputSettings, EchoPresence
 
 from .link import NodeLink, NodeListener
 from .protocol import MICROPHONE_FORMAT, MicrophoneFrame, NodeCapability
+from .settings import NodeSpeakerSettings
 
 _FRAMES_PER_CHUNK = 1_280
 _MAX_BUFFERED_SECONDS = 2.0
@@ -28,6 +29,12 @@ class RemoteMicrophone(AudioInput, EchoPresence, NodeListener):
     @property
     def echo_confidence(self) -> float:
         return self._echo_confidence
+
+    def cancels_echo_from(self, output: AudioOutputSettings) -> bool:
+        return (
+            isinstance(output, NodeSpeakerSettings)
+            and output.name == self._node_link.node_id
+        )
 
     @property
     def sample_rate(self) -> int:

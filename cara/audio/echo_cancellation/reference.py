@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from time import monotonic
 
+from cara.audio import AudioOutput
+
 _BYTES_PER_SAMPLE = 2
 _ROOM_REFLECTION_SECONDS = 0.5
 
@@ -21,6 +23,7 @@ class PlaybackReference:
         self._generation = 0
         self._first_sample = 0
         self._pcm = bytearray()
+        self._output: AudioOutput | None = None
         self._expires_at: float | None = None
 
     @property
@@ -41,13 +44,24 @@ class PlaybackReference:
             self._expires_at is None or monotonic() < self._expires_at
         )
 
-    def start_playback(self) -> None:
+    @property
+    def playout_sample(self) -> int | None:
+        if self._output is None:
+            return None
+        started_at = self._output.playout_started_at
+        if started_at is None:
+            return None
+        return round((monotonic() - started_at) * self._sample_rate)
+
+    def start_playback(self, *, output: AudioOutput | None = None) -> None:
+        self._output = output
         self._expires_at = None
         self._generation += 1
         self._first_sample = 0
         self._pcm.clear()
 
     def finish_playback(self) -> None:
+        self._output = None
         self._expires_at = monotonic() + _ROOM_REFLECTION_SECONDS
 
     def write(self, chunk: bytes) -> None:

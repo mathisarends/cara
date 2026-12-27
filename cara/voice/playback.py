@@ -170,10 +170,12 @@ class PlaybackController(AudioPlayback):
     ) -> None:
         try:
             await self._output.wait_for_playout()
-            now = monotonic()
-            clock.start(now)
+            started_at = self._output.playout_started_at
+            if started_at is None:
+                started_at = monotonic()
+            clock.start(started_at)
             if envelope is not None:
-                envelope.start(now)
+                envelope.start(started_at)
         except Exception:
             logger.exception("Could not anchor speech feedback to the audio output")
 

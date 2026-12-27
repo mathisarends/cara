@@ -1,6 +1,14 @@
 from harnessed import Plugin
 
-from cara.audio import AUDIO_DEVICE_TRANSFORM, AudioDevices, AudioInput, NamedMicrophone
+from cara.audio import (
+    AUDIO_DEVICE_TRANSFORM,
+    AudioDevices,
+    AudioOutput,
+    EchoPresence,
+    NamedMicrophone,
+    Speaker,
+    SwitchableOutput,
+)
 
 from .alignment import ReferenceAligner
 from .cancellers import (
@@ -28,9 +36,9 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
         captured = NamedMicrophone(
             devices.microphone_name, devices.input, devices.echo_presence
         )
-        primary = self._cancelled(captured, reference, sample_rate)
+        primary = self._cancelled(captured, reference, devices.output)
         others = tuple(
-            self._cancelled(microphone, reference, sample_rate)
+            self._cancelled(microphone, reference, devices.output)
             for microphone in devices.additional_microphones
         )
         reference_speaker = ReferenceTapOutput(devices.output, reference)
@@ -46,19 +54,15 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
         self,
         microphone: NamedMicrophone,
         reference: PlaybackReference,
-        sample_rate: int,
+        output: AudioOutput,
     ) -> NamedMicrophone:
-        if microphone.echo_presence is not None:
+        upstream = microphone.echo_presence
+        if upstream is not None and _covers_all_speakers(upstream, output):
             return microphone
-        filtered = self._filter(microphone.input, reference, sample_rate)
-        return NamedMicrophone(microphone.name, filtered, filtered)
-
-    def _filter(
-        self, microphone: AudioInput, reference: PlaybackReference, sample_rate: int
-    ) -> EchoCancellingInput:
-        if microphone.channels != 1:
+        if microphone.input.channels != 1:
             raise ValueError("Echo cancellation requires mono microphone input.")
-        if microphone.sample_rate != sample_rate:
+        sample_rate = reference.sample_rate
+        if microphone.input.sample_rate != sample_rate:
             raise ValueError(
                 "Echo cancellation sample rate must match the microphone sample rate."
             )
@@ -80,4 +84,21 @@ class EchoCancellation(Plugin, provides=AUDIO_DEVICE_TRANSFORM):
             )
         else:
             canceller = NlmsEchoCanceller(sample_rate)
-        return EchoCancellingInput(microphone, aligner, canceller)
+        filtered = EchoCancellingInput(
+            microphone.input,
+            aligner,
+            canceller,
+            upstream_echo=upstream,
+            switchable_output=output if isinstance(output, SwitchableOutput) else None,
+        )
+        return NamedMicrophone(microphone.name, filtered, filtered)
+
+
+def _covers_all_speakers(upstream: EchoPresence, output: AudioOutput) -> bool:
+    match output:
+        case SwitchableOutput():
+            return all(upstream.cancels_echo_from(option) for option in output.options)
+        case Speaker():
+            return upstream.cancels_echo_from(output.settings)
+        case _:
+            return True

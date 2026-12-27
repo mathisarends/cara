@@ -1,10 +1,13 @@
 import asyncio
+from time import monotonic
 from typing import cast
 
+import numpy as np
 import pytest
 from sonosify import (
     AudioClip,
     AudioClipOptions,
+    AudioClipTiming,
     ClipLEDBehavior,
     ClipPriority,
     ClipStatus,
@@ -13,7 +16,13 @@ from sonosify import (
     streaming_wav_header,
 )
 
-from cara.audio.echo_cancellation import PlaybackReference, ReferenceTapOutput
+from cara.audio import SwitchableOutput
+from cara.audio.echo_cancellation import (
+    PlaybackReference,
+    ReferenceAligner,
+    ReferenceTapOutput,
+    reference as reference_module,
+)
 from cara.audio.sonos import SonosSettings, SonosSpeaker, speaker as sonos_speaker
 
 _SAMPLE_RATE = 16_000
@@ -28,8 +37,9 @@ class FakeAudioClipStream:
         self.ended = False
         self.aborted = False
         self.closed = False
-        self.fetched = True
-        self.requested = asyncio.Event()
+        self.timing = AudioClipTiming()
+        self._requested = asyncio.Event()
+        self._active = asyncio.Event()
         self.finished = asyncio.Event()
         self.status = status
 
@@ -48,8 +58,27 @@ class FakeAudioClipStream:
     async def abort(self) -> None:
         self.aborted = True
 
+    @property
+    def fetched(self) -> bool:
+        return self._requested.is_set()
+
+    def request(self, at: float) -> None:
+        self.timing = AudioClipTiming(requested_at=at)
+        self._requested.set()
+
+    def activate(self, at: float) -> None:
+        self.timing = AudioClipTiming(
+            requested_at=self.timing.requested_at, active_at=at
+        )
+        self._active.set()
+
     async def wait_until_fetched(self) -> None:
-        await self.requested.wait()
+        await self._requested.wait()
+
+    async def wait_until_active(self, *, timeout_seconds: float) -> float | None:
+        async with asyncio.timeout(timeout_seconds):
+            await self._active.wait()
+        return self.timing.active_at
 
     def close(self) -> None:
         self.closed = True
@@ -171,6 +200,86 @@ async def test_play_chunk_reaches_the_speaker_before_the_response_finishes() -> 
     assert not stream.ended
 
 
+async def test_reported_start_guides_echo_alignment_through_the_output_stack(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(sonos_speaker, "monotonic", clock)
+    monkeypatch.setattr(reference_module, "monotonic", clock)
+    client = FakeSonosClient()
+    speaker = _output(client)
+    speakers = SwitchableOutput([speaker], speaker.settings.name, clock=clock)
+    reference = PlaybackReference(_SAMPLE_RATE)
+    aligner = ReferenceAligner(reference)
+    rng = np.random.default_rng(42)
+    playback = rng.integers(-12000, 12000, _SAMPLE_RATE, dtype="<i2")
+    async with speakers:
+        output = ReferenceTapOutput(speakers, reference)
+        await output.start(sample_rate=_SAMPLE_RATE, channels=1)
+        await output.play_chunk(playback.tobytes())
+        client.stream.request(0.0)
+        waiting = asyncio.create_task(output.wait_for_playout())
+        await asyncio.sleep(0)
+        assert not waiting.done()
+        assert output.playout_started_at is None
+
+        client.stream.activate(0.4)
+        clock.now = 1.0
+        await asyncio.wait_for(waiting, timeout=1)
+        assert output.playout_started_at == 0.4
+        acoustic_delay = 0.02
+        end = round((clock.now - 0.4 - acoustic_delay) * _SAMPLE_RATE)
+        heard = playback[end - _SAMPLE_RATE // 10 : end].tobytes()
+        assert aligner.read(heard) == heard
+        assert aligner.is_aligned
+        await output.clear_buffer()
+        assert reference.playout_sample is None
+        assert output.playout_started_at is None
+
+
+async def test_missing_active_uses_the_request_until_a_late_report_arrives(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(sonos_speaker, "_ACTIVE_REPORT_TIMEOUT_SECONDS", 0.0)
+    client = FakeSonosClient()
+    settings = SonosSettings(ip_address=client.ip, clip_prebuffer_seconds=0.0)
+    async with SonosSpeaker(settings, cast(SpeakerClient, client)) as output:
+        await output.start(sample_rate=_SAMPLE_RATE, channels=1)
+        client.stream.request(1.0)
+        await output.wait_for_playout()
+        assert output.playout_started_at == 1.0
+        client.stream.activate(1.4)
+        assert output.playout_started_at == 1.4
+
+        client.stream = FakeAudioClipStream()
+        await output.start(sample_rate=_SAMPLE_RATE, channels=1)
+        assert output.playout_started_at is None
+        with pytest.raises(TimeoutError):
+            await output.wait_for_playout()
+
+
+async def test_silence_budget_excludes_the_time_sonos_spends_buffering(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(sonos_speaker, "monotonic", clock)
+    client = FakeSonosClient()
+    stream = client.stream
+    async with _output(client) as speaker:
+        await speaker.start(sample_rate=_SAMPLE_RATE, channels=1)
+        await speaker.play_chunk(bytes(_QUARTER_SECOND_BYTES))
+        stream.request(clock.now)
+        await asyncio.sleep(0)
+        clock.now = 0.4
+        primed = len(_HEADER) + round(0.3 * _SAMPLE_RATE) * 2
+        async with asyncio.timeout(2):
+            await stream.wait_until_written(primed)
+            assert len(stream.written) == primed
+            stream.activate(clock.now)
+            clock.now += 0.15
+            replenished = primed + round(0.15 * _SAMPLE_RATE) * 2
+            await stream.wait_until_written(replenished)
+            assert len(stream.written) == replenished
+
+
 async def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> None:
     spoken_bytes = len(_HEADER) + 4
     more_than_one_silence_fill = 2 * _QUARTER_SECOND_BYTES
@@ -179,7 +288,8 @@ async def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> Non
     output = _output(client)
     await output.start(sample_rate=_SAMPLE_RATE, channels=1)
     await output.play_chunk(b"\x01\x00\x02\x00")
-    client.stream.requested.set()
+    client.stream.request(monotonic())
+    client.stream.activate(monotonic())
     async with asyncio.timeout(3):
         await client.stream.wait_until_written(
             spoken_bytes + more_than_one_silence_fill
@@ -191,6 +301,29 @@ async def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> Non
     assert pcm[:4] == b"\x01\x00\x02\x00"
     assert pcm[-2:] == b"\x03\x00"
     assert pcm[4:-2] == bytes(len(pcm) - 6)
+
+
+async def test_sonos_and_echo_reference_resume_on_the_same_sample() -> None:
+    client = FakeSonosClient()
+    speaker = _output(client)
+    speakers = SwitchableOutput([speaker], speaker.settings.name)
+    reference = PlaybackReference(_SAMPLE_RATE)
+    async with speakers:
+        output = ReferenceTapOutput(speakers, reference)
+        await output.start(sample_rate=24_000, channels=1)
+        await output.play_chunk(b"\x00\x10" * 480)
+        client.stream.request(monotonic())
+        client.stream.activate(monotonic())
+        async with asyncio.timeout(3):
+            await client.stream.wait_until_written(len(_HEADER) + 24_000)
+        await output.play_chunk(b"\x00\x20" * 36_000)
+        client.stream.finished.set()
+        await output.finish_response()
+
+    rendered = np.frombuffer(client.stream.written, dtype="<i2", offset=len(_HEADER))
+    positions = np.arange(0, rendered.size, 24_000 / _SAMPLE_RATE)
+    expected = np.interp(positions, np.arange(rendered.size), rendered)
+    assert reference.snapshot().pcm == expected.astype("<i2").tobytes()
 
 
 async def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:

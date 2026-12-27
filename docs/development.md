@@ -47,7 +47,9 @@ An integration that only some homes have, such as Hue or the camera, brings its 
 
 Each node shares one WebSocket with the hub. The [node protocol](../cara/devices/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM. In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.
 
-[Sonos](../cara/audio/sonos/speaker.py) cuts off a clip when its stream stops growing. While Cara waits for the answer after an acknowledgement, she adds silence to keep the clip playing. The amount of silence queued ahead of playback also limits how long the next words have to wait. Cara renews the volume reduction while listening so that the speaker restores playback even if Cara disconnects.
+[Sonos](../cara/audio/sonos/speaker.py) can fetch a clip well before playback starts. Cara uses Sonosify's first `ACTIVE` timestamp to track speech progress and guide echo cancellation. If the report times out, the HTTP request time provides an estimate. The echo canceller checks the microphone signal near the expected position and searches the full reference if needed.
+
+Sonos cuts off a clip when its stream stops growing. Cara fills gaps with silence and includes that silence in the echo reference so the next words stay aligned. She renews the volume reduction while listening so that the speaker restores playback even if Cara disconnects.
 
 Camera nodes advertise names and descriptions in `hello`. A `camera.start` requests one base64 JPEG in a JSON `camera.frame`. Each `camera.next` requests another. Stream IDs separate concurrent views during a switch. Nodes release the camera on stop, disconnect or five seconds after sending a frame without a new request.
 
