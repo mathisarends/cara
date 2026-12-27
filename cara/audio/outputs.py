@@ -90,6 +90,10 @@ class SwitchableOutput(AudioOutput):
     def selected(self) -> AudioOutputSettings:
         return self._selected
 
+    @property
+    def active(self) -> AudioOutputSettings:
+        return self._current.settings
+
     async def select(
         self, name: str, music_output: str | None = None
     ) -> AudioOutputSettings:
@@ -120,6 +124,10 @@ class SwitchableOutput(AudioOutput):
     @property
     def is_playing(self) -> bool:
         return self._current.is_playing
+
+    def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
+        for speaker in self._speakers.values():
+            speaker.set_gap_listener(listener)
 
     @asynccontextmanager
     async def duck_while_listening(self) -> AsyncGenerator[None]:

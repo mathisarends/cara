@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from time import monotonic
 from types import TracebackType
@@ -48,6 +48,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         self._active = False
         self._playback_task: asyncio.Task[None] | None = None
         self._gap_filling: asyncio.Task[None] | None = None
+        self._gap_listener: Callable[[bytes], None] | None = None
 
     async def __aenter__(self) -> Self:
         if self._sonos_client is None:
@@ -73,6 +74,9 @@ class SonosSpeaker(Speaker, VolumeControl):
     @property
     def is_playing(self) -> bool:
         return self._stream is not None
+
+    def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
+        self._gap_listener = listener
 
     @asynccontextmanager
     async def duck_while_listening(self) -> AsyncGenerator[None]:
@@ -235,6 +239,8 @@ class SonosSpeaker(Speaker, VolumeControl):
                 frames = round(missing_seconds * sample_rate)
                 silence = bytes(frames * frame_size)
                 self._pcm_bytes += len(silence)
+                if self._gap_listener is not None:
+                    self._gap_listener(silence)
                 await stream.write(silence)
         except asyncio.CancelledError:
             raise

@@ -2,12 +2,14 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, asynccontextmanager
 
+import numpy as np
 import pytest
 from doubles import RecordingAudioOutput, StreamingAudioInput, in_background
 from pydantic import SecretStr
 from websockets.exceptions import InvalidStatus
 
-from cara.audio import EchoPresence
+from cara.audio import AudioDevices, EchoPresence, SwitchableOutput
+from cara.audio.echo_cancellation import EchoCancellation, EchoCancellationSettings
 from cara.devices import LiveCameras, VideoSource
 from cara.devices.nodes import (
     NodeClient,
@@ -146,6 +148,44 @@ async def test_cara_hears_what_a_node_captures_and_how_much_of_it_is_echo():
 
         assert heard == _SPOKEN
         assert microphone.echo_confidence == pytest.approx(0.6, abs=0.01)
+
+
+async def test_host_cancels_an_external_speaker_but_preserves_the_nodes_own_audio():
+    node_microphone = StreamingAudioInput()
+    node_speaker = RecordingAudioOutput()
+    node = NodeDevices(microphone=node_microphone, speaker=node_speaker)
+    external = RecordingAudioOutput("living-room")
+    playback = (
+        np.random.default_rng(42).integers(-8000, 8000, 1280, dtype="<i2").tobytes()
+    )
+    settings = EchoCancellationSettings()
+    cancel_echo = EchoCancellation(settings)
+    async with asyncio.timeout(_WAIT_SECONDS), _hub() as hub, _joined(hub, node):
+        desk = _speaker(hub)
+        async with SwitchableOutput([external, desk], "living-room") as outputs:
+            microphone = RemoteMicrophone(hub.link("desk"))
+            hardware = AudioDevices(microphone, outputs, microphone, "desk")
+            devices = cancel_echo(hardware)
+            assert devices.echo_presence is not None
+            await devices.input.start()
+            capture = devices.input.stream_chunks()
+            await devices.output.start(sample_rate=16_000, channels=1)
+            await devices.output.play_chunk(playback)
+            await outputs.select("desk")
+            node_microphone.emit(playback)
+            cleaned = await anext(capture)
+            assert devices.echo_presence.echo_confidence > 0.9
+            original_level = np.linalg.norm(np.frombuffer(playback, dtype="<i2"))
+            cleaned_level = np.linalg.norm(np.frombuffer(cleaned, dtype="<i2"))
+            assert cleaned_level < original_level / 4
+
+            await devices.output.start(sample_rate=16_000, channels=1)
+            await devices.output.play_chunk(playback)
+            node_microphone.emit(playback)
+            assert await anext(capture) == playback
+            assert devices.echo_presence.echo_confidence == 0
+            await devices.input.stop()
+            await devices.output.stop()
 
 
 async def test_a_node_that_is_away_sounds_like_a_silent_room():

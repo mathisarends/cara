@@ -5,7 +5,7 @@ from time import monotonic
 
 import numpy as np
 
-from cara.audio import AudioInput, AudioOutput, EchoPresence
+from cara.audio import AudioInput, AudioOutput, EchoPresence, SwitchableOutput
 
 from .alignment import ReferenceAligner
 from .ports import EchoCanceller
@@ -47,9 +47,11 @@ class ReferenceTapOutput(AudioOutput):
         self._chunk_bytes = (
             max(1, int(min(0.25, self._max_lead) * sample_rate)) * frame_width
         )
+        self._output.set_gap_listener(self._record_pcm)
 
     async def stop(self) -> None:
         self._interrupt_count += 1
+        self._output.set_gap_listener(None)
         self._converter = None
         generation = self._reference.generation
         try:
@@ -75,31 +77,39 @@ class ReferenceTapOutput(AudioOutput):
                 or interrupt_count != self._interrupt_count
             ):
                 return
-            self._render_until = max(monotonic(), self._render_until) + duration
-            reference_pcm = converter.convert(part)
-            self._reference.write(reference_pcm)
+            self._record_pcm(part)
             try:
                 await self._output.play_chunk(part)
             except BaseException:
                 if converter is self._converter:
+                    self._output.set_gap_listener(None)
                     self._reference.finish_playback()
                 raise
 
     async def finish_response(self) -> None:
         generation = self._reference.generation
-        if self._converter is not None:
-            self._reference.write(self._converter.finish())
         try:
             await self._output.finish_response()
         finally:
             if generation == self._reference.generation:
+                self._output.set_gap_listener(None)
+                if self._converter is not None:
+                    self._reference.write(self._converter.finish())
                 self._reference.finish_playback()
 
     async def clear_buffer(self) -> None:
         self._interrupt_count += 1
+        self._output.set_gap_listener(None)
         self._render_until = 0.0
         self._reference.finish_playback()
         await self._output.clear_buffer()
+
+    def _record_pcm(self, chunk: bytes) -> None:
+        if self._converter is not None:
+            duration = len(chunk) / self._bytes_per_second
+            self._render_until = max(monotonic(), self._render_until) + duration
+            reference_pcm = self._converter.convert(chunk)
+            self._reference.write(reference_pcm)
 
 
 class _ReferenceConverter:
@@ -149,10 +159,15 @@ class EchoCancellingInput(AudioInput, EchoPresence):
         input_device: AudioInput,
         aligner: ReferenceAligner,
         canceller: EchoCanceller,
+        *,
+        upstream_echo: EchoPresence | None = None,
+        switchable_output: SwitchableOutput | None = None,
     ):
         self._input = input_device
         self._aligner = aligner
         self._canceller = canceller
+        self._upstream_echo = upstream_echo
+        self._switchable_output = switchable_output
         self._echo_confidence = 0.0
         self._reference_shifts = aligner.shifts
 
@@ -187,6 +202,18 @@ class EchoCancellingInput(AudioInput, EchoPresence):
 
     async def stream_chunks(self) -> AsyncIterator[bytes]:
         async for chunk in self._input.stream_chunks():
+            upstream = self._upstream_echo
+            if (
+                upstream is not None
+                and self._switchable_output is not None
+                and upstream.cancels_echo_from(self._switchable_output.active)
+            ):
+                if self._aligner.is_aligned:
+                    self._aligner.reset()
+                    self._canceller.reset()
+                self._echo_confidence = upstream.echo_confidence
+                yield chunk
+                continue
             far_end = self._aligner.read(chunk)
             if self._aligner.shifts != self._reference_shifts:
                 self._reference_shifts = self._aligner.shifts
@@ -194,4 +221,8 @@ class EchoCancellingInput(AudioInput, EchoPresence):
             cleaned = self._canceller.process(chunk, far_end)
             if cleaned:
                 self._echo_confidence = self._aligner.residual_echo_confidence(cleaned)
+                if upstream is not None:
+                    self._echo_confidence = max(
+                        self._echo_confidence, upstream.echo_confidence
+                    )
                 yield cleaned

@@ -1,6 +1,7 @@
 import asyncio
 from typing import cast
 
+import numpy as np
 import pytest
 from sonosify import (
     AudioClip,
@@ -13,6 +14,7 @@ from sonosify import (
     streaming_wav_header,
 )
 
+from cara.audio import SwitchableOutput
 from cara.audio.echo_cancellation import PlaybackReference, ReferenceTapOutput
 from cara.audio.sonos import SonosSettings, SonosSpeaker, speaker as sonos_speaker
 
@@ -191,6 +193,28 @@ async def test_silence_keeps_a_playing_clip_growing_while_speech_pauses() -> Non
     assert pcm[:4] == b"\x01\x00\x02\x00"
     assert pcm[-2:] == b"\x03\x00"
     assert pcm[4:-2] == bytes(len(pcm) - 6)
+
+
+async def test_sonos_and_echo_reference_resume_on_the_same_sample() -> None:
+    client = FakeSonosClient()
+    speaker = _output(client)
+    speakers = SwitchableOutput([speaker], speaker.settings.name)
+    reference = PlaybackReference(_SAMPLE_RATE)
+    async with speakers:
+        output = ReferenceTapOutput(speakers, reference)
+        await output.start(sample_rate=24_000, channels=1)
+        await output.play_chunk(b"\x00\x10" * 480)
+        client.stream.requested.set()
+        async with asyncio.timeout(3):
+            await client.stream.wait_until_written(len(_HEADER) + 24_000)
+        await output.play_chunk(b"\x00\x20" * 36_000)
+        client.stream.finished.set()
+        await output.finish_response()
+
+    rendered = np.frombuffer(client.stream.written, dtype="<i2", offset=len(_HEADER))
+    positions = np.arange(0, rendered.size, 24_000 / _SAMPLE_RATE)
+    expected = np.interp(positions, np.arange(rendered.size), rendered)
+    assert reference.snapshot().pcm == expected.astype("<i2").tobytes()
 
 
 async def test_finish_response_pads_short_responses_and_ends_the_stream() -> None:
