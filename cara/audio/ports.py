@@ -67,6 +67,10 @@ class AudioInput(ABC):
 
 
 class AudioOutput(ABC):
+    @property
+    def playout_started_at(self) -> float | None:
+        return None
+
     def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
         pass
 

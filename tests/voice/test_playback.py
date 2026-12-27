@@ -216,3 +216,26 @@ async def test_interrupt_reports_how_much_of_the_response_the_speaker_played(
     played_before_playout = await controller.interrupt()
     assert played_while_playing == pytest.approx(0.2)
     assert played_before_playout == 0
+
+
+async def test_interrupt_counts_from_the_reported_start_even_when_the_waiter_runs_late(
+    monkeypatch, clock
+) -> None:
+    monkeypatch.setattr(playback, "monotonic", clock)
+
+    class ReportingSpeaker(RecordingAudioOutput):
+        @property
+        def playout_started_at(self) -> float:
+            return 0.4
+
+        async def wait_for_playout(self) -> None:
+            clock.now = 0.55
+
+    speaker = ReportingSpeaker()
+    controller, _ = _controller(speaker)
+    turn = TurnRef(UUID(int=21))
+    await controller.select(turn)
+    await controller.accept(BackendAudioFrame(turn, bytes(48_000)))
+    await settle()
+    clock.now = 0.7
+    assert await controller.interrupt() == pytest.approx(0.3)

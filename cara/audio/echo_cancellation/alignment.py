@@ -196,9 +196,39 @@ class ReferenceAligner(EchoPresence):
             first_sample = -self._window_samples
 
         predicted = self._next_reference_sample
-        if predicted is None:
-            return self._acquire(reference, first_sample, from_the_start=from_the_start)
-        return self._hold_or_move(reference, first_sample, predicted)
+        if predicted is not None:
+            return self._hold_or_move(reference, first_sample, predicted)
+        start = self._match_playout(reference, first_sample)
+        if start is None:
+            start = self._acquire(
+                reference, first_sample, from_the_start=from_the_start
+            )
+        return start
+
+    def _match_playout(self, reference: np.ndarray, first_sample: int) -> int | None:
+        end = self._reference.playout_sample
+        if end is None:
+            return None
+        expected = end - self._near_history.size
+        match = self._nearby_match(reference, first_sample, expected)
+        if match is None or match[1] < max(
+            self._min_correlation, _MIN_OPENING_CORRELATION
+        ):
+            return None
+        direct = self._direct_path(
+            reference,
+            first_sample,
+            expected,
+            radius=self._tracking_samples,
+            held_start=None,
+        )
+        if direct is None or abs(direct.start - match[0]) > self._same_path_samples:
+            return None
+        self._echo_confidence = match[1]
+        logger.info(
+            "AEC reference acquired near reported playout (correlation=%.2f)", match[1]
+        )
+        return self._lock(direct.start, reference.size, first_sample)
 
     def _acquire(
         self, reference: np.ndarray, first_sample: int, *, from_the_start: bool
@@ -240,9 +270,8 @@ class ReferenceAligner(EchoPresence):
         self, reference: np.ndarray, first_sample: int, predicted: int
     ) -> int | None:
         held_start = predicted - self._near_history.size - self._lead_samples
-        self._echo_confidence = self._tracked_correlation(
-            reference, first_sample, held_start
-        )
+        match = self._nearby_match(reference, first_sample, held_start)
+        self._echo_confidence = match[1] if match is not None else 0.0
         nearby = self._direct_path(
             reference,
             first_sample,
@@ -347,21 +376,22 @@ class ReferenceAligner(EchoPresence):
         self._sightings.append(sighting)
         return support
 
-    def _tracked_correlation(
-        self, reference: np.ndarray, first_sample: int, held_start: int
-    ) -> float:
-        lower = max(held_start - self._tracking_samples, first_sample)
+    def _nearby_match(
+        self, reference: np.ndarray, first_sample: int, expected: int
+    ) -> tuple[int, float] | None:
+        lower = max(expected - self._tracking_samples, first_sample)
         upper = min(
-            held_start + self._tracking_samples + self._near_history.size,
+            expected + self._tracking_samples + self._near_history.size,
             first_sample + reference.size,
         )
-        match = _locate(
+        if upper - lower < self._near_history.size:
+            return None
+        return _locate(
             reference[lower - first_sample : upper - first_sample],
             self._near_history,
             self._decimation,
             first_sample=lower,
         )
-        return match[1] if match is not None else 0.0
 
     def _direct_path(
         self,

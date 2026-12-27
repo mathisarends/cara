@@ -10,6 +10,7 @@ from cara.audio.echo_cancellation import (
     EchoCancellation,
     EchoCancellationSettings,
     devices as echo_devices,
+    reference as echo_reference,
 )
 
 _RATE = 16_000
@@ -19,6 +20,11 @@ _PAUSE_AT = 40 * _CHUNK
 
 class _NetworkSpeaker(RecordingAudioOutput):
     _gap_listener: Callable[[bytes], None] | None = None
+    active_at: float | None = None
+
+    @property
+    def playout_started_at(self) -> float | None:
+        return self.active_at
 
     def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
         self._gap_listener = listener
@@ -33,7 +39,11 @@ def _pcm(samples: np.ndarray) -> bytes:
 
 
 async def _capture(
-    playback: np.ndarray, microphone: np.ndarray, *, gap_samples: int = 0
+    playback: np.ndarray,
+    microphone: np.ndarray,
+    *,
+    gap_samples: int = 0,
+    reported_start: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     hardware_input = StreamingAudioInput()
     speaker = _NetworkSpeaker()
@@ -48,8 +58,13 @@ async def _capture(
     cleaned = []
     confidence = []
     speech_burst = 5 * _CHUNK
-    with patch.object(echo_devices, "monotonic", lambda: pos / _RATE):
+    with (
+        patch.object(echo_devices, "monotonic", lambda: pos / _RATE),
+        patch.object(echo_reference, "monotonic", lambda: (pos + _CHUNK) / _RATE),
+    ):
         for pos in range(0, microphone.size, _CHUNK):
+            if reported_start is not None and (pos + _CHUNK) / _RATE >= reported_start:
+                speaker.active_at = reported_start
             if gap_samples and pos == _PAUSE_AT:
                 speaker.fill_gap(gap_samples)
             if pos % speech_burst == 0:
@@ -76,14 +91,19 @@ def _reduction_db(original: np.ndarray, cleaned: np.ndarray) -> float:
     )
 
 
-@pytest.mark.parametrize("delay_seconds", [0.0, 0.4, 0.435])
+@pytest.mark.parametrize(
+    ("delay_seconds", "reported_start"),
+    [(0.0, None), (0.4, None), (0.435, None), (0.435, 0.4), (0.4, 0.1), (0.4, 0.7)],
+)
 async def test_cancels_the_first_syllable_without_waiting_for_a_full_window(
-    voice: Callable[[int, int], np.ndarray], delay_seconds: float
+    voice: Callable[[int, int], np.ndarray],
+    delay_seconds: float,
+    reported_start: float | None,
 ) -> None:
     playback = voice(17, 2)
     delay = round(delay_seconds * _RATE)
     microphone = _room_echo(playback, delay)
-    cleaned, _ = await _capture(playback, microphone)
+    cleaned, _ = await _capture(playback, microphone, reported_start=reported_start)
 
     opening = slice(delay, delay + 5 * _CHUNK)
     reduction = _reduction_db(microphone[opening], cleaned[opening])
@@ -173,7 +193,7 @@ async def test_double_talk_survives_cancellation_and_the_default_voice_gate(
     echo[:9103] = 0
     speech = 0.6 * voice(23, 10)
     speech[: 5 * _RATE] = 0
-    cleaned, confidence = await _capture(playback, echo + speech)
+    cleaned, confidence = await _capture(playback, echo + speech, reported_start=0.52)
 
     segment = slice(6 * _RATE, 9 * _RATE)
     gain, correlation = _gain_and_correlation(cleaned, speech, segment)
@@ -193,7 +213,7 @@ async def test_a_voice_is_not_taken_for_playback_the_microphone_never_hears(
     speech = 0.6 * voice(23, 10)
     rng = np.random.default_rng(5)
     microphone = speech + rng.normal(0, 0.0007, speech.size)
-    cleaned, confidence = await _capture(playback, microphone)
+    cleaned, confidence = await _capture(playback, microphone, reported_start=0.4)
 
     segment = slice(2 * _RATE, 9 * _RATE)
     gain, correlation = _gain_and_correlation(cleaned, speech, segment)

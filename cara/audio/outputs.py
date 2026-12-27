@@ -125,6 +125,10 @@ class SwitchableOutput(AudioOutput):
     def is_playing(self) -> bool:
         return self._current.is_playing
 
+    @property
+    def playout_started_at(self) -> float | None:
+        return self._current.playout_started_at
+
     def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
         for speaker in self._speakers.values():
             speaker.set_gap_listener(listener)
@@ -305,8 +309,8 @@ async def _anchor_playout(
     except Exception:
         logger.exception("Could not tell when %s began playing", speaker.settings.name)
         return
-    now = clock()
-    playout.began(now)
+    started_at = speaker.playout_started_at
+    playout.began(clock() if started_at is None else started_at)
 
 
 async def _stop_previous(output: AudioOutput) -> None:

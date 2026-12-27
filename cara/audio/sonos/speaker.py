@@ -32,6 +32,7 @@ _MAX_CLIP_VOLUME = 100
 _DUCK_EXPIRY_SECONDS = 12
 _GAP_FILL_LEAD_SECONDS = 0.3
 _GAP_FILL_INTERVAL_SECONDS = 0.1
+_ACTIVE_REPORT_TIMEOUT_SECONDS = 1.0
 
 
 class SonosSpeaker(Speaker, VolumeControl):
@@ -44,6 +45,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         self._sample_rate: int | None = None
         self._channels: int | None = None
         self._stream: AudioClipStream | None = None
+        self._fallback_started_at: float | None = None
         self._pcm_bytes = 0
         self._active = False
         self._playback_task: asyncio.Task[None] | None = None
@@ -74,6 +76,13 @@ class SonosSpeaker(Speaker, VolumeControl):
     @property
     def is_playing(self) -> bool:
         return self._stream is not None
+
+    @property
+    def playout_started_at(self) -> float | None:
+        if self._stream is None:
+            return None
+        active_at = self._stream.timing.active_at
+        return self._fallback_started_at if active_at is None else active_at
 
     def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
         self._gap_listener = listener
@@ -137,6 +146,7 @@ class SonosSpeaker(Speaker, VolumeControl):
         self._channels = channels
         self._pcm_bytes = 0
         self._stream = stream
+        self._fallback_started_at = None
         self._active = True
         await stream.write(
             streaming_wav_header(sample_rate, channels, _BYTES_PER_SAMPLE)
@@ -157,8 +167,19 @@ class SonosSpeaker(Speaker, VolumeControl):
         await self._stream.write(chunk)
 
     async def wait_for_playout(self) -> None:
-        if self._stream is not None:
-            await self._stream.wait_until_fetched()
+        stream = self._stream
+        if stream is None:
+            return
+        try:
+            await stream.wait_until_active(
+                timeout_seconds=self._settings.clip_prebuffer_seconds
+                + _ACTIVE_REPORT_TIMEOUT_SECONDS
+            )
+        except TimeoutError:
+            if not stream.fetched:
+                raise
+            if self._stream is stream:
+                self._fallback_started_at = stream.timing.requested_at
 
     async def finish_response(self) -> None:
         stream = self._stream
@@ -228,11 +249,23 @@ class SonosSpeaker(Speaker, VolumeControl):
         bytes_per_second = sample_rate * frame_size
         try:
             await stream.wait_until_fetched()
-            playout_started = monotonic()
+            requested_at = stream.timing.requested_at
             while True:
                 await asyncio.sleep(_GAP_FILL_INTERVAL_SECONDS)
+                timing = stream.timing
+                if timing.finished_at is not None:
+                    return
+                now = monotonic()
+                started_at = timing.active_at
+                if (
+                    started_at is None
+                    and requested_at is not None
+                    and now - requested_at >= _ACTIVE_REPORT_TIMEOUT_SECONDS
+                ):
+                    started_at = requested_at
                 written_seconds = self._pcm_bytes / bytes_per_second
-                ahead = playout_started + written_seconds - monotonic()
+                elapsed = 0.0 if started_at is None else now - started_at
+                ahead = written_seconds - elapsed
                 if ahead >= _GAP_FILL_LEAD_SECONDS:
                     continue
                 missing_seconds = _GAP_FILL_LEAD_SECONDS - max(ahead, 0.0)

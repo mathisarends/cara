@@ -43,7 +43,7 @@ presence = [
     "z2mify>=0.8,<0.9",
 ]
 sonos = [
-    "sonosify>=0.7.0",
+    "sonosify>=0.8.0",
 ]
 speakers = [
     "sherpa-onnx>=2.0.3,<3",

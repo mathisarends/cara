@@ -29,6 +29,10 @@ class ReferenceTapOutput(AudioOutput):
     def is_playing(self) -> bool:
         return self._output.is_playing
 
+    @property
+    def playout_started_at(self) -> float | None:
+        return self._output.playout_started_at
+
     def duck_while_listening(self) -> AbstractAsyncContextManager[None]:
         return self._output.duck_while_listening()
 
@@ -37,7 +41,7 @@ class ReferenceTapOutput(AudioOutput):
 
     async def start(self, *, sample_rate: int, channels: int) -> None:
         await self._output.start(sample_rate=sample_rate, channels=channels)
-        self._reference.start_playback()
+        self._reference.start_playback(output=self._output)
         self._converter = _ReferenceConverter(
             sample_rate, channels, self._reference.sample_rate
         )
