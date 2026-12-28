@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Protocol, cast
 
-from cara.audio import AudioFrame, AudioOverrunError, BufferedAudioInput
+from cara.audio import AudioFormat, AudioFrame, AudioOverrunError, BufferedAudioInput
 from cara.voice import WakeWordDetection
 from cara.voice.wake_word import (
     SwitchableWakeWord,
@@ -12,19 +12,11 @@ from cara.voice.wake_word.listener import WakeWordListener
 
 
 class _Detector(Protocol):
-    calls: list[tuple[bytes, "_DetectorFormat"]]
+    calls: list[tuple[bytes, AudioFormat]]
     reset_count: int
 
 
-class _DetectorFormat(Protocol):
-    sample_rate: int
-    channels: int
-    sample_format: str
-
-
-class _DetectionResult(Protocol):
-    score: float
-    name: str
+_SCORE = 0.91
 
 
 class _Reader:
@@ -56,8 +48,7 @@ class _Reader:
 
 
 class _BufferedInput:
-    sample_rate = 16_000
-    channels = 1
+    format = AudioFormat(sample_rate=16_000, channels=1)
     chunk_seconds = 0.1
 
     def __init__(self, *readers: list[AudioFrame | AudioOverrunError]) -> None:
@@ -80,9 +71,8 @@ class _BufferedInput:
 
 async def test_cooldown_counts_audio_chunks_between_detections(
     detector_factory: Callable[..., list[_Detector]],
-    detection_result: _DetectionResult,
 ) -> None:
-    detector_factory(detection_result, detection_result, detection_result)
+    detector_factory(_SCORE, _SCORE, _SCORE)
     buffered_input = _BufferedInput(
         [
             AudioFrame(sequence=56, pcm=b"wake word"),
@@ -102,9 +92,8 @@ async def test_cooldown_counts_audio_chunks_between_detections(
 
 async def test_cooldown_survives_reopening_the_reader_after_an_overrun(
     detector_factory: Callable[..., list[_Detector]],
-    detection_result: _DetectionResult,
 ) -> None:
-    detector_factory(detection_result, detection_result, detection_result)
+    detector_factory(_SCORE, _SCORE, _SCORE)
     buffered_input = _BufferedInput(
         [
             AudioFrame(sequence=62, pcm=b"wake word"),
@@ -127,9 +116,8 @@ async def test_cooldown_survives_reopening_the_reader_after_an_overrun(
 
 async def test_detects_configured_wake_word_and_applies_audio_cooldown(
     detector_factory: Callable[..., list[_Detector]],
-    detection_result: _DetectionResult,
 ) -> None:
-    created = detector_factory(detection_result, detection_result, None)
+    created = detector_factory(_SCORE, _SCORE, None)
     buffered_input = _BufferedInput(
         [
             AudioFrame(sequence=1, pcm=b"first"),
@@ -148,26 +136,22 @@ async def test_detects_configured_wake_word_and_applies_audio_cooldown(
 
     assert listener.phrase == "alexa"
     assert [(item.sequence, item.score, item.name) for item in detections] == [
-        (1, 0.91, "hey_mycroft")
+        (1, 0.91, "alexa")
     ]
     assert [call[0] for call in created[0].calls] == [
         b"first",
         b"same utterance",
         b"silence",
     ]
-    detector_format = created[0].calls[0][1]
-    assert detector_format.sample_rate == 16_000
-    assert detector_format.channels == 1
-    assert detector_format.sample_format == "pcm_s16le"
+    assert created[0].calls[0][1] == AudioFormat(sample_rate=16_000, channels=1)
     assert buffered_input.opened[0].closed
 
 
 async def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
     detector_factory: Callable[..., list[_Detector]],
-    detection_result: _DetectionResult,
     caplog,
 ) -> None:
-    created = detector_factory(detection_result)
+    created = detector_factory(_SCORE)
     buffered_input = _BufferedInput(
         [AudioOverrunError("reader fell behind")],
         [AudioFrame(sequence=200, pcm=b"live")],
@@ -187,9 +171,8 @@ async def test_recovers_from_an_overrun_and_reopens_at_the_live_tail(
 
 async def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
     detector_factory: Callable[..., list[_Detector]],
-    detection_result: _DetectionResult,
 ) -> None:
-    created = detector_factory(None, detection_result)
+    created = detector_factory(None, _SCORE)
     buffered_input = _BufferedInput(
         [
             AudioFrame(0, b"start of phrase"),
@@ -214,9 +197,8 @@ async def test_speaker_cannot_wake_cara_or_start_a_cooldown_for_the_user(
 
 async def test_a_switched_wake_word_takes_over_from_the_next_frame(
     detector_factory: Callable[..., list[_Detector]],
-    detection_result: _DetectionResult,
 ) -> None:
-    created = detector_factory(detection_result)
+    created = detector_factory(_SCORE)
     switchable_wake_word = SwitchableWakeWord(WakeWordSettings())
     friday = WakeWordSettings(wake_word=WakeWord.HEY_FRIDAY)
     buffered_input = _SwitchingInput(

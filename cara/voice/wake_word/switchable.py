@@ -1,8 +1,7 @@
 import asyncio
 import logging
 
-from wakewordkit import WakeWordDetector
-
+from .detector import WakeWordDetector
 from .models import WakeWordSettings
 
 logger = logging.getLogger(__name__)
@@ -25,8 +24,4 @@ class SwitchableWakeWord:
 
 
 def create_detector(settings: WakeWordSettings) -> WakeWordDetector:
-    return WakeWordDetector(
-        settings.wake_word.model,
-        threshold=settings.sensitivity,
-        cooldown=settings.cooldown,
-    )
+    return WakeWordDetector(settings.wake_word, threshold=settings.sensitivity)

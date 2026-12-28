@@ -1,25 +1,21 @@
 from collections.abc import Iterator
-from types import SimpleNamespace
 
 import pytest
 
-from cara.voice.wake_word import switchable
+from cara.audio import AudioFormat
+from cara.voice.wake_word import WakeWord, switchable
 
 
 class _Detector:
-    def __init__(self, detections: Iterator[object]) -> None:
-        self._detections = detections
-        self.calls: list[tuple[bytes, object]] = []
+    def __init__(self, wake_word: WakeWord, scores: Iterator[float | None]) -> None:
+        self.wake_word = wake_word
+        self._scores = scores
+        self.calls: list[tuple[bytes, AudioFormat]] = []
         self.reset_count = 0
 
-    async def process(
-        self,
-        pcm: bytes,
-        *,
-        format: object,  # noqa: A002 -- the keyword detectors are called with
-    ) -> object:
-        self.calls.append((pcm, format))
-        return next(self._detections)
+    async def detect(self, pcm: bytes, audio_format: AudioFormat) -> float | None:
+        self.calls.append((pcm, audio_format))
+        return next(self._scores)
 
     def reset(self) -> None:
         self.reset_count += 1
@@ -29,9 +25,9 @@ class _Detector:
 def detector_factory(monkeypatch):
     created: list[_Detector] = []
 
-    def install(*detections: object) -> list[_Detector]:
-        def create(*args: object, **kwargs: object) -> _Detector:
-            detector = _Detector(iter(detections))
+    def install(*scores: float | None) -> list[_Detector]:
+        def create(wake_word: WakeWord, *, threshold: float) -> _Detector:
+            detector = _Detector(wake_word, iter(scores))
             created.append(detector)
             return detector
 
@@ -39,8 +35,3 @@ def detector_factory(monkeypatch):
         return created
 
     return install
-
-
-@pytest.fixture
-def detection_result():
-    return SimpleNamespace(score=0.91, name="hey_mycroft")

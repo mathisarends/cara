@@ -1,13 +1,19 @@
 import pytest
 
+from cara.audio import AudioFormat
 from cara.voice.wake_word import WakeWord, WakeWordSettings
 from cara.voice.wake_word.switchable import create_detector
 
+_SILENT_FRAME = bytes(2 * 1280)
+
 
 @pytest.mark.parametrize("wake_word", list(WakeWord))
-def test_every_wake_word_loads_its_model(wake_word: WakeWord) -> None:
-    settings = WakeWordSettings(wake_word=wake_word)
+async def test_every_wake_word_loads_its_model_and_scores_audio(
+    wake_word: WakeWord,
+) -> None:
+    detector = create_detector(WakeWordSettings(wake_word=wake_word))
 
-    detector = create_detector(settings)
+    score = await detector.detect(_SILENT_FRAME, AudioFormat())
 
-    assert detector.names == (wake_word.model.label,)
+    assert detector.wake_word is wake_word
+    assert score is None

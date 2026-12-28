@@ -169,7 +169,7 @@ def _frames(pcm: bytes) -> list[np.ndarray]:
 
 
 def _scores(frames: list[np.ndarray], wake_word: WakeWord) -> list[float]:
-    model_path = wake_word.model.path
+    model_path = wake_word.model_path
     # onnxruntime warns about missing GPU providers it falls back from.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

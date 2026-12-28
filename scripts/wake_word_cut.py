@@ -226,7 +226,7 @@ class _WakeWordScorer:
     """Scores every frame with the wake word model Cara listens with."""
 
     def __init__(self, settings: WakeWordSettings) -> None:
-        self._model_path = settings.wake_word.model.path
+        self._model_path = settings.wake_word.model_path
         self._sensitivity = settings.sensitivity
         # onnxruntime warns about missing GPU providers it falls back from.
         with warnings.catch_warnings():

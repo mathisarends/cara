@@ -4,8 +4,6 @@ import math
 import time
 from collections.abc import AsyncIterator
 
-from wakewordkit import AudioFormat as DetectorAudioFormat
-
 from cara.audio import AudioOverrunError, BufferedAudioInput
 from cara.voice import WakeWordDetection
 
@@ -50,16 +48,11 @@ class WakeWordListener:
                         continue
                     skipping_echo = False
                     before = time.monotonic()
-                    detection = await self._detector.process(
-                        frame.pcm,
-                        format=DetectorAudioFormat(
-                            sample_rate=self._buffered_audio_input.sample_rate,
-                            channels=self._buffered_audio_input.channels,
-                            sample_format="pcm_s16le",
-                        ),
+                    score = await self._detector.detect(
+                        frame.pcm, self._buffered_audio_input.format
                     )
                     after = time.monotonic()
-                    if detection is not None and self._is_past_cooldown(frame.sequence):
+                    if score is not None and self._is_past_cooldown(frame.sequence):
                         now = time.monotonic()
                         gap = (
                             None
@@ -70,15 +63,15 @@ class WakeWordListener:
                             "Wake-word candidate sequence=%d score=%.2f "
                             "gap_since_last=%s process_latency=%.3fs",
                             frame.sequence,
-                            detection.score,
+                            score,
                             f"{gap:.3f}s" if gap is not None else "n/a",
                             after - before,
                         )
                         self._last_yield_at = now
                         yield WakeWordDetection(
                             sequence=frame.sequence,
-                            score=detection.score,
-                            name=detection.name,
+                            score=score,
+                            name=self._detector.wake_word.value,
                         )
             except AudioOverrunError:
                 logger.warning(
