@@ -1,9 +1,10 @@
 from enum import StrEnum
 from pathlib import Path
 
-from wakewordkit import CustomWakeWord, WakeWord as BuiltinWakeWord
+import openwakeword
 
-_RESOURCES = Path(__file__).parent / "resources"
+_OWN_MODELS = Path(__file__).parent / "resources"
+_OPENWAKEWORD_MODELS = Path(openwakeword.__file__).parent / "resources" / "models"
 
 
 class WakeWord(StrEnum):
@@ -24,12 +25,10 @@ class WakeWord(StrEnum):
         return _PHRASES[self]
 
     @property
-    def model(self) -> BuiltinWakeWord | CustomWakeWord:
-        builtin = _BUILTIN_MODELS.get(self)
-        if builtin is not None:
-            return builtin
-        model_path = _RESOURCES / f"{self.value}.onnx"
-        return CustomWakeWord(name=self.value, model=model_path)
+    def model_path(self) -> Path:
+        if self in _SHIPPED_WITH_OPENWAKEWORD:
+            return _OPENWAKEWORD_MODELS / f"{self.value}_v0.1.onnx"
+        return _OWN_MODELS / f"{self.value}.onnx"
 
 
 _PHRASES = {
@@ -43,9 +42,11 @@ _PHRASES = {
     WakeWord.ALFRED: "alfred",
     WakeWord.MR_ANDERSON: "mister anderson",
 }
-_BUILTIN_MODELS = {
-    WakeWord.HEY_MYCROFT: BuiltinWakeWord.HEY_MYCROFT,
-    WakeWord.HEY_JARVIS: BuiltinWakeWord.HEY_JARVIS,
-    WakeWord.ALEXA: BuiltinWakeWord.ALEXA,
-    WakeWord.HEY_MARVIN: BuiltinWakeWord.HEY_MARVIN,
-}
+_SHIPPED_WITH_OPENWAKEWORD = frozenset(
+    {
+        WakeWord.HEY_MYCROFT,
+        WakeWord.HEY_JARVIS,
+        WakeWord.ALEXA,
+        WakeWord.HEY_MARVIN,
+    }
+)

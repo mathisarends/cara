@@ -207,6 +207,7 @@ dependencies = [
     { name = "httpx2" },
     { name = "numpy" },
     { name = "onnxruntime" },
+    { name = "openwakeword" },
     { name = "pyaudio", marker = "python_full_version < '3.14' or sys_platform != 'win32'" },
     { name = "pyaudiowpatch", marker = "python_full_version >= '3.14' and sys_platform == 'win32'" },
     { name = "pydantic" },
@@ -218,7 +219,6 @@ dependencies = [
     { name = "ruamel-yaml" },
     { name = "tzlocal" },
     { name = "vocalbin", extra = ["deepgram", "realtime"] },
-    { name = "wakewordkit" },
     { name = "websockets" },
 ]
 
@@ -287,6 +287,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "onnxruntime", specifier = ">=1.24.3" },
     { name = "opencv-python-headless", marker = "extra == 'camera'", specifier = ">=4.12" },
+    { name = "openwakeword", specifier = "==0.4.0" },
     { name = "pyaudio", marker = "python_full_version < '3.14' or sys_platform != 'win32'", specifier = ">=0.2.14" },
     { name = "pyaudiowpatch", marker = "python_full_version >= '3.14' and sys_platform == 'win32'", specifier = ">=0.2.12.9" },
     { name = "pydantic", specifier = ">=2.12" },
@@ -301,7 +302,6 @@ requires-dist = [
     { name = "sonosify", marker = "extra == 'sonos'", specifier = ">=0.8.0" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "vocalbin", extras = ["deepgram", "realtime"], specifier = "==0.12.0" },
-    { name = "wakewordkit", specifier = ">=0.4.0" },
     { name = "websockets", specifier = ">=17.0" },
     { name = "z2mify", marker = "extra == 'presence'", specifier = ">=0.8,<0.9" },
 ]
@@ -2761,19 +2761,6 @@ realtime = [
     { name = "numpy" },
     { name = "soxr" },
     { name = "websockets" },
-]
-
-[[package]]
-name = "wakewordkit"
-version = "0.5.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-    { name = "openwakeword" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/d2/67/bf06664d9324fb241009dd9c6de12758458c9d229dd7de89080f95404715/wakewordkit-0.5.0.tar.gz", hash = "sha256:3c62447e0949936069194fbcb4642b5c35684d9d5d45e3c2a7b0f5d7845c3ec1", size = 64659, upload-time = "2026-08-15T16:28:31.205Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/7d/9cff57be40cb9ead2ab5f34fa7a51de6d817af523d7ada9d765fa9b57d40/wakewordkit-0.5.0-py3-none-any.whl", hash = "sha256:e7f9781ef7f2060e63b987a473877b5d1904cfd7a3ba52a6adcd598c00b35e8a", size = 7698, upload-time = "2026-08-15T16:28:30.088Z" },
 ]
 
 [[package]]

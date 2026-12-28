@@ -109,7 +109,7 @@ architecture:
       third_party: {allow: [harnessed]}
     voice.wake_word:
       may_depend_on: [audio, voice]
-      third_party: {allow: [harnessed, pydantic, wakewordkit]}
+      third_party: {allow: [harnessed, numpy, openwakeword, pydantic]}
     weather:
       may_depend_on: [providers]
       third_party: {allow: [harnessed, httpx2, pydantic]}
