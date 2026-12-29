@@ -12,7 +12,8 @@ from harnessed.events import (
     ToolCallRequestedEvent,
 )
 from harnessed.events.stream import StreamItem
-from harnessed.integrations.openai_live import (
+from harnessed.models import InputOrigin, UserMessage
+from harnessed.openai_live import (
     DelegationEvent,
     ReplyChannel,
     SocketVoiceStream,
@@ -21,7 +22,6 @@ from harnessed.integrations.openai_live import (
     VoiceDeliveryFailedEvent,
     VoiceStream,
 )
-from harnessed.models import InputOrigin, UserMessage
 
 from cara.situation import VoiceOrigin
 from cara.voice import (

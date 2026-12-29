@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from aiortc import MediaStreamError, RTCPeerConnection, RTCRtpSender, RTCRtpTransceiver
 from harnessed import Plugin, Session, ToolError, tool
 from harnessed.errors import ProviderError, SessionClosed
-from harnessed.integrations.openai_live import LiveControl, VoiceStream
+from harnessed.openai_live import LiveControl, VoiceStream
 
 from cara.agent import LiveThread
 from cara.devices import LiveCameras

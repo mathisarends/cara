@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from harnessed import Agent, Plugin, Service, hook
-from harnessed.integrations.openai_live import Voice
+from harnessed.openai_live import Voice
 
 from cara import Conversations, LiveThread, run_channels
 from cara.agent import ProactivePrompts

@@ -1,12 +1,12 @@
 from pathlib import Path
 
 from harnessed import Instructions, Plugin, PluginScope, hook
-from harnessed.filesystem import LocalFilesystem
+from harnessed.backends import LocalFilesystem
 from harnessed.hooks import ExecuteTool, Next
 from harnessed.kernel import Key
 from harnessed.models import ToolResult
 
-from cara.file_changes import changed_file, normalized_path
+from cara.file_changes import changed_file, protected_paths
 
 from .entries import CHARACTER_LIMITS
 from .workspace import DIARY, WorkspaceFile
@@ -55,10 +55,11 @@ class Memory(Plugin, slot="memory"):
         super().__init__()
         self._workspace = workspace
         self._workspace_files = LocalFilesystem(workspace)
-        self._protected = {
-            normalized_path(workspace / file): str(file)
-            for file in (*CHARACTER_LIMITS, DIARY)
-        }
+        self._protected: dict[Path, str] = {}
+        for file in (*CHARACTER_LIMITS, DIARY):
+            self._protected.update(
+                dict.fromkeys(protected_paths(workspace / file), str(file))
+            )
 
     def instructions(self) -> tuple[str | Instructions, ...]:
         contents = Instructions.from_factory(

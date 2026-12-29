@@ -20,7 +20,7 @@ from pydantic import Field
 
 from cara.file_changes import changed_file, normalized_path
 
-from .files import SKILL_FILE, SkillFiles
+from .files import SKILL_FILE, SkillFiles, patch_skill
 
 logger = logging.getLogger(__name__)
 
@@ -217,17 +217,7 @@ class WorkspaceSkills(Skills):
 
     def _patch(self, name: str, file_path: str, old: str, *, new: str) -> str:
         original = self._skill_files.read(name, file_path)
-        text = original.decode("utf-8").replace("\r\n", "\n")
-        old = old.replace("\r\n", "\n")
-        occurrences = text.count(old) if old else 0
-        if occurrences != 1:
-            raise ToolError(
-                f"old_string must occur exactly once in {file_path}; it occurs "
-                f"{occurrences} times. Read the file and quote a unique passage."
-            )
-        updated = text.replace(old, new.replace("\r\n", "\n"), 1)
-        if b"\r\n" in original:
-            updated = updated.replace("\n", "\r\n")
+        updated = patch_skill(original, old, new)
         self._skill_files.write(
             name, file_path, updated.encode("utf-8"), expected=original
         )

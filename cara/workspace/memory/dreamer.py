@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 from harnessed import Agent, Limits
-from harnessed.filesystem import LocalFilesystem
+from harnessed.backends import LocalFilesystem
 from harnessed.models import Model, UserMessage
 from pydantic import BaseModel, Field
 

@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Literal, Self
 
-from harnessed.integrations.openai_live import Voice, VoiceModel
+from harnessed.openai_live import Voice, VoiceModel
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 

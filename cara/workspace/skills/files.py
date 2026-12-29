@@ -10,6 +10,21 @@ from harnessed.tools import ToolError
 SKILL_FILE = "SKILL.md"
 
 
+def patch_skill(original: bytes, old: str, new: str) -> str:
+    text = original.decode("utf-8").replace("\r\n", "\n")
+    old = old.replace("\r\n", "\n")
+    first = text.find(old)
+    if not old or first < 0 or text.find(old, first + 1) >= 0:
+        raise ToolError(
+            "The old passage must occur exactly once. Read the file and quote "
+            "a unique passage."
+        )
+    updated = text.replace(old, new.replace("\r\n", "\n"), 1)
+    if b"\r\n" in original:
+        updated = updated.replace("\n", "\r\n")
+    return updated
+
+
 class SkillFiles:
     def __init__(self, skills_directory: Path, versions_directory: Path) -> None:
         self._skills_directory = skills_directory.resolve()

@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from harnessed import Plugin
-from harnessed.integrations.opentelemetry import ContentCapture, OpenTelemetryTracer
+from harnessed.plugins.opentelemetry import ContentCapture, OpenTelemetryTracer
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import SpanLimits, TracerProvider

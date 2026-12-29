@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from harnessed.integrations.openai_live import VoiceInstructions, VoiceOptions
+from harnessed.openai_live import VoiceInstructions, VoiceOptions
 from openai.types.live import InitialItemParam
 from openai.types.live.media_session_config_param import AudioOutputVoice
 
