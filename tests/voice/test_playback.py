@@ -22,6 +22,15 @@ class _FailingOutput(RecordingAudioOutput):
         raise OSError("speaker gone")
 
 
+class _BufferedSpeaker(RecordingAudioOutput):
+    def __init__(self) -> None:
+        super().__init__()
+        self.fetched = asyncio.Event()
+
+    async def wait_for_playout(self) -> None:
+        await self.fetched.wait()
+
+
 def _controller(
     output: RecordingAudioOutput, *, prebuffer_seconds: float = 0.0
 ) -> tuple[PlaybackController, list[PlaybackSignal]]:
@@ -157,15 +166,7 @@ async def test_speech_meter_follows_buffered_playout_and_drops_interrupted_audio
 ) -> None:
     monkeypatch.setattr(playback, "monotonic", clock)
 
-    class BufferedSpeaker(RecordingAudioOutput):
-        def __init__(self) -> None:
-            super().__init__()
-            self.fetched = asyncio.Event()
-
-        async def wait_for_playout(self) -> None:
-            await self.fetched.wait()
-
-    speaker = BufferedSpeaker()
+    speaker = _BufferedSpeaker()
     controller, _ = _controller(speaker)
     read_level = controller.observe_speech()
     turn = TurnRef(UUID(int=17))
@@ -190,15 +191,7 @@ async def test_interrupt_reports_how_much_of_the_response_the_speaker_played(
 ) -> None:
     monkeypatch.setattr(playback, "monotonic", clock)
 
-    class BufferedSpeaker(RecordingAudioOutput):
-        def __init__(self) -> None:
-            super().__init__()
-            self.fetched = asyncio.Event()
-
-        async def wait_for_playout(self) -> None:
-            await self.fetched.wait()
-
-    speaker = BufferedSpeaker()
+    speaker = _BufferedSpeaker()
     controller, _ = _controller(speaker)
     turn = TurnRef(UUID(int=19))
     await controller.select(turn)
