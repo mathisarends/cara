@@ -4,7 +4,7 @@ from pathlib import PurePath
 from typing import override
 
 from harnessed import Plugin, PluginScope, hook, needs
-from harnessed.filesystem import Filesystem
+from harnessed.backends import Filesystem
 from harnessed.hooks import ExecuteTool, Next, ReviewToolResult
 from harnessed.models import ToolResult, ToolStatus
 from harnessed.plugins import FileTools

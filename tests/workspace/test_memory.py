@@ -1,3 +1,6 @@
+import os
+
+import pytest
 from harnessed import Agent
 from harnessed.models import ToolMessage, ToolStatus
 from harnessed.plugins import FileTools, LocalWorkspace
@@ -93,3 +96,33 @@ async def test_file_tools_leave_memory_files_to_the_memory_tool(tmp_path):
     assert statuses[3] == ToolStatus.OK
     assert not (tmp_path / "USER.md").exists()
     assert (tmp_path / "SOUL.md").read_text() == "Speak warmly.\n"
+
+
+async def test_only_the_extra_link_to_memory_can_be_deleted(tmp_path):
+    profile = tmp_path / "profile.md"
+    profile.write_text("- Lives in Kiel (said)\n", encoding="utf-8")
+    user = tmp_path / "USER.md"
+    alias = tmp_path / "alias.md"
+    try:
+        user.symlink_to(profile.name)
+        alias.symlink_to(user.name)
+    except OSError as error:
+        if os.name == "nt" and error.winerror == 1314:
+            pytest.skip("Windows requires permission to create symlinks")
+        raise
+
+    edit, unlink, remove_user, remove_profile = await _run(
+        tmp_path,
+        [
+            call("edit", path=alias.name, old="Kiel", new="Hamburg"),
+            call("delete_file", path=alias.name),
+            call("delete_file", path=user.name),
+            call("delete_file", path=profile.name),
+        ],
+    )
+
+    assert edit.status == ToolStatus.DENIED
+    assert unlink.status == ToolStatus.OK
+    assert not alias.is_symlink()
+    assert remove_user.status == remove_profile.status == ToolStatus.DENIED
+    assert user.read_text(encoding="utf-8") == "- Lives in Kiel (said)\n"

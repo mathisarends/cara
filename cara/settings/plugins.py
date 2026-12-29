@@ -7,7 +7,7 @@ from harnessed.hooks import ExecuteTool, Next
 from harnessed.models import ToolResult
 from harnessed.plugins import FileAction
 
-from cara.file_changes import changed_file, normalized_path
+from cara.file_changes import changed_file, protected_paths
 
 from .file import SettingsError, SettingsFile
 
@@ -35,8 +35,7 @@ class SettingsGuard(Plugin):
     @hook(ExecuteTool)
     async def _check(self, event: ExecuteTool, next_: Next[ToolResult]) -> ToolResult:
         path = changed_file(event, self._workspace)
-        settings_path = normalized_path(self._settings_file.path)
-        if path != settings_path:
+        if path is None or path not in protected_paths(self._settings_file.path):
             return await next_()
         if event.matches(FileAction.DELETE):
             return ToolResult.denied("Cara needs cara.yml; change it instead.")

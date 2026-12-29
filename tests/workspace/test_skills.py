@@ -12,6 +12,43 @@ _RADIO = "---\nname: radio\ndescription: Play radio.\n---\nTune in.\n"
 _TIMER = "---\nname: timer\ndescription: Set timers.\n---\nAsk for the length.\n"
 
 
+async def test_overlapping_edits_leave_notes_and_versioned_skills_unchanged(tmp_path):
+    skills = tmp_path / "skills"
+    skill = skills / "music" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    versions = tmp_path / "versions"
+    note = tmp_path / "notes.md"
+    original = (_MUSIC + "\n\nCheck the volume.\n").encode()
+    note.write_bytes(original)
+    skill.write_bytes(original.replace(b"\n", b"\r\n"))
+    model = ScriptedModel(
+        [
+            call("edit", path=note.name, old="\n\n", new="\n"),
+            call(
+                "skill_manage",
+                action="patch",
+                name="music",
+                old_string="\n\n",
+                new_string="\n",
+            ),
+            reply("Which blank line should I remove?"),
+        ]
+    )
+    plugins = [
+        LocalWorkspace(root=tmp_path),
+        FileTools(),
+        WorkspaceSkills(SkillFiles(skills, versions), tmp_path),
+    ]
+
+    await Agent(model=model, plugins=plugins).run("Remove a blank line in both files.")
+
+    results = [m for m in model.requests[-1].messages if isinstance(m, ToolMessage)]
+    assert [result.status for result in results] == [ToolStatus.ERROR, ToolStatus.ERROR]
+    assert note.read_bytes() == original
+    assert skill.read_bytes() == original.replace(b"\n", b"\r\n")
+    assert not versions.exists()
+
+
 async def test_skill_changes_are_checked_versioned_and_never_bypassed(tmp_path):
     skills = tmp_path / "skills"
     (skills / "music").mkdir(parents=True)

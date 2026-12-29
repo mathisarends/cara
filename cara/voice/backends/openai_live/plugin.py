@@ -4,13 +4,13 @@ from contextlib import asynccontextmanager
 
 from harnessed import Plugin, PluginScope, needs
 from harnessed.events import ApprovalNeededEvent
-from harnessed.integrations.openai_live import (
+from harnessed.kernel import Key
+from harnessed.openai_live import (
     Announcements,
     VoiceAgent,
     VoiceDeliveryFailedEvent,
     VoiceResult,
 )
-from harnessed.kernel import Key
 from openai import AsyncOpenAI
 from vocalbin.openai import Credentials
 

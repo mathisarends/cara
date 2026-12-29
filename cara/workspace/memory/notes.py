@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from harnessed.filesystem import LocalFilesystem
+from harnessed.backends import LocalFilesystem
 from harnessed.tools import ToolError
 
 from .entries import MemoryEntries

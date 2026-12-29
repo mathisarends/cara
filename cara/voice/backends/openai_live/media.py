@@ -15,7 +15,7 @@ from aiortc import (
     RTCSessionDescription,
 )
 from harnessed import Session
-from harnessed.integrations.openai_live import (
+from harnessed.openai_live import (
     LiveEvent,
     SocketVoiceStream,
     VoiceAgent,

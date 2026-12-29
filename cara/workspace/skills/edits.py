@@ -4,7 +4,7 @@ from harnessed import Plugin, tool
 from harnessed.skills.values import SkillName
 from harnessed.tools import ToolError
 
-from .files import SKILL_FILE, SkillFiles
+from .files import SKILL_FILE, SkillFiles, patch_skill
 
 
 class SkillEdits(Plugin):
@@ -38,14 +38,7 @@ class SkillEdits(Plugin):
         original = self._read_versions.get(name)
         if original is None:
             raise ToolError("Read this skill before editing it.")
-        text = original.decode("utf-8").replace("\r\n", "\n")
-        old = old.replace("\r\n", "\n")
-        if not old or text.count(old) != 1:
-            raise ToolError("The old passage must occur exactly once.")
-        updated = text.replace(old, new.replace("\r\n", "\n"), 1)
-        if b"\r\n" in original:
-            updated = updated.replace("\n", "\r\n")
-        content = updated.encode("utf-8")
+        content = patch_skill(original, old, new).encode("utf-8")
         self._skill_files.write(name, SKILL_FILE, content, expected=original)
         self._read_versions[name] = content
         return f"Updated {name} ({len(content) - len(original):+d} bytes)."

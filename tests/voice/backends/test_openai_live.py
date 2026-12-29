@@ -12,7 +12,6 @@ from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from av import AudioFrame as MediaFrame, VideoFrame
 from doubles import TextSynthesizer
 from harnessed import Agent, Inject, Plugin, Service, ToolContext, tool
-from harnessed.integrations.openai_live import VoiceAgent, VoiceEndReason
 from harnessed.kernel import Scope
 from harnessed.models import (
     ImagePart,
@@ -21,6 +20,7 @@ from harnessed.models import (
     ToolMessage,
     UserMessage,
 )
+from harnessed.openai_live import VoiceAgent, VoiceEndReason
 from harnessed.testing import ScriptedModel, call
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from websockets.asyncio.server import ServerConnection, serve
