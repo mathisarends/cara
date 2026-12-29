@@ -199,34 +199,38 @@ class VoiceRuntime:
         match activation:
             case PromptActivation():
                 self._prompt_delivery.enqueue(activation)
-            case ListenActivation(detection=detection):
-                if not self._allow_interruption and not isinstance(self._state, Ready):
-                    return
-                if (
-                    activation.microphone is not None
-                    and activation.microphone != self._active_microphone
-                    and not isinstance(self._state, Ready)
-                ):
-                    if not (
-                        isinstance(self._state, Capturing)
-                        and self._state.follow_up
-                        and not self._state.speech_detected
-                    ):
-                        return
-                    previous = self._state.turn
-                    await self._backend.interrupt(previous, None)
-                    await self._end_turn(previous)
-                await self._handle_activation(activation)
-                if detection is not None and (
-                    self._room_routing is None or not isinstance(self._state, Ready)
-                ):
-                    self._publish(
-                        WakeWordDetected(
-                            name=detection.name,
-                            score=detection.score,
-                            sequence=detection.sequence,
-                        )
-                    )
+            case ListenActivation():
+                await self._on_listen_activation(activation)
+
+    async def _on_listen_activation(self, activation: ListenActivation) -> None:
+        if not self._allow_interruption and not isinstance(self._state, Ready):
+            return
+        if (
+            activation.microphone is not None
+            and activation.microphone != self._active_microphone
+            and not isinstance(self._state, Ready)
+        ):
+            if not (
+                isinstance(self._state, Capturing)
+                and self._state.follow_up
+                and not self._state.speech_detected
+            ):
+                return
+            previous = self._state.turn
+            await self._backend.interrupt(previous, None)
+            await self._end_turn(previous)
+        await self._handle_activation(activation)
+        detection = activation.detection
+        if detection is not None and (
+            self._room_routing is None or not isinstance(self._state, Ready)
+        ):
+            self._publish(
+                WakeWordDetected(
+                    name=detection.name,
+                    score=detection.score,
+                    sequence=detection.sequence,
+                )
+            )
 
     async def _handle_activation(self, activation: ListenActivation) -> None:
         match self._state:
