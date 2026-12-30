@@ -273,7 +273,8 @@ skill_review:
 dreaming:
   # Each night after this local time, Cara reads what you said in the day's
   # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
-  # every change with the messages behind it. Quote the time. null disables it.
+  # every change with the messages behind it. If she was not running then, she
+  # catches up at the next start. Quote the time. null disables it.
   dreams_at: "03:00"
 camera:
   # Live ID: desktop.webcam. Recordings use this primary camera.

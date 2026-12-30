@@ -40,8 +40,6 @@ class _Message(BaseModel):
 
 
 class Hello(_Message):
-    """The first message of a node: which devices it brings."""
-
     type: Literal[MessageType.HELLO] = MessageType.HELLO
     capabilities: frozenset[NodeCapability]
     cameras: Mapping[DeviceName, Annotated[str, Field(max_length=200)]] = Field(
@@ -83,22 +81,16 @@ class CameraClosed(_Message):
 
 
 class SpeakerPlaying(_Message):
-    """The first audio of ``stream`` reached the node's speaker."""
-
     type: Literal[MessageType.SPEAKER_PLAYING] = MessageType.SPEAKER_PLAYING
     stream: int
 
 
 class SpeakerFinished(_Message):
-    """The node's speaker played ``stream`` to its end."""
-
     type: Literal[MessageType.SPEAKER_FINISHED] = MessageType.SPEAKER_FINISHED
     stream: int
 
 
 class SpeakerStart(_Message):
-    """A response begins; the binary frames up to ``speaker.finish`` are its audio."""
-
     type: Literal[MessageType.SPEAKER_START] = MessageType.SPEAKER_START
     stream: int
     sample_rate: int = Field(gt=0)
@@ -107,15 +99,11 @@ class SpeakerStart(_Message):
 
 
 class SpeakerFinish(_Message):
-    """No more audio follows for ``stream``; play out what is buffered."""
-
     type: Literal[MessageType.SPEAKER_FINISH] = MessageType.SPEAKER_FINISH
     stream: int
 
 
 class SpeakerClear(_Message):
-    """Stop playing and drop what is buffered, as when the user interrupts."""
-
     type: Literal[MessageType.SPEAKER_CLEAR] = MessageType.SPEAKER_CLEAR
 
 

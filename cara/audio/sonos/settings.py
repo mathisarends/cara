@@ -6,8 +6,6 @@ from cara.audio import AudioOutputSettings
 
 
 class SonosSettings(AudioOutputSettings):
-    """Play through a Sonos speaker as audio clips over the local network."""
-
     type: Literal["sonos"] = "sonos"
     name: Annotated[str, Field(min_length=1)] = "sonos"
     ip_address: str = Field(min_length=1)

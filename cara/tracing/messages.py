@@ -31,8 +31,6 @@ def _is_none(value: object) -> bool:
 
 
 class ContentPart(BaseModel):
-    """Text, or an image whose data stays in Phoenix."""
-
     model_config = ConfigDict(frozen=True)
 
     type: str
@@ -52,12 +50,6 @@ class RequestedToolCall(BaseModel):
 
 
 class LoggedMessage(BaseModel):
-    """A message as the model saw it, with the tool calls it carries.
-
-    A message holds either plain ``content`` or a list of ``parts``, such as
-    text beside an image. The log leaves out what a message does not have.
-    """
-
     model_config = ConfigDict(frozen=True)
 
     role: str

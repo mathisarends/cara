@@ -31,8 +31,6 @@ _FROM_ATTRIBUTES = ConfigDict(frozen=True, validate_by_alias=True)
 
 
 class ModelCallUsage(BaseModel):
-    """Tokens and cost of one model call, as the provider reported them."""
-
     model_config = _FROM_ATTRIBUTES
 
     input_tokens: int | None = Field(
@@ -51,8 +49,6 @@ class ModelCallUsage(BaseModel):
 
 
 class TurnUsage(BaseModel):
-    """Tokens and cost of all model calls in an agent turn, summed by harnessed."""
-
     model_config = _FROM_ATTRIBUTES
 
     input_tokens: int | None = Field(
@@ -71,8 +67,6 @@ class TurnUsage(BaseModel):
 
 
 class ModelCallRecord(BaseModel):
-    """One model request: everything the model saw and what it answered."""
-
     model_config = _FROM_ATTRIBUTES
 
     step: int | None = Field(default=None, validation_alias="harnessed.step")
@@ -139,8 +133,6 @@ class ToolCallRecord(BaseModel):
 
 
 class AgentTurnRecord(BaseModel):
-    """One agent turn with every model call and tool call it made, in order."""
-
     model_config = _FROM_ATTRIBUTES
 
     session_id: str | None = Field(default=None, validation_alias=SESSION_ID)
@@ -177,8 +169,6 @@ class AgentTurnRecord(BaseModel):
 
 
 class VoiceTurnRecord(BaseModel):
-    """What was asked and what Cara would say, in a turn of the text chat."""
-
     model_config = _FROM_ATTRIBUTES
 
     turn_id: str = Field(validation_alias=VOICE_TURN_ID)
@@ -210,12 +200,6 @@ class VoiceTurnRecord(BaseModel):
 
 
 class TraceRecord(BaseModel):
-    """One line of the turn log: a chat turn, the agent turns in it, or both.
-
-    An agent turn that outlives the root of its trace follows in a line of its
-    own with the same ``trace_id``.
-    """
-
     model_config = ConfigDict(frozen=True)
 
     trace_id: str

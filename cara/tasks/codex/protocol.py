@@ -79,8 +79,6 @@ class Initialize(ClientRequest):
 
 
 class DynamicTool(_Wire):
-    """A tool that Codex calls through Cara with ``item/tool/call``."""
-
     type: Literal[ToolType.FUNCTION] = ToolType.FUNCTION
     name: str
     description: str
@@ -137,7 +135,7 @@ class TurnInterrupt(ClientRequest):
 
 
 class Acknowledged(_Wire):
-    """A result that Cara does not read."""
+    pass
 
 
 class ThreadReference(_Wire):
@@ -162,8 +160,6 @@ class AgentMessage(_Wire):
 
 
 class CommandAction(_Wire):
-    """A step Codex parsed out of a command; ``command`` is the step alone."""
-
     type: str
     command: str = ""
 
@@ -244,8 +240,6 @@ class ThreadParams(_Wire):
 
 
 class ThreadNotification(_Wire):
-    """A notification that the listener of its thread receives."""
-
     params: ThreadParams
 
 
@@ -296,8 +290,6 @@ class OtherNotification(_Wire):
 
 
 class ThreadRequest(_Wire):
-    """A request that the listener of its thread answers."""
-
     id: RequestId
     method: str
     params: ThreadParams

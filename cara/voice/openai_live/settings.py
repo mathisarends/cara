@@ -11,16 +11,12 @@ class LiveTransport(StrEnum):
 
 
 class CustomVoice(BaseModel):
-    """A saved GPT-Live voice from the OpenAI project."""
-
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
     id: str = Field(min_length=1)
 
 
 class OpenAILiveSettings(BaseModel):
-    """Let GPT-Live conduct the conversation and delegate work to Cara."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     model: VoiceModel = VoiceModel.GPT_LIVE_1_2

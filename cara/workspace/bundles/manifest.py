@@ -19,22 +19,16 @@ class _McpServer(BaseModel):
 
 
 class StdioServer(_McpServer):
-    """An MCP server that runs as a subprocess of Cara."""
-
     command: _Text
     args: tuple[str, ...] = ()
     env: tuple[_Text, ...] = ()
 
 
 class HttpServer(_McpServer):
-    """An MCP server that Cara reaches over HTTP."""
-
     url: _Text
 
 
 class BundleManifest(BaseModel):
-    """The contents of a bundle's ``bundle.yaml``."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     description: Annotated[str, Field(min_length=1, max_length=200)]
