@@ -15,6 +15,7 @@ class WakeWord(StrEnum):
     ALEXA = "alexa"
     HEY_MARVIN = "hey_marvin"
     HEY_CARA = "hey_cara"
+    HEY_ARGUS = "hey_argus"
     OK_JARVIS = "ok_jarvis"
     HEY_FRIDAY = "hey_friday"
     ALFRED = "alfred"
@@ -37,6 +38,7 @@ _PHRASES = {
     WakeWord.ALEXA: "alexa",
     WakeWord.HEY_MARVIN: "hey marvin",
     WakeWord.HEY_CARA: "hey cara",
+    WakeWord.HEY_ARGUS: "hey argus",
     WakeWord.OK_JARVIS: "okay jarvis",
     WakeWord.HEY_FRIDAY: "hey friday",
     WakeWord.ALFRED: "alfred",

@@ -65,7 +65,15 @@ Compare voices with the same requests. Pause halfway through a question, interru
 
 ### Wake word
 
-Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/voice/wake_word/resources/README.md).
+Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `hey_argus`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/voice/wake_word/resources/README.md).
+
+For [“Hey Argus”](../cara/voice/wake_word/resources/README.md#hey-argus), try the following settings. To give the voice the same name and a dry sense of humour, use the [ARGUS example](../examples/SOUL.md) as your `~/.cara/SOUL.md`.
+
+```yaml
+wake_word:
+  wake_word: hey_argus
+  sensitivity: 0.9
+```
 
 Cara plays the two soft notes of Kiesel Fein when she hears the wake word. You can start speaking immediately.
 

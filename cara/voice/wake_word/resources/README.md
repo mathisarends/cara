@@ -1,5 +1,16 @@
 # Wake word models
 
+## Hey Argus
+
+`hey_argus.onnx` uses German and English Piper voices. The
+[wakewordkit recipe](../../../../examples/hey_argus.yaml) includes “Argus”
+alone, “Hey Markus” and “Hey Jarvis” as negative examples. To check how
+well it hears you, run `uv run python scripts/measure_wake_word.py hey_argus`
+and say “Hey Argus” several times with two seconds between attempts.
+
+At `sensitivity: 0.9`, the model detected 199 of 233 held-out synthetic
+calls and woke twice in 10.7 hours of validation audio.
+
 ## Hey Cara
 
 `hey_cara.onnx` is Cara's own model, with the German pronunciation "Kara". The

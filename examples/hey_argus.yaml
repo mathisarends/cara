@@ -1,0 +1,111 @@
+# wakewordkit-train run examples/hey_argus.yaml --output hey_argus.onnx
+# The bundled export stores the three hidden weight matrices in float16
+# and casts them to float32 before inference.
+name: hey_argus
+positive:
+  de:
+    - Hey Argus
+    - Hey, Argus!
+    - Hey Argus?
+    - He Argus
+    - "[[ hˈeɪ ˈaːɐɡʊs ]]"
+    - "[[ hˈɛɪ ˈaʁɡʊs ]]"
+    - "[[ hˈaɪ ˈaɾɡʊs ]]"
+  en:
+    - Hey Argus
+    - Hey, Argus!
+    - "[[ hˈeɪ ˈɑːɹɡəs ]]"
+    - "[[ hˈeɪ ˈɑːɹɡʊs ]]"
+    - "[[ hˈeɪ ˈɑːɡʊs ]]"
+adversarial:
+  de:
+    - Argus
+    - Argusaugen
+    - Hey
+    - Hey Markus
+    - Hey Magnus
+    - Hey August
+    - Hey Armin
+    - Hey Lars
+    - Hey Max
+    - Hey Lukas
+    - Hey Alex
+    - Hey Arthur
+    - Hey Agnes
+    - Hey, ach so
+    - Hey, alles gut?
+    - Hey, mach das
+    - Hey, sag mal
+    - Hey, warte kurz
+    - Hey, was ist das?
+    - Hey Jarvis
+    - Hey Cara
+    - Hey Siri
+    - Hey Google
+    - Guten Tag
+    - Ja, gut
+    - Das war's
+  en:
+    - Argus
+    - Hey
+    - Hey Marcus
+    - Hey August
+    - Hey Angus
+    - Hey guys
+    - Hey Alice
+    - Hey Alex
+    - Hey Atlas
+    - Hey Jarvis
+    - Hey Cara
+    - Hey Google
+    - Hey Siri
+    - Hey, are you there?
+    - Hey, how's it going?
+sentences:
+  de:
+    - Mach mal das Licht an.
+    - Ich glaube, Argus hat das schon erledigt.
+    - Markus wollte gestern noch einkaufen.
+    - Stell den Wecker auf halb acht.
+    - Wie wird das Wetter morgen?
+    - Hey, hast du das gesehen?
+    - Danke, Argus.
+    - Das sieht ja gut aus.
+    - Ich habe keine Ahnung.
+    - Wir fahren erst im August.
+  en:
+    - Turn off the lights.
+    - I think Argus can do that.
+    - How's the weather today?
+    - See you in August.
+    - Let's get started.
+voices:
+  - {name: de_DE-thorsten_emotional-medium, family: de, weight: 1.4}
+  - {name: de_DE-thorsten-medium, family: de, weight: 0.8}
+  - {name: de_DE-karlsson-low, family: de, weight: 0.9}
+  - {name: de_DE-pavoque-low, family: de, weight: 0.9}
+  - {name: de_DE-kerstin-low, family: de, weight: 0.6}
+  - {name: de_DE-ramona-low, family: de, weight: 0.6}
+  - {name: de_DE-eva_k-x_low, family: de, weight: 0.6}
+  - {name: en_US-libritts_r-medium, family: en, weight: 2.5}
+  - {name: en_GB-vctk-medium, family: en, weight: 1.5}
+  - {name: en_US-l2arctic-medium, family: en, weight: 1.0}
+  - {name: en_US-arctic-medium, family: en, weight: 0.5}
+  - {name: en_GB-aru-medium, family: en, weight: 0.5}
+clips:
+  positive: 2000
+  adversarial: 2400
+  sentences: 300
+  test_fraction: 0.12
+  max_positive_seconds: 1.6
+features:
+  positive_rounds: 3
+  negative_rounds: 2
+  noise_windows: 1000
+  acav_rows: 1000000
+training:
+  steps: 5000
+  batch_size: 512
+  layer_dim: 128
+  max_negative_weight: 50
+  target_false_positives_per_hour: 0.3
