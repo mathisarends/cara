@@ -8,7 +8,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 
 | Extra        | For                                                  |
 | ------------ | ---------------------------------------------------- |
-| `camera`     | photos and recordings through the device camera      |
+| `camera`     | live video and recordings through a camera           |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
 | `openai-live` | GPT-Live conversations over WebSocket or WebRTC |
 | `presence`   | room activity from Zigbee2MQTT                       |
@@ -48,7 +48,9 @@ Choose a [voice](https://developers.openai.com/api/docs/guides/live-conversation
 
 Set the top-level `language` to `en` or `de`, or omit it to follow the speaker. Describe the personality, pace and tone in [SOUL.md](workspace.md#personality). The wake word only starts a conversation.
 
-For GPT-Live 1.2 video, set `video: true` and use WebRTC. Install `camera` where each webcam is attached. Ask which cameras are available, share `desktop.webcam`, switch to `pi.overhead` or stop. Listing opens nothing. Sharing ends with the call. Earlier frames can remain in context.
+For GPT-Live 1.2 video, set `video: true` and use WebRTC. Install `camera` where each webcam is attached. This only makes video available. Every camera stays off until you ask Cara to look, for example with “Look, what am I holding?”. She stops when you move on or say so, and at the latest when the call ends. Earlier frames can remain in context.
+
+Give each room its `cameras`, as in [the example](../examples/cara.yml), so that she looks through the one where you are speaking. You can also ask which cameras are available or switch to another, such as `pi.overhead`. Listing opens nothing.
 
 `speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). `acknowledgement_delay_ms` controls when Live requests an [automatic acknowledgement](https://developers.openai.com/api/docs/guides/live-delegation#suppress-automatic-acknowledgments-while-tools-run) during backend work. It cannot guarantee silence. Live skips speaker identification and Cara's separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
 

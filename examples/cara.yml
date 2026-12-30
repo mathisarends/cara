@@ -212,9 +212,10 @@ deepgram:
 #   # Try vesper for British English or juni and flitz for German.
 #   # For a saved custom voice use voice: {id: voice_123}.
 #   voice: juni
-#   # Enable camera selection for GPT-Live 1.2 over WebRTC. Cameras start
-#   # off and close with the call. Install the camera extra where a webcam
-#   # is attached. For remote cameras only, set camera: null below.
+#   # Let Cara turn on live video when you ask her to look, with GPT-Live 1.2
+#   # over WebRTC. Cameras start off and close with the call. Install the
+#   # camera extra where a webcam is attached. For remote cameras only, set
+#   # camera: null below.
 #   video: false
 #   # Transport defaults to websocket for audio and webrtc for video.
 #   # transport: webrtc
@@ -330,7 +331,7 @@ dreaming:
   # every change with the messages behind it. Quote the time. null disables it.
   dreams_at: "03:00"
 camera:
-  # Live ID: desktop.webcam. Photos and recordings use this primary camera.
+  # Live ID: desktop.webcam. Recordings use this primary camera.
   name: webcam
   description: Desk facing the monitor
   # Extra local live views, each with a distinct camera index:
@@ -338,9 +339,9 @@ camera:
   #   side:
   #     device: 1
   #     description: Workbench from the side
-  # The camera Cara takes a photo with when you ask what she sees, or records
-  # with when she should watch you. 0 is the system's first camera. She asks
-  # for this resolution and takes the closest one the camera supports.
+  # The camera Cara looks through live or records with. 0 is the system's
+  # first camera. She asks for this resolution and takes the closest one the
+  # camera supports.
   device: 0
   width: 1920
   height: 1080
