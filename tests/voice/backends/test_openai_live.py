@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from av import AudioFrame as MediaFrame, VideoFrame
-from doubles import TextSynthesizer
 from harnessed import Agent, Inject, Plugin, Service, ToolContext, tool
 from harnessed.kernel import Scope
 from harnessed.models import (
@@ -26,7 +25,7 @@ from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from websockets.asyncio.server import ServerConnection, serve
 
 from cara import LiveThread
-from cara.audio import AudioFormat, AudioFrame
+from cara.audio import AudioFrame
 from cara.devices import LiveCameras, VideoSource
 from cara.devices.camera.frames import encode_jpeg
 from cara.situation import VOICE_ORIGIN
@@ -36,8 +35,10 @@ from cara.voice.backends.openai_live import (
     LiveTransport,
     OpenAILive,
     OpenAILiveSettings,
+    VoiceEffect,
     attach_live,
 )
+from cara.voice.backends.openai_live.effect import MetallicVoice
 from cara.voice.backends.openai_live.media import MicrophoneTrack, connect
 from cara.voice.backends.openai_live.turns import LiveTurns
 from cara.voice.backends.openai_live.video import LiveVideo, VideoSessions
@@ -52,13 +53,6 @@ class _Locate(Plugin):
         await context.progress("Checking the room.")
         origin = VOICE_ORIGIN.get()
         return origin.room_id if origin is not None else "unknown"
-
-
-@asynccontextmanager
-async def _announcements() -> AsyncGenerator[TextSynthesizer]:
-    voice = TextSynthesizer()
-    voice.output_format = AudioFormat(sample_rate=24_000)
-    yield voice
 
 
 @pytest.mark.parametrize("transport", list(LiveTransport))
@@ -122,6 +116,44 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
         assert caplog.text.count("billable seconds=2") == 1
 
 
+async def test_the_metallic_voice_spans_a_reply_and_starts_fresh_with_the_next(
+    monkeypatch,
+):
+    peer = _LivePeer()
+    thread = LiveThread(Agent(model=ScriptedModel([])))
+    live = OpenAILive(
+        OpenAILiveSettings(),
+        persona_key=SOUL,
+        language=None,
+        voice_effect=VoiceEffect.METALLIC,
+    )
+    async with asyncio.timeout(15), _live_server(peer, monkeypatch), Scope() as scope:
+        conversations = Service(LiveThread, thread)
+        await scope.install([conversations, live], strict=True, settle=True)
+        turns = scope[backend.VoiceBackend]
+        events, audio = turns.events(), turns.output_audio()
+        metallic = MetallicVoice(turns.output_format.sample_rate).apply(_SIGNAL * 2)
+        request = backend.StartTurn(ActivationKind.WAKE_WORD)
+        started = await turns.start_turn(request)
+        await peer.started.get()
+        await _expect(events, backend.ConversationStarted)
+        turn = started.turn
+        for start_ms in (0, 2000):
+            await peer.transcribe("Hallo", start_ms=start_ms, end_ms=start_ms + 500)
+            await _expect(events, backend.InputSpeechStarted)
+            await peer.speak()
+            await peer.speak()
+            await _expect(
+                events, backend.TranscriptCompleted, backend.AssistantTextStarted
+            )
+            assert await _spoken_audio(audio, turn) == metallic
+            await turns.playback_completed(turn)
+            await _expect(events, backend.TurnCompleted)
+            follow_up = await anext(events)
+            assert isinstance(follow_up, backend.TurnStarted)
+            turn = follow_up.turn
+
+
 async def test_live_and_backend_share_only_the_current_calls_persona(
     tmp_path, monkeypatch
 ):
@@ -138,8 +170,6 @@ async def test_live_and_backend_share_only_the_current_calls_persona(
         settings,
         persona_key=SOUL,
         language="en",
-        speech_start_timeout_seconds=3,
-        announcement_voice=_announcements,
     )
     async with asyncio.timeout(15), _live_server(peer, monkeypatch), Scope() as scope:
         await scope.install([conversations, live], strict=True, settle=True)
@@ -192,8 +222,6 @@ async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatc
         settings,
         persona_key=SOUL,
         language="de",
-        speech_start_timeout_seconds=3,
-        announcement_voice=_announcements,
     )
     async with (
         asyncio.timeout(15),
@@ -434,33 +462,85 @@ async def test_failed_connection_releases_the_thread_for_the_next_activation():
         assert isinstance(await anext(events), backend.SessionClosed)
 
 
-async def test_verbatim_announcements_need_no_live_connection():
-    model = ScriptedModel([])
-    agent = Agent(model=model)
-    voice = VoiceAgent(agent)
-    live_settings = OpenAILiveSettings()
-    turns = LiveTurns(
-        lambda microphone: connect(voice, microphone, live_settings),
-        speech_start_timeout_seconds=3,
-        announcement_voice=_announcements,
-    )
-    async with asyncio.timeout(5), AsyncExitStack() as resources:
-        resources.push_async_callback(turns.close)
+async def test_an_interruption_tells_gpt_live_which_words_were_heard():
+    peer = _LivePeer()
+    thread = LiveThread(Agent(model=ScriptedModel([])))
+    async with _live_conversation(peer, thread) as turns:
         events = turns.events()
-        audio = turns.output_audio()
-        started = await turns.start_assistant_turn(
-            "Dinner!", follow_up=False, verbatim=True
-        )
-        assert isinstance(await anext(events), backend.ConversationStarted)
-        assert isinstance(await anext(events), backend.AssistantTextStarted)
-        frame = await anext(audio)
-        assert isinstance(frame, backend.BackendAudioFrame)
-        assert frame.pcm == b"Dinner!"
-        assert isinstance(await anext(audio), backend.BackendAudioEnd)
+        request = backend.StartTurn(ActivationKind.WAKE_WORD)
+        turn = (await turns.start_turn(request)).turn
+        await peer.started.get()
+        await peer.transcribe("What is two plus three?", start_ms=0, end_ms=500)
+        await _expect(events, backend.ConversationStarted, backend.InputSpeechStarted)
+        await peer.say("Five. That is two plus three.")
+        reply = await _spoken_audio(turns.output_audio(), turn)
+        played_seconds = 0.55 * len(reply) / (24_000 * 2)
+
+        await turns.interrupt(turn, backend.Interruption(5, played_seconds))
+        await turns.start_turn(backend.StartTurn(ActivationKind.BARGE_IN))
+
+        notice = await peer.thinking.get()
+        assert 'heard your reply only up to "Five. That is"' in notice
+
+
+async def test_a_reminder_is_phrased_by_the_agent_and_leaves_room_for_an_answer():
+    peer = _LivePeer()
+    model = ScriptedModel(["Time for your tea."])
+    thread = LiveThread(Agent(model=model))
+    async with _live_conversation(peer, thread) as turns:
+        events = turns.events()
+        started = await turns.start_assistant_turn("Reminder: tea")
+        assert await peer.commentary.get() == "Time for your tea."
+        (request,) = model.requests
+        (prompt,) = [m for m in request.messages if m.text == "Reminder: tea"]
+        assert isinstance(prompt, UserMessage)
+        assert prompt.origin is not InputOrigin.USER
+        await peer.speak()
+        assert any(await _spoken_audio(turns.output_audio(), started.turn))
         await turns.playback_completed(started.turn)
-        assert isinstance(await anext(events), backend.TurnCompleted)
-        assert isinstance(await anext(events), backend.ConversationEnded)
+        await _expect(
+            events,
+            backend.ConversationStarted,
+            backend.AssistantTextStarted,
+            backend.TurnCompleted,
+            backend.TurnStarted,
+        )
+
+
+async def test_an_announcement_is_read_out_word_for_word_and_ends_the_call():
+    peer = _LivePeer()
+    model = ScriptedModel([])
+    thread = LiveThread(Agent(model=model))
+    async with _live_conversation(peer, thread) as turns:
+        events = turns.events()
+        started = await turns.start_assistant_turn(
+            "Dinner is ready.", room_id="hall", follow_up=False, verbatim=True
+        )
+        assert "<say>Dinner is ready.</say>" in await peer.instructions.get()
+        await peer.speak()
+        assert any(await _spoken_audio(turns.output_audio(), started.turn))
+        await turns.playback_completed(started.turn)
+        await _expect(
+            events,
+            backend.ConversationStarted,
+            backend.AssistantTextStarted,
+            backend.TurnCompleted,
+        )
+        assert await anext(events) == backend.ConversationEnded("completed")
         assert not model.requests
+        assert thread.thread_id is None
+
+
+async def test_a_rejected_announcement_fails_instead_of_getting_lost():
+    peer = _LivePeer(reject_reply=True)
+    thread = LiveThread(Agent(model=ScriptedModel([])))
+    async with _live_conversation(peer, thread) as turns:
+        events = turns.events()
+        started = await turns.start_assistant_turn(
+            "Dinner is ready.", follow_up=False, verbatim=True
+        )
+        await _expect(events, backend.ConversationStarted)
+        assert await anext(events) == backend.TurnFailed(started.turn, "Reply rejected")
 
 
 def _live_turns(
@@ -471,7 +551,6 @@ def _live_turns(
     return LiveTurns(
         lambda microphone: connect(voice, microphone, live_settings),
         speech_start_timeout_seconds=3,
-        announcement_voice=_announcements,
     )
 
 
@@ -587,10 +666,10 @@ class _LivePeer:
                     self.thinking.put_nowait(command["content"])
                 case "session.instructions.append":
                     self.instructions.put_nowait(command["content"])
+                    await self._acknowledge(command)
                 case "session.commentary.append":
                     self.commentary.put_nowait(command["content"])
-                    if self._reject_reply:
-                        await self._reject(command["event_id"])
+                    await self._acknowledge(command)
                 case "session.close":
                     await self.hang_up("close_requested")
                     self._socket = asyncio.get_running_loop().create_future()
@@ -645,11 +724,20 @@ class _LivePeer:
                 }
             )
 
+    async def say(self, text: str) -> None:
+        await self._transcript("output", text, start_ms=2500, end_ms=2600)
+        await self.speak()
+
     async def transcribe(self, text: str, *, start_ms: int, end_ms: int) -> None:
+        await self._transcript("input", text, start_ms=start_ms, end_ms=end_ms)
+
+    async def _transcript(
+        self, direction: str, text: str, *, start_ms: int, end_ms: int
+    ) -> None:
         await self._send(
             {
-                "type": "session.input_transcript.delta",
-                "event_id": f"heard-{start_ms}",
+                "type": f"session.{direction}_transcript.delta",
+                "event_id": f"{direction}-{start_ms}",
                 "start_ms": start_ms,
                 "end_ms": end_ms,
                 "delta": text,
@@ -689,7 +777,19 @@ class _LivePeer:
             }
         )
 
-    async def _reject(self, event_id: str) -> None:
+    async def _acknowledge(self, command: Mapping[str, str]) -> None:
+        event_id = command["event_id"]
+        if not self._reject_reply:
+            await self._send(
+                {
+                    "type": f"{command['type']}ed",
+                    "event_id": f"accepted-{event_id}",
+                    "client_event_id": event_id,
+                    "start_ms": 0,
+                    "end_ms": 0,
+                }
+            )
+            return
         await self._send(
             {
                 "type": "error",
@@ -739,3 +839,15 @@ async def _live_client(peer: _LivePeer) -> AsyncGenerator[AsyncOpenAI]:
                 yield openai
             finally:
                 await peer.close()
+
+
+@asynccontextmanager
+async def _live_conversation(
+    peer: _LivePeer, thread: LiveThread
+) -> AsyncGenerator[LiveTurns]:
+    async with asyncio.timeout(15), _live_client(peer) as openai:
+        turns = _live_turns(thread, openai, LiveTransport.WEBSOCKET)
+        try:
+            yield turns
+        finally:
+            await turns.close()

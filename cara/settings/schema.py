@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Self
@@ -13,20 +14,17 @@ from cara.home.hue import BeatSyncSettings
 from cara.home.presence import PresenceSettings, room_sensors
 from cara.llms import LlmSettings
 from cara.situation import RoomId, RoomLabel, RoomSettings
-from cara.speech import VoiceEffect
-from cara.speech.deepgram import DeepgramSettings
-from cara.speech.openai_transcription import OpenAITranscriptionSettings
 from cara.tasks.codex import CodexSettings
 from cara.threads import ThreadSettings
 from cara.tracing import TracingSettings
-from cara.voice import TurnTakingSettings
-from cara.voice.acknowledgements import AcknowledgementSettings
-from cara.voice.backends.openai_live import OpenAILiveSettings
+from cara.voice.backends.openai_live import OpenAILiveSettings, VoiceEffect
 from cara.voice.wake_word import WakeWordSettings
 from cara.workspace.memory import DreamingSettings
 from cara.workspace.skills import SkillReviewSettings
 
 from .audio import AudioSettings
+
+logger = logging.getLogger(__name__)
 
 
 class CaraSettings(BaseModel):
@@ -39,15 +37,9 @@ class CaraSettings(BaseModel):
         | None
     ) = None
     llms: LlmSettings = Field(default_factory=LlmSettings)
-    acknowledgements: AcknowledgementSettings | None = Field(
-        default_factory=AcknowledgementSettings
-    )
     audio: AudioSettings = Field(default_factory=AudioSettings)
-    turn_taking: TurnTakingSettings = Field(default_factory=TurnTakingSettings)
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
-    deepgram: DeepgramSettings = Field(default_factory=DeepgramSettings)
-    openai_live: OpenAILiveSettings | None = None
-    openai_transcription: OpenAITranscriptionSettings | None = None
+    openai_live: OpenAILiveSettings = Field(default_factory=OpenAILiveSettings)
     voice_effect: VoiceEffect | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: Mapping[RoomLabel, RoomSettings] = Field(default_factory=dict)
@@ -61,22 +53,6 @@ class CaraSettings(BaseModel):
     skill_review: SkillReviewSettings = Field(default_factory=SkillReviewSettings)
     camera: CameraSettings | None = Field(default_factory=CameraSettings)
     tracing: TracingSettings = Field(default_factory=TracingSettings)
-
-    @model_validator(mode="after")
-    def _check_voice_backend(self) -> Self:
-        if self.openai_live is not None and self.openai_transcription is not None:
-            raise ValueError("Choose either openai_live or openai_transcription")
-        return self
-
-    @model_validator(mode="after")
-    def _check_quick_models(self) -> Self:
-        acknowledgements = self.acknowledgements
-        if acknowledgements is None:
-            return self
-        self.llms.check_quick_model(
-            acknowledgements.model, "acknowledgements", acknowledgements.service_tier
-        )
-        return self
 
     @model_validator(mode="after")
     def _check_nodes(self) -> Self:
@@ -94,8 +70,7 @@ class CaraSettings(BaseModel):
         if self.camera is not None:
             configured.add(self.camera.name)
             configured.update(self.camera.additional)
-            video = self.openai_live is not None and self.openai_live.video
-            if video and local in self.nodes.tokens:
+            if self.openai_live.video and local in self.nodes.tokens:
                 raise ValueError(f"Local camera node {local!r} is also a remote node")
         assigned: set[str] = set()
         for room_id, room in self.rooms.items():
@@ -169,9 +144,25 @@ def parse_settings(content: str) -> CaraSettings:
     if data is None:
         return CaraSettings()
     if isinstance(data, dict):
-        data.pop("commands", None)
-        data.pop("fast_path", None)
+        retired = _RETIRED_SECTIONS & data.keys()
+        for section in retired:
+            del data[section]
+        if retired:
+            listed = ", ".join(sorted(retired))
+            logger.warning("Ignoring retired sections in cara.yml: %s", listed)
     return CaraSettings.model_validate(data)
+
+
+_RETIRED_SECTIONS = frozenset(
+    {
+        "acknowledgements",
+        "commands",
+        "deepgram",
+        "fast_path",
+        "openai_transcription",
+        "turn_taking",
+    }
+)
 
 
 def _check_room_outputs(room_id: RoomId, room: RoomSettings, outputs: set[str]) -> None:

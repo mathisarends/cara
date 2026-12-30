@@ -24,20 +24,19 @@ from harnessed.openai_live import (
 )
 
 from cara.situation import VoiceOrigin
-from cara.voice import (
-    SpokenReply,
-    audible_pcm,
-    backends as backend,
-    interruption_notice,
-)
+from cara.voice import audible_pcm, backends as backend
 
+from .effect import VoiceEffect, voice_filter
+from .interruption import interruption_notice
 from .media import OUTPUT_FORMAT, MicrophoneTrack, OpenCall
+from .prompts import read_aloud
 
 logger = logging.getLogger(__name__)
 
 _REPLY_TIMEOUT_SECONDS = 30.0
 _SPEECH_PAUSE_SECONDS = 1.2
 _TAIL_GAP_SECONDS = 0.15
+_ACCEPT_SECONDS = 5.0
 
 
 class LiveConversation:
@@ -47,12 +46,14 @@ class LiveConversation:
         streams: backend.BackendStreams,
         *,
         speech_start_timeout_seconds: float,
+        voice_effect: VoiceEffect | None,
         on_speech: Callable[[VoiceOrigin], None] | None,
         origin: VoiceOrigin | None,
     ) -> None:
         self._open_call = open_call
         self._streams = streams
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
+        self._voice_effect = voice_effect
         self._on_speech = on_speech
         self._origin = origin
         self._microphone = MicrophoneTrack()
@@ -70,6 +71,9 @@ class LiveConversation:
 
     def begin(self, turn: backend.TurnRef, *, listening: bool = True) -> None:
         self._turn = turn
+        self._filter_speech = voice_filter(
+            self._voice_effect, OUTPUT_FORMAT.sample_rate
+        )
         self._delegation_id = None
         self._phase = _Phase.LISTENING if listening else _Phase.WAITING
         self._text.clear()
@@ -80,7 +84,7 @@ class LiveConversation:
         if self._turn is not None and self._phase in (_Phase.LISTENING, _Phase.HEARING):
             self._microphone.append(pcm)
 
-    async def interrupt(self, turn: backend.TurnRef, played_seconds: float) -> None:
+    def interrupt(self, played_seconds: float) -> None:
         stream = self._stream
         if self._turn is not None and self._audio_bytes:
             self._last_interrupted_audio = asyncio.get_running_loop().time()
@@ -97,17 +101,18 @@ class LiveConversation:
         if duration and played_seconds:
             length = int(len(text) * min(played_seconds / duration, 1.0))
             heard = text if length >= len(text) else text[:length].rpartition(" ")[0]
-        reply = SpokenReply(turn.id, text, heard)
-        notice = await interruption_notice(reply)
-        if notice is not None:
-            stream.session.observe(notice, source="voice_interruption")
-            self._interruption = notice.text
-            self._changed.set()
+        notice = interruption_notice(text, heard)
+        stream.session.observe(notice, source="voice_interruption")
+        self._interruption = notice.text
+        self._changed.set()
 
-    async def run(self, prompt: str | None) -> None:
+    async def run(self, prompt: str | None, *, verbatim: bool) -> None:
         async with self._open_call(self._microphone) as call:
             self._stream = call.stream
-            if prompt is not None:
+            if prompt is not None and verbatim:
+                receipt = await call.stream.live.instructions.append(read_aloud(prompt))
+                await receipt.wait(timeout_seconds=_ACCEPT_SECONDS)
+            elif prompt is not None:
                 message = UserMessage(prompt, origin=InputOrigin.APPLICATION)
                 await call.stream.session.steer(message)
             async with asyncio.TaskGroup() as group:
@@ -233,7 +238,7 @@ class LiveConversation:
                 self._reset_timeout()
             if self._phase is _Phase.SPEAKING:
                 self._audio_bytes += len(pcm)
-                frame = backend.BackendAudioFrame(turn, pcm)
+                frame = backend.BackendAudioFrame(turn, self._filter_speech(pcm))
                 await self._streams.send_audio(frame)
         raise ConnectionError("GPT-Live stopped sending audio")
 

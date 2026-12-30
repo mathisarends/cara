@@ -378,8 +378,8 @@ class VoiceRuntime:
                 await self._begin_follow_up(turn)
             case backend.InputSpeechStarted(turn=turn):
                 self._on_user_speech(turn)
-            case backend.TranscriptCompleted() as completed:
-                await self._on_transcript_completed(completed)
+            case backend.TranscriptCompleted(turn=turn):
+                await self._on_transcript_completed(turn)
             case backend.TurnCompleted(turn=turn):
                 await self._end_turn(turn)
             case backend.TurnDiscarded(turn=turn):
@@ -422,10 +422,7 @@ class VoiceRuntime:
             activation=activation,
         )
 
-    async def _on_transcript_completed(
-        self, completed: backend.TranscriptCompleted
-    ) -> None:
-        turn = completed.turn
+    async def _on_transcript_completed(self, turn: TurnRef) -> None:
         capturing = self._state
         if not isinstance(capturing, Capturing) or capturing.turn != turn:
             logger.debug("Ignoring the transcript of inactive voice turn %s", turn.id)
@@ -434,7 +431,7 @@ class VoiceRuntime:
         self._ducking.waiting()
         if not capturing.speech_detected:
             self._publish(UserSpeechStarted(turn_id=turn.id))
-        self._publish(UserSpeechEnded(turn_id=turn.id, speaker=completed.speaker))
+        self._publish(UserSpeechEnded(turn_id=turn.id))
         await self._await_assistant(turn)
 
     async def _await_assistant(self, turn: TurnRef) -> None:

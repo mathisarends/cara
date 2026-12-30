@@ -1,21 +1,18 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, aclosing
+from collections.abc import AsyncIterator, Callable
 from typing import override
 from uuid import uuid4
 
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
-from cara.speech import SpeechSynthesis
 from cara.voice import backends as backend
 
 from .conversation import LiveConversation
+from .effect import VoiceEffect
 from .media import INPUT_FORMAT, OUTPUT_FORMAT, OpenCall
 
 logger = logging.getLogger(__name__)
-
-type AnnouncementVoice = Callable[[], AbstractAsyncContextManager[SpeechSynthesis]]
 
 
 class LiveTurns(backend.VoiceBackend):
@@ -24,12 +21,12 @@ class LiveTurns(backend.VoiceBackend):
         open_call: OpenCall,
         *,
         speech_start_timeout_seconds: float,
-        announcement_voice: AnnouncementVoice,
+        voice_effect: VoiceEffect | None = None,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         self._open_call = open_call
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
-        self._announcement_voice = announcement_voice
+        self._voice_effect = voice_effect
         self._on_speech = on_speech
         self._streams = backend.BackendStreams(audio_capacity=16)
         self._turn: backend.TurnRef | None = None
@@ -107,7 +104,7 @@ class LiveTurns(backend.VoiceBackend):
             return
         self._turn = None
         if interruption is not None and self._conversation is not None:
-            await self._conversation.interrupt(turn, interruption.played_seconds)
+            self._conversation.interrupt(interruption.played_seconds)
             return
         await self._stop()
         self._end("interrupted")
@@ -136,7 +133,7 @@ class LiveTurns(backend.VoiceBackend):
         if self._task is None:
             started_conversation = backend.ConversationStarted()
             self._streams.emit(started_conversation)
-        elif self._room_id != room_id or self._conversation is None:
+        elif prompt is not None or self._room_id != room_id:
             await self._stop()
         self._room_id = room_id
         self._follow_up = follow_up
@@ -146,31 +143,33 @@ class LiveTurns(backend.VoiceBackend):
         self._turn = turn
         if self._conversation is not None:
             self._conversation.begin(turn)
-        else:
-            origin = VoiceOrigin(room_id) if room_id is not None else None
-            if not verbatim:
-                self._conversation = LiveConversation(
-                    self._open_call,
-                    self._streams,
-                    speech_start_timeout_seconds=self._speech_start_timeout_seconds,
-                    on_speech=self._on_speech,
-                    origin=origin,
-                )
-                self._conversation.begin(turn, listening=prompt is None)
-            self._task = asyncio.create_task(
-                self._run(origin, prompt), name=f"live-{turn_id}"
-            )
+            return backend.StartedTurn(turn)
+        origin = VoiceOrigin(room_id) if room_id is not None else None
+        conversation = LiveConversation(
+            self._open_call,
+            self._streams,
+            speech_start_timeout_seconds=self._speech_start_timeout_seconds,
+            voice_effect=self._voice_effect,
+            on_speech=self._on_speech,
+            origin=origin,
+        )
+        conversation.begin(turn, listening=prompt is None)
+        self._conversation = conversation
+        running = self._run(conversation, prompt, origin=origin, verbatim=verbatim)
+        self._task = asyncio.create_task(running, name=f"live-{turn_id}")
         return backend.StartedTurn(turn)
 
-    async def _run(self, origin: VoiceOrigin | None, prompt: str | None) -> None:
+    async def _run(
+        self,
+        conversation: LiveConversation,
+        prompt: str | None,
+        *,
+        origin: VoiceOrigin | None,
+        verbatim: bool,
+    ) -> None:
         token = VOICE_ORIGIN.set(origin)
         try:
-            if self._conversation is None:
-                if prompt is None or self._turn is None:
-                    raise RuntimeError("Missing announcement")
-                await self._announce(self._turn, prompt)
-                return
-            await self._conversation.run(prompt)
+            await conversation.run(prompt, verbatim=verbatim)
             if self._turn is not None:
                 self._discard(self._turn)
         except Exception as error:
@@ -181,22 +180,6 @@ class LiveTurns(backend.VoiceBackend):
             self._end("error")
         finally:
             VOICE_ORIGIN.reset(token)
-
-    async def _announce(self, turn: backend.TurnRef, prompt: str) -> None:
-        text_started = backend.AssistantTextStarted(turn)
-        self._streams.emit(text_started)
-        async with (
-            self._announcement_voice() as voice,
-            aclosing(_phrase(prompt)) as phrases,
-        ):
-            if voice.output_format != self.output_format:
-                raise ValueError("Announcement and live audio formats must match")
-            async with aclosing(voice.synthesize(phrases)) as audio:
-                async for pcm in audio:
-                    frame = backend.BackendAudioFrame(turn, pcm)
-                    await self._streams.send_audio(frame)
-        end = backend.BackendAudioEnd(turn)
-        await self._streams.send_audio(end)
 
     async def _stop(self) -> None:
         task = self._task
@@ -217,10 +200,6 @@ class LiveTurns(backend.VoiceBackend):
         self._conversation = None
         ended = backend.ConversationEnded(reason)
         self._streams.emit(ended)
-
-
-async def _phrase(prompt: str) -> AsyncGenerator[str]:
-    yield prompt
 
 
 def _failure_message(error: Exception) -> str:

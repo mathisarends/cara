@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from cara.speech import SpeakerMatch
 from cara.voice.activation import ActivationKind
 
 
@@ -51,7 +50,6 @@ class InputSpeechStarted:
 @dataclass(frozen=True, slots=True)
 class TranscriptCompleted:
     turn: TurnRef
-    speaker: SpeakerMatch | None = None
 
 
 @dataclass(frozen=True, slots=True)

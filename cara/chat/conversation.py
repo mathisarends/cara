@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import timedelta
@@ -20,22 +19,17 @@ from cara.agent import LiveThread, ProactivePrompts, PromptActivation, StreamedT
 from cara.threads import ThreadStore
 from cara.voice import (
     VOICE_FIRST_TEXT_MS,
-    record_acknowledgement,
     record_heard,
     record_spoken,
     record_thread,
     voice_turn_span,
 )
-from cara.voice.acknowledgements import Acknowledge, AcknowledgementOutcome
 
 from .request_text import request_text
 from .terminal import ChatTerminal
 
-logger = logging.getLogger(__name__)
-
 _MS_PER_SECOND = 1_000
 
-_LATE_ACKNOWLEDGEMENT_SECONDS = 5.0
 _HELP = (
     "/new starts a new thread, /prompt saves what the model saw in its latest "
     "request, /quit ends the chat."
@@ -49,14 +43,12 @@ class ChatConversation:
         terminal: ChatTerminal,
         thread_store: ThreadStore,
         *,
-        acknowledge: Acknowledge | None,
         request_path: Path,
         wait: timedelta,
     ) -> None:
         self._live_thread = live_thread
         self._terminal = terminal
         self._thread_store = thread_store
-        self._acknowledge = acknowledge
         self._request_path = request_path
         self._wait = wait
         self._conversation_id = uuid4()
@@ -149,26 +141,21 @@ class ChatConversation:
         activation.finish(delivered=delivered)
 
     async def _turn(self, text: str, initiated_by: InputOrigin) -> bool:
-        turn = _ChatTurn(self._terminal, self._live_thread)
+        turn = _ChatTurn(self._terminal)
         try:
             with voice_turn_span(
                 uuid4(),
                 conversation_id=self._conversation_id,
-                room_id=None,
                 initiated_by=initiated_by,
             ) as turn_span:
-                acknowledgement = None
                 if initiated_by is InputOrigin.USER:
-                    record_heard(turn_span, text, None)
-                    if self._acknowledge is not None:
-                        acknowledged = self._acknowledge(text)
-                        acknowledgement = asyncio.create_task(acknowledged)
+                    record_heard(turn_span, text)
                 try:
                     updates = await self._live_thread.start(text, origin=initiated_by)
                     thread_id = self._live_thread.thread_id
                     if thread_id is not None:
                         record_thread(turn_span, thread_id)
-                    await turn.follow(updates, acknowledgement)
+                    await turn.follow(updates)
                 finally:
                     turn.finish(turn_span)
         except Exception as failure:  # noqa: BLE001 -- a failed turn must not end the chat
@@ -183,7 +170,6 @@ class ChatConversation:
         with voice_turn_span(
             uuid4(),
             conversation_id=self._conversation_id,
-            room_id=None,
             initiated_by=InputOrigin.APPLICATION,
         ) as turn_span:
             self._terminal.spoken(text)
@@ -205,53 +191,25 @@ class ChatConversation:
 
 
 class _ChatTurn:
-    def __init__(self, terminal: ChatTerminal, live_thread: LiveThread) -> None:
+    def __init__(self, terminal: ChatTerminal) -> None:
         self._terminal = terminal
-        self._live_thread = live_thread
         loop = asyncio.get_running_loop()
         self._clock = loop.time
         self._started = loop.time()
         self._first_text: float | None = None
-        self._acknowledgement: asyncio.Task[str | None] | None = None
-        self._acknowledged: str | None = None
-        self._acknowledgement_outcome: AcknowledgementOutcome | None = None
-        self._acknowledgement_text: str | None = None
-        self._acknowledgement_ms = 0.0
-        self._answering = False
         self._streamed_text = StreamedText()
         self._steps: list[list[str]] = []
         self._tool_calls = 0
         self._model: str | None = None
         self.last_request: ModelRequest | None = None
 
-    async def follow(
-        self,
-        updates: AsyncGenerator[StreamItem[None]],
-        acknowledgement: asyncio.Task[str | None] | None,
-    ) -> None:
-        self._acknowledgement = acknowledgement
-        if acknowledgement is not None:
-            acknowledgement.add_done_callback(self._speak_acknowledgement)
-        try:
-            async with aclosing(updates) as stream:
-                async for update in stream:
-                    self._show(update)
-        finally:
-            if acknowledgement is not None:
-                await _settled(acknowledgement)
-                self._settle(AcknowledgementOutcome.LATE, None)
+    async def follow(self, updates: AsyncGenerator[StreamItem[None]]) -> None:
+        async with aclosing(updates) as stream:
+            async for update in stream:
+                self._show(update)
 
     def finish(self, turn_span: Span) -> None:
-        outcome = self._acknowledgement_outcome
-        if outcome is not None:
-            record_acknowledgement(
-                turn_span,
-                outcome,
-                self._acknowledgement_text,
-                settled_ms=self._acknowledgement_ms,
-            )
-        texts = [self._acknowledged or ""]
-        texts.extend("".join(step) for step in self._steps)
+        texts = ["".join(step) for step in self._steps]
         spoken = " ".join(text.strip() for text in texts if text.strip())
         if spoken:
             findings = record_spoken(turn_span, spoken)
@@ -266,10 +224,6 @@ class _ChatTurn:
             self._clock() - self._started,
             first_text_ms=first_text_ms,
         )
-        if outcome is not None:
-            summary += " · " + _acknowledgement_note(
-                outcome, self._acknowledgement_text, self._acknowledgement_ms
-            )
         if self._model is not None:
             summary += f" · {self._model}"
         self._terminal.note(summary)
@@ -282,8 +236,8 @@ class _ChatTurn:
                 self._steps.append([])
             case TextDeltaEvent():
                 text = self._streamed_text.format_delta(update)
-                if text.strip() and not self._answering:
-                    self._begin_answer()
+                if text.strip() and self._first_text is None:
+                    self._first_text = self._clock()
                 if self._steps:
                     self._steps[-1].append(text)
                 self._terminal.spoken(text)
@@ -292,54 +246,6 @@ class _ChatTurn:
                 self._terminal.tool_requested(call.name, dict(call.arguments))
             case ToolCallFinishedEvent(call=call, result=result):
                 self._terminal.tool_finished(call.name, result.status, result.text)
-
-    def _begin_answer(self) -> None:
-        self._answering = True
-        if self._first_text is None:
-            self._first_text = self._clock()
-
-    def _speak_acknowledgement(self, acknowledgement: asyncio.Task[str | None]) -> None:
-        if acknowledgement.cancelled():
-            return
-        error = acknowledgement.exception()
-        if error is not None:
-            logger.warning("Could not generate spoken feedback", exc_info=error)
-            self._settle(AcknowledgementOutcome.FAILED, None)
-            return
-        feedback = acknowledgement.result()
-        if not feedback:
-            self._settle(AcknowledgementOutcome.SILENT, None)
-            return
-        if self._answering:
-            self._settle(AcknowledgementOutcome.LATE, feedback)
-            return
-        self._settle(AcknowledgementOutcome.SPOKEN, feedback)
-        self._acknowledged = feedback
-        self._live_thread.acknowledged(feedback)
-        self._first_text = self._clock()
-        self._terminal.spoken(feedback + " ")
-
-    def _settle(self, outcome: AcknowledgementOutcome, text: str | None) -> None:
-        if self._acknowledgement_outcome is not None:
-            return
-        self._acknowledgement_outcome = outcome
-        self._acknowledgement_text = text
-        self._acknowledgement_ms = (self._clock() - self._started) * _MS_PER_SECOND
-
-
-async def _settled(acknowledgement: asyncio.Task[str | None]) -> None:
-    await asyncio.wait({acknowledgement}, timeout=_LATE_ACKNOWLEDGEMENT_SECONDS)
-    acknowledgement.cancel()
-    await asyncio.gather(acknowledgement, return_exceptions=True)
-
-
-def _acknowledgement_note(
-    outcome: AcknowledgementOutcome, text: str | None, settled_ms: float
-) -> str:
-    note = f"ack {outcome.value} {settled_ms / _MS_PER_SECOND:.1f} s"
-    if outcome is AcknowledgementOutcome.LATE and text:
-        note += f": {text}"
-    return note
 
 
 def _summary(

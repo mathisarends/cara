@@ -14,9 +14,7 @@ from cara.audio import BufferedAudio, Devices
 from cara.audio.local import LocalMicrophone
 from cara.composition.devices import build_device_routing
 from cara.composition.plugins import present_plugins
-from cara.composition.voice import voice_plugins
 from cara.composition.workspace import build_workspace
-from cara.extras import Extra, require_extra
 from cara.settings import CaraSettings
 from cara.voice import (
     Activation,
@@ -74,7 +72,9 @@ async def _run(
         Conversations(agent, prompts),
         Devices({"local": microphone}, devices.output),
         BufferedAudio(),
-        *voice_plugins(settings, workspace, devices.video.cameras, on_speech=None),
+        openai_live.OpenAILive(
+            settings.openai_live, persona_key=SOUL, language=settings.language
+        ),
         InterruptOnSpeech(),
         _OneConversation(),
         VoiceTurns(),
@@ -127,7 +127,6 @@ def main() -> None:
         {key: value for key, value in options.items() if value is not None}
     )
     settings = CaraSettings(openai_live=live, language=args.language)
-    require_extra(Extra.OPENAI_LIVE, "GPT-Live")
     logging.basicConfig(level=logging.INFO)
     with TemporaryDirectory() as directory:
         root = Path(directory)

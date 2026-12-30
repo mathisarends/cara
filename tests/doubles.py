@@ -26,7 +26,6 @@ from cara.audio import (
     Ducking,
     Speaker,
 )
-from cara.speech import FinalTranscript, SpeechDetected
 from cara.threads import ThreadSettings, ThreadStore
 from cara.voice import Activation, ActivationSource, BargeInSignal
 from cara.voice.backends import (
@@ -362,33 +361,6 @@ class Calculator(Plugin):
     @tool(description="Add two integers.", readonly=True)
     def add(self, left: int, right: int) -> int:
         return left + right
-
-
-class TextTranscriber:
-    def __init__(self) -> None:
-        self.previous_replies: list[str | None] = []
-
-    async def recognize(
-        self,
-        audio: AsyncIterator[bytes],
-        *,
-        previous_reply: str | None = None,
-    ) -> AsyncGenerator[SpeechDetected | FinalTranscript]:
-        self.previous_replies.append(previous_reply)
-        async for frame in audio:
-            yield SpeechDetected()
-            yield FinalTranscript(frame.decode())
-
-
-class TextSynthesizer:
-    output_format = AudioFormat()
-
-    def warm_up(self) -> None:
-        pass
-
-    async def synthesize(self, phrases: AsyncIterator[str]) -> AsyncGenerator[bytes]:
-        async for phrase in phrases:
-            yield phrase.encode()
 
 
 def cara_host(

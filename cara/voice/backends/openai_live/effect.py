@@ -1,4 +1,5 @@
 import math
+from collections.abc import Callable
 from enum import StrEnum
 
 import numpy as np
@@ -10,9 +11,15 @@ _ECHO_DECAY = 0.6
 
 
 class VoiceEffect(StrEnum):
-    """A sound laid over Cara's synthesized voice."""
-
     METALLIC = "metallic"
+
+
+def voice_filter(
+    effect: VoiceEffect | None, sample_rate: int
+) -> Callable[[bytes], bytes]:
+    if effect is VoiceEffect.METALLIC:
+        return MetallicVoice(sample_rate).apply
+    return bytes
 
 
 class MetallicVoice:

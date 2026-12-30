@@ -33,6 +33,7 @@ class OpenAILiveSettings(BaseModel):
     )
     speech_eagerness: Literal["low", "medium", "high"] = "medium"
     acknowledgement_delay_ms: int = Field(default=800, ge=0)
+    speech_start_timeout_seconds: float = Field(default=8.0, gt=0.0)
 
     @model_validator(mode="after")
     def _check_video(self) -> Self:

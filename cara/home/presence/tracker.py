@@ -26,12 +26,6 @@ class _Observation:
 
 
 @dataclass(frozen=True, slots=True)
-class _Voice:
-    at: float
-    room: str
-
-
-@dataclass(frozen=True, slots=True)
 class _Departure:
     at: float
     left: bool
@@ -50,9 +44,7 @@ class PresenceTracker:
         self._clock = clock
         self._recent: deque[_Observation] = deque(maxlen=12)
         self._occupied: dict[Sensor, float] = {}
-        self._voices: dict[str | None, _Voice] = {}
         self._room: str | None = None
-        self._speaker: str | None = None
         self._located_at = 0.0
         self._departure: _Departure | None = None
         self._arrivals: dict[str, float] = {}
@@ -61,25 +53,15 @@ class PresenceTracker:
     def heard(self, origin: VoiceOrigin) -> None:
         now = self._clock()
         self._expire(now)
-        if self._inferred and self._speaker == origin.speaker:
+        if self._inferred:
             logger.info(
                 "Presence estimate %s, next microphone %s, match=%s",
                 self._room,
                 origin.room_id,
                 self._room == origin.room_id,
             )
-        previous = self._voices.get(origin.speaker)
-        only_voice = origin.speaker is not None and len(self._voices) == 1
-        if only_voice and previous is not None and previous.room != origin.room_id:
-            observation = _Observation(
-                now,
-                f"same voice heard in {previous.room} and now in {origin.room_id}",
-            )
-            self._recent.append(observation)
-        self._voices[origin.speaker] = _Voice(now, origin.room_id)
         self._forget_estimate()
         self._room = origin.room_id
-        self._speaker = origin.speaker
         self._located_at = now
         self._publish(now)
 
@@ -148,9 +130,6 @@ class PresenceTracker:
     def _expire(self, now: float) -> None:
         while self._recent and now - self._recent[0].at >= _HISTORY_SECONDS:
             self._recent.popleft()
-        for speaker, voice in list(self._voices.items()):
-            if now - voice.at >= _VOICE_SECONDS:
-                del self._voices[speaker]
         for room, at in list(self._arrivals.items()):
             limit = _CLEAR_LAG_SECONDS if self._is_occupied(room) else _CROSSING_SECONDS
             if now - at >= limit:
@@ -213,7 +192,6 @@ class PresenceTracker:
 
     def _forget_estimate(self) -> None:
         self._room = None
-        self._speaker = None
         self._departure = None
         self._arrivals.clear()
         self._inferred = False

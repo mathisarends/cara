@@ -12,17 +12,17 @@ from harnessed.openai_live import (
     VoiceResult,
 )
 from openai import AsyncOpenAI
-from vocalbin.openai import Credentials
 
 from cara.agent import LiveThread
 from cara.devices import LiveCameras
 from cara.situation import VoiceOrigin
 from cara.voice.backends import VoiceBackend
 
+from .effect import VoiceEffect
 from .media import LiveCall, MicrophoneTrack, connect, observe_usage
 from .prompts import ANSWER_INSTRUCTIONS, live_instructions, live_options
 from .settings import OpenAILiveSettings
-from .turns import AnnouncementVoice, LiveTurns
+from .turns import LiveTurns
 from .video import VideoSessions
 
 logger = logging.getLogger(__name__)
@@ -37,8 +37,7 @@ class OpenAILive(Plugin):
         *,
         persona_key: Key[str],
         language: str | None,
-        speech_start_timeout_seconds: float,
-        announcement_voice: AnnouncementVoice,
+        voice_effect: VoiceEffect | None = None,
         cameras: LiveCameras | None = None,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
@@ -46,8 +45,7 @@ class OpenAILive(Plugin):
         self._live_settings = live_settings
         self._persona_key = persona_key
         self._language = language
-        self._speech_start_timeout_seconds = speech_start_timeout_seconds
-        self._announcement_voice = announcement_voice
+        self._voice_effect = voice_effect
         self._cameras = cameras
         self._on_speech = on_speech
 
@@ -85,8 +83,8 @@ class OpenAILive(Plugin):
 
         backend = LiveTurns(
             open_call,
-            speech_start_timeout_seconds=self._speech_start_timeout_seconds,
-            announcement_voice=self._announcement_voice,
+            speech_start_timeout_seconds=settings.speech_start_timeout_seconds,
+            voice_effect=self._voice_effect,
             on_speech=self._on_speech,
         )
         scope.effect(backend.close)
@@ -115,7 +113,4 @@ async def attach_live(live_thread: LiveThread, session_id: str) -> VoiceResult:
 
 
 def _live_client() -> AsyncOpenAI:
-    credentials = Credentials(_env_file=".env")  # pyright: ignore[reportCallIssue] -- pydantic-settings reads the key from the environment
-    return AsyncOpenAI(
-        api_key=credentials.api_key.get_secret_value(), timeout=15, max_retries=0
-    )
+    return AsyncOpenAI(timeout=15, max_retries=0)

@@ -25,15 +25,15 @@ _KITCHEN = Sensor(device="kitchen", room="kitchen", detects=Detection.PRESENCE)
 _KITCHEN_DOOR = Sensor(device="kitchen/door", room="kitchen", detects=Detection.MOTION)
 _BEDROOM = Sensor(device="bedroom", room="bedroom", detects=Detection.PRESENCE)
 _BATHROOM = Sensor(device="bathroom", room="bathroom", detects=Detection.PRESENCE)
-_ANNA = VoiceOrigin("lounge", "Anna")
+_LOUNGE = VoiceOrigin("lounge")
 
 
-def test_follow_a_single_speaker_and_check_the_prediction_before_the_next_turn(caplog):
+def test_follow_the_last_speaker_and_check_the_prediction_before_the_next_turn(caplog):
     now = 0
     situation = Situation()
     tracker = PresenceTracker(situation, Whereabouts(), clock=lambda: now)
     tracker.sensor_changed(_SOFA, active=True)
-    tracker.heard(_ANNA)
+    tracker.heard(_LOUNGE)
     now = 10
     tracker.sensor_changed(_SOFA, active=False)
     now = 13
@@ -46,21 +46,18 @@ def test_follow_a_single_speaker_and_check_the_prediction_before_the_next_turn(c
     assert "lounge (sofa) presence cleared, then hall motion" in report
     assert "kitchen lights turned on" in report
     assert "may have moved to kitchen" in report
-    assert "Anna" not in report
 
-    next_turn = VoiceOrigin("kitchen", "Anna")
+    next_turn = VoiceOrigin("kitchen")
     with caplog.at_level(logging.INFO):
         tracker.heard(next_turn)
     assert "estimate kitchen, next microphone kitchen, match=True" in caplog.text
-    report = situation.reports()["presence"].text
-    assert "same voice heard in lounge and now in kitchen" in report
-    assert "may have moved" not in report
+    assert "may have moved" not in situation.reports()["presence"].text
     now = 320
     tracker.expire()
     assert situation.reports()["presence"].text == "No current presence estimate."
 
 
-def test_a_slow_presence_sensor_still_lets_an_unidentified_speaker_go():
+def test_a_slow_presence_sensor_still_lets_the_speaker_go():
     now = 0
     rooms = []
     whereabouts = Whereabouts()
@@ -69,8 +66,7 @@ def test_a_slow_presence_sensor_still_lets_an_unidentified_speaker_go():
     tracker = PresenceTracker(situation, whereabouts, clock=lambda: now)
     tracker.sensor_changed(_SOFA, active=True)
     now = 600
-    unidentified = VoiceOrigin("lounge")
-    tracker.heard(unidentified)
+    tracker.heard(_LOUNGE)
     now = 603
     tracker.sensor_changed(_HALL, active=True)
     now = 606
@@ -92,11 +88,10 @@ def test_someone_who_stays_keeps_the_last_speaker_in_the_room():
     situation = Situation()
     tracker = PresenceTracker(situation, whereabouts, clock=lambda: now)
     tracker.sensor_changed(_SOFA, active=True)
-    tracker.heard(_ANNA)
-    ben = VoiceOrigin("kitchen", "Ben")
-    tracker.heard(ben)
-    back_on_the_sofa = VoiceOrigin("lounge", "Ben")
-    tracker.heard(back_on_the_sofa)
+    tracker.heard(_LOUNGE)
+    from_the_kitchen = VoiceOrigin("kitchen")
+    tracker.heard(from_the_kitchen)
+    tracker.heard(_LOUNGE)
     assert rooms == ["lounge", "kitchen", "lounge"]
 
     tracker.sensor_changed(_HALL, active=True)
@@ -118,7 +113,7 @@ def test_people_the_sensors_cannot_tell_apart_do_not_move_the_speaker():
     tracker = PresenceTracker(situation, whereabouts, clock=lambda: 0)
     tracker.sensor_changed(_KITCHEN, active=True)
     tracker.sensor_changed(_SOFA, active=True)
-    tracker.heard(_ANNA)
+    tracker.heard(_LOUNGE)
     tracker.sensor_changed(_SOFA, active=False)
     tracker.sensor_changed(_KITCHEN_DOOR, active=True)
     assert rooms == ["lounge"]
@@ -126,7 +121,7 @@ def test_people_the_sensors_cannot_tell_apart_do_not_move_the_speaker():
     assert rooms == ["lounge", "hall"]
 
     tracker.sensor_changed(_SOFA, active=True)
-    tracker.heard(_ANNA)
+    tracker.heard(_LOUNGE)
     tracker.sensor_changed(_BEDROOM, active=True)
     tracker.sensor_changed(_BATHROOM, active=True)
     tracker.sensor_changed(_SOFA, active=False)
@@ -143,7 +138,7 @@ def test_someone_who_shows_up_after_the_room_emptied_is_the_speaker():
     situation = Situation()
     tracker = PresenceTracker(situation, whereabouts, clock=lambda: now)
     tracker.sensor_changed(_SOFA, active=True)
-    tracker.heard(_ANNA)
+    tracker.heard(_LOUNGE)
     now = 5
     tracker.sensor_changed(_BEDROOM, active=True)
     now = 10
@@ -160,10 +155,10 @@ def test_motion_elsewhere_cannot_move_a_seated_speaker_or_revive_an_old_departur
     situation = Situation()
     tracker = PresenceTracker(situation, Whereabouts(), clock=lambda: now)
     tracker.sensor_changed(_SOFA, active=True)
-    tracker.heard(_ANNA)
+    tracker.heard(_LOUNGE)
     tracker.sensor_changed(_HALL, active=True)
     assert "may have moved" not in situation.reports()["presence"].text
-    tracker.heard(_ANNA)
+    tracker.heard(_LOUNGE)
     tracker.sensor_changed(_SOFA, active=False)
     now = 20
     tracker.sensor_changed(_KITCHEN, active=True)
@@ -229,7 +224,7 @@ def test_only_fresh_zigbee_changes_count_and_outages_invalidate_the_estimate(
             await broker.report("other", {"occupancy": True})
             assert "presence" not in situation.reports()
             await broker.report("sofa", {"occupancy": True})
-            tracker.heard(_ANNA)
+            tracker.heard(_LOUNGE)
             await broker.report("sofa", {"occupancy": False})
             await broker.report("hall/pir", {"occupancy": False})
             await broker.report("hall/pir", {"occupancy": True})

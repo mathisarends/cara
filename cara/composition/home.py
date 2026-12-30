@@ -15,13 +15,14 @@ from cara.settings import (
 )
 from cara.situation import Whereabouts
 from cara.voice import VoiceTurns
+from cara.voice.backends.openai_live import OpenAILive
 from cara.voice.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.voice.earcons import Earcons
 from cara.voice.wake_word import WakeWordActivation
+from cara.workspace.memory import SOUL
 
 from .devices import DeviceRouting, microphone_for
 from .plugins import ChannelPlugins
-from .voice import voice_plugins
 from .workspace import ConversationWorkspace
 
 
@@ -61,7 +62,14 @@ def build_home_channel(
         _hue_activity(
             root / "hue.yaml", settings, presence_tracker, beat_sync=devices.beat_sync
         ),
-        *voice_plugins(settings, workspace, devices.video.cameras, on_speech=on_speech),
+        OpenAILive(
+            settings.openai_live,
+            persona_key=SOUL,
+            language=settings.language,
+            voice_effect=settings.voice_effect,
+            cameras=devices.video.cameras,
+            on_speech=on_speech,
+        ),
         WakeWordActivation(devices.wake_word),
         SettingsReload(devices.settings_file),
         _barge_in(settings.audio.barge_in),

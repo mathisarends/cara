@@ -1,6 +1,5 @@
 import pytest
 from doubles import ScriptedPrompts, cara_host
-from harnessed.kernel import Scope
 from harnessed.models import SystemMessage
 from harnessed.testing import ScriptedModel
 from pydantic import ValidationError
@@ -8,7 +7,6 @@ from pydantic import ValidationError
 from cara import run_channels
 from cara.settings import load_settings
 from cara.voice import Language
-from cara.voice.acknowledgements import ACKNOWLEDGE, SpokenAcknowledgements
 
 
 @pytest.mark.parametrize(
@@ -19,30 +17,22 @@ from cara.voice.acknowledgements import ACKNOWLEDGE, SpokenAcknowledgements
         ("{}", "Reply in the user's language"),
     ],
 )
-async def test_reply_language_reaches_both_model_requests(tmp_path, yaml, instruction):
+async def test_reply_language_reaches_the_model(tmp_path, yaml, instruction):
     path = tmp_path / "cara.yml"
     path.write_text(yaml, encoding="utf-8")
     language = load_settings(path).language
-    question = "Will it rain tomorrow?"
-    conversation_model = ScriptedModel(["A reply"])
-    feedback_model = ScriptedModel(["An acknowledgement"])
-    prompts = ScriptedPrompts(question)
+    model = ScriptedModel(["A reply"])
+    prompts = ScriptedPrompts("Will it rain tomorrow?")
     language_plugin = Language(language)
-    host = cara_host(
-        conversation_model, plugins=[language_plugin], host_plugins=[prompts]
-    )
-    acknowledgements = SpokenAcknowledgements(feedback_model, language=language)
+    host = cara_host(model, plugins=[language_plugin], host_plugins=[prompts])
 
     await run_channels(host)
-    async with Scope() as scope:
-        await scope.install([acknowledgements], strict=True)
-        await scope[ACKNOWLEDGE](question)
-    for model in (conversation_model, feedback_model):
-        (request,) = model.requests
-        assert any(
-            isinstance(message, SystemMessage) and instruction in message.text
-            for message in request.messages
-        )
+
+    (request,) = model.requests
+    assert any(
+        isinstance(message, SystemMessage) and instruction in message.text
+        for message in request.messages
+    )
 
 
 def test_language_setting_rejects_a_spelled_out_name(tmp_path):

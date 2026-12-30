@@ -69,6 +69,13 @@ _VIDEO_POLICY = (
 )
 
 
+def read_aloud(text: str) -> str:
+    return (
+        "Read the following exactly, without an introduction or explanation: "
+        f"<say>{text}</say>"
+    )
+
+
 def live_instructions(
     persona: str | None, language: str | None, *, video: bool
 ) -> VoiceInstructions:

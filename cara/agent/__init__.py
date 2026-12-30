@@ -1,6 +1,6 @@
 from .conversations import AgentStarted, Conversations, run_channels
 from .isolated import ISOLATED_TURN, IsolatedTurns
-from .live_thread import LiveThread, ThreadState
+from .live_thread import LiveThread
 from .proactive import ProactivePrompts, PromptActivation
 from .progress_updates import ProgressUpdates
 from .runs import StreamedText
@@ -16,7 +16,6 @@ __all__ = [
     "ProgressUpdates",
     "PromptActivation",
     "StreamedText",
-    "ThreadState",
     "ToolLog",
     "one_line",
     "run_channels",

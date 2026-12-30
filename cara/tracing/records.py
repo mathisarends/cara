@@ -7,24 +7,14 @@ from opentelemetry.util.types import AttributeValue
 from pydantic import BaseModel, ConfigDict, Field
 
 from cara.voice import (
-    VOICE_ACKNOWLEDGEMENT,
-    VOICE_ACKNOWLEDGEMENT_MS,
-    VOICE_ACKNOWLEDGEMENT_OUTCOME,
     VOICE_CONVERSATION_ID,
-    VOICE_FIRST_AUDIO_MS,
     VOICE_FIRST_TEXT_MS,
     VOICE_INITIATED_BY,
-    VOICE_ROOM_ID,
-    VOICE_SPEAKER,
     VOICE_SPEECH_FINDINGS,
     VOICE_SPOKEN_TEXT,
     VOICE_TRANSCRIPT,
     VOICE_TURN_ID,
     VOICE_TURN_SPAN,
-)
-from cara.voice.acknowledgements import (
-    ACKNOWLEDGEMENT_RAW_TEXT,
-    ACKNOWLEDGEMENT_VERDICT,
 )
 
 from .attributes import (
@@ -187,7 +177,7 @@ class AgentTurnRecord(BaseModel):
 
 
 class VoiceTurnRecord(BaseModel):
-    """What was heard and said in a voice turn."""
+    """What was asked and what Cara would say, in a turn of the text chat."""
 
     model_config = _FROM_ATTRIBUTES
 
@@ -196,48 +186,22 @@ class VoiceTurnRecord(BaseModel):
         default=None, validation_alias=VOICE_CONVERSATION_ID
     )
     thread_id: str | None = Field(default=None, validation_alias=SESSION_ID)
-    room_id: str | None = Field(default=None, validation_alias=VOICE_ROOM_ID)
     initiated_by: str = Field(validation_alias=VOICE_INITIATED_BY)
     started_at: datetime
     duration_ms: int | None
-    speaker: str | None = Field(default=None, validation_alias=VOICE_SPEAKER)
     transcript: str | None = Field(default=None, validation_alias=VOICE_TRANSCRIPT)
     spoken_text: str | None = Field(default=None, validation_alias=VOICE_SPOKEN_TEXT)
     speech_findings: JsonText = Field(
         default=None, validation_alias=VOICE_SPEECH_FINDINGS
     )
-    acknowledgement_outcome: str | None = Field(
-        default=None, validation_alias=VOICE_ACKNOWLEDGEMENT_OUTCOME
-    )
-    acknowledgement: str | None = Field(
-        default=None, validation_alias=VOICE_ACKNOWLEDGEMENT
-    )
-    acknowledgement_ms: int | None = Field(
-        default=None, validation_alias=VOICE_ACKNOWLEDGEMENT_MS
-    )
-    acknowledgement_verdict: str | None = Field(
-        default=None, validation_alias=ACKNOWLEDGEMENT_VERDICT
-    )
-    acknowledgement_raw_text: str | None = Field(
-        default=None, validation_alias=ACKNOWLEDGEMENT_RAW_TEXT
-    )
     first_text_ms: int | None = Field(
         default=None, validation_alias=VOICE_FIRST_TEXT_MS
     )
-    first_audio_ms: int | None = Field(
-        default=None, validation_alias=VOICE_FIRST_AUDIO_MS
-    )
 
     @classmethod
-    def from_spans(
-        cls, turn: ReadableSpan, acknowledgement: ReadableSpan | None
-    ) -> Self:
-        acknowledged: Mapping[str, AttributeValue] = {}
-        if acknowledgement is not None:
-            acknowledged = _attributes(acknowledgement)
+    def from_span(cls, turn: ReadableSpan) -> Self:
         return cls.model_validate(
             {
-                **acknowledged,
                 **_attributes(turn),
                 "started_at": _started_at(turn),
                 "duration_ms": _duration_ms(turn),
@@ -246,11 +210,10 @@ class VoiceTurnRecord(BaseModel):
 
 
 class TraceRecord(BaseModel):
-    """One line of the turn log: a voice turn, the agent turns in it, or both.
+    """One line of the turn log: a chat turn, the agent turns in it, or both.
 
-    An agent turn that ends after its voice turn, such as one the user spoke
-    over and continued later, follows in a line of its own with the same
-    ``trace_id``.
+    An agent turn that outlives the root of its trace follows in a line of its
+    own with the same ``trace_id``.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -263,23 +226,15 @@ class TraceRecord(BaseModel):
     @classmethod
     def from_spans(cls, trace_id: int, spans: Sequence[ReadableSpan]) -> Self:
         ordered = sorted(spans, key=_start_time)
-        voice_turn = None
-        acknowledgement = None
+        voice = None
         agent_turns = []
         for span in ordered:
             if span.name == VOICE_TURN_SPAN:
-                voice_turn = span
+                voice = VoiceTurnRecord.from_span(span)
             elif span.name == AGENT_TURN_SPAN:
                 inner = _inside_turn(span, ordered)
                 agent_turn = AgentTurnRecord.from_spans(span, inner)
                 agent_turns.append(agent_turn)
-            elif acknowledgement is None and ACKNOWLEDGEMENT_VERDICT in _attributes(
-                span
-            ):
-                acknowledgement = span
-        voice = None
-        if voice_turn is not None:
-            voice = VoiceTurnRecord.from_spans(voice_turn, acknowledgement)
         return cls(
             trace_id=format(trace_id, "032x"),
             started_at=_started_at(ordered[0]),

@@ -18,7 +18,7 @@ class VideoDevices:
 
 def build_video(settings: CaraSettings, node_hub: NodeHub) -> VideoDevices:
     cameras = LiveCameras(settings.rooms)
-    live = settings.openai_live is not None and settings.openai_live.video
+    live = settings.openai_live.video
     if live:
         for node_id in settings.nodes.tokens:
             node_link = node_hub.link(node_id)

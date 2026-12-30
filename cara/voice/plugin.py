@@ -11,6 +11,8 @@ from .hooks import CollectVoiceInputs
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
 from .runtime import VoiceRuntime
 
+_MAX_ANNOUNCEMENT_CHARACTERS = 1_000
+
 
 class RoomAnnouncements(Plugin):
     _proactive_prompts = needs(ProactivePrompts)
@@ -30,6 +32,10 @@ class RoomAnnouncements(Plugin):
             raise ToolError(str(error)) from error
         if not message.strip():
             raise ToolError("An announcement needs a message")
+        if len(message) > _MAX_ANNOUNCEMENT_CHARACTERS:
+            raise ToolError(
+                f"Keep an announcement within {_MAX_ANNOUNCEMENT_CHARACTERS} characters"
+            )
         self._proactive_prompts.submit(message, room_id=room_id, verbatim=True)
         return f"Announcement queued for {room_id}"
 
