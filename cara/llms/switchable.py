@@ -62,7 +62,7 @@ class SwitchableModel:
         self._model_factory = model_factory
         self._models: dict[str, Model] = {}
         self._selected = self._option(default)
-        self._current = self.model_for(default)
+        self._current = self._model_for(default)
         self._reasoning_effort: ReasoningEffort | None = self._selected.reasoning_effort
         self._open_sessions = 0
         self._connected: set[str] = set()
@@ -105,7 +105,7 @@ class SwitchableModel:
             reasoning_effort = option.reasoning_effort
         elif reasoning_effort not in option.reasoning_efforts:
             raise ValueError(_effort_choices(option))
-        self._current = self.model_for(name)
+        self._current = self._model_for(name)
         self._selected = option
         self._reasoning_effort = reasoning_effort
         return option
@@ -145,7 +145,7 @@ class SwitchableModel:
         async with model.stream(prepared) as stream:
             yield stream
 
-    def model_for(self, name: str) -> Model:
+    def _model_for(self, name: str) -> Model:
         model = self._models.get(name)
         if model is None:
             option = self._option(name)

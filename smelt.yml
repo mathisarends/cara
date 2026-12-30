@@ -37,7 +37,7 @@ architecture:
       may_depend_on: [agent]
       third_party: {allow: [croniter, harnessed, pydantic, tzlocal]}
     chat:
-      may_depend_on: [agent, threads, voice, voice.acknowledgements]
+      may_depend_on: [agent, threads, voice]
       third_party: {allow: [harnessed, rich]}
     devices:
       may_depend_on: [situation]
@@ -65,18 +65,6 @@ architecture:
       third_party: {allow: [httpx2, pydantic]}
     situation:
       third_party: {allow: [harnessed, pydantic, tzlocal]}
-    speech:
-      may_depend_on: [audio]
-      third_party: {allow: [harnessed, numpy, pysilero_vad, vocalbin]}
-    speech.deepgram:
-      may_depend_on: [speech]
-      third_party: {allow: [harnessed, pydantic, vocalbin]}
-    speech.openai_transcription:
-      may_depend_on: [audio, speech]
-      third_party: {allow: [harnessed, pydantic, vocalbin]}
-    speech.speaker_identification:
-      may_depend_on: [speech]
-      third_party: {allow: [harnessed, numpy, sherpa_onnx]}
     tasks: {}
     tasks.codex:
       may_depend_on: [tasks]
@@ -85,28 +73,22 @@ architecture:
       may_depend_on: [situation]
       third_party: {allow: [aiosqlite, harnessed, pydantic]}
     tracing:
-      may_depend_on: [voice, voice.acknowledgements]
+      may_depend_on: [voice]
       third_party: {allow: [harnessed, opentelemetry, pydantic]}
     voice:
-      may_depend_on: [agent, audio, situation, speech, voice.acknowledgements, voice.language]
+      may_depend_on: [agent, audio, situation, voice.speech_detection]
       third_party: {allow: [harnessed, numpy, pydantic]}
-    voice.acknowledgements:
-      may_depend_on: [llms, voice.language]
-      third_party: {allow: [harnessed, pydantic]}
-    voice.backends.openai_live:
-      may_depend_on: [agent, audio, devices, situation, speech, voice]
-      third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic, vocalbin]}
-    voice.backends.pipeline:
-      may_depend_on: [agent, audio, situation, speech, speech.deepgram, speech.openai_transcription, voice, voice.acknowledgements]
-      third_party: {allow: [harnessed]}
     voice.barge_in:
-      may_depend_on: [audio, speech, voice]
+      may_depend_on: [audio, voice, voice.speech_detection]
       third_party: {allow: [harnessed, numpy]}
     voice.earcons:
       may_depend_on: [audio, voice]
       third_party: {allow: [harnessed]}
-    voice.language:
-      third_party: {allow: [harnessed]}
+    voice.openai_live:
+      may_depend_on: [agent, audio, devices, situation, voice]
+      third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic]}
+    voice.speech_detection:
+      third_party: {allow: [pysilero_vad]}
     voice.wake_word:
       may_depend_on: [audio, voice]
       third_party: {allow: [harnessed, numpy, openwakeword, pydantic]}
@@ -135,10 +117,8 @@ architecture:
     extras:
       camera: {add_entries: [cara.devices.camera], imports: [cv2]}
       hue: {add_entries: [cara.home.hue], imports: [hueify]}
-      openai-live: {add_entries: [cara.voice.backends.openai_live], imports: [aiortc, av]}
       presence: {add_entries: [cara.home.presence], imports: [z2mify]}
       sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
-      speakers: {add_entries: [cara.speech.speaker_identification], imports: [sherpa_onnx]}
       tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
       typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
   # The libraries of an extra stay behind the one package that integrates them.
@@ -153,7 +133,7 @@ architecture:
       reason: Only the Hue integration talks to the Hue bridge.
     openai-live:
       dependencies: [aiortc, av]
-      only: [cara.voice.backends.openai_live.**]
+      only: [cara.voice.openai_live.**]
       reason: Only the OpenAI Live integration converts PCM audio for WebSocket and WebRTC.
     presence:
       dependencies: [z2mify]
@@ -163,10 +143,6 @@ architecture:
       dependencies: [sonosify]
       only: [cara.audio.sonos.**]
       reason: Only the Sonos integration talks to the speakers.
-    speakers:
-      dependencies: [sherpa_onnx]
-      only: [cara.speech.speaker_identification.**]
-      reason: Only speaker identification recognizes voices.
     tracing:
       dependencies: [opentelemetry.sdk, opentelemetry.exporter]
       only: [cara.tracing.**]
@@ -185,23 +161,18 @@ architecture:
       public: ['.', camera, nodes]
     - match: cara.home
       public: [hue, presence]
-    - match: cara.speech
-      public: ['.', deepgram, openai_transcription, speaker_identification]
     - match: cara.tasks
       public: ['.', codex]
     - match: cara.voice
       public:
         - '.'
-        - acknowledgements
-        - backends
-        - backends.openai_live
-        - backends.pipeline
+        - backend
         - barge_in
         - earcons
         - lifecycle
+        - openai_live
         - wake_word
-    - match: cara.voice.backends
-      public: ['.', openai_live, pipeline]
+        - wording
     - match: cara.workspace
       public: ['.', bundles, memory, skills]
     - match:
@@ -214,16 +185,10 @@ architecture:
         - cara.home.*
         - cara.llms
         - cara.situation
-        - cara.speech.*
         - cara.tasks.*
         - cara.threads
         - cara.tracing
-        - cara.voice.acknowledgements
-        - cara.voice.backends.*
-        - cara.voice.barge_in
-        - cara.voice.earcons
-        - cara.voice.lifecycle
-        - cara.voice.wake_word
+        - cara.voice.*
         - cara.weather
         - cara.weather.providers
         - cara.websearch
@@ -239,12 +204,8 @@ style:
   docstring_readers: [pydantic.BaseModel]
 
 overrides:
-  turn-taking-schema:
-    match: cara.voice
-    style:
-      docstring_readers: [pydantic.BaseModel, enum.StrEnum]
-  voice-effect-schema:
-    match: cara.speech
+  wake-word-schema:
+    match: cara.voice.wake_word
     style:
       docstring_readers: [pydantic.BaseModel, enum.StrEnum]
   # Users write `action` in ~/.cara/hue.yaml.

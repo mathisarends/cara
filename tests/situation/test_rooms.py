@@ -39,7 +39,7 @@ from cara.situation import (
 )
 from cara.threads import ThreadStore
 from cara.voice import CollectVoiceInputs, ListenActivation
-from cara.voice.backends import (
+from cara.voice.backend import (
     BackendAudioEnd,
     BackendAudioFrame,
     TranscriptCompleted,
@@ -47,7 +47,7 @@ from cara.voice.backends import (
     TurnRef,
     TurnStarted,
 )
-from cara.voice.runtime import VoiceRuntime
+from cara.voice.loop import VoiceRuntime
 
 _HOUSE = """
 audio:
@@ -240,18 +240,14 @@ async def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house)
     ]
 
 
-async def test_room_change_continues_a_recognized_speaker_and_separates_unknown_voices(
-    tmp_path,
-):
-    model = ScriptedModel([reply("OK") for _ in range(5)])
+async def test_each_room_continues_its_own_thread(tmp_path):
+    model = ScriptedModel([reply("OK") for _ in range(3)])
     agent = Agent(model=model)
     store = ThreadStore(tmp_path / "threads.sqlite3")
     turns = [
-        (VoiceOrigin("office", "Anna"), "Plan my trip"),
+        (VoiceOrigin("office"), "Plan my trip"),
         (VoiceOrigin("kitchen"), "Boil the kettle"),
-        (VoiceOrigin("office"), "Turn the lights on"),
-        (VoiceOrigin("kitchen", "Anna"), "Continue my trip"),
-        (VoiceOrigin("kitchen"), "Is it ready?"),
+        (VoiceOrigin("office"), "Continue my trip"),
     ]
     async with store, AsyncExitStack() as resources:
         live_thread = LiveThread(agent, store)
@@ -265,12 +261,11 @@ async def test_room_change_continues_a_recognized_speaker_and_separates_unknown_
     messages = [
         [message.text for message in request.messages] for request in model.requests
     ]
-    assert "Source room of this interaction: kitchen" in messages[3]
-    assert "Plan my trip" in messages[3]
-    assert "Boil the kettle" not in messages[3]
-    assert "Boil the kettle" in messages[4]
-    assert "Turn the lights on" not in messages[4]
-    assert "Plan my trip" not in messages[4]
+    assert "Source room of this interaction: kitchen" in messages[1]
+    assert "Plan my trip" not in messages[1]
+    assert "Source room of this interaction: office" in messages[2]
+    assert "Plan my trip" in messages[2]
+    assert "Boil the kettle" not in messages[2]
 
 
 @contextmanager

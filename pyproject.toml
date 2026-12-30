@@ -4,8 +4,9 @@ version = "0.1.0"
 description = "Cara voice agent with configurable plugins."
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "harnessed[mcp,openai,skills]==0.42.0",
-    "vocalbin[deepgram,realtime]==0.12.0",
+    "harnessed[mcp,openai,openai-live,skills]==0.42.0",
+    "aiortc>=1.17,<2",
+    "av>=16,<20",
     "numpy>=2.4.6",
     "onnxruntime>=1.24.3",
     "pyaudio>=0.2.14; sys_platform != 'win32' or python_version < '3.14'",
@@ -34,19 +35,11 @@ camera = [
 hue = [
     "hueify[entertainment]==0.13.0",
 ]
-openai-live = [
-    "harnessed[openai-live]==0.42.0",
-    "aiortc>=1.17,<2",
-    "av>=16,<20",
-]
 presence = [
     "z2mify>=0.8,<0.9",
 ]
 sonos = [
     "sonosify>=0.8.0",
-]
-speakers = [
-    "sherpa-onnx>=2.0.3,<3",
 ]
 tracing = [
     "harnessed[otel]==0.42.0",
@@ -55,7 +48,7 @@ typesafe = [
     "pydantic-ai-slim[typesafe]>=2.67,<3",
 ]
 all = [
-    "cara[camera,hue,openai-live,presence,sonos,speakers,tracing,typesafe]",
+    "cara[camera,hue,presence,sonos,tracing,typesafe]",
 ]
 
 [build-system]
@@ -109,7 +102,6 @@ extend-select = [
 "cara/devices/camera/__init__.py" = ["PLC0415"]
 "cara/home/hue/__init__.py" = ["PLC0415"]
 "cara/tracing/__init__.py" = ["PLC0415"]
-"cara/voice/backends/openai_live/__init__.py" = ["PLC0415"]
 "examples/**" = ["T20"]
 "scripts/**" = ["T20"]
 
@@ -126,6 +118,5 @@ python-version = "3.14"
 include = ["cara", "tests"]
 
 [tool.ty.analysis]
-# pyaudio is the non-Windows PortAudio binding; sherpa-onnx is the optional
-# "speakers" extra.
-allowed-unresolved-imports = ["pyaudio", "sherpa_onnx"]
+# pyaudio is the non-Windows PortAudio binding.
+allowed-unresolved-imports = ["pyaudio"]

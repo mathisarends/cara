@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.text import Text
 
 from cara.agent import one_line
-from cara.voice import SpeechFinding
+from cara.voice.wording import SpeechFinding
 
 _MAX_DETAIL_CHARACTERS = 220
 

@@ -4,8 +4,11 @@ from collections.abc import AsyncIterator
 import numpy as np
 
 from cara.audio import AudioFormat, AudioFrame, AudioFrameSource
-from cara.speech import SileroVoiceActivityDetector, VoiceActivityDetector
 from cara.voice import BargeInSignal
+from cara.voice.speech_detection import (
+    SileroVoiceActivityDetector,
+    VoiceActivityDetector,
+)
 
 _SILENCE_DBFS = -120.0
 _FULL_SCALE = 32_768.0

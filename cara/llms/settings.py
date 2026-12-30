@@ -154,26 +154,6 @@ class LlmSettings(BaseModel):
     service_tier: ServiceTier | None = None
     models: Annotated[tuple[LlmOption, ...], Field(min_length=1)] = _DEFAULT_MODELS
 
-    def check_quick_model(
-        self, name: str, role: str, service_tier: ServiceTier | None = None
-    ) -> None:
-        names = tuple(option.name for option in self.models)
-        if name not in names:
-            listed = ", ".join(names)
-            raise ValueError(
-                f"{role} model {name!r} is not a listed model; set it to "
-                f"one of {listed}"
-            )
-        option = self.models[names.index(name)]
-        if option.reasoning_efforts and "none" not in option.reasoning_efforts:
-            raise ValueError(
-                f"{role} model {name!r} must allow the reasoning effort none"
-            )
-        if service_tier is not None and not takes_service_tier(option.model):
-            raise ValueError(
-                f"{role} model {name!r} takes no service_tier; only openai: models do"
-            )
-
     @model_validator(mode="after")
     def _check_names(self) -> Self:
         names = tuple(option.name for option in self.models)

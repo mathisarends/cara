@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import (
     AbstractAsyncContextManager,
@@ -7,12 +6,10 @@ from contextlib import (
     asynccontextmanager,
 )
 from datetime import datetime, timedelta
-from enum import StrEnum
 
-from harnessed import Agent, Plugin, Session, hook
+from harnessed import Agent, Session
 from harnessed.events.stream import StreamItem
-from harnessed.hooks import Denial, Next, PreStep, StepDecision, ToolPolicy
-from harnessed.models import Decision, InputOrigin, UserMessage
+from harnessed.models import InputOrigin, UserMessage
 from harnessed.tracing import traced
 
 from cara.situation import VOICE_ORIGIN
@@ -20,23 +17,6 @@ from cara.threads import ThreadSettings, ThreadStore
 
 from .running_turn import RunningTurn
 
-_STEERING_NOTICE = (
-    "The user spoke during the last response. Apply their latest input "
-    "to the ongoing request if it changes it. Reuse completed actions "
-    "and tool results. Briefly reflect the changed detail in your answer "
-    "so the user can hear what you understood. The voice layer handles "
-    "standalone acknowledgements."
-)
-_ACKNOWLEDGED_NOTICE = (
-    "While you worked on this request, the user already heard you say: "
-    "“{text}” That only told them you are on it; it was not your answer. "
-    "Finish the request and answer, without repeating what they heard."
-)
-_WITHDRAWN_NOTICE = (
-    "The user had not finished speaking when you began on their last message. "
-    "Disregard that message and anything you did for it; their complete "
-    "message follows."
-)
 _CONVERSATION_STARTED = (
     "A new conversation began with the latest message, at {now:%H:%M on %A}."
 )
@@ -48,12 +28,6 @@ _CONVERSATION_RESUMED = (
     "on them where the latest message refers back to them, and expect that "
     "things have changed since."
 )
-
-
-class ThreadState(StrEnum):
-    IDLE = "idle"
-    RUNNING = "running"
-    PAUSED = "paused"
 
 
 class LiveThread:
@@ -73,11 +47,7 @@ class LiveThread:
         self._thread_id: str | None = None
         self._thread_scope: str | None = None
         self._turn: RunningTurn | None = None
-        self._paused = False
         self._leased = False
-        self._tools_released = asyncio.Event()
-        self._tools_released.set()
-        self._acknowledged: list[str] = []
 
     @property
     def thread_id(self) -> str | None:
@@ -85,17 +55,9 @@ class LiveThread:
             return None
         return self._session.id
 
-    @property
-    def state(self) -> ThreadState:
-        if self._paused:
-            return ThreadState.PAUSED
-        if self._leased or (self._turn is not None and not self._turn.ended):
-            return ThreadState.RUNNING
-        return ThreadState.IDLE
-
     @asynccontextmanager
     async def session(self) -> AsyncGenerator[Session]:
-        self._expect(ThreadState.IDLE, "open a conversation")
+        self._require_idle("open a conversation")
         self._leased = True
         try:
             session = await self._session_for_origin()
@@ -108,51 +70,16 @@ class LiveThread:
                 self._leased = False
 
     async def start(
-        self,
-        prompt: str,
-        *,
-        tentative: bool = False,
-        origin: InputOrigin = InputOrigin.USER,
+        self, prompt: str, *, origin: InputOrigin = InputOrigin.USER
     ) -> AsyncGenerator[StreamItem[None]]:
-        self._expect(ThreadState.IDLE, "start a turn")
+        self._require_idle("start a turn")
         session = await self._session_for_origin()
-        if tentative:
-            self._tools_released.clear()
-        try:
-            message = UserMessage(prompt, origin=origin)
-            return await self._begin(session, message)
-        except BaseException:
-            self._tools_released.set()
-            raise
-
-    def acknowledged(self, text: str) -> None:
-        if self.state is ThreadState.RUNNING:
-            self._acknowledged.append(text)
-
-    def confirm(self) -> None:
-        self._tools_released.set()
-
-    async def withdraw(self) -> None:
-        await self.stop()
-        await self.append_context(UserMessage(_WITHDRAWN_NOTICE))
-
-    def pause(self) -> None:
-        self._paused = True
-        if self._turn is not None:
-            self._turn.hold()
-
-    async def resume(self, correction: str) -> AsyncGenerator[StreamItem[None]]:
-        self._expect(ThreadState.PAUSED, "resume")
-        session = await self._session_for_origin()
-        notice = UserMessage(_STEERING_NOTICE)
-        session.observe(notice, source="voice_steering")
-        turn = self._turn
-        message = UserMessage(correction, origin=InputOrigin.USER)
-        if turn is not None and await turn.steer(message):
-            self._paused = False
-            return self._until_ended(turn.events())
-        await self.stop()
-        return await self._begin(session, message)
+        _observe_room(session)
+        message = UserMessage(prompt, origin=origin)
+        turn = RunningTurn(session, message)
+        self._turn = turn
+        await turn.admitted()
+        return self._until_ended(turn.events())
 
     async def close(self) -> None:
         self._session = None
@@ -163,22 +90,13 @@ class LiveThread:
             await self._resources.aclose()
 
     async def stop(self) -> None:
-        turn = self._turn
-        self._turn = None
-        self._paused = False
-        try:
-            if turn is not None:
-                await turn.stop()
-        finally:
-            self._tools_released.set()
+        turn, self._turn = self._turn, None
+        if turn is not None:
+            await turn.stop()
 
-    async def append_context(self, message: UserMessage) -> None:
-        if self._session is not None:
-            await self._session.append_message(message)
-
-    def _expect(self, state: ThreadState, action: str) -> None:
-        if self.state is not state:
-            raise RuntimeError(f"Cannot {action} while the thread is {self.state}")
+    def _require_idle(self, action: str) -> None:
+        if self._leased or (self._turn is not None and not self._turn.ended):
+            raise RuntimeError(f"Cannot {action} while the thread is running")
 
     @traced
     async def _session_for_origin(self) -> Session:
@@ -193,10 +111,6 @@ class LiveThread:
             session = await self._resources.enter_async_context(manager)
             notice = _conversation_notice(now, last_active_at)
             session.observe(notice, source="conversation_start")
-            tool_gate = _ToolGate(self._tools_released)
-            await self._resources.enter_async_context(session.mount(tool_gate))
-            note = _AcknowledgementNote(self._acknowledged)
-            await self._resources.enter_async_context(session.mount(note))
             self._session = session
         return self._session
 
@@ -219,16 +133,6 @@ class LiveThread:
         self._thread_id = thread_id
         return store.session(self._agent, thread_id), last_active_at
 
-    async def _begin(
-        self, session: Session, prompt: UserMessage
-    ) -> AsyncGenerator[StreamItem[None]]:
-        _observe_room(session)
-        self._acknowledged.clear()
-        turn = RunningTurn(session, prompt)
-        self._turn = turn
-        await turn.admitted()
-        return self._until_ended(turn.events())
-
     async def _until_ended(
         self, updates: AsyncGenerator[StreamItem[None]]
     ) -> AsyncGenerator[StreamItem[None]]:
@@ -244,36 +148,6 @@ class LiveThread:
             return False
         latest = await store.latest_thread(scope=self._thread_scope)
         return latest is not None and latest.thread_id != self._thread_id
-
-
-class _ToolGate(Plugin):
-    def __init__(self, released: asyncio.Event) -> None:
-        super().__init__()
-        self._released = released
-
-    @hook(ToolPolicy)
-    async def _wait_for_release(
-        self, _event: ToolPolicy, next_: Next[Decision | Denial]
-    ) -> Decision | Denial:
-        await self._released.wait()
-        return await next_()
-
-
-class _AcknowledgementNote(Plugin):
-    def __init__(self, acknowledged: list[str]) -> None:
-        super().__init__()
-        self._acknowledged = acknowledged
-
-    @hook(PreStep)
-    async def _note_acknowledged(
-        self, event: PreStep, next_: Next[StepDecision]
-    ) -> StepDecision:
-        if self._acknowledged:
-            text = " ".join(self._acknowledged)
-            self._acknowledged.clear()
-            notice = UserMessage(_ACKNOWLEDGED_NOTICE.format(text=text))
-            event.session.observe(notice, source="voice_acknowledgement")
-        return await next_()
 
 
 def _observe_room(session: Session) -> None:

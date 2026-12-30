@@ -22,24 +22,22 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 - **Remember**: what she knows about you lives in plain Markdown files that you can read and correct. Every night she tidies them up.
 - **Work in the background**: longer research or a change to one of your code repositories goes to [Codex](https://developers.openai.com/codex). She stays available meanwhile and tells you when it is done.
 - **Follow through**: reminders, recurring routines and a silent hourly check of what she promised to keep an eye on.
-- **See and recognize**: live video when you ask her to look, short recordings, and who in the household is speaking.
+- **See**: live video when you ask her to look, and short recordings.
 - **Grow**: she writes and improves her own skills, switches between models, and turns on bundles with new tools.
 - **Speak your language**: she listens and answers in English or German.
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone and a speaker. For [GPT-Live](docs/setup.md#gpt-live), set `OPENAI_API_KEY`, install the `openai-live` extra and enable `openai_live` in your settings. Give Cara a voice and manner of her own in [SOUL.md](docs/workspace.md#personality). The [separate speech pipeline](docs/setup.md#separate-recognition-and-synthesis) uses Deepgram and an OpenAI API key or a Codex subscription.
+You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker and an OpenAI API key. [GPT-Live](docs/setup.md#gpt-live) holds the conversation; the model that does the work can also run on a Codex subscription. Give Cara a voice and manner of her own in [SOUL.md](docs/workspace.md#personality).
 
 ```sh
 export OPENAI_API_KEY=...
-export DEEPGRAM_API_KEY=...          # separate speech pipeline or verbatim announcements
 
 mkdir -p ~/.cara/skills
 cp examples/cara.yml ~/.cara/cara.yml
 cp -r examples/skills/. ~/.cara/skills/
 
-# For GPT-Live, uncomment openai_live in ~/.cara/cara.yml.
-uv sync --extra openai-live          # add the integrations your home has
+uv sync --extra hue --extra sonos    # the integrations your home has, or none
 uv run python -m cara
 ```
 
@@ -51,12 +49,10 @@ Each integration is an extra, so you only install what your home has.
 
 | Extra        | Adds                                                          |
 | ------------ | ------------------------------------------------------------- |
-| `openai-live` | [GPT-Live conversations](docs/setup.md#gpt-live) with optional live video |
 | `hue`        | Hue lights, including lights that follow her voice            |
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
 | `camera`     | live video and recordings                                     |
-| `speakers`   | recognizing who is speaking                                   |
 | `tracing`    | a look inside every turn, for debugging                       |
 
 ## Learn more

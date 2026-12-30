@@ -20,12 +20,9 @@ type RoomLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_len
 @dataclass(frozen=True, slots=True)
 class VoiceOrigin:
     room_id: str
-    speaker: str | None = None
 
     @property
     def thread_scope(self) -> str:
-        if self.speaker is not None:
-            return f"speaker:{self.speaker}"
         return f"room:{self.room_id}"
 
 

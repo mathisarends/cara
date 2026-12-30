@@ -8,14 +8,14 @@ from cara.extras import Extra, installed
 from cara.llms import LlmSettings
 from cara.settings import CaraSettings, load_settings
 from cara.tracing import TracingSettings
+from cara.voice.openai_live import OpenAILiveSettings
 
 from .automations import build_automation_plugins
 from .conversations import build_conversations
 from .devices import build_device_routing
 from .home import build_home_channel
 from .plugins import ChannelPlugins, present_plugins
-from .voice import acknowledgements
-from .workspace import ConversationWorkspace, build_workspace
+from .workspace import build_workspace
 
 
 def create_host() -> list[Plugin]:
@@ -38,7 +38,10 @@ def create_chat_host(options: ChatOptions) -> list[Plugin]:
         project=f"{settings.tracing.project}-chat",
         turn_log=installed(Extra.TRACING),
     )
-    chat_settings = copy.replace(settings, llms=llms, tracing=tracing, openai_live=None)
+    audio_only = OpenAILiveSettings()
+    chat_settings = copy.replace(
+        settings, llms=llms, tracing=tracing, openai_live=audio_only
+    )
     return _build_host(options.home, chat_settings, chat=options)
 
 
@@ -56,7 +59,7 @@ def _build_host(
     if chat is None:
         channel = build_home_channel(settings, workspace, devices)
     else:
-        channel = _chat_channel(chat, settings, workspace)
+        channel = _chat_channel(chat)
     plugins: list[Plugin | None] = [
         conversations,
         *channel.services,
@@ -68,12 +71,9 @@ def _build_host(
     return present_plugins(plugins)
 
 
-def _chat_channel(
-    options: ChatOptions, settings: CaraSettings, workspace: ConversationWorkspace
-) -> ChannelPlugins:
+def _chat_channel(options: ChatOptions) -> ChannelPlugins:
     terminal = ChatTerminal(options.messages, interactive=options.interactive)
     turns = TextChat(
         terminal, request_path=options.home / "last-request.md", wait=options.wait
     )
-    feedback = acknowledgements(settings, workspace.model)
-    return ChannelPlugins((feedback,), turns)
+    return ChannelPlugins((), turns)

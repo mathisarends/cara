@@ -1,21 +1,18 @@
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
-from contextlib import AsyncExitStack
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from doubles import Calculator, TextSynthesizer, TextTranscriber
-from harnessed import Agent, Plugin, hook
-from harnessed.kernel import Emit, Scope
+from doubles import Calculator, cara_host
+from harnessed import Agent
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara import LiveThread
-from cara.audio import AudioFormat, AudioFrame
+from cara import run_channels
+from cara.chat import ChatTerminal, TextChat
+from cara.threads import ThreadStore
 from cara.tracing import Tracing, TracingSettings
-from cara.voice import ActivationKind, backends as backend
-from cara.voice.backends.pipeline import SpokenTurns, TurnRecognition
 
 _TIMEOUT_SECONDS = 5
 
@@ -64,74 +61,35 @@ async def test_turn_log_redacts_secrets_from_the_environment(tracing, tmp_path):
     assert turn["output"]["content"] == "Your key is [redacted]."
 
 
-async def test_a_voice_turn_links_the_dialogue_to_what_the_model_saw(tracing, tmp_path):
-    async def converse() -> backend.TurnRef:
-        model = ScriptedModel(["Es ist zwölf."])
-        agent = Agent(model=model, plugins=[tracing.agent_tracer()])
-        live_thread = LiveThread(agent)
-        recognition = TurnRecognition(TextTranscriber(), AudioFormat(), 1)
-        turns = SpokenTurns(
-            recognition,
-            TextSynthesizer(),
-            live_thread,
-        )
-        async with AsyncExitStack() as resources:
-            resources.push_async_callback(live_thread.close)
-            resources.push_async_callback(turns.close)
-            audio = turns.output_audio()
-            request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="office")
-            turn = (await turns.start_turn(request)).turn
-            question = AudioFrame(0, "Wie spät ist es?".encode())
-            await turns.send_input(turn, question)
-            answer = backend.BackendAudioFrame(turn, "Es ist zwölf.".encode())
-            assert await anext(audio) == answer
-            assert await anext(audio) == backend.BackendAudioEnd(turn)
-            await turns.playback_completed(turn)
-            return turn
+async def test_a_chat_turn_links_the_dialogue_to_what_the_model_saw(tracing, tmp_path):
+    model = ScriptedModel([reply("Es ist zwölf.")])
+    terminal = ChatTerminal(("Wie spät ist es?",), interactive=False)
+    text_chat = TextChat(
+        terminal, request_path=tmp_path / "last-request.md", wait=timedelta(0)
+    )
+    thread_store = ThreadStore(tmp_path / "threads.sqlite3")
+    host = cara_host(
+        model,
+        plugins=[tracing.agent_tracer()],
+        host_plugins=[tracing.runtime_tracer(), text_chat],
+        thread_store=thread_store,
+    )
 
-    turns: list[backend.TurnRef] = []
-
-    conversation = _Conversation(converse, turns)
-    async with asyncio.timeout(_TIMEOUT_SECONDS), Scope() as scope:
-        await scope.install([tracing.runtime_tracer(), conversation], strict=True)
-        await scope.dispatch(_Converse())
-    (turn,) = turns
+    async with asyncio.timeout(_TIMEOUT_SECONDS):
+        await run_channels(host)
 
     (line,) = _logged_lines(tracing, tmp_path)
     voice = line["voice"]
-    assert voice["turn_id"] == str(turn.id)
-    assert voice["room_id"] == "office"
     assert voice["transcript"] == "Wie spät ist es?"
     assert voice["spoken_text"] == "Es ist zwölf."
+    assert voice["initiated_by"] == "user"
+    assert voice["first_text_ms"] is not None
     (agent_turn,) = line["agent_turns"]
     assert agent_turn["session_id"] == voice["thread_id"]
     (model_call,) = agent_turn["model_calls"]
     question = {"role": "user", "content": "Wie spät ist es?"}
     assert question in model_call["messages"]
     assert model_call["response"] == {"role": "assistant", "content": "Es ist zwölf."}
-    assert voice["first_audio_ms"] is not None
-    assert voice["initiated_by"] == "user"
-    assert voice["conversation_id"] is not None
-
-
-class _Converse(Emit):
-    pass
-
-
-class _Conversation(Plugin):
-    def __init__(
-        self,
-        converse: Callable[[], Awaitable[backend.TurnRef]],
-        turns: list[backend.TurnRef],
-    ) -> None:
-        super().__init__()
-        self._converse = converse
-        self._turns = turns
-
-    @hook(_Converse)
-    async def _run(self, event: _Converse) -> None:
-        turn = await self._converse()
-        self._turns.append(turn)
 
 
 async def _run_agent_turn(model: ScriptedModel, tracing: Tracing, prompt: str) -> None:

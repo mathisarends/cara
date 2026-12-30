@@ -5,7 +5,6 @@ from uuid import UUID
 from harnessed.kernel import Emit
 
 from cara.audio import AudioPlayback
-from cara.speech import SpeakerMatch
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +48,6 @@ class UserSpeechStarted(VoiceLifecycleEvent):
 @dataclass(frozen=True, slots=True)
 class UserSpeechEnded(VoiceLifecycleEvent):
     turn_id: UUID
-    speaker: SpeakerMatch | None = None
 
 
 @dataclass(frozen=True, slots=True)

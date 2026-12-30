@@ -4,7 +4,7 @@ from contextlib import AsyncExitStack, aclosing
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host, is_conversation_notice
-from harnessed import Agent, Plugin, tool
+from harnessed import Agent
 from harnessed.events import TextDeltaEvent
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
@@ -194,51 +194,3 @@ def _conversation_notices(request: ModelRequest) -> list[str]:
 
 def _tool_results(request: ModelRequest) -> list[ToolMessage]:
     return [message for message in request.messages if isinstance(message, ToolMessage)]
-
-
-class LookupWhileAcknowledging(Plugin):
-    def __init__(self, while_looking) -> None:
-        super().__init__()
-        self._while_looking = while_looking
-
-    @tool(description="Look up the weather.", readonly=True)
-    def look_up(self) -> str:
-        self._while_looking()
-        return "trocken"
-
-
-async def test_the_answer_after_a_tool_knows_what_the_user_already_heard():
-    model = ScriptedModel(
-        [
-            call(LookupWhileAcknowledging.look_up),
-            reply("Es bleibt trocken."),
-            reply("Gern."),
-        ]
-    )
-
-    lookup = LookupWhileAcknowledging(
-        lambda: live_thread.acknowledged("Ich schau nach dem Regen.")
-    )
-    agent = Agent(model=model, plugins=[lookup])
-    live_thread = LiveThread(agent)
-    async with asyncio.timeout(5), AsyncExitStack() as resources:
-        resources.push_async_callback(live_thread.close)
-        for prompt in ("Regnet es heute?", "Danke."):
-            answer = await live_thread.start(prompt)
-            async with aclosing(answer) as stream:
-                async for _ in stream:
-                    pass
-            said_after_the_turn = "Ich schau nach."
-            live_thread.acknowledged(said_after_the_turn)
-
-    def heard(request: ModelRequest) -> list[str]:
-        return [
-            message.text
-            for message in request.messages
-            if isinstance(message, UserMessage) and "already heard" in message.text
-        ]
-
-    assert heard(model.requests[0]) == []
-    (notice,) = heard(model.requests[1])
-    assert "“Ich schau nach dem Regen.”" in notice
-    assert heard(model.requests[2]) == [notice]

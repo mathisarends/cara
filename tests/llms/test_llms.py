@@ -24,7 +24,7 @@ from cara.llms import (
     ServiceTier,
     SwitchableModel,
 )
-from cara.settings import CaraSettings, load_settings
+from cara.settings import load_settings
 
 _SOL = LlmOption(
     name="sol",
@@ -47,9 +47,7 @@ def test_llms_load_from_yaml_and_require_a_listed_unique_default(tmp_path):
         "  default: codex-luna\n"
         "  models:\n"
         "    - {name: sol, model: openai:gpt-6.2-sol, max_context_window: 1050000, compact_at: 200000}\n"
-        "    - {name: codex-luna, model: openai-codex:gpt-6-luna, max_context_window: 272000, compact_at: 150000}\n"
-        "acknowledgements:\n"
-        "  model: codex-luna\n",
+        "    - {name: codex-luna, model: openai-codex:gpt-6-luna, max_context_window: 272000, compact_at: 150000}\n",
         encoding="utf-8",
     )
 
@@ -118,30 +116,6 @@ def test_invalid_reasoning_efforts_stop_cara_at_startup(model, reasoning, error)
             max_context_window=272_000,
             compact_at=200_000,
             **reasoning,
-        )
-
-
-def test_quick_decisions_need_a_listed_model_that_can_skip_reasoning():
-    reasoning_sol = LlmOption(
-        name="sol",
-        model="openai:gpt-6.2-sol",
-        max_context_window=1_050_000,
-        compact_at=200_000,
-        reasoning_efforts=("low", "high"),
-        reasoning_effort="low",
-    )
-    models = {"default": "sol", "models": [reasoning_sol.model_dump()]}
-
-    steering_only = CaraSettings.model_validate(
-        {"llms": models, "acknowledgements": None}
-    )
-
-    assert steering_only.acknowledgements is None
-    with pytest.raises(ValidationError, match="set it to one of sol"):
-        CaraSettings.model_validate({"llms": models})
-    with pytest.raises(ValidationError, match="must allow the reasoning effort none"):
-        CaraSettings.model_validate(
-            {"llms": models, "acknowledgements": {"model": "sol"}}
         )
 
 
@@ -284,13 +258,6 @@ def test_a_service_tier_needs_a_model_on_the_openai_api():
 
     with pytest.raises(ValidationError, match="only openai: models do"):
         LlmOption.model_validate(codex_luna | {"service_tier": "fast"})
-    with pytest.raises(ValidationError, match="acknowledgements model 'codex-luna'"):
-        CaraSettings.model_validate(
-            {
-                "llms": {"default": "codex-luna", "models": [codex_luna]},
-                "acknowledgements": {"model": "codex-luna", "service_tier": "fast"},
-            }
-        )
 
 
 async def test_models_stay_connected_until_the_last_session_ends():

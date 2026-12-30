@@ -7,10 +7,15 @@ cara/
   composition/             Home and Chat hosts, device routing and plugin selection
   settings/                configuration and live reload
   agent/, chat/            conversations, agent hooks and terminal chat
-  voice/                   voice loop, lifecycle, wake word, interruptions and feedback
-    backends/              shared contract, pipeline/ and openai_live/
+  voice/                   how others start, interrupt and extend a voice conversation
+    loop/                  microphone, turns and playback, independent of the engine
+    backend/               contract between the loop and a voice engine
+    openai_live/           the voice engine, GPT-Live
+    lifecycle/             events that lights, tones and logs react to
+    wake_word/, barge_in/, earcons/   plugins that extend the loop
+    speech_detection/      whether a microphone frame contains speech
+    wording/               reply language and rules for spoken text
   audio/                   local and Sonos audio, echo cancellation
-  speech/                  recognition, synthesis and speaker identification
   devices/, home/          cameras and nodes, Hue and presence
   situation/, threads/     room context, time and conversation history
   workspace/               memory, skills, bundles and file protection
@@ -21,9 +26,9 @@ tests/                     offline tests grouped by domain
 docs/, examples/           guides and sample configuration
 ```
 
-Keep each integration with its domain. Import a package through its facade. A backend implements [VoiceBackend](../cara/voice/backends/port.py) and publishes events and audio through [BackendStreams](../cara/voice/backends/streams.py). The loop knows the contract. The two backends are independent.
+Keep each integration with its domain. Import a package through its facade. [GPT-Live](../cara/voice/openai_live/turns.py) implements [VoiceBackend](../cara/voice/backend/port.py) and publishes events and audio through [BackendStreams](../cara/voice/backend/streams.py). The loop knows only this contract, so its tests run without a network. Plugins outside the loop use the hooks and activations that `cara.voice` exports.
 
-[The host factories](../cara/composition/hosts.py) share one workspace, device routing and conversation setup per host. [Home](../cara/composition/home.py) adds microphones, the [selected voice backend](../cara/composition/voice.py), presence and workspace maintenance. Chat uses a terminal and leaves the heartbeat off. [AGENTS.md](../AGENTS.md) covers the coding conventions.
+[The host factories](../cara/composition/hosts.py) share one workspace, device routing and conversation setup per host. [Home](../cara/composition/home.py) adds microphones, GPT-Live, presence and workspace maintenance. Chat uses a terminal and leaves the heartbeat off. [AGENTS.md](../AGENTS.md) covers the coding conventions.
 
 ## Plugin lifetimes
 
@@ -72,7 +77,7 @@ To try Cara without a microphone, or to let an agent dogfood her, chat with her 
 uv run --env-file .env python -m cara chat
 ```
 
-The chat runs the same model, tools, memory and acknowledgements as a voice turn, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. Its tools act on the real home, but it never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`).
+The chat runs the same model, tools and memory that GPT-Live delegates to, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. Its tools act on the real home, but it never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`).
 
 Threads and automations start empty there, so a copied reminder never fires twice. `--reset` seeds the directory again.
 
@@ -82,32 +87,26 @@ Threads and automations start empty there, so a copied reminder never fires twic
 - `--model` picks another model from `cara.yml`.
 - `/new` starts a new thread, `/prompt` writes the complete latest model request to `~/.cara-chat/last-request.md`, `/quit` ends the chat.
 
-Each turn is traced like a voice turn, into the Phoenix project `<tracing.project>-chat` and the turn log in `~/.cara-chat/traces/`. `spoken_text` holds what Cara would say and `speech_findings` what a listener would stumble over in it: Markdown, lists, code, cron expressions, paths, URLs, IDs, machine timestamps, emoji, letters of another script, or a reply longer than half a minute.
-
-`acknowledgement_outcome` tells what became of the short acknowledgement: `spoken` ahead of the answer, `silent` when its model chose to say nothing, `late` when the answer came first, or `failed`; the chat's summary line shows the same, with the sentence a late acknowledgement would have said.
-
-`acknowledgement_verdict` and `acknowledgement_raw_text` say why: what the acknowledgement model wrote, up to where Cara stopped reading, and whether it was `usable`, a `skip`, or `stopped` early by the provider. Voice turns record all of this as well.
-
-[examples/chat/acknowledgements.py](../examples/chat/acknowledgements.py) scores the acknowledgement prompt on utterances that should and should not get one: `uv run --env-file .env python examples/chat/acknowledgements.py --samples 3`.
+Each turn is traced into the Phoenix project `<tracing.project>-chat` and the turn log in `~/.cara-chat/traces/`. `spoken_text` holds what Cara would say and `speech_findings` what a listener would stumble over in it: Markdown, lists, code, cron expressions, paths, URLs, IDs, machine timestamps, emoji, letters of another script, or a reply longer than half a minute.
 
 ## Tracing
 
-The [voice span](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/tracing/attributes.py). Use `session.id` to find the conversation thread and `cara.voice.turn_id` to identify a single turn.
+The [span of a chat turn](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/tracing/attributes.py). Use `session.id` to find the conversation thread and `cara.voice.turn_id` to identify a single turn.
 
-To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. A voice turn is the root of its trace: what the recognizer understood, who spoke, what Cara said and how long it took her to start speaking.
+To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. An agent turn holds each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result.
 
-Below it are recognition, speaker identification, opening the thread, synthesis and the agent turns, with each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result.
+In the text chat, the turn is the root of the trace: what you wrote, what Cara would say and how long it took until her first words. A GPT-Live call records no span of its own, so each piece of work it delegates is a trace by itself.
 
 `prefix_change` on a model call names the first reason why the request did not extend the previous one, such as `tools` or `messages`. The provider's prompt cache misses from there on. It is empty when the request only grew at the end.
 
 Functions marked with harnessed's `@traced`, such as the web search and weather providers, add spans of their own. Secrets from environment variables named like `*KEY`, `*TOKEN`, `*SECRET` or `*PASSWORD` are redacted.
 
 - **Phoenix**: start [Arize Phoenix](https://arize.com/docs/phoenix), for example `docker run -d -p 6006:6006 -e PHOENIX_WORKING_DIR=/mnt/data -v phoenix-data:/mnt/data arizephoenix/phoenix:latest`, and set `tracing.endpoint: http://localhost:6006/v1/traces` in `cara.yml`. Traces appear in the project `tracing.project` (default `cara`); the Sessions view groups them by thread. Phoenix's REST API returns the same spans, for example `curl 'http://localhost:6006/v1/projects/cara/spans?span_kind=LLM&limit=20'`.
-- **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished trace as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(.voice.transcript // "" | test("Hamburg"))' ~/.cara/traces/turns-*.jsonl`.
+- **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished trace as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(any(.agent_turns[]; .input | tostring | test("Hamburg")))' ~/.cara/traces/turns-*.jsonl`.
 
-  A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, speaker, room, thread, `acknowledgement_outcome`, `acknowledgement`, `acknowledgement_ms`, `acknowledgement_verdict`, `acknowledgement_raw_text`, `first_text_ms`, `first_audio_ms`, `spoken_text`, `speech_findings`; null for background work) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`.
+  A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, thread, `first_text_ms`, `spoken_text`, `speech_findings`; null outside the text chat) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`.
 
-  An agent turn that ends after its voice turn, such as one you interrupted and continued, follows in a line of its own with the same `trace_id`. [records.py](../cara/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
+  An agent turn that outlives the root of its trace follows in a line of its own with the same `trace_id`. [records.py](../cara/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
 
 ## Decision models
 

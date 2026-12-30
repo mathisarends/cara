@@ -10,28 +10,26 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | ------------ | ---------------------------------------------------- |
 | `camera`     | live video and recordings through a camera           |
 | `hue`        | Hue lights and lights that follow Cara's voice       |
-| `openai-live` | GPT-Live conversations over WebSocket or WebRTC |
 | `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `tracing`    | traces in Phoenix and the turn log                   |
-| `speakers`   | local speaker identification                         |
 | `all`        | everything above                                     |
 
 ```sh
 uv sync --extra hue --extra sonos   # or: uv sync --all-extras
 ```
 
-Camera and Hue turn on when their extra is installed. A Sonos output, tracing or enrolled speakers in `~/.cara` without their extra stop Cara at startup with the command that installs it.
+Camera and Hue turn on when their extra is installed. A Sonos output, presence sensors or tracing without their extra stop Cara at startup with the command that installs it.
 
 Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
 
 ## Voice and wake word
 
-Cara ignores the retired `commands` and `fast_path` sections when loading older `cara.yml` files.
+Cara ignores sections of `cara.yml` that only older versions used, such as `deepgram`, `turn_taking` and `acknowledgements`. She names them in the log at startup, and you can delete them.
 
 ### GPT-Live
 
-Run `uv sync --extra openai-live` alongside your extras. Set `OPENAI_API_KEY`, remove `openai_transcription`, add this section and restart.
+GPT-Live listens, speaks and decides whose turn it is. It passes work on to the model selected under `llms`. Set `OPENAI_API_KEY`; everything else has a default:
 
 ```yaml
 openai_live:
@@ -40,11 +38,12 @@ openai_live:
   video: false
   speech_eagerness: medium
   acknowledgement_delay_ms: 800
+  speech_start_timeout_seconds: 8
 ```
 
-Audio defaults to WebSocket. Follow-ups share the room’s thread and call until `turn_taking.speech_start_timeout_seconds` expires.
+Audio defaults to WebSocket. Follow-ups share the room’s thread and call until nobody has spoken for `speech_start_timeout_seconds`.
 
-Choose a [voice](https://developers.openai.com/api/docs/guides/live-conversations#voice-options) for its sound. Try `vesper` for British English or `juni` and `flitz` for German. For a [custom voice](https://developers.openai.com/api/docs/guides/custom-voices), set `voice: {id: voice_123}` using the ID from your OpenAI project.
+Choose a [voice](https://developers.openai.com/api/docs/guides/live-conversations#voice-options) for its sound. Try `vesper` for British English or `juni` and `flitz` for German. For a [custom voice](https://developers.openai.com/api/docs/guides/custom-voices), set `voice: {id: voice_123}` using the ID from your OpenAI project. Set `voice_effect: metallic` at the top level for a slight metallic resonance.
 
 Set the top-level `language` to `en` or `de`, or omit it to follow the speaker. Describe the personality, pace and tone in [SOUL.md](workspace.md#personality). The wake word only starts a conversation.
 
@@ -52,27 +51,17 @@ For GPT-Live 1.2 video, set `video: true` and use WebRTC. Install `camera` where
 
 Give each room its `cameras`, as in [the example](../examples/cara.yml), so that she looks through the one where you are speaking. You can also ask which cameras are available or switch to another, such as `pi.overhead`. Listing opens nothing.
 
-`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). `acknowledgement_delay_ms` controls when Live requests an [automatic acknowledgement](https://developers.openai.com/api/docs/guides/live-delegation#suppress-automatic-acknowledgments-while-tools-run) during backend work. It cannot guarantee silence. Live skips speaker identification and Cara's separate acknowledgements. Only verbatim announcements need `DEEPGRAM_API_KEY`.
+`speech_eagerness` allows longer pauses (`low`) or quicker replies (`high`). `acknowledgement_delay_ms` controls when Live requests an [automatic acknowledgement](https://developers.openai.com/api/docs/guides/live-delegation#suppress-automatic-acknowledgments-while-tools-run) during backend work. It cannot guarantee silence.
+
+An announcement for a room opens a short call of its own, in which GPT-Live reads the text out as written and hangs up.
 
 Try one billable conversation with headphones, without home tools or saved threads. The test uses its own settings. Pass `--soul` to share a persona with both models. It reads no other workspace files.
 
 ```sh
-uv run --extra openai-live python scripts/live_voice.py --microphone --soul ~/.cara/SOUL.md --voice vesper --language en
+uv run --env-file .env python scripts/live_voice.py --microphone --soul ~/.cara/SOUL.md --voice vesper --language en
 ```
 
 Compare voices with the same requests. Pause halfway through a question, interrupt an answer and ask for a correction. For an existing call use `--attach SESSION_ID` alone. Its voice and prompt were set when it started.
-
-### Separate recognition and synthesis
-
-Choose an Aura or [Flux voice](https://developers.deepgram.com/docs/flux-tts/voices) with `deepgram.tts_model`, e.g. `flux-janine-de` for German or `flux-haley-en` for English. Try `voice_effect: metallic` for a synthetic tint.
-
-For OpenAI speech recognition with Deepgram synthesis, add `openai_transcription: {}`. OpenAI's `gpt-transcribe` detects turn endings and transcribes speech.
-
-On German recordings this reduced word errors from about 50 % to 11 % versus Flux, adding about two thirds of a second. It uses `OPENAI_API_KEY`, `deepgram.stt_keyterms` and Cara's last reply for context.
-
-`eagerness` sets how soon OpenAI decides that you have finished; the `turn_taking` confidences and the early response apply to Flux only. `scripts/stt_experiment.py evaluate --openai gpt-transcribe` measures it on your own recordings.
-
-**Acknowledgements** use a quick model (`acknowledgements.model`) to confirm requests while Cara works. Set `acknowledgements: null` to acknowledge only corrections.
 
 ### Wake word
 
@@ -112,7 +101,7 @@ For example, from the office, “Play some jazz in the living room” uses the l
 
 For a second microphone, set `audio.inputs` to a mapping of microphone IDs to PortAudio input indices visible on the Cara host. A null index uses the system default. Local speech outputs can likewise specify a PortAudio `device_index`.
 
-The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Enrolled speakers can continue their thread across rooms. Unidentified voices resume the thread for their room.
+The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Every room continues its own thread.
 
 Reminders and routines remember the room where they were requested unless another destination is specified. If that room's output is unavailable, the delivery fails and the scheduler records the failure. Restart Cara after changing room or device assignments.
 
@@ -163,7 +152,7 @@ Use `mqtts://` for TLS and set `MQTT_USERNAME` and `MQTT_PASSWORD` in the enviro
 
 Cara keeps up to 12 recent events for 30 seconds in memory. A positive presence reading stays relevant for up to five minutes or until the detector clears. Replayed messages, repeated values and changes to unrelated properties do not count as new movement. With the Hue extra and a configured `hue_room`, Cara also notices the first lamp turning on and the last lamp turning off. Light changes alone never locate a person.
 
-Cara estimates where the person who spoke last goes, enrolled or not. Speaking places them in the microphone's room. They move once that room emptied and someone newly showed up in another room within 15 seconds. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence.
+Cara estimates where the person who spoke last goes. Speaking places them in the microphone's room. They move once that room emptied and someone newly showed up in another room within 15 seconds. For example, the desk sensor clears, then the hall detects motion and the kitchen detects presence.
 
 A presence sensor may clear up to 30 seconds after they left; Cara then takes the room that gained a person in the meantime. A room needs a sensor for Cara to notice someone leaving it. An outage ends the estimate, and so does a minute without any sign of them in a room that has no presence reading.
 
@@ -222,12 +211,6 @@ The connection is not encrypted. Use it on your home network, or over a private 
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
 - **Sunrise alarm**: set up `huego` as described for Hue lights, install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huerise@latest`, and copy [the bundle](../examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
 - **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](../examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
-- **Speaker identification**: enroll each person once, then start Cara with the extra:
-
-  ```sh
-  uv run --extra speakers python -m cara.speech.speaker_identification enroll Anna
-  uv run --extra speakers python -m cara
-  ```
 
 ## Tracing
 

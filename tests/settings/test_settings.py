@@ -8,7 +8,6 @@ from cara.audio.local import LocalOutputSettings
 from cara.audio.sonos import SonosSettings
 from cara.settings import AudioSettings, CaraSettings, load_settings
 from cara.threads import ThreadSettings
-from cara.voice import EarlyResponse
 
 
 @pytest.mark.parametrize(
@@ -31,28 +30,20 @@ def test_thread_ends_after_idle_hours_or_at_the_start_of_the_day(
     assert result is starts_new
 
 
-def test_the_example_configuration_loads_with_a_bare_off():
+def test_the_example_configuration_loads_without_retired_sections(caplog):
     example = Path(__file__).parents[2] / "examples" / "cara.yml"
 
     settings = load_settings(example)
 
-    assert settings.turn_taking.early_response is EarlyResponse.OFF
-
-
-def test_live_voice_and_standalone_transcription_are_mutually_exclusive(tmp_path):
-    path = tmp_path / "cara.yml"
-    path.write_text("openai_live: {}\nopenai_transcription: {}\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match="openai_live or openai_transcription"):
-        load_settings(path)
+    assert settings.openai_live == CaraSettings().openai_live
+    assert not caplog.messages
 
 
 def test_live_video_is_opt_in_and_selects_webrtc():
     audio = CaraSettings.model_validate({"openai_live": {}})
     video = CaraSettings.model_validate({"openai_live": {"video": True}})
-    assert audio.openai_live is not None
     assert audio.openai_live.video is False
     assert audio.openai_live.transport == "websocket"
-    assert video.openai_live is not None
     assert video.openai_live.transport == "webrtc"
 
 
@@ -71,14 +62,20 @@ def test_live_video_rejects_audio_only_settings(field, value):
         CaraSettings.model_validate({"openai_live": {"video": True, field: value}})
 
 
-@pytest.mark.parametrize("section", ["commands", "fast_path"])
-def test_settings_ignore_retired_command_sections(tmp_path, section):
+def test_settings_name_the_retired_sections_they_ignore(tmp_path, caplog):
     path = tmp_path / "cara.yml"
-    path.write_text(f"language: de\n{section}: {{language: en}}\n", encoding="utf-8")
+    path.write_text(
+        "language: de\n"
+        "commands: {language: en}\n"
+        "deepgram: {tts_model: flux-janine-de}\n"
+        "acknowledgements: null\n",
+        encoding="utf-8",
+    )
 
     settings = load_settings(path)
 
     assert settings == CaraSettings(language="de")
+    assert "acknowledgements, commands, deepgram" in caplog.text
 
 
 def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
@@ -154,15 +151,3 @@ def test_a_node_device_requires_a_token_for_its_node():
 
 def _local(value: str) -> datetime:
     return datetime.fromisoformat(value).astimezone()
-
-
-def test_stt_languages_are_independent_of_the_reply_language():
-    settings = CaraSettings.model_validate(
-        {"language": "en", "deepgram": {"stt_languages": ["de"]}}
-    )
-
-    assert (settings.language, settings.deepgram.stt_languages) == ("en", ("de",))
-    with pytest.raises(ValidationError, match="need a multilingual stt_model"):
-        CaraSettings.model_validate(
-            {"deepgram": {"stt_model": "flux-general-en", "stt_languages": ["de"]}}
-        )
