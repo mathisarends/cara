@@ -24,6 +24,7 @@ from .protocol import (
     CameraNext,
     CameraStart,
     CameraStop,
+    DevicesInUse,
     Hello,
     HubMessage,
     MicrophoneFrame,
@@ -39,6 +40,8 @@ from .protocol import (
 )
 
 logger = logging.getLogger(__name__)
+
+_DEVICE_CHECK_SECONDS = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,13 +86,31 @@ class NodeClient:
         try:
             async with asyncio.TaskGroup() as tasks:
                 sending = tasks.create_task(self._send_microphone(connection))
+                announcing = tasks.create_task(self._announce_devices(connection))
                 await self._receive(connection, playback, sharing)
                 sending.cancel()
+                announcing.cancel()
         except* ConnectionClosed:
             pass
         finally:
             await sharing.close()
             await playback.cancel()
+
+    async def _announce_devices(self, connection: ClientConnection) -> None:
+        announced = DevicesInUse()
+        while True:
+            in_use = await self._devices_in_use()
+            if in_use != announced:
+                await connection.send(in_use.model_dump_json())
+                announced = in_use
+            await asyncio.sleep(_DEVICE_CHECK_SECONDS)
+
+    async def _devices_in_use(self) -> DevicesInUse:
+        microphone, speaker = self._devices.microphone, self._devices.speaker
+        return DevicesInUse(
+            microphone=await microphone.device_name() if microphone else None,
+            speaker=await speaker.device_name() if speaker else None,
+        )
 
     async def _send_microphone(self, connection: ClientConnection) -> None:
         microphone = self._devices.microphone

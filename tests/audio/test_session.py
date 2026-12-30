@@ -32,11 +32,11 @@ def test_the_library_runs_from_the_first_stream_until_closed_and_starts_again(
     port_audio = PortAudio()
     assert backends == []
 
-    assert port_audio.open_stream(output=True) == {"output": True}
-    assert port_audio.open_stream(input=True) == {"input": True}
+    assert port_audio.open_stream(output_device_index=4) == {"output_device_index": 4}
+    assert port_audio.open_stream(input_device_index=2) == {"input_device_index": 2}
     port_audio.close()
     port_audio.close()
 
     assert [backend.terminated for backend in backends] == [True]
-    assert port_audio.open_stream(output=True) == {"output": True}
+    assert port_audio.open_stream(output_device_index=4) == {"output_device_index": 4}
     assert [backend.terminated for backend in backends] == [True, False]

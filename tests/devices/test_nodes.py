@@ -20,6 +20,7 @@ from cara.devices.nodes import (
     NodeSpeakerSettings,
     RemoteMicrophone,
     RemoteSpeaker,
+    client,
     remote_cameras,
 )
 
@@ -275,3 +276,28 @@ async def test_a_node_with_a_wrong_token_is_turned_away():
                 await node_client.run()
 
         assert not hub.link("desk").is_connected
+
+
+class _HeadphoneJack(RecordingAudioOutput):
+    def __init__(self) -> None:
+        super().__init__()
+        self.plugged_in = "Monitor"
+
+    async def device_name(self) -> str:
+        return self.plugged_in
+
+
+async def test_a_node_reports_the_hardware_it_uses_and_when_that_changes(monkeypatch):
+    monkeypatch.setattr(client, "_DEVICE_CHECK_SECONDS", 0.01)
+    jack = _HeadphoneJack()
+    async with asyncio.timeout(_WAIT_SECONDS), _hub() as hub:
+        speaker = _speaker(hub)
+        link = hub.link("desk")
+        assert await speaker.device_name() is None
+        async with _joined(hub, NodeDevices(speaker=jack)):
+            await _until(lambda: link.devices_in_use.speaker == "Monitor")
+            jack.plugged_in = "Headphones"
+            await _until(lambda: link.devices_in_use.speaker == "Headphones")
+            assert await speaker.device_name() == "Headphones"
+        await _until(lambda: not link.is_connected)
+        assert await speaker.device_name() is None

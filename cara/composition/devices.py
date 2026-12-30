@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from .video import VideoDevices, build_video
 class DeviceRouting:
     node_hub: NodeHub
     video: VideoDevices
+    microphones: Mapping[str, AudioInput]
     output: SwitchableOutput
     wake_word: SwitchableWakeWord
     settings_file: SettingsFile
@@ -44,6 +46,10 @@ class DeviceRouting:
 def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
     node_hub = NodeHub(settings.nodes)
     video = build_video(settings, node_hub)
+    microphones = {
+        name: _microphone(name, source, node_hub)
+        for name, source in settings.audio.inputs.items()
+    }
     speakers = [
         _speaker(output_settings, node_hub)
         for output_settings in settings.audio.outputs
@@ -61,6 +67,7 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
     return DeviceRouting(
         node_hub,
         video,
+        microphones,
         switchable_output,
         switchable_wake_word,
         settings_file,
@@ -72,15 +79,17 @@ def build_device_routing(root: Path, settings: CaraSettings) -> DeviceRouting:
 def device_tools(devices: DeviceRouting) -> tuple[Plugin | None, ...]:
     return (
         WakeWordSwitching(devices.wake_word, devices.settings_file),
-        OutputSwitching(devices.output, room_routing_enabled=devices.rooms is not None),
+        OutputSwitching(
+            devices.output,
+            devices.microphones,
+            room_routing_enabled=devices.rooms is not None,
+        ),
         devices.video.tools,
         BeatSyncTools(devices.beat_sync) if devices.beat_sync is not None else None,
     )
 
 
-def microphone_for(
-    name: str, source: MicrophoneSource, node_hub: NodeHub
-) -> AudioInput:
+def _microphone(name: str, source: MicrophoneSource, node_hub: NodeHub) -> AudioInput:
     if source == "node":
         node_link = node_hub.link(name)
         return RemoteMicrophone(node_link)

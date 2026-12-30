@@ -21,7 +21,7 @@ from cara.voice.openai_live import OpenAILive
 from cara.voice.wake_word import WakeWordActivation
 from cara.workspace.memory import SOUL
 
-from .devices import DeviceRouting, microphone_for
+from .devices import DeviceRouting
 from .plugins import ChannelPlugins
 from .workspace import ConversationWorkspace
 
@@ -41,10 +41,6 @@ def build_home_channel(
         presence = Presence(settings.presence, sensors, presence_tracker)
     on_speech = presence_tracker.heard if presence_tracker is not None else None
 
-    microphones = {
-        name: microphone_for(name, source, devices.node_hub)
-        for name, source in settings.audio.inputs.items()
-    }
     echo_settings = EchoCancellationSettings()
     maintenance = workspace.files.maintenance(
         workspace.model,
@@ -54,7 +50,7 @@ def build_home_channel(
     )
     services = (
         NodeServer(devices.node_hub) if settings.nodes.tokens else None,
-        Devices(microphones, devices.output),
+        Devices(devices.microphones, devices.output),
         EchoCancellation(echo_settings),
         BufferedAudio(),
         Earcons(sounds_dir=root / "sounds", timeout_sound=settings.audio.timeout_sound),

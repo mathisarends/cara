@@ -21,6 +21,7 @@ class NodeCapability(StrEnum):
 
 class MessageType(StrEnum):
     HELLO = "hello"
+    DEVICES_IN_USE = "devices.in_use"
     CAMERA_START = "camera.start"
     CAMERA_NEXT = "camera.next"
     CAMERA_STOP = "camera.stop"
@@ -46,6 +47,14 @@ class Hello(_Message):
     cameras: Mapping[DeviceName, Annotated[str, Field(max_length=200)]] = Field(
         default_factory=dict
     )
+
+
+class DevicesInUse(_Message):
+    """The hardware behind the node's audio, sent again whenever it changes."""
+
+    type: Literal[MessageType.DEVICES_IN_USE] = MessageType.DEVICES_IN_USE
+    microphone: str | None = None
+    speaker: str | None = None
 
 
 class CameraStart(_Message):
@@ -118,7 +127,12 @@ class SpeakerVolume(_Message):
 
 
 type NodeMessage = Annotated[
-    Hello | SpeakerPlaying | SpeakerFinished | CameraFrame | CameraClosed,
+    Hello
+    | DevicesInUse
+    | SpeakerPlaying
+    | SpeakerFinished
+    | CameraFrame
+    | CameraClosed,
     Field(discriminator="type"),
 ]
 type HubMessage = Annotated[

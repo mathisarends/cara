@@ -122,6 +122,9 @@ class SwitchableOutput(AudioOutput):
                 await self._hand_over(speaker, playout)
         return selected
 
+    async def device_name_of(self, name: str) -> str | None:
+        return await self._speaker(name).device_name()
+
     async def volume_control(self, name: str) -> VolumeControl | None:
         speaker = await self._connect(name)
         if isinstance(speaker, VolumeControl):

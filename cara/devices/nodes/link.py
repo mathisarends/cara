@@ -12,6 +12,7 @@ from cara.devices import DeviceName
 
 from .errors import NodeOfflineError
 from .protocol import (
+    DevicesInUse,
     Hello,
     HubMessage,
     MicrophoneFrame,
@@ -47,6 +48,7 @@ class NodeLink:
         self._connection: ServerConnection | None = None
         self._capabilities: frozenset[NodeCapability] = frozenset()
         self._cameras: Mapping[DeviceName, str] = {}
+        self._devices_in_use = DevicesInUse()
         self._listeners: list[NodeListener] = []
         self._replaced: set[asyncio.Task[None]] = set()
 
@@ -61,6 +63,10 @@ class NodeLink:
     @property
     def cameras(self) -> Mapping[DeviceName, str]:
         return self._cameras
+
+    @property
+    def devices_in_use(self) -> DevicesInUse:
+        return self._devices_in_use
 
     def has(self, capability: NodeCapability) -> bool:
         return capability in self._capabilities
@@ -123,6 +129,14 @@ class NodeLink:
                 listener.microphone_frame(frame)
             return
         message = parse_node_message(data)
+        if isinstance(message, DevicesInUse):
+            self._devices_in_use = message
+            logger.info(
+                "Node %s now uses microphone %s and speaker %s",
+                self._node_id,
+                message.microphone,
+                message.speaker,
+            )
         for listener in self._listeners:
             listener.node_message(message)
 
@@ -132,6 +146,7 @@ class NodeLink:
         self._connection = None
         self._capabilities = frozenset()
         self._cameras = {}
+        self._devices_in_use = DevicesInUse()
         logger.info("Node %s disconnected", self._node_id)
         for listener in self._listeners:
             listener.node_disconnected()

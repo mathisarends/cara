@@ -140,7 +140,7 @@ async def test_volume_changes_are_relative_or_absolute_and_stay_in_range():
     plain = RecordingAudioOutput("plain")
 
     switchable_output = SwitchableOutput((speaker, plain), "speaker")
-    output_switching = OutputSwitching(switchable_output)
+    output_switching = OutputSwitching(switchable_output, {})
     async with switchable_output, mount_plugin(output_switching) as plugin:
         louder = await plugin.set_output_volume(change=20)
         assert (louder.output, louder.volume, speaker.volume) == (

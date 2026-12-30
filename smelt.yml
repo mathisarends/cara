@@ -54,7 +54,7 @@ architecture:
     agent: [harnessed]
     audio: [harnessed, pydantic]
     audio.echo_cancellation: [harnessed, numpy, pydantic, pywebrtc_audio]
-    audio.local: [pyaudio, pyaudiowpatch, pydantic]
+    audio.local: [comtypes, pyaudio, pyaudiowpatch, pycaw, pydantic]
     audio.sonos: [pydantic, sonosify]
     automations: [aiosqlite, croniter, harnessed, pydantic, tzlocal]
     automations.heartbeat: [croniter, harnessed, pydantic, tzlocal]
