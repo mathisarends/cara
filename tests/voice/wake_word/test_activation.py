@@ -8,6 +8,7 @@ from cara.voice import (
 )
 from cara.voice.wake_word.activation import WakeWordActivationSource
 from cara.voice.wake_word.listener import WakeWordListener
+from cara.voice.wake_word.nearest import NearestMicrophone
 
 _DETECTIONS = (
     WakeWordDetection(sequence=1, score=0.9, name="hey_mycroft"),
@@ -22,7 +23,11 @@ class _WakeWords:
 
 
 async def test_activates_on_every_detection() -> None:
-    source = WakeWordActivationSource(cast(WakeWordListener, _WakeWords()))
+    source = WakeWordActivationSource(
+        cast(WakeWordListener, _WakeWords()),
+        "desk",
+        NearestMicrophone({"desk": lambda: 0.0}),
+    )
 
     activations = [activation async for activation in source.activations()]
 
@@ -31,6 +36,7 @@ async def test_activates_on_every_detection() -> None:
             sequence=detection.sequence,
             kind=ActivationKind.WAKE_WORD,
             detection=detection,
+            microphone="desk",
         )
         for detection in _DETECTIONS
     ]

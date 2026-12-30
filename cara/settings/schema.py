@@ -113,7 +113,7 @@ class CaraSettings(BaseModel):
         assigned: set[str] = set()
         for room_id, room in self.rooms.items():
             _check_room_outputs(room_id, room, outputs)
-            for microphone in room.microphones:
+            for microphone in room.microphones_by_output:
                 if microphone not in self.audio.inputs:
                     raise ValueError(
                         f"unknown microphone {microphone!r} in room {room_id!r}"
@@ -168,6 +168,7 @@ _RETIRED_SECTIONS = frozenset(
 def _check_room_outputs(room_id: RoomId, room: RoomSettings, outputs: set[str]) -> None:
     if room.microphones and room.speech_output is None:
         raise ValueError(f"room {room_id!r} with a microphone needs speech_output")
-    for output in (room.speech_output, room.music_output):
+    beside = [microphone.speech_output for microphone in room.microphones]
+    for output in (room.speech_output, room.music_output, *beside):
         if output is not None and output not in outputs:
             raise ValueError(f"unknown audio output {output!r} in room {room_id!r}")

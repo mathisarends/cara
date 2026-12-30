@@ -113,7 +113,32 @@ For example, from the office, “Play some jazz in the living room” uses the l
 
 For a second microphone, set `audio.inputs` to a mapping of microphone IDs to PortAudio input indices visible on the Cara host. A null index uses the system default. Local speech outputs can likewise specify a PortAudio `device_index`.
 
-The first microphone to detect a wake word owns that interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Every room continues its own thread.
+The microphone nearest to you owns the interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Every room continues its own thread.
+
+### Several devices in one room
+
+Give a microphone its own `speech_output` and Cara answers where you spoke. Microphones without one use the room's, as do announcements:
+
+```yaml
+audio:
+  inputs: {desk: null, corner: node}
+rooms:
+  office:
+    name: Office
+    speech_output: sonos
+    music_output: sonos
+    microphones:
+      - {name: desk, speech_output: pc}
+      - {name: corner, speech_output: sonos}
+```
+
+When several microphones hear the wake word, Cara compares how far it rises above each microphone's own background noise. A sensitive microphone across the room therefore does not win by being turned up. The log shows the measured values. A Sonos speaker does not share its built-in microphones, so place a microphone or a [node](#nodes) beside it.
+
+### Headphones and other system defaults
+
+A microphone with a null index and a local output without `device_index` follow the Windows default device, like other applications. Put on your headphones and Cara moves there within about a second, even while she speaks. Ask her which devices she is using to hear their names. A fixed index stays on its device.
+
+On Linux, PipeWire or PulseAudio moves the streams, and Cara cannot name the hardware.
 
 Reminders and routines remember the room where they were requested unless another destination is specified. If that room's output is unavailable, the delivery fails and the scheduler records the failure. Restart Cara after changing room or device assignments.
 
@@ -210,7 +235,7 @@ Nodes share audio or cameras. Cara runs on one host.
 
 Add `--camera "overhead=0:Workbench"` for `office.overhead`. Repeat with another name and index for more views. Add `--no-audio` for cameras alone. Set `camera: null` on a remote-only host. Both ends need this version for video.
 
-Nodes cancel their own echo and reconnect automatically. Lost video stays off until requested again.
+Nodes cancel their own echo and reconnect automatically. They follow their system's default devices and tell Cara which hardware they use, so update both ends together. Lost video stays off until requested again.
 
 The connection is not encrypted. Use it on your home network, or over a private network such as Tailscale or WireGuard when a node is elsewhere.
 

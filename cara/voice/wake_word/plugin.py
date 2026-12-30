@@ -6,6 +6,7 @@ from cara.voice.lifecycle import LoggingObserver, VoiceLifecycleEvent
 
 from .activation import WakeWordActivationSource
 from .listener import WakeWordListener
+from .nearest import NearestMicrophone
 from .switchable import SwitchableWakeWord
 
 
@@ -17,13 +18,20 @@ class WakeWordActivation(Plugin):
         self._switchable_wake_word = switchable_wake_word
 
     async def setup(self, scope: PluginScope) -> None:
-        self._sources = []
-        for name, microphone in self._microphones.items():
-            listener = WakeWordListener(
+        listeners = {
+            name: WakeWordListener(
                 microphone, switchable_wake_word=self._switchable_wake_word
             )
-            source = WakeWordActivationSource(listener, name)
-            self._sources.append(source)
+            for name, microphone in self._microphones.items()
+        }
+        prominences = {
+            name: listener.prominence for name, listener in listeners.items()
+        }
+        nearest_microphone = NearestMicrophone(prominences)
+        self._sources = [
+            WakeWordActivationSource(listener, name, nearest_microphone)
+            for name, listener in listeners.items()
+        ]
         observer = LoggingObserver(wake_word_phrase=self._phrase)
         scope.on(VoiceLifecycleEvent, observer.on_lifecycle_event)
 

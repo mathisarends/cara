@@ -8,6 +8,7 @@ from cara.audio import AudioOverrunError, BufferedAudioInput
 from cara.voice import WakeWordDetection
 
 from .models import WakeWordSettings
+from .prominence import prominence_db
 from .switchable import SwitchableWakeWord, create_detector
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,10 @@ class WakeWordListener:
     @property
     def phrase(self) -> str:
         return self._settings.wake_word.phrase
+
+    def prominence(self) -> float:
+        frames = self._buffered_audio_input.recent_frames()
+        return prominence_db(frame.pcm for frame in frames)
 
     async def detections(self) -> AsyncIterator[WakeWordDetection]:
         skipping_echo = False

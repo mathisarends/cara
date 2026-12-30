@@ -86,7 +86,8 @@ audio:
   # Use null to keep just the wake tone and any Hue feedback.
   timeout_sound: kiesel_fein
   # Optional named microphones. Values are PortAudio input device indices
-  # on this host; null selects the system default. node is the microphone of
+  # on this host; null follows the system default, such as a headset you
+  # just connected. node is the microphone of
   # the node with that name, see nodes below. Default: {local: null}.
   # inputs: {local: null, living_mic: 3, buero: node}
   # The output Cara speaks through at startup. She can switch to any listed
@@ -101,7 +102,7 @@ audio:
   outputs:
     - type: local
       name: desk
-      # device_index: 4  # Omit to use the host's default output.
+      # device_index: 4  # Omit to follow the host's default output.
       description: Speaker at the desk.
     - type: sonos
       name: wohnzimmer
@@ -182,6 +183,9 @@ openai_live:
 #     # Optional live camera IDs. A room change never starts or switches video.
 #     # cameras: [desktop.webcam, pi.overhead]
 #     # default_camera: desktop.webcam
+#     # With several microphones in a room the nearest one answers, through
+#     # its own speech_output if it has one:
+#     # microphones: [{name: local, speech_output: desk}, corner_mic]
 #     speech_output: desk
 #     hue_room: Arbeitszimmer
 #     sensors: {presence: arbeitszimmer/radar}
