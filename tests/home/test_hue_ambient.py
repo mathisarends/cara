@@ -15,7 +15,7 @@ from cara.audio import AudioFormat
 from cara.home.hue import BeatSyncSettings, HueActivity, HueBeatSync
 from cara.home.hue.glow import VoiceGlow, ambient_brightness
 from cara.home.hue.rules import Activity
-from cara.voice.backends import BackendAudioFrame, TurnRef
+from cara.voice.backend import BackendAudioFrame, TurnRef
 from cara.voice.lifecycle import (
     AssistantSpeechStarted,
     AssistantTurnStarted,
@@ -25,7 +25,7 @@ from cara.voice.lifecycle import (
     VoiceOpening,
     VoiceTurnInterrupted,
 )
-from cara.voice.playback import PlaybackController
+from cara.voice.loop.playback import PlaybackController
 
 _MORE_EVENTS_THAN_A_WATCH_BUFFERS = 300
 

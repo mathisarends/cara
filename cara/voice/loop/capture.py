@@ -2,10 +2,10 @@ import asyncio
 from collections.abc import Callable
 
 from cara.audio import AudioFormat, BufferedAudioInput
-from cara.speech import SileroVoiceActivityDetector
+from cara.voice.activation import ActivationKind
+from cara.voice.backend import TurnRef, VoiceBackend
+from cara.voice.speech_detection import SileroVoiceActivityDetector
 
-from .activation import ActivationKind
-from .backends import TurnRef, VoiceBackend
 from .ducking import ConversationDucking
 from .input_uploader import TurnInputUploader
 from .signals import InputUploadFailed

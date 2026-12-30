@@ -17,7 +17,7 @@ from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.tasks.codex import CodexSettings
 from cara.threads import ThreadSettings
 from cara.tracing import TracingSettings
-from cara.voice.backends.openai_live import OpenAILiveSettings, VoiceEffect
+from cara.voice.openai_live import OpenAILiveSettings, VoiceEffect
 from cara.voice.wake_word import WakeWordSettings
 from cara.workspace.memory import DreamingSettings
 from cara.workspace.skills import SkillReviewSettings

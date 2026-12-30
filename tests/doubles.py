@@ -28,7 +28,7 @@ from cara.audio import (
 )
 from cara.threads import ThreadSettings, ThreadStore
 from cara.voice import Activation, ActivationSource, BargeInSignal
-from cara.voice.backends import (
+from cara.voice.backend import (
     BackendAudio,
     BackendEvent,
     Interruption,

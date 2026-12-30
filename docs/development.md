@@ -7,10 +7,15 @@ cara/
   composition/             Home and Chat hosts, device routing and plugin selection
   settings/                configuration and live reload
   agent/, chat/            conversations, agent hooks and terminal chat
-  voice/                   voice loop, lifecycle, wake word, interruptions and feedback
-    backends/              shared contract, pipeline/ and openai_live/
+  voice/                   how others start, interrupt and extend a voice conversation
+    loop/                  microphone, turns and playback, independent of the engine
+    backend/               contract between the loop and a voice engine
+    openai_live/           the voice engine, GPT-Live
+    lifecycle/             events that lights, tones and logs react to
+    wake_word/, barge_in/, earcons/   plugins that extend the loop
+    speech_detection/      whether a microphone frame contains speech
+    wording/               reply language and rules for spoken text
   audio/                   local and Sonos audio, echo cancellation
-  speech/                  recognition, synthesis and speaker identification
   devices/, home/          cameras and nodes, Hue and presence
   situation/, threads/     room context, time and conversation history
   workspace/               memory, skills, bundles and file protection
@@ -21,9 +26,9 @@ tests/                     offline tests grouped by domain
 docs/, examples/           guides and sample configuration
 ```
 
-Keep each integration with its domain. Import a package through its facade. A backend implements [VoiceBackend](../cara/voice/backends/port.py) and publishes events and audio through [BackendStreams](../cara/voice/backends/streams.py). The loop knows the contract. The two backends are independent.
+Keep each integration with its domain. Import a package through its facade. [GPT-Live](../cara/voice/openai_live/turns.py) implements [VoiceBackend](../cara/voice/backend/port.py) and publishes events and audio through [BackendStreams](../cara/voice/backend/streams.py). The loop knows only this contract, so its tests run without a network. Plugins outside the loop use the hooks and activations that `cara.voice` exports.
 
-[The host factories](../cara/composition/hosts.py) share one workspace, device routing and conversation setup per host. [Home](../cara/composition/home.py) adds microphones, the [selected voice backend](../cara/composition/voice.py), presence and workspace maintenance. Chat uses a terminal and leaves the heartbeat off. [AGENTS.md](../AGENTS.md) covers the coding conventions.
+[The host factories](../cara/composition/hosts.py) share one workspace, device routing and conversation setup per host. [Home](../cara/composition/home.py) adds microphones, GPT-Live, presence and workspace maintenance. Chat uses a terminal and leaves the heartbeat off. [AGENTS.md](../AGENTS.md) covers the coding conventions.
 
 ## Plugin lifetimes
 

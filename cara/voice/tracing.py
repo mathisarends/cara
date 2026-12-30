@@ -7,7 +7,7 @@ from uuid import UUID
 from harnessed.models import InputOrigin
 from harnessed.tracing import Span, span
 
-from .speech_check import SpeechFinding, check_speech
+from .wording import SpeechFinding, check_speech
 
 VOICE_TURN_SPAN = "cara.voice_turn"
 VOICE_TURN_ID = "cara.voice.turn_id"

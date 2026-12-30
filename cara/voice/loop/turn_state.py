@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from .backends import TurnRef
+from cara.voice.backend import TurnRef
 
 
 @dataclass(frozen=True, slots=True)

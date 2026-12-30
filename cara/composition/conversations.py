@@ -6,7 +6,8 @@ from cara.llms import ModelSwitching
 from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Clock, SituationalAwareness
 from cara.threads import ThreadHistory, ThreadStore
-from cara.voice import Language, RoomAnnouncements, SpokenReplies
+from cara.voice import RoomAnnouncements
+from cara.voice.wording import Language, SpokenReplies
 from cara.weather import Weather
 from cara.websearch import WebSearch
 from cara.workspace.memory import Memory

@@ -6,10 +6,10 @@ from cara.audio import MICROPHONE_BUFFERS, AudioOutput
 from cara.situation import RoomRouting, Whereabouts
 
 from .activation import ProactivePromptActivations
-from .backends import VoiceBackend
+from .backend import VoiceBackend
 from .hooks import CollectVoiceInputs
 from .lifecycle import LifecycleTrace, VoiceLifecycleEvent
-from .runtime import VoiceRuntime
+from .loop import VoiceRuntime
 
 _MAX_ANNOUNCEMENT_CHARACTERS = 1_000
 

@@ -23,7 +23,7 @@ from cara.audio.echo_cancellation import (
 )
 from cara.voice.earcons import Earcon, Earcons
 from cara.voice.lifecycle import VoiceOpening, WakeWordDetected
-from cara.voice.playback import PlaybackController
+from cara.voice.loop.playback import PlaybackController
 
 _SAMPLE_RATE = 16_000
 _FRAMES = 160

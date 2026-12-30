@@ -5,12 +5,9 @@ from .activation import (
     ListenActivation,
     WakeWordDetection,
 )
-from .envelope import audible_pcm
 from .hooks import BargeInSignal, CollectVoiceInputs, RespondingActivation
-from .language import Language, reply_language_instruction
+from .loop import audible_pcm
 from .plugin import RoomAnnouncements, VoiceTurns
-from .replies import SpokenReplies
-from .speech_check import SpeechFinding, SpeechRule, check_speech
 from .tracing import (
     VOICE_CONVERSATION_ID,
     VOICE_FIRST_TEXT_MS,
@@ -40,20 +37,14 @@ __all__ = [
     "ActivationSource",
     "BargeInSignal",
     "CollectVoiceInputs",
-    "Language",
     "ListenActivation",
     "RespondingActivation",
     "RoomAnnouncements",
-    "SpeechFinding",
-    "SpeechRule",
-    "SpokenReplies",
     "VoiceTurns",
     "WakeWordDetection",
     "audible_pcm",
-    "check_speech",
     "record_heard",
     "record_spoken",
     "record_thread",
-    "reply_language_instruction",
     "voice_turn_span",
 ]

@@ -39,7 +39,7 @@ from cara.situation import (
 )
 from cara.threads import ThreadStore
 from cara.voice import CollectVoiceInputs, ListenActivation
-from cara.voice.backends import (
+from cara.voice.backend import (
     BackendAudioEnd,
     BackendAudioFrame,
     TranscriptCompleted,
@@ -47,7 +47,7 @@ from cara.voice.backends import (
     TurnRef,
     TurnStarted,
 )
-from cara.voice.runtime import VoiceRuntime
+from cara.voice.loop import VoiceRuntime
 
 _HOUSE = """
 audio:

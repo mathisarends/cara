@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from cara import run_channels
 from cara.settings import load_settings
-from cara.voice import Language
+from cara.voice.wording import Language
 
 
 @pytest.mark.parametrize(

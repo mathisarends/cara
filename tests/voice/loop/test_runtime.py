@@ -25,9 +25,8 @@ from cara.voice import (
     CollectVoiceInputs,
     ListenActivation,
     WakeWordDetection,
-    ducking,
 )
-from cara.voice.backends import (
+from cara.voice.backend import (
     BackendAudioEnd,
     BackendAudioFrame,
     BackendStreamEndedError,
@@ -43,7 +42,7 @@ from cara.voice.backends import (
 )
 from cara.voice.barge_in import InterruptOnWakeWord
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
-from cara.voice.runtime import VoiceRuntime
+from cara.voice.loop import VoiceRuntime, ducking
 
 _SPOKEN = b"\x00\x18" * 4800
 
@@ -182,7 +181,7 @@ async def test_a_turn_the_backend_completes_without_audio_never_opens_the_output
 async def test_rejects_an_activation_while_a_turn_is_active(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with caplog.at_level("INFO", logger="cara.voice.runtime"):
+    with caplog.at_level("INFO", logger="cara.voice.loop.runtime"):
         async with _Harness() as harness:
             harness.capture(1)
             await settle()

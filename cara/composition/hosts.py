@@ -8,7 +8,7 @@ from cara.extras import Extra, installed
 from cara.llms import LlmSettings
 from cara.settings import CaraSettings, load_settings
 from cara.tracing import TracingSettings
-from cara.voice.backends.openai_live import OpenAILiveSettings
+from cara.voice.openai_live import OpenAILiveSettings
 
 from .automations import build_automation_plugins
 from .conversations import build_conversations

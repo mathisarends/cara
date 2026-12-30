@@ -1,4 +1,4 @@
-from cara.speech import SileroVoiceActivityDetector
+from cara.voice.speech_detection import SileroVoiceActivityDetector
 
 
 def test_bundled_model_reads_16_khz_windows_and_hears_no_speech_in_silence() -> None:

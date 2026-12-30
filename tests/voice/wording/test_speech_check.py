@@ -1,6 +1,6 @@
 import pytest
 
-from cara.voice import SpeechRule, check_speech
+from cara.voice.wording import SpeechRule, check_speech
 
 
 def test_a_natural_spoken_reply_passes():

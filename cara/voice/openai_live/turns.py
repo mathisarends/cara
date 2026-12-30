@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
-from cara.voice import backends as backend
+from cara.voice import backend
 
 from .conversation import LiveConversation
 from .effect import VoiceEffect

@@ -1,8 +1,9 @@
 from dataclasses import dataclass
 
-from .activation import Activation
-from .backends import BackendEvent, TurnRef
-from .hooks import BargeInSignal
+from cara.voice.activation import Activation
+from cara.voice.backend import BackendEvent, TurnRef
+from cara.voice.hooks import BargeInSignal
+
 from .playback import PlaybackSignal
 
 

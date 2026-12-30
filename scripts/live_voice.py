@@ -20,14 +20,13 @@ from cara.voice import (
     Activation,
     ActivationSource,
     CollectVoiceInputs,
-    Language,
     ListenActivation,
-    SpokenReplies,
     VoiceTurns,
+    openai_live,
 )
-from cara.voice.backends import openai_live
 from cara.voice.barge_in import InterruptOnSpeech
 from cara.voice.lifecycle import VoiceConversationEnded, VoiceLifecycleEvent
+from cara.voice.wording import Language, SpokenReplies
 from cara.workspace.memory import SOUL
 
 

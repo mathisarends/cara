@@ -1,7 +1,7 @@
 from collections import deque
 
 from cara.audio import AudioFrame
-from cara.speech import VoiceActivityDetector
+from cara.voice.speech_detection import VoiceActivityDetector
 
 _PRE_ROLL_SECONDS = 0.2
 _MIN_PROBABILITY = 0.65

@@ -24,7 +24,7 @@ from harnessed.openai_live import (
 )
 
 from cara.situation import VoiceOrigin
-from cara.voice import audible_pcm, backends as backend
+from cara.voice import audible_pcm, backend
 
 from .effect import VoiceEffect, voice_filter
 from .interruption import interruption_notice

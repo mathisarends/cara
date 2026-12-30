@@ -15,9 +15,9 @@ from cara.settings import (
 )
 from cara.situation import Whereabouts
 from cara.voice import VoiceTurns
-from cara.voice.backends.openai_live import OpenAILive
 from cara.voice.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.voice.earcons import Earcons
+from cara.voice.openai_live import OpenAILive
 from cara.voice.wake_word import WakeWordActivation
 from cara.workspace.memory import SOUL
 

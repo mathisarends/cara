@@ -8,15 +8,14 @@ from harnessed import PluginScope
 from cara.agent import PromptActivation
 from cara.audio import AudioFormat, AudioOutput, BufferedAudioInput
 from cara.situation import RoomRouting
-
-from . import backends as backend
-from .activation import (
+from cara.voice import backend
+from cara.voice.activation import (
     Activation,
     ActivationKind,
     ActivationSource,
     ListenActivation,
 )
-from .backends import (
+from cara.voice.backend import (
     BackendEvent,
     BackendStreamEndedError,
     StartTurn,
@@ -24,14 +23,12 @@ from .backends import (
     TurnRef,
     VoiceBackend,
 )
-from .capture import CaptureController
-from .ducking import ConversationDucking
-from .hooks import (
+from cara.voice.hooks import (
     BargeInSignal,
     CollectVoiceInputs,
     RespondingActivation,
 )
-from .lifecycle import (
+from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantSpeechStarted,
     AssistantTextStarted,
@@ -54,6 +51,9 @@ from .lifecycle import (
     VoiceTurnTimedOut,
     WakeWordDetected,
 )
+
+from .capture import CaptureController
+from .ducking import ConversationDucking
 from .playback import PlaybackController, PlaybackFinished, PlaybackStarted
 from .prompt_delivery import PromptDelivery
 from .signals import (

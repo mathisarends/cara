@@ -15,8 +15,8 @@ from cara.audio import (
     AudioPlayer,
     PlayoutClock,
 )
+from cara.voice.backend import BackendAudio, BackendAudioEnd, BackendAudioFrame, TurnRef
 
-from .backends import BackendAudio, BackendAudioEnd, BackendAudioFrame, TurnRef
 from .ducking import ConversationDucking
 from .envelope import SpeechEnvelope, audible_pcm
 

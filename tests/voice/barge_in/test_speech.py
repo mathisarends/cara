@@ -4,7 +4,6 @@ import numpy as np
 from harnessed.kernel import Scope
 
 from cara.audio import AudioFormat, AudioFrame, AudioFrameSource
-from cara.speech import VoiceActivityDetector
 from cara.voice import (
     ActivationKind,
     BargeInSignal,
@@ -13,6 +12,7 @@ from cara.voice import (
 )
 from cara.voice.barge_in import InterruptOnWakeWord
 from cara.voice.barge_in.speech import SpeechBargeIn
+from cara.voice.speech_detection import VoiceActivityDetector
 
 _FORMAT = AudioFormat(sample_rate=16_000)
 _LOUD = -20.0

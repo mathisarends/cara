@@ -2,8 +2,8 @@ import asyncio
 import logging
 
 from cara.audio import AudioReader
+from cara.voice.backend import TurnRef, VoiceBackend
 
-from .backends import TurnRef, VoiceBackend
 from .speech_gate import SpeechGate
 
 logger = logging.getLogger(__name__)

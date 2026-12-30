@@ -5,9 +5,9 @@ import pytest
 from doubles import CHUNK, RecordingAudioOutput, settle
 
 from cara.audio import AudioFormat
-from cara.voice import playback
-from cara.voice.backends import BackendAudioEnd, BackendAudioFrame, TurnRef
-from cara.voice.playback import (
+from cara.voice.backend import BackendAudioEnd, BackendAudioFrame, TurnRef
+from cara.voice.loop import playback
+from cara.voice.loop.playback import (
     PlaybackController,
     PlaybackFinished,
     PlaybackSignal,

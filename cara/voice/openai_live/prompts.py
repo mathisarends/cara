@@ -5,7 +5,7 @@ from openai.types.live import InitialItemParam
 from openai.types.live.media_session_config_param import AudioOutputVoice
 
 from cara.situation import VOICE_ORIGIN
-from cara.voice import reply_language_instruction
+from cara.voice.wording import reply_language_instruction
 
 from .settings import CustomVoice, OpenAILiveSettings
 

@@ -16,7 +16,7 @@ from openai import AsyncOpenAI
 from cara.agent import LiveThread
 from cara.devices import LiveCameras
 from cara.situation import VoiceOrigin
-from cara.voice.backends import VoiceBackend
+from cara.voice.backend import VoiceBackend
 
 from .effect import VoiceEffect
 from .media import LiveCall, MicrophoneTrack, connect, observe_usage

@@ -65,8 +65,6 @@ architecture:
       third_party: {allow: [httpx2, pydantic]}
     situation:
       third_party: {allow: [harnessed, pydantic, tzlocal]}
-    speech:
-      third_party: {allow: [pysilero_vad]}
     tasks: {}
     tasks.codex:
       may_depend_on: [tasks]
@@ -78,17 +76,19 @@ architecture:
       may_depend_on: [voice]
       third_party: {allow: [harnessed, opentelemetry, pydantic]}
     voice:
-      may_depend_on: [agent, audio, situation, speech]
+      may_depend_on: [agent, audio, situation, voice.speech_detection]
       third_party: {allow: [harnessed, numpy, pydantic]}
-    voice.backends.openai_live:
-      may_depend_on: [agent, audio, devices, situation, voice]
-      third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic]}
     voice.barge_in:
-      may_depend_on: [audio, speech, voice]
+      may_depend_on: [audio, voice, voice.speech_detection]
       third_party: {allow: [harnessed, numpy]}
     voice.earcons:
       may_depend_on: [audio, voice]
       third_party: {allow: [harnessed]}
+    voice.openai_live:
+      may_depend_on: [agent, audio, devices, situation, voice]
+      third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic]}
+    voice.speech_detection:
+      third_party: {allow: [pysilero_vad]}
     voice.wake_word:
       may_depend_on: [audio, voice]
       third_party: {allow: [harnessed, numpy, openwakeword, pydantic]}
@@ -133,7 +133,7 @@ architecture:
       reason: Only the Hue integration talks to the Hue bridge.
     openai-live:
       dependencies: [aiortc, av]
-      only: [cara.voice.backends.openai_live.**]
+      only: [cara.voice.openai_live.**]
       reason: Only the OpenAI Live integration converts PCM audio for WebSocket and WebRTC.
     presence:
       dependencies: [z2mify]
@@ -166,14 +166,13 @@ architecture:
     - match: cara.voice
       public:
         - '.'
-        - backends
-        - backends.openai_live
+        - backend
         - barge_in
         - earcons
         - lifecycle
+        - openai_live
         - wake_word
-    - match: cara.voice.backends
-      public: ['.', openai_live]
+        - wording
     - match: cara.workspace
       public: ['.', bundles, memory, skills]
     - match:
@@ -186,15 +185,10 @@ architecture:
         - cara.home.*
         - cara.llms
         - cara.situation
-        - cara.speech
         - cara.tasks.*
         - cara.threads
         - cara.tracing
-        - cara.voice.backends.*
-        - cara.voice.barge_in
-        - cara.voice.earcons
-        - cara.voice.lifecycle
-        - cara.voice.wake_word
+        - cara.voice.*
         - cara.weather
         - cara.weather.providers
         - cara.websearch

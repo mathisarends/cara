@@ -30,18 +30,18 @@ from cara.devices import LiveCameras, VideoSource
 from cara.devices.camera.frames import encode_jpeg
 from cara.situation import VOICE_ORIGIN
 from cara.threads import ThreadStore
-from cara.voice import ActivationKind, backends as backend
-from cara.voice.backends.openai_live import (
+from cara.voice import ActivationKind, backend
+from cara.voice.openai_live import (
     LiveTransport,
     OpenAILive,
     OpenAILiveSettings,
     VoiceEffect,
     attach_live,
 )
-from cara.voice.backends.openai_live.effect import MetallicVoice
-from cara.voice.backends.openai_live.media import MicrophoneTrack, connect
-from cara.voice.backends.openai_live.turns import LiveTurns
-from cara.voice.backends.openai_live.video import LiveVideo, VideoSessions
+from cara.voice.openai_live.effect import MetallicVoice
+from cara.voice.openai_live.media import MicrophoneTrack, connect
+from cara.voice.openai_live.turns import LiveTurns
+from cara.voice.openai_live.video import LiveVideo, VideoSessions
 from cara.workspace.memory import SOUL, Memory
 
 _SIGNAL = b"\x00\x18\x00\x18\x00\xe8\x00\xe8" * 640
@@ -59,7 +59,7 @@ class _Locate(Plugin):
 async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
     tmp_path, transport, caplog
 ):
-    caplog.set_level(logging.INFO, logger="cara.voice.backends.openai_live")
+    caplog.set_level(logging.INFO, logger="cara.voice.openai_live")
     peer = _LivePeer()
     async with asyncio.timeout(15), AsyncExitStack() as resources:
         openai = await resources.enter_async_context(_live_client(peer))

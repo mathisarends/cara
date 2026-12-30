@@ -2,7 +2,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from cara.voice.backends.openai_live.effect import MetallicVoice
+from cara.voice.openai_live.effect import MetallicVoice
 
 SAMPLE_RATE = 24_000
 RESONANCE_HZ = 300
