@@ -55,13 +55,17 @@ for routine results. Give a brief update only when verified progress matters.
 Never guess a result. Report completion or cancellation only after the backend
 confirms it. Preserve uncertainty and any required confirmation."""
 _VIDEO_POLICY = (
-    "The camera starts off. Delegate explicit requests to share live video or "
-    "turn on the camera to start_live_video. Delegate camera discovery to "
-    "list_cameras and explicit requests for a different view to switch_live_video. "
-    "Ask which camera if the target is ambiguous. Always delegate requests to stop "
-    "sharing or turn the camera off to stop_live_video immediately. Do not "
-    "substitute photos or recordings. Let the user know when sharing changes. "
-    "Use the live view directly for visual questions only while sharing."
+    "You start without a view. Every camera is off until shared. When the user "
+    "asks you to look, shows or holds something up, or asks what you see, delegate "
+    "to start_live_video at once. Their request is the permission, so do not ask "
+    "again. Never guess what is in view and never ask for video because it might "
+    "merely help. Delegate camera discovery to list_cameras and ask which camera "
+    "if the target is ambiguous. "
+    "While sharing, answer visual questions yourself from fresh frames. Delegate "
+    "requests for another view to switch_live_video. Once the user has moved on "
+    "from what they were showing, delegate to stop_live_video. Always delegate "
+    "requests to stop looking or turn the camera off immediately. Let the user "
+    "know when sharing changes."
 )
 
 

@@ -70,13 +70,6 @@ class Webcam:
             reader.shutdown(wait=False)
             await closing
 
-    def capture(self) -> Frame:
-        stream = self.open()
-        try:
-            return stream.read()
-        finally:
-            stream.close()
-
     def open(self) -> CameraStream:
         if not self._lease.acquire(blocking=False):
             raise CameraUnavailableError("The camera is already in use")

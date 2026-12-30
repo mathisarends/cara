@@ -40,12 +40,6 @@ class MomentCollector:
         self._candidates: list[_Candidate] = []
         self._last: _SampledFrame | None = None
 
-    @property
-    def last_frame(self) -> Frame | None:
-        if self._last is None:
-            return None
-        return self._last.frame
-
     def offer(self, seconds: float, frame: Frame) -> None:
         thumbnail = _thumbnail(frame)
         self._last = _SampledFrame(seconds, frame, thumbnail)

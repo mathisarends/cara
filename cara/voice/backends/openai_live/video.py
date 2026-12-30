@@ -21,8 +21,9 @@ _START_TIMEOUT_SECONDS = 12.0
 _STOP_TIMEOUT_SECONDS = 2.0
 _UPDATE_TIMEOUT_SECONDS = 2.0
 _SHARING = (
-    "Camera sharing has started. Use fresh video frames to answer questions about "
-    "the current view. If no frames have arrived, say so. Do not announce this update."
+    "Camera sharing has started. Answer the user's open question about the view "
+    "from fresh video frames. If no frames have arrived, say so. Do not announce "
+    "this update."
 )
 _STOPPED = (
     "The camera is off. Earlier frames are historical. You no longer have a live "
@@ -86,10 +87,12 @@ class LiveVideo(Plugin):
 
     @tool(
         description=(
-            "Start sharing a camera with GPT-Live for this call only. Only on an "
-            "explicit live video request. Use a source ID from list_cameras. Omit "
-            "source for a single camera or the room default. Ask if ambiguous. "
-            "Never substitute a camera or start for a photo or recording."
+            "Let the voice see live video from a camera during this call.\n\n"
+            "Start it as soon as the user asks you to look, shows or holds something "
+            "up, or asks what you see. That request is the permission. Never start "
+            "it because a view might merely help. Omit source for the camera in the "
+            "room where the user is speaking. Otherwise use a source ID from "
+            "list_cameras and ask if ambiguous. Never substitute another camera."
         )
     )
     async def start_live_video(self, source: str | None = None) -> str:
@@ -119,9 +122,9 @@ class LiveVideo(Plugin):
 
     @tool(
         description=(
-            "Stop sharing live video immediately and release the camera. "
-            "Use whenever the user asks to turn off the camera or stop sharing. "
-            "The voice conversation continues."
+            "Stop sharing live video immediately and release the camera. Use it "
+            "when the user asks to stop and once they have moved on from what they "
+            "were showing. The voice conversation continues."
         )
     )
     async def stop_live_video(self) -> str:
@@ -166,7 +169,10 @@ class LiveVideo(Plugin):
         await self._notify(
             f"{_SHARING} Current camera: {source}. Earlier views are historical."
         )
-        return f"Sharing {source} until stopped or the call ends."
+        return (
+            f"Sharing {source} until stopped or the call ends. The voice sees it and "
+            "answers questions about the view itself. Confirm only that it can look."
+        )
 
     def _open(self, source: str | None) -> CameraFeed:
         cameras = self._cameras.available()

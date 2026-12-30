@@ -12,7 +12,7 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “Lass das Licht im Takt der Musik pulsieren.”                 | starts [Hue music sync](docs/hue.md) |
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
 | “Research which heat pump would suit our house.”              | researches in the background and reports back |
-| “What do you see?”                                            | takes a photo and describes it                |
+| “Look, what am I holding?”                                    | turns on the camera of that room and answers  |
 | “Remember that I don't like cilantro.”                        | remembers it from now on                      |
 
 ## What she can do
@@ -22,7 +22,7 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 - **Remember**: what she knows about you lives in plain Markdown files that you can read and correct. Every night she tidies them up.
 - **Work in the background**: longer research or a change to one of your code repositories goes to [Codex](https://developers.openai.com/codex). She stays available meanwhile and tells you when it is done.
 - **Follow through**: reminders, recurring routines and a silent hourly check of what she promised to keep an eye on.
-- **See and recognize**: photos and short recordings through a camera, and who in the household is speaking.
+- **See and recognize**: live video when you ask her to look, short recordings, and who in the household is speaking.
 - **Grow**: she writes and improves her own skills, switches between models, and turns on bundles with new tools.
 - **Speak your language**: she listens and answers in English or German.
 
@@ -55,7 +55,7 @@ Each integration is an extra, so you only install what your home has.
 | `hue`        | Hue lights, including lights that follow her voice            |
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
-| `camera`     | photos and recordings                                         |
+| `camera`     | live video and recordings                                     |
 | `speakers`   | recognizing who is speaking                                   |
 | `tracing`    | a look inside every turn, for debugging                       |
 

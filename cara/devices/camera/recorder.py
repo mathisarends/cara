@@ -3,7 +3,6 @@ import threading
 import time
 from dataclasses import dataclass
 
-from .frames import Frame
 from .moments import Moment, MomentCollector
 from .webcam import (
     CameraStream,
@@ -62,12 +61,6 @@ class Recorder:
             raise NoRecordingError("No recording is running")
         return take.finish()
 
-    def last_frame(self) -> Frame | None:
-        take = self._take
-        if take is None or not take.running:
-            return None
-        return take.last_frame()
-
     def close(self) -> None:
         with self._lock:
             take, self._take = self._take, None
@@ -116,10 +109,6 @@ class _Take:
     def start(self) -> None:
         self._started_at = time.monotonic()
         self._thread.start()
-
-    def last_frame(self) -> Frame | None:
-        with self._lock:
-            return self._collector.last_frame
 
     def _record(self) -> None:
         try:

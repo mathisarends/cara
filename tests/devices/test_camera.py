@@ -22,7 +22,7 @@ def test_crop_maps_fractions_to_full_resolution_pixels() -> None:
 def test_crop_rejects_region_beyond_photo_edge() -> None:
     region = Region(left=0.8, top=0, width=0.4, height=0.5)
 
-    with pytest.raises(ValueError, match="inside the photo"):
+    with pytest.raises(ValueError, match="inside the picture"):
         crop(_photo_of_pixel_coordinates(), region)
 
 

@@ -1,10 +1,13 @@
 import base64
+from typing import Annotated
 
 import cv2
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 type Frame = np.ndarray
+type _Offset = Annotated[float, Field(ge=0, le=1)]
+type _Extent = Annotated[float, Field(gt=0, le=1)]
 
 _MIN_CROP_PIXELS = 32
 _JPEG_QUALITY = 90
@@ -15,21 +18,22 @@ class Region(BaseModel):
         frozen=True,
         json_schema_extra={
             "description": (
-                "A rectangle as fractions of a photo's width and height, "
-                "from the top left."
+                "A rectangle as fractions of a picture's width and height, from "
+                "its top left corner: left=0.5, top=0, width=0.5, height=0.5 is "
+                "the top right quarter."
             )
         },
     )
 
-    left: float
-    top: float
-    width: float
-    height: float
+    left: _Offset
+    top: _Offset
+    width: _Extent
+    height: _Extent
 
 
 def crop(frame: Frame, region: Region) -> Frame:
     if region.left + region.width > 1 or region.top + region.height > 1:
-        raise ValueError("The region must lie inside the photo")
+        raise ValueError("The region must lie inside the picture")
     frame_height, frame_width = frame.shape[:2]
     left = round(region.left * frame_width)
     top = round(region.top * frame_height)
@@ -63,7 +67,7 @@ def encode_jpeg(frame: Frame) -> bytes:
         ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, _JPEG_QUALITY]
     )
     if not encoded:
-        raise RuntimeError("Could not encode the photo as JPEG")
+        raise RuntimeError("Could not encode the picture as JPEG")
     return buffer.tobytes()
 
 
@@ -71,5 +75,5 @@ def decode_jpeg(jpeg: bytes) -> Frame:
     buffer = np.frombuffer(jpeg, dtype=np.uint8)
     frame = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
     if frame is None:
-        raise ValueError("Could not decode the photo as JPEG")
+        raise ValueError("Could not decode the picture as JPEG")
     return frame
