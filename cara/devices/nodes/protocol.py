@@ -50,8 +50,6 @@ class Hello(_Message):
 
 
 class DevicesInUse(_Message):
-    """The hardware behind the node's audio, sent again whenever it changes."""
-
     type: Literal[MessageType.DEVICES_IN_USE] = MessageType.DEVICES_IN_USE
     microphone: str | None = None
     speaker: str | None = None

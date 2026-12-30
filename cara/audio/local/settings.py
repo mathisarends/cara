@@ -10,8 +10,6 @@ type LocalDeviceName = Annotated[
 
 
 class LocalOutputSettings(AudioOutputSettings):
-    """Play through a device of the host, by default the one the system uses."""
-
     type: Literal["local"] = "local"
     device: LocalDeviceName | None = None
     device_index: int | None = Field(default=None, ge=0)
