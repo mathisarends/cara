@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.40.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.41.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 
@@ -15,100 +15,74 @@ architecture:
   # dependencies listed here. Only the hosts and entry points wire them together.
   layer_root: cara
   layers:
-    agent:
-      may_depend_on: [situation, threads]
-      third_party: {allow: [harnessed]}
-    audio:
-      may_depend_on: [situation]
-      third_party: {allow: [harnessed, pydantic]}
-    audio.echo_cancellation:
-      may_depend_on: [audio]
-      third_party: {allow: [harnessed, numpy, pydantic, pywebrtc_audio]}
-    audio.local:
-      may_depend_on: [audio]
-      third_party: {allow: [pyaudio, pyaudiowpatch, pydantic]}
-    audio.sonos:
-      may_depend_on: [audio]
-      third_party: {allow: [pydantic, sonosify]}
-    automations:
-      may_depend_on: [agent, situation, tasks]
-      third_party: {allow: [aiosqlite, croniter, harnessed, pydantic, tzlocal]}
-    automations.heartbeat:
-      may_depend_on: [agent]
-      third_party: {allow: [croniter, harnessed, pydantic, tzlocal]}
-    chat:
-      may_depend_on: [agent, threads, voice]
-      third_party: {allow: [harnessed, rich]}
-    devices:
-      may_depend_on: [situation]
-      third_party: {allow: [numpy, pydantic]}
-    devices.camera:
-      may_depend_on: [devices]
-      third_party: {allow: [cv2, harnessed, numpy, pydantic]}
-    devices.nodes:
-      may_depend_on: [audio, devices]
-      third_party: {allow: [harnessed, pydantic, websockets]}
-    extras: {}
-    file_changes:
-      third_party: {allow: [harnessed]}
-    home: {}
-    home.hue:
-      may_depend_on: [voice]
-      third_party: {allow: [harnessed, httpx2, hueify, pydantic, yaml]}
-    home.presence:
-      may_depend_on: [situation]
-      third_party: {allow: [harnessed, pydantic, z2mify]}
-    llms:
-      may_depend_on: [extras]
-      third_party: {allow: [harnessed, pydantic, pydantic_ai]}
-    providers:
-      third_party: {allow: [httpx2, pydantic]}
-    situation:
-      third_party: {allow: [harnessed, pydantic, tzlocal]}
-    tasks: {}
-    tasks.codex:
-      may_depend_on: [tasks]
-      third_party: {allow: [pydantic]}
-    threads:
-      may_depend_on: [situation]
-      third_party: {allow: [aiosqlite, harnessed, pydantic]}
-    tracing:
-      may_depend_on: [voice]
-      third_party: {allow: [harnessed, opentelemetry, pydantic]}
-    voice:
-      may_depend_on: [agent, audio, situation, voice.speech_detection]
-      third_party: {allow: [harnessed, numpy, pydantic]}
-    voice.barge_in:
-      may_depend_on: [audio, voice, voice.speech_detection]
-      third_party: {allow: [harnessed, numpy]}
-    voice.earcons:
-      may_depend_on: [audio, voice]
-      third_party: {allow: [harnessed]}
-    voice.openai_live:
-      may_depend_on: [agent, audio, devices, situation, voice]
-      third_party: {allow: [aiortc, av, harnessed, numpy, openai, pydantic]}
-    voice.speech_detection:
-      third_party: {allow: [pysilero_vad]}
-    voice.wake_word:
-      may_depend_on: [audio, voice]
-      third_party: {allow: [harnessed, numpy, openwakeword, pydantic]}
-    weather:
-      may_depend_on: [providers]
-      third_party: {allow: [harnessed, httpx2, pydantic]}
-    websearch:
-      may_depend_on: [providers]
-      third_party: {allow: [harnessed, httpx2, pydantic]}
-    workspace:
-      may_depend_on: [threads, workspace.bundles, workspace.memory, workspace.skills]
-      third_party: {allow: [harnessed]}
-    workspace.bundles:
-      third_party: {allow: [harnessed, pydantic, yaml]}
-    workspace.memory:
-      may_depend_on: [file_changes, threads]
-      third_party: {allow: [harnessed, pydantic, tzlocal]}
-    workspace.skills:
-      may_depend_on: [file_changes, threads]
-      third_party: {allow: [harnessed, pydantic]}
+    agent: [situation, threads]
+    audio: [situation]
+    audio.echo_cancellation: [audio]
+    audio.local: [audio]
+    audio.sonos: [audio]
+    automations: [agent, situation, tasks]
+    automations.heartbeat: [agent]
+    chat: [agent, threads, voice]
+    devices: [situation]
+    devices.camera: [devices]
+    devices.nodes: [audio, devices]
+    extras: []
+    file_changes: []
+    home: []
+    home.hue: [voice]
+    home.presence: [situation]
+    llms: [extras]
+    providers: []
+    situation: []
+    tasks: []
+    tasks.codex: [tasks]
+    threads: [situation]
+    tracing: [voice]
+    voice: [agent, audio, situation, voice.speech_detection]
+    voice.barge_in: [audio, voice, voice.speech_detection]
+    voice.earcons: [audio, voice]
+    voice.openai_live: [agent, audio, devices, situation, voice]
+    voice.speech_detection: []
+    voice.wake_word: [audio, voice]
+    weather: [providers]
+    websearch: [providers]
+    workspace: [threads, workspace.bundles, workspace.memory, workspace.skills]
+    workspace.bundles: []
+    workspace.memory: [file_changes, threads]
+    workspace.skills: [file_changes, threads]
+  third_party:
+    agent: [harnessed]
+    audio: [harnessed, pydantic]
+    audio.echo_cancellation: [harnessed, numpy, pydantic, pywebrtc_audio]
+    audio.local: [pyaudio, pyaudiowpatch, pydantic]
+    audio.sonos: [pydantic, sonosify]
+    automations: [aiosqlite, croniter, harnessed, pydantic, tzlocal]
+    automations.heartbeat: [croniter, harnessed, pydantic, tzlocal]
+    chat: [harnessed, rich]
+    devices: [numpy, pydantic]
+    devices.camera: [cv2, harnessed, numpy, pydantic]
+    devices.nodes: [harnessed, pydantic, websockets]
+    file_changes: [harnessed]
+    home.hue: [harnessed, httpx2, hueify, pydantic, yaml]
+    home.presence: [harnessed, pydantic, z2mify]
+    llms: [harnessed, pydantic, pydantic_ai]
+    providers: [httpx2, pydantic]
+    situation: [harnessed, pydantic, tzlocal]
+    tasks.codex: [pydantic]
+    threads: [aiosqlite, harnessed, pydantic]
+    tracing: [harnessed, opentelemetry, pydantic]
+    voice: [harnessed, numpy, pydantic]
+    voice.barge_in: [harnessed, numpy]
+    voice.earcons: [harnessed]
+    voice.openai_live: [aiortc, av, harnessed, numpy, openai, pydantic]
+    voice.speech_detection: [pysilero_vad]
+    voice.wake_word: [harnessed, numpy, openwakeword, pydantic]
+    weather: [harnessed, httpx2, pydantic]
+    websearch: [harnessed, httpx2, pydantic]
+    workspace: [harnessed]
+    workspace.bundles: [harnessed, pydantic, yaml]
+    workspace.memory: [harnessed, pydantic, tzlocal]
+    workspace.skills: [harnessed, pydantic]
   composition_root: [cara.__main__, cara.composition]
   wiring: [cara.settings, cara.settings.*, cara.*.*.__main__]
   # Keep settings, startup and integration facades usable without extras.
@@ -121,36 +95,6 @@ architecture:
       sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
       tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
       typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
-  # The libraries of an extra stay behind the one package that integrates them.
-  importers:
-    camera:
-      dependencies: [cv2]
-      only: [cara.devices.camera.**]
-      reason: Only the camera integration uses OpenCV.
-    hue:
-      dependencies: [hueify]
-      only: [cara.home.hue.**]
-      reason: Only the Hue integration talks to the Hue bridge.
-    openai-live:
-      dependencies: [aiortc, av]
-      only: [cara.voice.openai_live.**]
-      reason: Only the OpenAI Live integration converts PCM audio for WebSocket and WebRTC.
-    presence:
-      dependencies: [z2mify]
-      only: [cara.home.presence.**]
-      reason: Only the presence integration reads Zigbee2MQTT sensors.
-    sonos:
-      dependencies: [sonosify]
-      only: [cara.audio.sonos.**]
-      reason: Only the Sonos integration talks to the speakers.
-    tracing:
-      dependencies: [opentelemetry.sdk, opentelemetry.exporter]
-      only: [cara.tracing.**]
-      reason: Only the tracing integration exports spans.
-    typesafe:
-      dependencies: [pydantic_ai.models.typesafe]
-      only: [cara.llms.**]
-      reason: Only the llms package builds the typed decision model.
   packages:
     # Each domain exposes its facade and the facades of its named subpackages.
     - match: cara.audio
