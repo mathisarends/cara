@@ -5,14 +5,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ThreadSettings(BaseModel):
-    """When a wake word starts a new thread instead of continuing the last one.
-
-    ``idle_hours`` starts a new thread after that long without activity.
-    ``day_starts_at`` starts one once this local time has passed since the last
-    activity, so each morning begins fresh. ``None`` disables a rule; with both
-    disabled, Cara always continues the last thread.
-    """
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     idle_hours: Annotated[float, Field(gt=0)] | None = 4.0

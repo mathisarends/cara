@@ -20,8 +20,6 @@ type MicrophoneSource = (
 
 
 class AudioSettings(BaseModel):
-    """The outputs Cara can speak through and the one she starts with."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "local"

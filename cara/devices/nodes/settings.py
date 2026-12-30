@@ -10,8 +10,6 @@ type NodeName = Annotated[str, StringConstraints(strip_whitespace=True, min_leng
 
 
 class NodeSettings(BaseModel):
-    """Where Cara listens for her nodes and which of them may connect."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     host: str = "0.0.0.0"
@@ -23,6 +21,4 @@ class NodeSettings(BaseModel):
 
 
 class NodeSpeakerSettings(AudioOutputSettings):
-    """Play through the speaker of the node called ``name``."""
-
     type: Literal["node"] = "node"

@@ -12,25 +12,6 @@ def _duplicates(values: tuple[str, ...]) -> str:
 
 
 class LlmOption(BaseModel):
-    """One language model Cara can run on.
-
-    ``model`` is a Pydantic AI identifier: ``openai:<model>`` bills the OpenAI
-    API key in ``OPENAI_API_KEY``, ``openai-codex:<model>`` uses the Codex CLI
-    login of this device. ``max_context_window`` is the most tokens the model
-    accepts. Cara compacts older history once the input plus the reserved
-    output reaches ``compact_at`` tokens, which keeps her well below a large
-    window.
-
-    ``reasoning_efforts`` lists the efforts Cara may choose for this model and
-    ``reasoning_effort`` the one she starts with. Without a list the provider
-    decides how much the model reasons. Validation rejects an effort that
-    Pydantic AI's profile of the model does not accept.
-
-    ``service_tier`` is the OpenAI service tier of this model's requests and
-    replaces ``LlmSettings.service_tier``. Only ``openai:`` models take one.
-    Which tiers a model offers is up to OpenAI, so Cara does not check that.
-    """
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: Annotated[str, Field(min_length=1)]
@@ -141,13 +122,6 @@ _DEFAULT_MODELS = (
 
 
 class LlmSettings(BaseModel):
-    """The models Cara can switch between and the one she starts with.
-
-    ``service_tier`` is the OpenAI service tier for every ``openai:`` model
-    that sets none of its own. Without one, OpenAI uses the tier of the API
-    key's project. Other models, such as ``openai-codex:`` ones, ignore it.
-    """
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     default: str = "gpt-6-luna"

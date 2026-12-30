@@ -7,18 +7,6 @@ from .protocol import ApprovalPolicy, ApprovalsReviewer, SandboxMode
 
 
 class CodexSettings(BaseModel):
-    """How Cara's background tasks run on the Codex CLI.
-
-    ``command`` starts the Codex CLI; it must be logged in. ``model`` overrides
-    the model of the Codex configuration. ``workspaces`` names the git
-    repositories a task may work in; each task works in a git worktree of its
-    own on the branch ``cara/task-<ID>``, so the checkout stays as it is. A task
-    without a workspace works in an empty folder. ``sandbox`` and
-    ``approval_policy`` are Codex's own options. ``approvals_reviewer`` decides
-    who answers Codex's approval requests: ``auto_review`` lets a Codex
-    reviewer decide by risk, ``user`` has Cara ask the user aloud.
-    """
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     command: str = "codex"

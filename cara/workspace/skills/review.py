@@ -17,8 +17,6 @@ logger = logging.getLogger(__name__)
 
 
 class SkillReviewSettings(BaseModel):
-    """Seconds of conversation inactivity before a review. Null disables reviews."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     idle_delay_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = (

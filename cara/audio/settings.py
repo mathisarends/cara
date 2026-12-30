@@ -4,12 +4,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class AudioOutputSettings(BaseModel):
-    """The settings every output strategy shares.
-
-    Each strategy subclasses this with a literal ``type`` that ``cara.yml``
-    names, plus whatever it needs to reach its device.
-    """
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: Annotated[str, Field(min_length=1)]

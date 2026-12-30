@@ -28,8 +28,6 @@ logger = logging.getLogger(__name__)
 
 
 class CaraSettings(BaseModel):
-    """Options a user sets in ``cara.yml``; every section has working defaults."""
-
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     language: (
