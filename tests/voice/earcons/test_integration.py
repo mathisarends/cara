@@ -1,13 +1,15 @@
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 from harnessed.kernel import Scope
 
 from cara.audio import AudioPlayback
-from cara.voice.earcons import Earcon, Earcons
+from cara.voice.earcons import Earcon, Earcons, TimeoutSound
 from cara.voice.earcons.plugin import DEFAULT_SOUNDS_DIR
 from cara.voice.lifecycle import (
     AssistantTurnStarted,
+    ListeningTimeoutWarning,
     SessionStopped,
     VoiceConversationEnded,
     VoiceLifecycleEvent,
@@ -25,11 +27,14 @@ class _RecordingPlayback(AudioPlayback):
 
 
 async def _played(
-    event: VoiceLifecycleEvent, *, sounds_dir: Path | None = None
+    event: VoiceLifecycleEvent,
+    *,
+    sounds_dir: Path | None = None,
+    timeout_sound: TimeoutSound | None = TimeoutSound.KIESEL_FEIN,
 ) -> list[bytes]:
     playback = _RecordingPlayback()
     async with Scope() as scope:
-        earcons = Earcons(sounds_dir=sounds_dir)
+        earcons = Earcons(sounds_dir=sounds_dir, timeout_sound=timeout_sound)
         await scope.plugin(earcons)
         opening = VoiceOpening(playback)
         await scope.dispatch(opening)
@@ -37,7 +42,7 @@ async def _played(
     return playback.audio
 
 
-def _earcon(earcon: Earcon) -> bytes:
+def _earcon(earcon: Earcon | TimeoutSound) -> bytes:
     return (DEFAULT_SOUNDS_DIR / f"{earcon}.wav").read_bytes()
 
 
@@ -47,6 +52,16 @@ async def test_wake_word_plays_bundled_cue_without_a_personal_recording(
     event = WakeWordDetected(score=0.8, sequence=4, name="hey_mycroft")
 
     assert await _played(event, sounds_dir=tmp_path) == [_earcon(Earcon.WAKE)]
+
+
+@pytest.mark.parametrize("sound", [*TimeoutSound, None])
+async def test_timeout_warning_plays_only_the_selected_sound(
+    sound: TimeoutSound | None,
+) -> None:
+    event = ListeningTimeoutWarning(UUID(int=1), 8)
+
+    expected = [_earcon(sound)] if sound is not None else []
+    assert await _played(event, timeout_sound=sound) == expected
 
 
 async def test_conversation_timeout_is_silent() -> None:

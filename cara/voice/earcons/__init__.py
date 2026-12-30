@@ -1,3 +1,3 @@
-from .plugin import Earcon, Earcons
+from .plugin import Earcon, Earcons, TimeoutSound
 
-__all__ = ["Earcon", "Earcons"]
+__all__ = ["Earcon", "Earcons", "TimeoutSound"]

@@ -57,7 +57,7 @@ def build_home_channel(
         Devices(microphones, devices.output),
         EchoCancellation(echo_settings),
         BufferedAudio(),
-        Earcons(sounds_dir=root / "sounds"),
+        Earcons(sounds_dir=root / "sounds", timeout_sound=settings.audio.timeout_sound),
         presence,
         _hue_activity(
             root / "hue.yaml", settings, presence_tracker, beat_sync=devices.beat_sync

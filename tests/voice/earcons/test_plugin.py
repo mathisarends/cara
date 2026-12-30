@@ -1,13 +1,14 @@
 import wave
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from harnessed.kernel import Scope
 
 from cara.audio import AudioPlayback
-from cara.voice.earcons import Earcon, Earcons
+from cara.voice.earcons import Earcon, Earcons, TimeoutSound
 from cara.voice.earcons.plugin import DEFAULT_SOUNDS_DIR
-from cara.voice.lifecycle import VoiceOpening, WakeWordDetected
+from cara.voice.lifecycle import ListeningTimeoutWarning, VoiceOpening, WakeWordDetected
 
 
 class _RecordingAudioPlayer(AudioPlayback):
@@ -18,8 +19,8 @@ class _RecordingAudioPlayer(AudioPlayback):
         self.audio.append(audio)
 
 
-@pytest.mark.parametrize("earcon", list(Earcon))
-def test_earcon_asset_is_16_bit_pcm_wav(earcon: Earcon) -> None:
+@pytest.mark.parametrize("earcon", [*Earcon, *TimeoutSound])
+def test_earcon_asset_is_16_bit_pcm_wav(earcon: Earcon | TimeoutSound) -> None:
     path = DEFAULT_SOUNDS_DIR / f"{earcon}.wav"
 
     assert path.is_file()
@@ -30,7 +31,7 @@ def test_earcon_asset_is_16_bit_pcm_wav(earcon: Earcon) -> None:
 async def test_player_warms_cache_and_play_uses_cached_wav_bytes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    sounds = {earcon: str(earcon).encode() for earcon in Earcon}
+    sounds = {earcon: str(earcon).encode() for earcon in [*Earcon, *TimeoutSound]}
     for earcon, audio in sounds.items():
         (tmp_path / f"{earcon}.wav").write_bytes(audio)
 
@@ -51,11 +52,17 @@ async def test_player_warms_cache_and_play_uses_cached_wav_bytes(
         await scope.plugin(integration)
         opening = VoiceOpening(audio_player)
         await scope.dispatch(opening)
-        assert reads == 1
+        assert reads == 2
         wake = WakeWordDetected("hey_mycroft", 0.9, 1)
         await scope.dispatch(wake)
         await scope.dispatch(wake)
+        warning = ListeningTimeoutWarning(UUID(int=1), 8)
+        await scope.dispatch(warning)
     requested = audio_player.audio
 
-    assert requested == [sounds[Earcon.WAKE], sounds[Earcon.WAKE]]
-    assert reads == 1
+    assert requested == [
+        sounds[Earcon.WAKE],
+        sounds[Earcon.WAKE],
+        sounds[TimeoutSound.KIESEL_FEIN],
+    ]
+    assert reads == 2

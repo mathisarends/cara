@@ -1,6 +1,6 @@
 ---
 name: hue-activity
-description: Configure which Philips Hue lights or rooms react to Cara's wake word, listening, thinking, speaking, or conversation end.
+description: Configure which Philips Hue lights or rooms react to Cara's wake word, listening, thinking, speaking, timeout warning, or conversation end.
 ---
 
 Read `hue.yaml` with `read_file`. If it is missing, create it with `write_file`. For an existing file, use `edit` to change the requested rule and preserve other entries.
@@ -14,7 +14,9 @@ speaking:
   - {kind: room, target: Office, action: ambient}
 ```
 
-Each event (`wake_word`, `listening`, `thinking`, `speaking`, `idle`) takes a list. For `target`, `scene`, and each entry in `lights`, prefer a pair such as `{label: Desk, id: "<Hue resource UUID>"}` when you know the bridge ID. Keep the ID when a label changes. Cara addresses the ID even after a rename. A bare UUID or the full Hue name also works. If only a name is known, use it. If the target is unclear, ask which resource to use.
+Each event (`wake_word`, `listening`, `timeout_warning`, `thinking`, `speaking`, `idle`) takes a list. For `target`, `scene`, and each entry in `lights`, prefer a pair such as `{label: Desk, id: "<Hue resource UUID>"}` when you know the bridge ID. Keep the ID when a label changes. Cara addresses the ID even after a rename. A bare UUID or the full Hue name also works. If only a name is known, use it. If the target is unclear, ask which resource to use.
+
+Use `timeout_warning` for a static action two seconds before the listening window closes. For a dedicated indicator, dim it with `fade_on` and a lower brightness. Cara reapplies `listening` if speech starts during the warning. Use `idle` to fade the indicator off when the conversation ends. Only `listening`, `thinking` and `speaking` accept `ambient`.
 
 Use `ambient` to keep each lamp's current color and leave off lamps off. Listening waits for detected speech, brightens and holds steady. Thinking breathes gently. Speaking follows the syllables of Cara's reply. The lift scales down with dim lights and never exceeds eleven brightness points. Above 96% brightness the light dips slightly instead. To switch from a speaking scene to this behavior, keep its target and light selection, replace the action with `ambient` and remove the `scene` field. Leave `idle` empty unless the user specifically asks for another action.
 

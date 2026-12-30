@@ -12,6 +12,7 @@ type _Name = Annotated[str, Field(min_length=1)]
 class Activity(StrEnum):
     WAKE_WORD = "wake_word"
     LISTENING = "listening"
+    TIMEOUT_WARNING = "timeout_warning"
     THINKING = "thinking"
     SPEAKING = "speaking"
     IDLE = "idle"
@@ -87,7 +88,7 @@ def load_rules(path: Path) -> dict[Activity, list[HueAction]]:
     except FileNotFoundError:
         return {}
     rules = _rules_adapter.validate_python(yaml.safe_load(content))
-    for activity in (Activity.WAKE_WORD, Activity.IDLE):
+    for activity in (Activity.WAKE_WORD, Activity.TIMEOUT_WARNING, Activity.IDLE):
         if any(isinstance(action, Ambient) for action in rules.get(activity, [])):
             raise ValueError(
                 f"Ambient feedback needs a listening, thinking or "

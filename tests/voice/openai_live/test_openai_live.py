@@ -108,12 +108,33 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
         await turns.playback_completed(follow_up.turn)
         with pytest.raises(backend.TurnAlreadyActiveError):
             await turns.start_turn(request)
-        assert await anext(events) == backend.TurnDiscarded(replacement.turn)
-        await _expect(events, backend.ConversationEnded)
+        await _expect_idle_timeout(events, replacement.turn)
         assert thread.thread_id is None
         assert await _saved_messages(store, "room:kitchen") >= 2
         assert await store.latest_thread() is None
         assert caplog.text.count("billable seconds=2") == 1
+
+
+async def test_speech_after_the_warning_still_reaches_the_live_call():
+    peer = _LivePeer()
+    thread = LiveThread(Agent(model=ScriptedModel([])))
+    async with _live_conversation(peer, thread) as turns:
+        events = turns.events()
+        request = backend.StartTurn(ActivationKind.WAKE_WORD)
+        turn = (await turns.start_turn(request)).turn
+        await _expect(events, backend.ConversationStarted)
+        warning = await anext(events)
+        assert isinstance(warning, backend.InputTimeoutWarning)
+        assert warning.turn == turn
+        assert warning.expires_at - asyncio.get_running_loop().time() == pytest.approx(
+            2, abs=0.25
+        )
+
+        await peer.transcribe("Still here.", start_ms=1200, end_ms=1600)
+        assert await anext(events) == backend.InputSpeechStarted(turn)
+        await peer.speak()
+        await _expect(events, backend.TranscriptCompleted, backend.AssistantTextStarted)
+        assert any(await _spoken_audio(turns.output_audio(), turn))
 
 
 async def test_the_metallic_voice_spans_a_reply_and_starts_fresh_with_the_next(
@@ -567,6 +588,16 @@ async def _speak_a_turn(
 async def _saved_messages(store: ThreadStore, scope: str) -> int:
     saved = await store.latest_thread(scope=scope)
     return 0 if saved is None else saved.message_count
+
+
+async def _expect_idle_timeout(
+    events: AsyncIterator[backend.BackendEvent], turn: backend.TurnRef
+) -> None:
+    warning = await anext(events)
+    assert isinstance(warning, backend.InputTimeoutWarning)
+    assert warning.turn == turn
+    assert await anext(events) == backend.TurnDiscarded(turn)
+    assert await anext(events) == backend.ConversationEnded("inactivity")
 
 
 async def _expect(

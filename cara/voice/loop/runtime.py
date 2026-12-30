@@ -36,6 +36,7 @@ from cara.voice.lifecycle import (
     AssistantToolStarted,
     AssistantTurnStarted,
     LifecycleDispatcher,
+    ListeningTimeoutWarning,
     SessionStarted,
     SessionStopped,
     UserSpeechEnded,
@@ -108,7 +109,7 @@ class VoiceRuntime:
         )
         self._supervisor = PumpSupervisor(self._signals.put_nowait)
         self._scope = scope
-        self._lifecycle = LifecycleDispatcher(scope.dispatch)
+        self._lifecycle = LifecycleDispatcher(self._dispatch_lifecycle)
         self._state: TurnState = Ready()
         self._prompt_delivery = PromptDelivery()
         self._started = False
@@ -369,10 +370,6 @@ class VoiceRuntime:
         )
 
     async def _on_backend_event(self, event: BackendEvent) -> None:
-        progress = _conversation_progress(event)
-        if progress is not None:
-            self._publish(progress)
-            return
         match event:
             case backend.TurnStarted(turn=turn) if isinstance(self._state, Ready):
                 await self._begin_follow_up(turn)
@@ -390,6 +387,23 @@ class VoiceRuntime:
                 if turn == self._active_turn:
                     self._publish(VoiceTurnFailed(turn_id=turn.id, message=message))
                 await self._end_turn(turn)
+            case _:
+                self._publish_progress(event)
+
+    def _publish_progress(self, event: BackendEvent) -> None:
+        match event:
+            case backend.InputTimeoutWarning(turn=turn, expires_at=expires_at):
+                self._publish(ListeningTimeoutWarning(turn.id, expires_at))
+            case backend.ConversationStarted():
+                self._publish(VoiceConversationStarted())
+            case backend.ConversationEnded(reason=reason):
+                self._publish(VoiceConversationEnded(reason=reason))
+            case backend.AssistantTextStarted(turn=turn):
+                self._publish(AssistantTextStarted(turn_id=turn.id))
+            case backend.AssistantToolStarted(turn=turn, name=name):
+                self._publish(AssistantToolStarted(turn_id=turn.id, name=name))
+            case backend.AssistantToolCompleted(turn=turn, name=name):
+                self._publish(AssistantToolCompleted(turn_id=turn.id, name=name))
 
     async def _begin_follow_up(self, turn: TurnRef) -> None:
         if self._room_routing is not None:
@@ -573,6 +587,21 @@ class VoiceRuntime:
         self._publish(SessionStopped())
         await self._lifecycle.aclose()
 
+    async def _dispatch_lifecycle(self, event: VoiceLifecycleEvent) -> None:
+        if isinstance(event, ListeningTimeoutWarning) and not self._still_listening(
+            event
+        ):
+            return
+        await self._scope.dispatch(event)
+
+    def _still_listening(self, warning: ListeningTimeoutWarning) -> bool:
+        return (
+            isinstance(self._state, Capturing)
+            and self._state.turn.id == warning.turn_id
+            and not self._state.speech_detected
+            and asyncio.get_running_loop().time() < warning.expires_at
+        )
+
     def _publish(self, event: VoiceLifecycleEvent) -> None:
         self._lifecycle.publish(event)
 
@@ -585,22 +614,6 @@ class VoiceRuntime:
     def _state_turn_id(self) -> object:
         turn = self._active_turn
         return None if turn is None else turn.id
-
-
-def _conversation_progress(event: BackendEvent) -> VoiceLifecycleEvent | None:
-    match event:
-        case backend.ConversationStarted():
-            return VoiceConversationStarted()
-        case backend.ConversationEnded(reason=reason):
-            return VoiceConversationEnded(reason=reason)
-        case backend.AssistantTextStarted(turn=turn):
-            return AssistantTextStarted(turn_id=turn.id)
-        case backend.AssistantToolStarted(turn=turn, name=name):
-            return AssistantToolStarted(turn_id=turn.id, name=name)
-        case backend.AssistantToolCompleted(turn=turn, name=name):
-            return AssistantToolCompleted(turn_id=turn.id, name=name)
-        case _:
-            return None
 
 
 async def _attempt_each(*steps: tuple[str, Callable[[], Awaitable[None]]]) -> None:
