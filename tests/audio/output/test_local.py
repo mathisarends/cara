@@ -74,7 +74,7 @@ class _Session:
     def __init__(self) -> None:
         self.opened: list[_OutputStream] = []
 
-    def open_stream(self, **_options: object) -> _OutputStream:
+    def open_stream(self, *_selection: object, **_options: object) -> _OutputStream:
         stream = _OutputStream()
         self.opened.append(stream)
         return stream

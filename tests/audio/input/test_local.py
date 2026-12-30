@@ -6,7 +6,7 @@ import pytest
 
 from cara.audio.local import LocalMicrophone
 from cara.audio.local.hardware import Hardware, HardwareTracker
-from cara.audio.local.portaudio import PortAudio, pyaudio
+from cara.audio.local.portaudio import PortAudio
 
 
 class _Stream(Protocol):
@@ -16,7 +16,7 @@ class _Stream(Protocol):
 
 class _Session(Protocol):
     streams: list[object]
-    open_calls: list[dict[str, object]]
+    open_calls: list[tuple[object, dict[str, object]]]
     closed: bool
 
 
@@ -38,16 +38,16 @@ def test_rejects_invalid_audio_format(
         create()
 
 
-@pytest.mark.parametrize("device_index", [None, 3])
+@pytest.mark.parametrize("device", [None, 3, "Yeti"])
 async def test_starts_streams_and_stops_releasing_port_audio(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
-    device_index: int | None,
+    device: int | str | None,
 ) -> None:
     stream = stream_factory(b"chunk")
     audio_session.streams.append(stream)
     microphone = LocalMicrophone(
-        device_index,
+        device,
         sample_rate=24_000,
         channels=2,
         frames_per_chunk=480,
@@ -65,14 +65,7 @@ async def test_starts_streams_and_stops_releasing_port_audio(
     assert microphone.frames_per_chunk == 480
     assert not microphone.is_active
     assert audio_session.open_calls == [
-        {
-            "rate": 24_000,
-            "channels": 2,
-            "format": pyaudio.paInt16,
-            "input": True,
-            "input_device_index": device_index,
-            "frames_per_buffer": 480,
-        }
+        (device, {"rate": 24_000, "channels": 2, "frames_per_buffer": 480}),
     ]
     stream.stop_stream.assert_called_once_with()
     stream.close.assert_called_once_with()

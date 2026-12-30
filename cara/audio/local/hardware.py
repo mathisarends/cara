@@ -1,27 +1,13 @@
-import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from enum import Enum, auto
 from time import monotonic, sleep
-from typing import Any
 
-from .portaudio import port_audio_name
-
-if sys.platform == "win32":
-    from _ctypes import COMError
-
-    import comtypes
-    from pycaw.constants import EDataFlow, ERole
-    from pycaw.pycaw import AudioUtilities
+from .endpoints import Direction, default_endpoint, endpoint_name
+from .portaudio import DeviceSelection, selected_device_name
 
 _CHECK_INTERVAL_SECONDS = 1.0
 _HANDOVER_SECONDS = 2.0
 _HANDOVER_POLL_SECONDS = 0.1
-
-
-class Direction(Enum):
-    INPUT = auto()
-    OUTPUT = auto()
 
 
 class Hardware(ABC):
@@ -33,44 +19,28 @@ class Hardware(ABC):
     def device_name(self) -> str | None: ...
 
 
-class PinnedDevice(Hardware):
-    def __init__(self, index: int) -> None:
-        self._index = index
+class SelectedDevice(Hardware):
+    def __init__(self, direction: Direction, device: int | str) -> None:
+        self._direction = direction
+        self._device = device
 
     def device_id(self) -> None:
         return None
 
     def device_name(self) -> str | None:
-        return port_audio_name(self._index)
+        return selected_device_name(self._direction, self._device)
 
 
 class SystemDefault(Hardware):
     def __init__(self, direction: Direction) -> None:
         self._direction = direction
-        self._named_id: str | None = None
-        self._name: str | None = None
 
     def device_id(self) -> str | None:
-        if sys.platform != "win32":
-            return None
-        comtypes.CoInitialize()
-        is_input = self._direction is Direction.INPUT
-        flow = EDataFlow.eCapture if is_input else EDataFlow.eRender
-        enumerator: Any = AudioUtilities.GetDeviceEnumerator()
-        try:
-            endpoint = enumerator.GetDefaultAudioEndpoint(
-                flow.value, ERole.eConsole.value
-            )
-            return endpoint.GetId()
-        except COMError:
-            return None
+        return default_endpoint(self._direction)
 
     def device_name(self) -> str | None:
-        device_id = self.device_id()
-        if device_id != self._named_id:
-            self._name = _friendly_name(device_id) if device_id is not None else None
-            self._named_id = device_id
-        return self._name
+        endpoint = self.device_id()
+        return endpoint_name(endpoint) if endpoint is not None else None
 
 
 class HardwareTracker:
@@ -118,18 +88,7 @@ class HardwareTracker:
         return self._hardware.device_id()
 
 
-def track_hardware(index: int | None, direction: Direction) -> HardwareTracker:
-    hardware = SystemDefault(direction) if index is None else PinnedDevice(index)
-    return HardwareTracker(hardware)
-
-
-def _friendly_name(device_id: str) -> str | None:
-    if sys.platform != "win32":
-        return None
-    enumerator: Any = AudioUtilities.GetDeviceEnumerator()
-    try:
-        endpoint = enumerator.GetDevice(device_id)
-    except COMError:
-        return None
-    device = AudioUtilities.CreateDevice(endpoint)
-    return device.FriendlyName if device is not None else None
+def track_hardware(direction: Direction, device: DeviceSelection) -> HardwareTracker:
+    if device is None:
+        return HardwareTracker(SystemDefault(direction))
+    return HardwareTracker(SelectedDevice(direction, device))

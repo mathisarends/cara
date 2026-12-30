@@ -4,8 +4,9 @@ from collections.abc import AsyncIterator
 
 from cara.audio import AudioInput
 
-from .hardware import Direction, HardwareTracker, track_hardware
-from .portaudio import PortAudio, pyaudio
+from .endpoints import Direction
+from .hardware import HardwareTracker, track_hardware
+from .portaudio import DeviceSelection, PortAudio, pyaudio
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ _INPUT_OVERFLOW_ERRNOS = (-9988, -9983)
 class LocalMicrophone(AudioInput):
     def __init__(
         self,
-        device_index: int | None = None,
+        device: DeviceSelection = None,
         *,
         sample_rate: int = 16_000,
         channels: int = 1,
@@ -27,12 +28,12 @@ class LocalMicrophone(AudioInput):
         _require_positive("channels", channels)
         _require_positive("frames_per_chunk", frames_per_chunk)
         self._sample_rate = sample_rate
-        self._device_index = device_index
+        self._device = device
         self._channels = channels
         self._frames_per_chunk = frames_per_chunk
         self._port_audio = PortAudio() if port_audio is None else port_audio
         if hardware_tracker is None:
-            hardware_tracker = track_hardware(device_index, Direction.INPUT)
+            hardware_tracker = track_hardware(Direction.INPUT, device)
         self._hardware_tracker = hardware_tracker
         self._stream: pyaudio.Stream | None = None
         self._active = False
@@ -105,11 +106,10 @@ class LocalMicrophone(AudioInput):
     def _open(self) -> pyaudio.Stream:
         return self._hardware_tracker.open(
             lambda: self._port_audio.open_stream(
+                Direction.INPUT,
+                self._device,
                 rate=self._sample_rate,
                 channels=self._channels,
-                format=pyaudio.paInt16,
-                input=True,
-                input_device_index=self._device_index,
                 frames_per_buffer=self._frames_per_chunk,
             )
         )

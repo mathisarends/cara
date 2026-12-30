@@ -19,13 +19,15 @@ def _main() -> None:
     parser.add_argument("--name", required=True, help="this node's name in cara.yml")
     parser.add_argument(
         "--input-device",
-        type=int,
-        help="PortAudio input device index; omit for the system default",
+        type=_device,
+        help="part of the microphone's name or its PortAudio index; "
+        "omit to follow the system default",
     )
     parser.add_argument(
         "--output-device",
-        type=int,
-        help="PortAudio output device index; omit for the system default",
+        type=_device,
+        help="part of the speaker's name or its PortAudio index; "
+        "omit to follow the system default",
     )
     parser.add_argument(
         "--camera",
@@ -58,6 +60,10 @@ def _main() -> None:
             asyncio.run(node)
         except ValueError as error:
             parser.error(str(error))
+
+
+def _device(value: str) -> int | str:
+    return int(value) if value.isdecimal() else value
 
 
 if __name__ == "__main__":

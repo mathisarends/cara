@@ -111,7 +111,7 @@ List each microphone in exactly one room. Give that room a `speech_output` for v
 
 For example, from the office, “Play some jazz in the living room” uses the living room's music output and Cara confirms on the office speaker. “Lights off in here” addresses the office Hue room. Sonos music outputs use the speaker's configured IP. For local music outputs, use the Spotify Connect device name as the output name. “Tell the living room that dinner is ready” queues a spoken announcement there after the current conversation.
 
-For a second microphone, set `audio.inputs` to a mapping of microphone IDs to PortAudio input indices visible on the Cara host. A null index uses the system default. Local speech outputs can likewise specify a PortAudio `device_index`.
+For a second microphone, set `audio.inputs` to a mapping of microphone IDs to devices on the Cara host. Part of a device's name is enough, such as `Yeti`, as long as it fits only one. Local speech outputs take the same kind of name as `device`. Without a name both follow the system default. PortAudio indices still work, as an input or `device_index`, but shift when devices come and go.
 
 The microphone nearest to you owns the interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Every room continues its own thread.
 
@@ -121,7 +121,7 @@ Give a microphone its own `speech_output` and Cara answers where you spoke. Micr
 
 ```yaml
 audio:
-  inputs: {desk: null, corner: node}
+  inputs: {desk: Jabra, corner: node}
 rooms:
   office:
     name: Office
@@ -136,7 +136,7 @@ When several microphones hear the wake word, Cara compares how far it rises abov
 
 ### Headphones and other system defaults
 
-A microphone with a null index and a local output without `device_index` follow the Windows default device, like other applications. Put on your headphones and Cara moves there within about a second, even while she speaks. Ask her which devices she is using to hear their names. A fixed index stays on its device.
+A microphone set to null and a local output without a device follow the Windows default device, like other applications. Put on your headphones and Cara moves there within about a second, even while she speaks. Ask her which devices she is using to hear their names. A named device stays the same.
 
 On Linux, PipeWire or PulseAudio moves the streams, and Cara cannot name the hardware.
 
@@ -231,7 +231,7 @@ Nodes share audio or cameras. Cara runs on one host.
    CARA_NODE_TOKEN=... uv run python -m cara.devices.nodes ws://cara-host:8765 --name office
    ```
 
-   `--input-device` and `--output-device` take PortAudio device indices when the system defaults are not the right ones.
+   `--input-device` and `--output-device` take part of a device's name when the system defaults are not the right ones.
 
 Add `--camera "overhead=0:Workbench"` for `office.overhead`. Repeat with another name and index for more views. Add `--no-audio` for cameras alone. Set `camera: null` on a remote-only host. Both ends need this version for video.
 

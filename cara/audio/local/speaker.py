@@ -6,7 +6,8 @@ from types import TracebackType
 
 from cara.audio import Speaker, VolumeControl, clamp_volume
 
-from .hardware import Direction, HardwareTracker, track_hardware
+from .endpoints import Direction
+from .hardware import HardwareTracker, track_hardware
 from .portaudio import PortAudio, pyaudio
 from .settings import LocalOutputSettings
 
@@ -31,7 +32,7 @@ class LocalSpeaker(Speaker, VolumeControl):
         self._trailing_silence_seconds = trailing_silence_seconds
         self._port_audio = PortAudio() if port_audio is None else port_audio
         if hardware_tracker is None:
-            hardware_tracker = track_hardware(settings.device_index, Direction.OUTPUT)
+            hardware_tracker = track_hardware(Direction.OUTPUT, settings.selection)
         self._hardware_tracker = hardware_tracker
         self._stream: pyaudio.Stream | None = None
         self._sample_rate: int | None = None
@@ -139,11 +140,10 @@ class LocalSpeaker(Speaker, VolumeControl):
     def _open(self, sample_rate: int, channels: int) -> pyaudio.Stream:
         return self._hardware_tracker.open(
             lambda: self._port_audio.open_stream(
-                format=pyaudio.paInt16,
-                channels=channels,
+                Direction.OUTPUT,
+                self._settings.selection,
                 rate=sample_rate,
-                output=True,
-                output_device_index=self._settings.device_index,
+                channels=channels,
             )
         )
 
