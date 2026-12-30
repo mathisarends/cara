@@ -38,6 +38,9 @@ class ReferenceTapOutput(AudioOutput):
     async def music_playing(self) -> bool:
         return await self._output.music_playing()
 
+    async def device_name(self) -> str | None:
+        return await self._output.device_name()
+
     async def wait_for_playout(self) -> None:
         await self._output.wait_for_playout()
 
@@ -196,6 +199,9 @@ class EchoCancellingInput(AudioInput, EchoPresence):
     @property
     def is_active(self) -> bool:
         return self._input.is_active
+
+    async def device_name(self) -> str | None:
+        return await self._input.device_name()
 
     async def start(self) -> None:
         self._canceller.reset()

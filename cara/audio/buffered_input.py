@@ -115,6 +115,9 @@ class BufferedAudioInput(AudioFrameSource):
         async with self._condition:
             self._condition.notify_all()
 
+    def recent_frames(self) -> tuple[AudioFrame, ...]:
+        return tuple(self._frames)
+
     async def wait_stopped(self) -> None:
         async with self._condition:
             while self._running:

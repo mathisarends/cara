@@ -56,6 +56,9 @@ class AudioInput(ABC):
     @abstractmethod
     def is_active(self) -> bool: ...
 
+    async def device_name(self) -> str | None:
+        return None
+
     @abstractmethod
     async def start(self) -> None: ...
 
@@ -79,6 +82,9 @@ class AudioOutput(ABC):
 
     def set_gap_listener(self, listener: Callable[[bytes], None] | None) -> None:
         pass
+
+    async def device_name(self) -> str | None:
+        return None
 
     async def wait_for_playout(self) -> None:
         pass

@@ -51,6 +51,9 @@ class RemoteSpeaker(Speaker, VolumeControl, NodeListener):
     def is_playing(self) -> bool:
         return self._playout is not None and self._playout.is_audible
 
+    async def device_name(self) -> str | None:
+        return self._node_link.devices_in_use.speaker
+
     async def wait_for_playout(self) -> None:
         if self._playout is not None:
             await self._playout.wait_until_audible()

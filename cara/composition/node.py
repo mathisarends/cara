@@ -21,14 +21,14 @@ async def run_node(
     token: str,
     cameras: Sequence[str],
     audio: bool,
-    input_device: int | None,
-    output_device: int | None,
+    input_device: int | str | None,
+    output_device: int | str | None,
 ) -> None:
     sources = _node_cameras(cameras)
     async with AsyncExitStack() as resources:
         if audio:
             microphone = LocalMicrophone(input_device)
-            output_settings = LocalOutputSettings(device_index=output_device)
+            output_settings = _output_settings(output_device)
             speaker = LocalSpeaker(output_settings)
             await resources.enter_async_context(speaker)
             echo_settings = EchoCancellationSettings()
@@ -46,6 +46,12 @@ async def run_node(
             devices = NodeDevices(cameras=sources)
         node_client = NodeClient(url, node_id=node_id, token=token, devices=devices)
         await node_client.run()
+
+
+def _output_settings(device: int | str | None) -> LocalOutputSettings:
+    if isinstance(device, int):
+        return LocalOutputSettings(device_index=device)
+    return LocalOutputSettings(device=device)
 
 
 def _node_cameras(

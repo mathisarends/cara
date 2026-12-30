@@ -5,7 +5,8 @@ from unittest.mock import Mock
 import pytest
 
 from cara.audio.local import LocalMicrophone
-from cara.audio.local.portaudio import PortAudio, pyaudio
+from cara.audio.local.hardware import Hardware, HardwareTracker
+from cara.audio.local.portaudio import PortAudio
 
 
 class _Stream(Protocol):
@@ -15,7 +16,7 @@ class _Stream(Protocol):
 
 class _Session(Protocol):
     streams: list[object]
-    open_calls: list[dict[str, object]]
+    open_calls: list[tuple[object, dict[str, object]]]
     closed: bool
 
 
@@ -37,16 +38,16 @@ def test_rejects_invalid_audio_format(
         create()
 
 
-@pytest.mark.parametrize("device_index", [None, 3])
+@pytest.mark.parametrize("device", [None, 3, "Yeti"])
 async def test_starts_streams_and_stops_releasing_port_audio(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
-    device_index: int | None,
+    device: int | str | None,
 ) -> None:
     stream = stream_factory(b"chunk")
     audio_session.streams.append(stream)
     microphone = LocalMicrophone(
-        device_index,
+        device,
         sample_rate=24_000,
         channels=2,
         frames_per_chunk=480,
@@ -64,14 +65,7 @@ async def test_starts_streams_and_stops_releasing_port_audio(
     assert microphone.frames_per_chunk == 480
     assert not microphone.is_active
     assert audio_session.open_calls == [
-        {
-            "rate": 24_000,
-            "channels": 2,
-            "format": pyaudio.paInt16,
-            "input": True,
-            "input_device_index": device_index,
-            "frames_per_buffer": 480,
-        }
+        (device, {"rate": 24_000, "channels": 2, "frames_per_buffer": 480}),
     ]
     stream.stop_stream.assert_called_once_with()
     stream.close.assert_called_once_with()
@@ -120,12 +114,80 @@ async def test_recovers_from_input_overflow(
     assert "Audio input overflow" in caplog.text
 
 
+class _StreamThatFails:
+    def close(self) -> None:
+        pass
+
+
+class _WindowsDefault(Hardware):
+    def __init__(self) -> None:
+        self.current = "laptop"
+
+    def device_id(self) -> str:
+        return self.current
+
+    def device_name(self) -> str:
+        return self.current
+
+
+def _following_microphone(
+    audio_session: _Session, default: _WindowsDefault
+) -> LocalMicrophone:
+    return LocalMicrophone(
+        port_audio=cast(PortAudio, audio_session),
+        hardware_tracker=HardwareTracker(default, check_interval_seconds=0),
+    )
+
+
+async def test_listens_through_the_headset_once_it_becomes_the_default(
+    audio_session: _Session,
+    stream_factory: Callable[..., _Stream],
+) -> None:
+    laptop = stream_factory(b"laptop", b"laptop")
+    headset = stream_factory(b"headset")
+    audio_session.streams.extend([laptop, headset])
+    default = _WindowsDefault()
+    microphone = _following_microphone(audio_session, default)
+
+    await microphone.start()
+    chunks = microphone.stream_chunks()
+    assert [await anext(chunks), await anext(chunks)] == [b"laptop", b"laptop"]
+    default.current = "headset"
+    assert await anext(chunks) == b"headset"
+    assert await microphone.device_name() == "headset"
+    await microphone.stop()
+
+    laptop.close.assert_called_once_with()
+    assert len(audio_session.open_calls) == 2
+
+
+async def test_keeps_listening_when_the_default_microphone_is_unplugged(
+    audio_session: _Session,
+    stream_factory: Callable[..., _Stream],
+) -> None:
+    default = _WindowsDefault()
+    default.current = "headset"
+
+    class _UnpluggedHeadset(_StreamThatFails):
+        def read(self, frames: int, *, exception_on_overflow: bool) -> bytes:
+            default.current = "laptop"
+            raise OSError(-9999, "device gone")
+
+    laptop = stream_factory(b"laptop")
+    audio_session.streams.extend([_UnpluggedHeadset(), laptop])
+    microphone = _following_microphone(audio_session, default)
+
+    await microphone.start()
+    assert await anext(microphone.stream_chunks()) == b"laptop"
+    await microphone.stop()
+
+
 async def test_propagates_unexpected_read_errors(
     audio_session: _Session,
     stream_factory: Callable[..., _Stream],
 ) -> None:
     audio_session.streams.append(stream_factory(OSError(5, "device failed")))
-    microphone = LocalMicrophone(port_audio=cast(PortAudio, audio_session))
+    microphone = LocalMicrophone(3, port_audio=cast(PortAudio, audio_session))
 
     await microphone.start()
     with pytest.raises(OSError, match="device failed"):

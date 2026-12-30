@@ -206,6 +206,12 @@ class VoiceRuntime:
     async def _on_listen_activation(self, activation: ListenActivation) -> None:
         if not self._allow_interruption and not isinstance(self._state, Ready):
             return
+        if not activation.nearest and (
+            isinstance(self._state, Ready)
+            or activation.microphone != self._active_microphone
+        ):
+            logger.info("Leaving %s to a nearer microphone", activation.microphone)
+            return
         if (
             activation.microphone is not None
             and activation.microphone != self._active_microphone

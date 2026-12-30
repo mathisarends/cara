@@ -50,7 +50,9 @@ An integration that only some homes have, such as Hue or the camera, brings its 
 
 ## Audio and video streams
 
-Each node shares one WebSocket with the hub. The [node protocol](../cara/devices/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM. In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.
+Each node shares one WebSocket with the hub. The [node protocol](../cara/devices/nodes/protocol.py) uses JSON text frames for control and binary frames for audio. After `hello`, the node names the hardware behind its audio in `devices.in_use` and repeats it on every change. Each microphone frame starts with one byte of echo confidence (0 to 255), followed by 16 kHz mono PCM.
+
+In the other direction, `speaker.start` sets the sample rate and channel count for the raw PCM frames that follow. The hub sends `speaker.finish` after the last frame. The node replies with `speaker.finished` once playback ends.
 
 [Sonos](../cara/audio/sonos/speaker.py) can fetch a clip well before playback starts. Cara uses Sonosify's first `ACTIVE` timestamp to track speech progress and guide echo cancellation. If the report times out, the HTTP request time provides an estimate. The echo canceller checks the microphone signal near the expected position and searches the full reference if needed.
 

@@ -3,7 +3,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from cara.audio.local import LocalOutputSettings
+from cara.audio.local import LocalDeviceName, LocalOutputSettings
 from cara.audio.sonos import SonosSettings
 from cara.devices.nodes import NodeSpeakerSettings
 from cara.situation import RoomLabel
@@ -15,7 +15,7 @@ type AnyAudioOutputSettings = Annotated[
 ]
 type BargeInStrategy = Literal["speech", "wake_word"]
 type MicrophoneSource = (
-    Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | None
+    Annotated[int, Field(ge=0, strict=True)] | Literal["node"] | LocalDeviceName | None
 )
 
 
@@ -53,7 +53,7 @@ class AudioSettings(BaseModel):
     def _check_names(self) -> Self:
         local_inputs = [source for source in self.inputs.values() if source != "node"]
         if len(set(local_inputs)) != len(local_inputs):
-            raise ValueError("audio input device indices must be unique")
+            raise ValueError("audio input devices must be unique")
         names = [output.name for output in self.outputs]
         duplicates = {name for name in names if names.count(name) > 1}
         if duplicates:

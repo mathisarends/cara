@@ -23,11 +23,13 @@ class _Stream:
 class _Session:
     def __init__(self) -> None:
         self.streams: list[_Stream] = []
-        self.open_calls: list[dict[str, object]] = []
+        self.open_calls: list[tuple[object, dict[str, object]]] = []
         self.closed = False
 
-    def open_stream(self, **kwargs: object) -> _Stream:
-        self.open_calls.append(kwargs)
+    def open_stream(
+        self, _direction: object, device: object, **options: object
+    ) -> _Stream:
+        self.open_calls.append((device, options))
         return self.streams.pop(0)
 
     def close(self) -> None:

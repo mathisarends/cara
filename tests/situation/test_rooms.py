@@ -95,6 +95,11 @@ def house(tmp_path):
         ("microphones: [local]", "microphones: []", "microphones without a room"),
         (", speech_output: kitchen", "", "needs speech_output"),
         ("music_output: kitchen", "music_output: missing", "unknown audio output"),
+        (
+            "microphones: [local]",
+            "microphones: [{name: local, speech_output: missing}]",
+            "unknown audio output",
+        ),
     ],
 )
 def test_invalid_room_wiring_fails_on_load(tmp_path, before, after, problem):
@@ -146,6 +151,45 @@ async def test_microphone_owns_capture_reply_and_follow_up(house: CaraSettings):
         home.activations.activate(ListenActivation(microphone="kitchen_mic"))
         await settle()
         assert home.outputs.selected.name == "kitchen"
+
+
+_SHARED_ROOM = """
+audio:
+  inputs: {local: null, kitchen_mic: 3}
+  outputs:
+    - {type: local, name: local}
+    - {type: sonos, name: kitchen, ip_address: 192.0.2.42}
+rooms:
+  office:
+    name: Office
+    speech_output: kitchen
+    music_output: kitchen
+    microphones: [{name: local, speech_output: local}, kitchen_mic]
+"""
+
+
+async def test_the_nearest_microphone_in_a_room_answers_through_its_own_speaker(
+    tmp_path,
+):
+    path = tmp_path / "cara.yml"
+    path.write_text(_SHARED_ROOM, encoding="utf-8")
+    async with _voice_home(load_settings(path)) as home:
+        farther = ListenActivation(microphone="kitchen_mic", nearest=False)
+        home.activations.activate(farther)
+        await settle()
+        assert home.backend.start_requests == []
+
+        home.activations.activate(ListenActivation(microphone="local"))
+        await settle()
+        assert home.outputs.selected.name == "local"
+        assert home.backend.start_requests[0].room_id == "office"
+        home.backend.emit(TurnCompleted(home.backend.started_turns[0]))
+        await settle()
+
+        home.activations.activate(ListenActivation(microphone="kitchen_mic"))
+        await settle()
+        assert home.outputs.selected.name == "kitchen"
+        assert home.backend.start_requests[1].room_id == "office"
 
 
 _SENSOR_HOUSE = """

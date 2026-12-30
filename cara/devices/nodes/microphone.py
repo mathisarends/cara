@@ -52,6 +52,9 @@ class RemoteMicrophone(AudioInput, EchoPresence, NodeListener):
     def is_active(self) -> bool:
         return self._active
 
+    async def device_name(self) -> str | None:
+        return self._node_link.devices_in_use.microphone
+
     async def start(self) -> None:
         if self._active:
             return

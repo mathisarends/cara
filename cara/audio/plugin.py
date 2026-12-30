@@ -27,7 +27,10 @@ _INSTRUCTIONS = (
     "route each new spoken turn to its microphone's speech output. Without rooms "
     "a switch lasts until restart. Use get_output_volume and "
     "set_output_volume when the user "
-    "asks you to be louder or quieter or to change an output's volume."
+    "asks you to be louder or quieter or to change an output's volume. "
+    "An output or microphone on the system default follows the device that "
+    "other applications use, such as headphones the user just put on; device "
+    "names the hardware in use now."
 )
 
 
@@ -84,6 +87,12 @@ class AudioOutputChoice(BaseModel):
     name: str
     description: str
     selected: bool
+    device: str | None
+
+
+class Microphone(BaseModel):
+    name: str
+    device: str | None
 
 
 class OutputVolume(BaseModel):
@@ -93,9 +102,14 @@ class OutputVolume(BaseModel):
 
 class OutputSwitching(Plugin):
     def __init__(
-        self, switchable_output: SwitchableOutput, *, room_routing_enabled: bool = False
+        self,
+        switchable_output: SwitchableOutput,
+        microphones: Mapping[str, AudioInput],
+        *,
+        room_routing_enabled: bool = False,
     ) -> None:
         super().__init__()
+        self._microphones = microphones
         self._switchable_output = switchable_output
         self._room_routing_enabled = room_routing_enabled
 
@@ -103,12 +117,25 @@ class OutputSwitching(Plugin):
         return _INSTRUCTIONS
 
     @tool(
-        description="List the audio outputs you can speak through and mark the "
-        "current one.",
+        description="List the audio outputs you can speak through, the hardware "
+        "each one uses now, and mark the current one.",
         readonly=True,
     )
     async def list_audio_outputs(self) -> list[AudioOutputChoice]:
-        return [self._choice(option) for option in self._switchable_output.options]
+        return [
+            await self._choice(option) for option in self._switchable_output.options
+        ]
+
+    @tool(
+        description="List the microphones you hear through and the hardware each "
+        "one uses now.",
+        readonly=True,
+    )
+    async def list_microphones(self) -> list[Microphone]:
+        return [
+            Microphone(name=name, device=await microphone.device_name())
+            for name, microphone in self._microphones.items()
+        ]
 
     @tool(
         description="Speak through the output called name, as list_audio_outputs shows."
@@ -124,7 +151,7 @@ class OutputSwitching(Plugin):
             ) from error
         except Exception as error:
             raise ToolError(f"Cannot switch to {name}: {error}") from error
-        return self._choice(option)
+        return await self._choice(option)
 
     @tool(
         description="Read the volume of the output called name, by default the "
@@ -175,10 +202,14 @@ class OutputSwitching(Plugin):
             raise ToolError(f"{name} has no volume control")
         return name, volume_control
 
-    def _choice(self, option: AudioOutputSettings) -> AudioOutputChoice:
+    async def _choice(self, option: AudioOutputSettings) -> AudioOutputChoice:
         selected = option.name == self._switchable_output.selected.name
+        device = await self._switchable_output.device_name_of(option.name)
         return AudioOutputChoice(
-            name=option.name, description=option.description, selected=selected
+            name=option.name,
+            description=option.description,
+            selected=selected,
+            device=device,
         )
 
 

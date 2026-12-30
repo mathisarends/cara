@@ -9,28 +9,36 @@ from cara.voice import (
 )
 
 from .listener import WakeWordListener
+from .nearest import NearestMicrophone
 
 logger = logging.getLogger(__name__)
 
 
 class WakeWordActivationSource(ActivationSource):
     def __init__(
-        self, listener: WakeWordListener, microphone: str | None = None
+        self,
+        listener: WakeWordListener,
+        microphone: str,
+        nearest_microphone: NearestMicrophone,
     ) -> None:
         self._listener = listener
         self._microphone = microphone
+        self._nearest_microphone = nearest_microphone
 
     async def activations(self) -> AsyncIterator[Activation]:
         async for detection in self._listener.detections():
             logger.info(
-                "Wake word %r detected (score=%.2f, sequence=%d)",
+                "Wake word %r detected by %s (score=%.2f, sequence=%d)",
                 detection.name,
+                self._microphone,
                 detection.score,
                 detection.sequence,
             )
+            nearest = await self._nearest_microphone.is_nearest(self._microphone)
             yield ListenActivation(
                 sequence=detection.sequence,
                 kind=ActivationKind.WAKE_WORD,
                 detection=detection,
                 microphone=self._microphone,
+                nearest=nearest,
             )

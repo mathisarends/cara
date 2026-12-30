@@ -28,6 +28,7 @@ class ListenActivation:
     kind: ActivationKind = ActivationKind.MANUAL
     detection: WakeWordDetection | None = None
     microphone: str | None = None
+    nearest: bool = True
 
 
 type Activation = ListenActivation | PromptActivation

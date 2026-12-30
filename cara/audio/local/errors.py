@@ -1,0 +1,2 @@
+class AudioDeviceError(RuntimeError):
+    pass
