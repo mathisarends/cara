@@ -82,6 +82,9 @@ audio:
   # speakerphones, process the sound so that her own voice from another
   # speaker cannot be told apart from yours. Default: speech.
   # barge_in: wake_word
+  # Two seconds before listening expires, play kiesel_fein, velvet, wood or glass.
+  # Use null to keep just the wake tone and any Hue feedback.
+  timeout_sound: kiesel_fein
   # Optional named microphones. Values are PortAudio input device indices
   # on this host; null selects the system default. node is the microphone of
   # the node with that name, see nodes below. Default: {local: null}.

@@ -32,6 +32,7 @@ from cara.voice.backend import (
     BackendStreamEndedError,
     ConversationEnded,
     InputSpeechStarted,
+    InputTimeoutWarning,
     SessionClosed,
     StartTurn,
     TranscriptCompleted,
@@ -151,6 +152,23 @@ async def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None
         "VoiceTurnEnded",
         "SessionStopped",
     ]
+
+
+async def test_only_the_silent_active_turn_gets_a_timeout_warning() -> None:
+    async with _Harness() as harness:
+        turn = await harness.activate(sequence=0)
+        now = asyncio.get_running_loop().time()
+        harness.backend.emit(InputTimeoutWarning(turn, now - 1))
+        harness.backend.emit(InputTimeoutWarning(TurnRef(UUID(int=81)), now + 2))
+        await settle()
+        assert "ListeningTimeoutWarning" not in harness.observer.names
+        harness.backend.emit(InputTimeoutWarning(turn, now + 2))
+        await settle()
+        assert harness.observer.names[-1] == "ListeningTimeoutWarning"
+        harness.backend.emit(InputSpeechStarted(turn))
+        harness.backend.emit(InputTimeoutWarning(turn, now + 2))
+        await settle()
+        assert harness.observer.names[-1] == "UserSpeechStarted"
 
 
 async def test_a_turn_the_backend_completes_without_audio_never_opens_the_output() -> (

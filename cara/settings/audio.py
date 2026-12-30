@@ -7,6 +7,7 @@ from cara.audio.local import LocalOutputSettings
 from cara.audio.sonos import SonosSettings
 from cara.devices.nodes import NodeSpeakerSettings
 from cara.situation import RoomLabel
+from cara.voice.earcons import TimeoutSound
 
 type AnyAudioOutputSettings = Annotated[
     LocalOutputSettings | SonosSettings | NodeSpeakerSettings,
@@ -32,6 +33,7 @@ class AudioSettings(BaseModel):
         LocalOutputSettings(),
     )
     barge_in: BargeInStrategy = "speech"
+    timeout_sound: TimeoutSound | None = TimeoutSound.KIESEL_FEIN
 
     @property
     def music_devices(self) -> dict[str, str]:

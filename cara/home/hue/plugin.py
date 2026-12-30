@@ -13,6 +13,7 @@ from cara.voice.lifecycle import (
     AssistantSpeechCompleted,
     AssistantSpeechStarted,
     AssistantTurnStarted,
+    ListeningTimeoutWarning,
     SessionStarted,
     SessionStopped,
     UserSpeechStarted,
@@ -27,7 +28,7 @@ from cara.voice.lifecycle import (
 from .actions import apply_action
 from .ambient import AmbientLighting
 from .beatsync import HueBeatSync
-from .rules import Activity, Ambient, load_rules
+from .rules import Activity, Ambient, StaticAction, load_rules
 from .state import RoomLightChanged, RoomObserver
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ class HueActivity(Plugin):
         if rooms and on_light_change is not None:
             self._room_observer = RoomObserver(rooms, on_light_change)
         self._ambient: AmbientLighting | None = None
+        self._warning_turn: UUID | None = None
         self._observe_speech: Callable[[], Callable[[UUID], float]] | None = None
         self._speech_level: Callable[[UUID], float] | None = None
 
@@ -93,10 +95,18 @@ class HueActivity(Plugin):
 
     @hook(UserTurnStarted)
     async def _on_listening(self, _event: UserTurnStarted) -> None:
+        self._warning_turn = None
         await self._apply_rules(Activity.LISTENING)
 
+    @hook(ListeningTimeoutWarning)
+    async def _on_warning(self, event: ListeningTimeoutWarning) -> None:
+        await self._apply_rules(Activity.TIMEOUT_WARNING, event.turn_id)
+
     @hook(UserSpeechStarted)
-    def _on_user_speech(self, _event: UserSpeechStarted) -> None:
+    async def _on_user_speech(self, event: UserSpeechStarted) -> None:
+        if self._warning_turn == event.turn_id:
+            self._warning_turn = None
+            await self._apply_rules(Activity.LISTENING)
         if self._ambient:
             self._ambient.heard_speech()
 
@@ -142,6 +152,10 @@ class HueActivity(Plugin):
         try:
             rules = await asyncio.to_thread(load_rules, self._rules_path)
             actions = rules.get(activity, [])
+            if activity == Activity.TIMEOUT_WARNING:
+                if not actions:
+                    return
+                self._warning_turn = turn_id
             ambient_rules = [
                 action for action in actions if isinstance(action, Ambient)
             ]
@@ -153,14 +167,7 @@ class HueActivity(Plugin):
             if self._ambient and ends_ambient:
                 await self._ambient.clear()
             if static_rules:
-                async with Hue() as hue_bridge:
-                    for action in static_rules:
-                        try:
-                            await apply_action(hue_bridge, action)
-                        except Exception:
-                            logger.exception(
-                                "Hue %s failed for %s", activity, action.target
-                            )
+                await _apply_static(activity, static_rules)
             if not ambient_rules:
                 return
             ambient = await self._start_ambient()
@@ -178,3 +185,12 @@ class HueActivity(Plugin):
             logger.exception("Could not load Hue rules or connect for %s", activity)
             if self._ambient and activity != Activity.WAKE_WORD:
                 await self._ambient.clear()
+
+
+async def _apply_static(activity: Activity, actions: list[StaticAction]) -> None:
+    async with Hue() as hue_bridge:
+        for action in actions:
+            try:
+                await apply_action(hue_bridge, action)
+            except Exception:
+                logger.exception("Hue %s failed for %s", activity, action.target)

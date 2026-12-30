@@ -33,6 +33,7 @@ from .prompts import read_aloud
 
 logger = logging.getLogger(__name__)
 
+_WARNING_SECONDS = 2.0
 _REPLY_TIMEOUT_SECONDS = 30.0
 _SPEECH_PAUSE_SECONDS = 1.2
 _TAIL_GAP_SECONDS = 0.15
@@ -134,7 +135,7 @@ class LiveConversation:
                     self._timeout = deadline
                     if self._turn is not None:
                         self._reset_timeout()
-                    await self._changed.wait()
+                    await self._wait_for_change(deadline)
                 continue
             except TimeoutError:
                 if not deadline.expired():
@@ -151,6 +152,33 @@ class LiveConversation:
             self._turn = None
             end = backend.BackendAudioEnd(turn)
             await self._streams.send_audio(end)
+
+    async def _wait_for_change(self, deadline: asyncio.Timeout) -> None:
+        turn = self._turn
+        expires_at = deadline.when()
+        loop = asyncio.get_running_loop()
+        if (
+            turn is None
+            or self._phase is not _Phase.LISTENING
+            or expires_at is None
+            or expires_at - loop.time() <= _WARNING_SECONDS
+        ):
+            await self._changed.wait()
+            return
+
+        def warn() -> None:
+            if (
+                self._turn == turn
+                and self._phase is _Phase.LISTENING
+                and loop.time() < expires_at
+            ):
+                self._streams.emit(backend.InputTimeoutWarning(turn, expires_at))
+
+        timer = loop.call_at(expires_at - _WARNING_SECONDS, warn)
+        try:
+            await self._changed.wait()
+        finally:
+            timer.cancel()
 
     async def _read_events(self, stream: VoiceStream | SocketVoiceStream) -> None:
         async for event in stream:

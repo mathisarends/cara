@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from uuid import UUID
 
 import httpx2
@@ -13,7 +14,13 @@ from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
 from cara.home.hue import HueActivity
-from cara.voice.lifecycle import UserTurnStarted, WakeWordDetected
+from cara.voice.lifecycle import (
+    ListeningTimeoutWarning,
+    UserSpeechStarted,
+    UserTurnStarted,
+    VoiceConversationEnded,
+    WakeWordDetected,
+)
 
 _ROOM_ID = "00000000-0000-4000-8000-000000000010"
 _SCENE_ID = "00000000-0000-4000-8000-000000000011"
@@ -106,6 +113,38 @@ async def test_agent_edits_and_manual_edits_reach_the_next_event(
             },
         ),
     ]
+
+
+async def test_timeout_dims_the_indicator_until_speech_or_idle(tmp_path, monkeypatch):
+    brightness = []
+
+    async def send(_client, request, **kwargs):
+        body = json.loads(request.content)
+        brightness.append(body["dimming"]["brightness"] if body["on"]["on"] else 0)
+        return httpx2.Response(200, json={"data": []}, request=request)
+
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+    monkeypatch.setenv("HUE_BRIDGE_IP", "127.0.0.1")
+    monkeypatch.setenv("HUE_APP_KEY", "offline-bridge-test-key")
+    rules = tmp_path / "hue.yaml"
+    example = Path(__file__).parents[2] / "examples" / "hue-conversation-light.yaml"
+    rules.write_text(
+        example.read_text(encoding="utf-8").replace("Cara Status", _DESK_ID),
+        encoding="utf-8",
+    )
+    async with Scope() as scope:
+        activity = HueActivity(rules)
+        await scope.plugin(activity)
+        first = UUID(int=1)
+        await scope.dispatch(UserTurnStarted(first))
+        await scope.dispatch(ListeningTimeoutWarning(first, 8))
+        await scope.dispatch(UserSpeechStarted(first))
+        second = UUID(int=2)
+        await scope.dispatch(UserTurnStarted(second))
+        await scope.dispatch(ListeningTimeoutWarning(second, 8))
+        await scope.dispatch(VoiceConversationEnded("inactivity"))
+
+    assert brightness == [25, 5, 25, 25, 5, 0]
 
 
 async def _room_action_writes(tmp_path, monkeypatch, rule):

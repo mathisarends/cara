@@ -43,6 +43,12 @@ class TurnStarted:
 
 
 @dataclass(frozen=True, slots=True)
+class InputTimeoutWarning:
+    turn: TurnRef
+    expires_at: float
+
+
+@dataclass(frozen=True, slots=True)
 class InputSpeechStarted:
     turn: TurnRef
 
@@ -95,6 +101,7 @@ type BackendEvent = (
     | ConversationEnded
     | TurnStarted
     | InputSpeechStarted
+    | InputTimeoutWarning
     | TranscriptCompleted
     | AssistantTextStarted
     | AssistantToolStarted

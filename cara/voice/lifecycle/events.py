@@ -41,6 +41,12 @@ class UserTurnStarted(VoiceLifecycleEvent):
 
 
 @dataclass(frozen=True, slots=True)
+class ListeningTimeoutWarning(VoiceLifecycleEvent):
+    turn_id: UUID
+    expires_at: float
+
+
+@dataclass(frozen=True, slots=True)
 class UserSpeechStarted(VoiceLifecycleEvent):
     turn_id: UUID
 
