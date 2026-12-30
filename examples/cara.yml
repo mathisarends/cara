@@ -132,12 +132,11 @@ audio:
 # uv run --extra camera python -m cara.devices.nodes ws://cara-host:8765 --name pi --no-audio --camera "overhead=0:Workbench from above" --camera side=1
 wake_word:
   # The phrase that makes Cara listen: hey_jarvis, hey_mycroft, alexa,
-  # hey_marvin, Cara's own hey_cara, or one of the community models ok_jarvis,
-  # hey_friday, alfred and mr_anderson. Cara applies a change to this section
-  # while she runs, and she switches it herself when you ask her to.
+  # hey_marvin, hey_cara, hey_argus, ok_jarvis, hey_friday, alfred or
+  # mr_anderson. Changes apply immediately. You can also ask Cara to switch.
   wake_word: hey_jarvis
   # How sure the detector must be, from 0 to 1. Higher misses more often;
-  # lower wakes Cara on similar sounds. Use about 0.8 for hey_cara.
+  # lower wakes Cara on similar sounds. Try 0.8 for hey_cara or 0.9 for hey_argus.
   sensitivity: 0.5
 # GPT-Live listens, speaks and passes requests on to the model above. It needs
 # OPENAI_API_KEY. Both share ~/.cara/SOUL.md: edit it to change the personality

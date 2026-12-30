@@ -65,7 +65,15 @@ Compare voices with the same requests. Pause halfway through a question, interru
 
 ### Wake word
 
-Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/voice/wake_word/resources/README.md).
+Set `wake_word.wake_word` to `hey_jarvis` (default), `hey_mycroft`, `alexa`, `hey_marvin`, `hey_cara`, `hey_argus`, `ok_jarvis`, `hey_friday`, `alfred` or `mr_anderson`. Changes apply immediately. You can also ask Cara to switch. For `hey_cara`, set `wake_word.sensitivity` to about 0.8 to reduce false activations in [German speech](../cara/voice/wake_word/resources/README.md).
+
+For [“Hey Argus”](../cara/voice/wake_word/resources/README.md#hey-argus), try the following settings. To give the voice the same name and a dry sense of humour, use the [ARGUS example](../examples/SOUL.md) as your `~/.cara/SOUL.md`.
+
+```yaml
+wake_word:
+  wake_word: hey_argus
+  sensitivity: 0.9
+```
 
 After the wake word, Cara plays the Alexa wake tone while the microphone is already listening. To use your own cue, save a short 16-bit PCM WAV as `~/.cara/sounds/wake.wav` and restart Cara. The bundled recording comes from [Amazon’s Alexa Voice Service SDK](https://github.com/alexa/avs-device-sdk/blob/84aabe99d0205610dfd30fbd5be134c92fd332e9/ApplicationUtilities/Resources/Audio/include/Audio/Data/med_ui_wakesound.wav.h) (copyright 2019–2022 Amazon.com, Inc. or its affiliates).
 
