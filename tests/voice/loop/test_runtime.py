@@ -1,7 +1,10 @@
 import asyncio
+from pathlib import Path
 from typing import Self
 from uuid import UUID
 
+import av
+import numpy as np
 import pytest
 from doubles import (
     CHUNK,
@@ -43,7 +46,8 @@ from cara.voice.backend import (
 )
 from cara.voice.barge_in import InterruptOnWakeWord
 from cara.voice.lifecycle import VoiceLifecycleEvent, VoiceTurnFailed
-from cara.voice.loop import VoiceRuntime, ducking
+from cara.voice.loop import VoiceRuntime, ducking, playback
+from cara.voice.recording import ConversationRecording
 
 _SPOKEN = b"\x00\x18" * 4800
 
@@ -152,6 +156,112 @@ async def test_runs_a_turn_from_activation_to_playback_acknowledgement() -> None
         "VoiceTurnEnded",
         "SessionStopped",
     ]
+
+
+async def test_recording_keeps_wake_word_reply_and_follow_up_in_one_mp3(tmp_path):
+    async with _Harness() as harness:
+        await harness.scope.plugin(ConversationRecording(tmp_path))
+        harness.microphone.emit(_tone(1600, 16_000))
+        harness.capture(15)
+        harness.microphone.emit(_tone(400, 16_000))
+        harness.capture(3)
+        await settle()
+        turn = await harness.activate(sequence=19)
+        harness.backend.emit(TranscriptCompleted(turn))
+        await settle()
+        reply = _tone(800, 24_000)
+        harness.backend.emit_audio(BackendAudioFrame(turn, reply))
+        harness.backend.emit_audio(BackendAudioEnd(turn))
+        await settle()
+        harness.backend.emit(TurnCompleted(turn))
+        follow_up = TurnRef(UUID(int=1))
+        harness.backend.emit(TurnStarted(follow_up))
+        await settle()
+        harness.microphone.emit(_tone(1200, 16_000))
+        await settle()
+        harness.backend.emit(TurnDiscarded(follow_up))
+        harness.backend.emit(ConversationEnded("inactivity"))
+        await settle()
+        harness.microphone.emit(_tone(1600, 16_000))
+        await settle()
+
+    assert _recorded_tones(tmp_path) == [400, 800, 1200]
+
+
+async def test_recording_cuts_unplayed_speech_and_keeps_the_interruption(
+    tmp_path, monkeypatch, clock
+):
+    monkeypatch.setattr(playback, "monotonic", clock)
+    barge_in = ManualBargeIn()
+    async with _Harness(barge_in=barge_in) as harness:
+        await harness.scope.plugin(ConversationRecording(tmp_path))
+        harness.microphone.emit(_tone(400, 16_000))
+        await settle()
+        turn = await harness.activate(sequence=0)
+        harness.backend.emit(TranscriptCompleted(turn))
+        await settle()
+        reply = _tone(800, 24_000) + _tone(1600, 24_000)
+        harness.backend.emit_audio(BackendAudioFrame(turn, reply))
+        await settle()
+        clock.now += 0.08
+        harness.microphone.emit(_tone(1200, 16_000))
+        await settle()
+        barge_in.signal(sequence=1)
+        await settle()
+
+    assert _recorded_tones(tmp_path) == [400, 800, 1200]
+
+
+async def test_prompt_and_ignored_wake_word_never_start_a_recording(tmp_path):
+    async with _Harness() as harness:
+        await harness.scope.plugin(ConversationRecording(tmp_path))
+        harness.activations.activate(PromptActivation("Dinner is ready."))
+        await settle()
+        turn = harness.backend.started_turns[-1]
+        harness.backend.emit_audio(BackendAudioFrame(turn, _SPOKEN))
+        await settle()
+        await harness.activate(sequence=0)
+        harness.backend.emit_audio(BackendAudioEnd(turn))
+        await settle()
+
+    assert not list(tmp_path.iterdir())
+
+
+async def test_unwritable_recording_does_not_stop_the_conversation(tmp_path, caplog):
+    blocked = tmp_path / "blocked"
+    blocked.touch()
+    async with _Harness() as harness:
+        await harness.scope.plugin(ConversationRecording(blocked))
+        harness.capture(2)
+        await settle()
+        turn = await harness.activate(sequence=1)
+        await harness.respond(turn)
+        harness.backend.emit_audio(BackendAudioEnd(turn))
+        await settle()
+
+    assert PlaybackCompleted(turn) in harness.backend.commands
+    assert "Could not save conversation" in caplog.text
+
+
+def _tone(frequency: int, rate: int) -> bytes:
+    times = np.arange(round(rate * 0.08)) / rate
+    return (12000 * np.sin(2 * np.pi * frequency * times)).astype("<i2").tobytes()
+
+
+def _recorded_tones(directory: Path) -> list[int]:
+    (path,) = directory.glob("*.mp3")
+    with av.open(path, "r") as audio:
+        assert audio.format.name == "mp3"
+        samples = np.concatenate([f.to_ndarray()[0] for f in audio.decode(audio=0)])
+    result: list[int] = []
+    for offset in range(0, len(samples) - 480, 480):
+        window = samples[offset : offset + 480]
+        if np.mean(window**2) < 0.04:
+            continue
+        peak = int(np.argmax(np.abs(np.fft.rfft(window)))) * 50
+        if not result or peak != result[-1]:
+            result.append(peak)
+    return result
 
 
 async def test_only_the_silent_active_turn_gets_a_timeout_warning() -> None:

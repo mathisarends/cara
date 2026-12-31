@@ -12,6 +12,7 @@ from cara.chat import parse_chat_options
 from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
 from cara.settings import CaraSettings
+from cara.voice.recording import ConversationRecording
 
 _HOME_PLUGINS = frozenset(
     {
@@ -53,6 +54,20 @@ def test_chat_help_without_tracing_extra():
 def _chat_host(root: Path):
     options = parse_chat_options(["--home", str(root), "-m", "hello"])
     return create_chat_host(options)
+
+
+def test_recording_requires_explicit_opt_in_on_the_voice_host(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
+    root = tmp_path / ".cara"
+    root.mkdir()
+    assert not any(isinstance(p, ConversationRecording) for p in create_host())
+
+    (root / "cara.yml").write_text(
+        "audio: {record_conversations: true}\n", encoding="utf-8"
+    )
+    assert any(isinstance(p, ConversationRecording) for p in create_host())
+    assert not any(isinstance(p, ConversationRecording) for p in _chat_host(root))
 
 
 def test_text_chat_needs_no_live_camera(tmp_path, monkeypatch):

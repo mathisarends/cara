@@ -1,7 +1,8 @@
 import asyncio
 import logging
+from collections.abc import Callable
 
-from cara.audio import AudioReader
+from cara.audio import AudioFrame, AudioReader
 from cara.voice.backend import TurnRef, VoiceBackend
 
 from .speech_gate import SpeechGate
@@ -19,6 +20,7 @@ class TurnInputUploader:
         max_echo_confidence: float,
         end_after: float | None = None,
         speech_gate: SpeechGate | None = None,
+        on_input: Callable[[AudioFrame], None] | None = None,
     ) -> None:
         if not 0.0 < max_echo_confidence <= 1.0:
             raise ValueError("max_echo_confidence must be within (0, 1]")
@@ -28,6 +30,7 @@ class TurnInputUploader:
         self._max_echo_confidence = max_echo_confidence
         self._end_after = end_after
         self._speech_gate = speech_gate
+        self._on_input = on_input
 
     async def run(self) -> None:
         last_sequence = -1
@@ -46,6 +49,8 @@ class TurnInputUploader:
                             frame.echo_confidence,
                         )
                         continue
+                    if self._on_input is not None:
+                        self._on_input(frame)
                     if self._speech_gate is None:
                         await self._backend.send_input(self._turn, frame)
                     else:

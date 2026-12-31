@@ -18,6 +18,7 @@ from cara.voice import VoiceTurns
 from cara.voice.barge_in import InterruptOnSpeech, InterruptOnWakeWord
 from cara.voice.earcons import Earcons
 from cara.voice.openai_live import OpenAILive
+from cara.voice.recording import ConversationRecording
 from cara.voice.wake_word import WakeWordActivation
 from cara.workspace.memory import SOUL
 
@@ -53,6 +54,9 @@ def build_home_channel(
         Devices(devices.microphones, devices.output),
         EchoCancellation(echo_settings),
         BufferedAudio(),
+        ConversationRecording(root / "recordings")
+        if settings.audio.record_conversations
+        else None,
         Earcons(sounds_dir=root / "sounds", timeout_sound=settings.audio.timeout_sound),
         presence,
         _hue_activity(

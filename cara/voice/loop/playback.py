@@ -16,6 +16,7 @@ from cara.audio import (
     PlayoutClock,
 )
 from cara.voice.backend import BackendAudio, BackendAudioEnd, BackendAudioFrame, TurnRef
+from cara.voice.conversation_audio import ConversationAudio
 
 from .ducking import ConversationDucking
 from .envelope import SpeechEnvelope, audible_pcm
@@ -60,6 +61,7 @@ class PlaybackController(AudioPlayback):
         self._queue_size = queue_size
         self._prebuffer_bytes = _prebuffer_bytes(audio_format, prebuffer_seconds)
         self._selected: TurnRef | None = None
+        self._recording: ConversationAudio | None = None
         self._response: _Response | None = None
         self._metered_turn: tuple[UUID, SpeechEnvelope] | None = None
         self._metering = False
@@ -71,16 +73,20 @@ class PlaybackController(AudioPlayback):
     async def play(self, audio: bytes) -> None:
         await self._player.play(audio)
 
-    async def select(self, turn: TurnRef) -> None:
+    async def select(
+        self, turn: TurnRef, *, recording: ConversationAudio | None = None
+    ) -> None:
         if turn == self._selected:
             return
         self._selected = turn
+        self._recording = recording
         await self._cancel_response()
 
     async def release(self, turn: TurnRef) -> None:
         if turn != self._selected:
             return
         self._selected = None
+        self._recording = None
         await self._cancel_response()
 
     async def accept(self, audio: BackendAudio) -> None:
@@ -100,6 +106,7 @@ class PlaybackController(AudioPlayback):
         if response is not None:
             played_seconds = response.played_seconds(monotonic())
         self._selected = None
+        self._recording = None
         await self._cancel_response()
         await self._player.interrupt()
         return played_seconds
@@ -118,7 +125,7 @@ class PlaybackController(AudioPlayback):
         queue: asyncio.Queue[bytes | object] = asyncio.Queue(self._queue_size)
         clock = PlayoutClock()
         task = asyncio.create_task(
-            self._play_response(turn, queue, clock),
+            self._play_response(turn, queue, clock, recording=self._recording),
             name=f"voice-playback-{turn.id}",
         )
         return _Response(queue, task, clock)
@@ -128,18 +135,18 @@ class PlaybackController(AudioPlayback):
         turn: TurnRef,
         queue: asyncio.Queue[bytes | object],
         clock: PlayoutClock,
+        *,
+        recording: ConversationAudio | None,
     ) -> None:
         clock_task: asyncio.Task[None] | None = None
-        envelope: SpeechEnvelope | None = None
+        envelope = self._start_metering(turn)
+        recorded: list[bytes] | None = [] if recording is not None else None
 
         async def chunks() -> AsyncIterator[bytes]:
-            nonlocal clock_task, envelope
+            nonlocal clock_task
             buffered = _jitter_buffered(queue, self._format, self._prebuffer_bytes)
             async for chunk in buffered:
-                now = await self._queue_playout(clock, chunk)
-                if self._metering and envelope is None:
-                    envelope = SpeechEnvelope(self._format)
-                    self._metered_turn = (turn.id, envelope)
+                now = await self._queue_playout(clock, chunk, recorded)
                 if clock_task is None:
                     clock_task = asyncio.create_task(self._start_clock(clock, envelope))
                 if envelope is not None:
@@ -153,12 +160,16 @@ class PlaybackController(AudioPlayback):
                 channels=self._format.channels,
                 on_first_chunk=lambda: self._notify(PlaybackStarted(turn)),
             )
+            clock.start(monotonic())
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - forward the device error to the turn owner
+            clock.stop(monotonic())
             self._notify(PlaybackFinished(turn, error))
             return
         finally:
+            if recording is not None and recorded:
+                recording.reply(recorded, self._format, clock)
             if self._metered_turn is not None and self._metered_turn[1] is envelope:
                 self._metered_turn = None
             if clock_task is not None:
@@ -166,12 +177,23 @@ class PlaybackController(AudioPlayback):
                 await asyncio.gather(clock_task, return_exceptions=True)
         self._notify(PlaybackFinished(turn))
 
-    async def _queue_playout(self, clock: PlayoutClock, chunk: bytes) -> float:
+    def _start_metering(self, turn: TurnRef) -> SpeechEnvelope | None:
+        if not self._metering:
+            return None
+        envelope = SpeechEnvelope(self._format)
+        self._metered_turn = (turn.id, envelope)
+        return envelope
+
+    async def _queue_playout(
+        self, clock: PlayoutClock, chunk: bytes, recorded: list[bytes] | None
+    ) -> float:
         ducking = self._ducking if audible_pcm(chunk) else None
         if ducking is not None:
             await ducking.speech()
         now = monotonic()
         clock.append(len(chunk) / _bytes_per_second(self._format), now)
+        if recorded is not None:
+            recorded.append(chunk)
         if ducking is not None:
             ducking.waiting(clock)
         return now
@@ -227,6 +249,7 @@ class _Response:
                 await asyncio.gather(enqueue, return_exceptions=True)
 
     async def cancel(self) -> None:
+        self._clock.stop(monotonic())
         self._task.cancel()
         await asyncio.gather(self._task, return_exceptions=True)
 
