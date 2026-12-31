@@ -218,6 +218,8 @@ openai_live:
 #   base_topic: zigbee2mqtt
 #   client_id: cara-presence
 #   follow: true
+#   # A room with only a motion sensor counts as empty after this long.
+#   motion_quiet_minutes: 10
 threads:
   # Start a new thread after this many hours without activity.
   # null keeps the thread going however long the pause.

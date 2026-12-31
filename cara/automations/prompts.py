@@ -25,6 +25,25 @@ def reminder_prompt(reminder: Automation, late_since: datetime | None) -> str:
     return "\n".join(lines)
 
 
+def trigger_prompt(trigger: Automation, room_id: str, spoken_in: str | None) -> str:
+    set_at = trigger.created_at.strftime("%H:%M on %A")
+    lines = [
+        f"[Automation] Someone just entered room {room_id}. At {set_at} the user "
+        "asked you to act on that.",
+        f"Request: {trigger.instruction}",
+        "Do it now. If it is something to remember, remind them in one or two "
+        "short spoken sentences.",
+        "The sensors cannot tell who came in, so anyone may be listening. Say "
+        "nothing private beyond what the request itself asks for.",
+    ]
+    if spoken_in != room_id:
+        lines.append(
+            f"Room {room_id} has no speaker, so you are heard elsewhere: say "
+            "which room this is about."
+        )
+    return "\n".join(lines)
+
+
 def alarm_prompt(alarm: Alarm, due_at: datetime, late_since: datetime | None) -> str:
     label = f" '{alarm.label}'" if alarm.label else ""
     ringing = (

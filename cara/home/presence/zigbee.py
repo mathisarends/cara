@@ -15,6 +15,7 @@ from z2mify import (
     Occupancy,
     Presence,
     Resynced,
+    StateReported,
     ValueChanged,
 )
 
@@ -27,6 +28,10 @@ class SensorChanged(Protocol):
     def __call__(self, sensor: Sensor, *, active: bool | None) -> None: ...
 
 
+class SensorReported(Protocol):
+    def __call__(self, sensor: Sensor, *, active: bool) -> None: ...
+
+
 class ZigbeeSensors:
     def __init__(
         self,
@@ -34,11 +39,13 @@ class ZigbeeSensors:
         sensors: tuple[Sensor, ...],
         *,
         changed: SensorChanged,
+        reported: SensorReported,
         disconnected: Callable[[], object],
     ) -> None:
         self._zigbee = zigbee
         self._sensors = {sensor.device: sensor for sensor in sensors}
         self._changed = changed
+        self._reported = reported
         self._disconnected = disconnected
         self._latest: dict[str, datetime] = {}
         self._resyncing = False
@@ -61,12 +68,32 @@ class ZigbeeSensors:
             ):
                 if sensor := self._sensor(device):
                     self._changed(sensor, active=None)
+            case StateReported() if (
+                self._zigbee.bridge_online is not False
+                and event.device_state.available is not False
+            ):
+                self._standing(event)
             case ValueChanged(retained=False) if (
                 self._zigbee.bridge_online
                 and not self._resyncing
                 and event.device_state.available is not False
             ):
                 self._reading(event)
+
+    def _standing(self, event: StateReported) -> None:
+        sensor = self._sensor(event.device)
+        if sensor is None or sensor.detects is not Detection.PRESENCE:
+            return
+        kind = Presence if event.device.has(Presence) else Occupancy
+        if not event.contains(kind):
+            return
+        capability = event.device.get(kind)
+        present = capability.value
+        if present is None:
+            return
+        arriving = present and capability.name in event.changed and not event.retained
+        if not arriving:
+            self._reported(sensor, active=present)
 
     def _reading(self, event: ValueChanged[object]) -> None:
         sensor = self._sensor(event.device)

@@ -5,6 +5,7 @@ from functools import partial
 
 from harnessed import Plugin, PluginScope
 
+from .entries import RoomEntries
 from .settings import PresenceSettings, Sensor
 from .tracker import PresenceTracker
 
@@ -17,9 +18,11 @@ class Presence(Plugin):
         settings: PresenceSettings,
         sensors: tuple[Sensor, ...],
         presence_tracker: PresenceTracker,
+        room_entries: RoomEntries,
     ) -> None:
         super().__init__()
         self._presence_tracker = presence_tracker
+        self._room_entries = room_entries
         self._settings = settings
         self._sensors = sensors
 
@@ -52,19 +55,20 @@ class Presence(Plugin):
         )
 
         def sensor_changed(sensor: Sensor, *, active: bool | None) -> None:
-            update = partial(
-                self._presence_tracker.sensor_changed, sensor, active=active
-            )
+            update = partial(self._sensor_changed, sensor, active=active)
             host.call_soon_threadsafe(update)
+
+        def sensor_reported(sensor: Sensor, *, active: bool) -> None:
+            report = partial(self._room_entries.sensor_reported, sensor, active=active)
+            host.call_soon_threadsafe(report)
 
         zigbee = connect_sensors(self._settings)
         sensors = ZigbeeSensors(
             zigbee,
             self._sensors,
             changed=sensor_changed,
-            disconnected=partial(
-                host.call_soon_threadsafe, self._presence_tracker.disconnected
-            ),
+            reported=sensor_reported,
+            disconnected=partial(host.call_soon_threadsafe, self._disconnected),
         )
         zigbee.on(None, sensors.handle)
         try:
@@ -74,6 +78,14 @@ class Presence(Plugin):
                 connecting.cancel()
         finally:
             await zigbee.close()
+
+    def _sensor_changed(self, sensor: Sensor, *, active: bool | None) -> None:
+        self._presence_tracker.sensor_changed(sensor, active=active)
+        self._room_entries.sensor_changed(sensor, active=active)
+
+    def _disconnected(self) -> None:
+        self._presence_tracker.disconnected()
+        self._room_entries.disconnected()
 
     async def _expire(self) -> None:
         while True:

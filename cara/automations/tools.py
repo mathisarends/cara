@@ -169,8 +169,8 @@ class AutomationTools(Plugin):
         return progress
 
     @tool(
-        description="List scheduled reminders, routines and alarms and running "
-        "background tasks.",
+        description="List scheduled reminders, routines and alarms, triggers waiting "
+        "for someone to enter a room, and running background tasks.",
         readonly=True,
     )
     async def list_automations(
@@ -179,7 +179,7 @@ class AutomationTools(Plugin):
         return await self._scheduler.automations(include_finished=include_finished)
 
     @tool(
-        description="Cancel a scheduled reminder, routine or alarm, or stop a "
+        description="Cancel a scheduled reminder, routine, alarm or trigger, or stop a "
         "running background task."
     )
     async def cancel_automation(self, automation_id: str) -> Automation:

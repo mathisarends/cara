@@ -51,13 +51,19 @@ def _build_host(
     workspace = build_workspace(root, settings)
     devices = build_device_routing(root, settings)
     automations = build_automation_plugins(
-        root, settings, devices.rooms, enable_heartbeat=chat is None
+        root,
+        settings,
+        devices.rooms,
+        enable_heartbeat=chat is None,
+        enable_sensors=chat is None,
     )
     conversations = build_conversations(
         settings, workspace, devices, automation_tools=automations.tools
     )
     if chat is None:
-        channel = build_home_channel(settings, workspace, devices)
+        channel = build_home_channel(
+            settings, workspace, devices, room_entered=automations.room_entered
+        )
     else:
         channel = _chat_channel(chat)
     plugins: list[Plugin | None] = [

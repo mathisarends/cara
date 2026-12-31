@@ -207,18 +207,32 @@ A reply follows that estimate. If you ask something and walk on, the speaker you
 
 The wake word and the follow-up then listen on the new room's microphone. Announcements and reminders stay in their room. Set `presence.follow: false` to keep replies where they were asked for.
 
-The next model step sees a short summary without speaker names or device addresses. Summaries can remain in conversation history and enabled traces. Observations never start a conversation or change where Cara sends reminders or controls devices. Explicit destinations and the microphone room keep their usual meaning.
+The next model step sees a short summary without speaker names or device addresses. Summaries can remain in conversation history and enabled traces. Observations never change where Cara sends reminders or controls devices, and never start a conversation unless you asked for that, as described next. Explicit destinations and the microphone room keep their usual meaning.
+
+### When someone enters a room
+
+“Remind me about the laundry when I'm next in the kitchen” waits until someone comes into the kitchen and then speaks there, once. “Whenever someone comes into the kitchen between 6 and 11, turn on the light” repeats, at most every 30 minutes unless you name another interval. If the room has no `speech_output`, Cara speaks where you asked. Such requests survive a restart. Ask Cara to list or cancel them like reminders.
+
+Sensors cannot tell people apart, so anyone who comes in sets it off. Do not ask for anything private this way.
+
+Entering means that an empty room becomes occupied:
+
+- A room with a presence sensor is empty 30 seconds after all its presence sensors cleared.
+- A room with only a motion sensor is empty after `presence.motion_quiet_minutes` without motion, 10 by default. Someone who sits still for longer counts as entering when they move again.
+- After a restart or an outage, Cara waits until a presence sensor reports the room as clear. If its first report is that someone is there, she stays silent until the next visit.
+
+Leaving a room cannot set anything off.
 
 ### Trying it without sensors
 
-`scripts/simulate_home.py` publishes what Zigbee2MQTT would publish for the sensors in `~/.cara/cara.yml`, so Cara follows you through rooms that have no sensor yet. Give the rooms made-up sensor names and outputs you own, start a broker and Cara, then type the rooms you walk into:
+`scripts/simulate_home.py` publishes what Zigbee2MQTT would publish for the sensors in `~/.cara/cara.yml`, so Cara follows you through rooms that have no sensor yet and acts when you enter one. Give the rooms made-up sensor names and outputs you own, start a broker and Cara, then type the rooms you walk into:
 
 ```sh
 docker run --rm -p 1883:1883 eclipse-mosquitto mosquitto -c /mosquitto-no-auth.conf
 uv run python scripts/simulate_home.py
 ```
 
-Pass room ids to walk a fixed route, such as `office hall kitchen --pause 3`. `--clear-delay 20` keeps a presence sensor reporting for 20 seconds after you left, as real radars do. A step such as `ben:kitchen` moves a second person, whom the sensors cannot tell from you. The script refuses to publish where a real Zigbee2MQTT bridge is running.
+Pass room ids to walk a fixed route, such as `office hall kitchen --pause 3`. `--clear-delay 20` keeps a presence sensor reporting for 20 seconds after you left, as real radars do. A step such as `ben:kitchen` moves a second person, whom the sensors cannot tell from you. To try entering a room that has only a motion sensor, lower `presence.motion_quiet_minutes`. The script refuses to publish where a real Zigbee2MQTT bridge is running.
 
 ## Nodes
 
