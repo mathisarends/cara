@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.41.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 
@@ -6,7 +6,6 @@ project:
   source_roots: [.]
   test_roots: [tests]
   exclude:
-    "temp/**": Git-ignored scratch directory for local builds, environments and test runs.
     "examples/**": Example scripts and configs for users; not part of the cara package.
     "scripts/**": Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
 
@@ -174,40 +173,31 @@ overrides:
     style: {discriminator_name: action}
 
 docs:
+  allow:
+    extend:
+      - docs/development.md
+      - docs/hue.md
+      - docs/integrations.md
+      - docs/setup.md
+      - docs/workspace.md
+      - cara/voice/wake_word/resources/README.md
+      - review.md
   # Maintained documentation. review.md is a dated architecture review of one
   # commit, not a page that grows with the code.
   markdown: [README.md, AGENTS.md, "docs/*.md", "cara/**/README.md"]
-  budgets:
-    README.md: 800
-    AGENTS.md: 250
-    docs/development.md: 1800
+  prose_budgets:
+    docs/development.md: 1550
     docs/hue.md: 450
     docs/integrations.md: 800
-    docs/setup.md: 3500
-    docs/workspace.md: 800
+    docs/setup.md: 3350
+    docs/workspace.md: 700
     cara/voice/wake_word/resources/README.md: 300
 
 ignore:
   - rule: api/forbidden-module-import
     paths: ["tests/**"]
     reason: Tests are grouped by behavior, not by module, and exercise internals such as providers, controllers and cancellers directly.
-  - rule: tests/missing-outcome-check
-    paths:
-      - tests/home/test_hue_ambient.py
-      - tests/devices/test_nodes.py
-    reason: These tests check their outcome through a wait that raises on timeout.
-  - rule: modeling/missing-dataclass-option
-    paths: ["cara/voice/hooks.py"]
-    reason: Plugins append their inputs to CollectVoiceInputs while the event is collected.
-  - rule: modeling/prefer-str-enum-discriminator
-    paths:
-      - cara/audio/local/settings.py
-      - cara/devices/nodes/settings.py
-      - cara/audio/sonos/settings.py
-    reason: Each audio output defines its own type so the audio contract stays independent of the available speakers.
 
 rules:
   docs/missing-document-budget: on
-  docs/excess-paragraph-words: {max: 80}
   layout/forbidden-nested-class: on
-  layout/misplaced-local-helper: on

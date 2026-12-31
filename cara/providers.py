@@ -17,7 +17,7 @@ class ProviderError(RuntimeError):
     pass
 
 
-# smelt: ignore-next[modeling/missing-dataclass-option] -- the ring updates it in place.
+# smelt: ignore[modeling/missing-dataclass-option] -- the ring updates it in place.
 @dataclass(slots=True)
 class _Circuit:
     retry_at: float = 0

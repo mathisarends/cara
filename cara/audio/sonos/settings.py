@@ -6,6 +6,7 @@ from cara.audio import AudioOutputSettings
 
 
 class SonosSettings(AudioOutputSettings):
+    # smelt: ignore[modeling/prefer-str-enum-discriminator] -- each output owns its type, so the audio contract does not list the speakers.
     type: Literal["sonos"] = "sonos"
     name: Annotated[str, Field(min_length=1)] = "sonos"
     ip_address: str = Field(min_length=1)

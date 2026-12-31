@@ -21,4 +21,5 @@ class NodeSettings(BaseModel):
 
 
 class NodeSpeakerSettings(AudioOutputSettings):
+    # smelt: ignore[modeling/prefer-str-enum-discriminator] -- each output owns its type, so the audio contract does not list the speakers.
     type: Literal["node"] = "node"
