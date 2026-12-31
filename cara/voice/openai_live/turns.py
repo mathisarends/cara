@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Callable
 from typing import override
 from uuid import uuid4
 
+from cara.agent import Conversation
 from cara.audio import AudioFormat, AudioFrame
 from cara.situation import VOICE_ORIGIN, VoiceOrigin
 from cara.voice import backend
@@ -19,12 +20,14 @@ class LiveTurns(backend.VoiceBackend):
     def __init__(
         self,
         open_call: OpenCall,
+        agent_conversation: Conversation,
         *,
         speech_start_timeout_seconds: float,
         voice_effect: VoiceEffect | None = None,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         self._open_call = open_call
+        self._agent_conversation = agent_conversation
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._voice_effect = voice_effect
         self._on_speech = on_speech
@@ -83,17 +86,23 @@ class LiveTurns(backend.VoiceBackend):
         if self._turn == turn:
             self._input_ended = True
 
-    async def playback_completed(self, turn: backend.TurnRef) -> None:
+    async def playback_completed(
+        self, turn: backend.TurnRef, *, follow_up_room: str | None = None
+    ) -> None:
         if self._turn != turn:
             return
+        if self._conversation is not None:
+            await self._conversation.delivered()
         completed = backend.TurnCompleted(turn)
         self._streams.emit(completed)
         self._turn = None
-        if not self._follow_up:
+        if not self._follow_up or self._agent_conversation.context_reset:
             await self._stop()
             self._end("completed")
             return
-        started = await self._start(self._room_id)
+        if follow_up_room is None:
+            follow_up_room = self._room_id
+        started = await self._start(follow_up_room)
         started_event = backend.TurnStarted(started.turn)
         self._streams.emit(started_event)
 
@@ -104,7 +113,7 @@ class LiveTurns(backend.VoiceBackend):
             return
         self._turn = None
         if interruption is not None and self._conversation is not None:
-            self._conversation.interrupt(interruption.played_seconds)
+            await self._conversation.interrupt(interruption.played_seconds)
             return
         await self._stop()
         self._end("interrupted")
@@ -133,7 +142,11 @@ class LiveTurns(backend.VoiceBackend):
         if self._task is None:
             started_conversation = backend.ConversationStarted()
             self._streams.emit(started_conversation)
-        elif prompt is not None or self._room_id != room_id:
+        elif (
+            prompt is not None
+            or self._room_id != room_id
+            or self._agent_conversation.context_reset
+        ):
             await self._stop()
         self._room_id = room_id
         self._follow_up = follow_up
@@ -148,6 +161,7 @@ class LiveTurns(backend.VoiceBackend):
         conversation = LiveConversation(
             self._open_call,
             self._streams,
+            self._agent_conversation,
             speech_start_timeout_seconds=self._speech_start_timeout_seconds,
             voice_effect=self._voice_effect,
             on_speech=self._on_speech,

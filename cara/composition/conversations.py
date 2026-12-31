@@ -1,11 +1,11 @@
 from harnessed import Agent, Limits, Plugin, Service
 from harnessed.context import Compaction, Context
 
-from cara.agent import Conversations, ProactivePrompts, ProgressUpdates, ToolLog
+from cara.agent import ConversationHost, ProactivePrompts, ProgressUpdates, ToolLog
+from cara.conversations import ConversationHistory, ConversationStore
 from cara.llms import ModelSwitching
 from cara.settings import CaraSettings, SettingsGuard
 from cara.situation import Clock, SituationalAwareness
-from cara.threads import ThreadHistory, ThreadStore
 from cara.voice import RoomAnnouncements
 from cara.voice.wording import Language, SpokenReplies
 from cara.weather import Weather
@@ -17,13 +17,13 @@ from .plugins import present_plugins
 from .workspace import ConversationWorkspace
 
 
-def build_conversations(
+def build_conversation_host(
     settings: CaraSettings,
     workspace: ConversationWorkspace,
     devices: DeviceRouting,
     *,
     automation_tools: tuple[Plugin, ...],
-) -> Conversations:
+) -> ConversationHost:
     root = workspace.root
     situation = workspace.situation
     proactive_prompts = ProactivePrompts()
@@ -47,8 +47,8 @@ def build_conversations(
         ModelSwitching(workspace.model),
         *device_tools(devices),
         ProgressUpdates(),
-        Service(ThreadStore, workspace.threads),
-        ThreadHistory(),
+        Service(ConversationStore, workspace.conversation_store),
+        ConversationHistory(),
         *automation_tools,
         Service(ProactivePrompts, proactive_prompts),
         RoomAnnouncements(devices.rooms) if devices.rooms is not None else None,
@@ -63,9 +63,9 @@ def build_conversations(
         limits=limits,
         plugins=conversation_plugins,
     )
-    return Conversations(
+    return ConversationHost(
         conversation_agent,
         proactive_prompts,
-        thread_store=workspace.threads,
-        thread_settings=settings.threads,
+        conversation_store=workspace.conversation_store,
+        conversation_settings=settings.conversation,
     )

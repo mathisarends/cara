@@ -222,13 +222,10 @@ openai_live:
 #   base_topic: zigbee2mqtt
 #   client_id: cara-presence
 #   follow: true
-threads:
-  # Start a new thread after this many hours without activity.
-  # null keeps the thread going however long the pause.
-  idle_hours: 4
-  # Start a new thread once this local time has passed since the last
-  # activity, so each morning begins fresh. Quote the time. null disables it.
-  day_starts_at: "04:00"
+conversation:
+  # Carry recent dialogue across rooms and wake words.
+  context_timeout_minutes: 5
+  max_recent_exchanges: 5
 automations:
   # Deliver a reminder that fell due while Cara was not running up to this
   # many hours late; older ones count as missed.
@@ -271,12 +268,12 @@ codex:
   # decide by risk; user has Cara ask you aloud and pass your yes or no on.
   approvals_reviewer: auto_review
 skill_review:
-  # Seconds of quiet in a thread before Cara reviews its completed interactions
+  # Seconds of quiet before Cara reviews a conversation
   # and may edit workspace skills. null disables review.
   idle_delay_seconds: 120
 dreaming:
   # Each night after this local time, Cara reads what you said in the day's
-  # threads and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
+  # conversations and adds lasting facts to USER.md and MEMORY.md. DREAMS.md lists
   # every change with the messages behind it. If she was not running then, she
   # catches up at the next start. Quote the time. null disables it.
   dreams_at: "03:00"

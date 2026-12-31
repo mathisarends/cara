@@ -30,13 +30,11 @@ from cara.automations import (
     RunOutcome,
     Scheduler,
 )
+from cara.conversations import ConversationStore
 from cara.tasks import TaskActivity, TaskAssignment
-from cara.threads import ThreadSettings, ThreadStore
-
-ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 
 
-async def test_a_due_reminder_starts_a_turn_in_the_current_thread(tmp_path):
+async def test_a_due_reminder_starts_a_turn_in_the_current_conversation(tmp_path):
     model = ScriptedModel(
         [
             call(AutomationTools.remind, message="Tee abgiessen", in_minutes=0.01),
@@ -92,7 +90,9 @@ async def test_late_runs_catch_up_within_the_grace_period_or_are_missed(tmp_path
     assert [run.outcome for run in runs] == [RunOutcome.MISSED]
 
 
-async def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_path):
+async def test_a_routine_runs_apart_from_the_conversation_and_reports_its_result(
+    tmp_path,
+):
     greeting = ScriptedModel([reply("Gern.")])
     await _run(greeting, tmp_path, ScriptedPrompts("Ich trinke gerne Tee."))
     routine = await _add_due_routine(tmp_path, "Wetterbericht")
@@ -103,8 +103,8 @@ async def test_a_routine_runs_apart_from_the_thread_and_reports_its_result(tmp_p
     isolated, relayed = model.requests
     (routine_prompt,) = _dialogue(isolated)
     assert "Carry out this routine now: Wetterbericht" in routine_prompt
-    *earlier, report = _dialogue(relayed)
-    assert earlier == ["Ich trinke gerne Tee.", "Gern."]
+    (report,) = _dialogue(relayed)
+    assert any("Ich trinke gerne Tee." in m.text for m in relayed.messages)
     assert "Heute 5 Grad." in report
     (scheduled,) = await _automations(tmp_path)
     assert scheduled.status is AutomationStatus.SCHEDULED
@@ -131,7 +131,7 @@ async def test_a_failed_routine_tells_the_user_it_did_not_run(tmp_path):
     assert [run.outcome for run in runs] == [RunOutcome.FAILED]
 
 
-async def test_a_background_task_works_apart_from_the_thread_and_reports_its_result(
+async def test_a_background_task_works_apart_from_the_conversation_and_reports_its_result(
     tmp_path,
 ):
     workers = ScriptedWorkers(_answer("Sencha ist mild."))
@@ -146,8 +146,8 @@ async def test_a_background_task_works_apart_from_the_thread_and_reports_its_res
     assert "Work on this task now: Teesorten vergleichen" in task_prompt
     assert assignment.workspace is None
     (relayed,) = model.requests
-    *earlier, report = _dialogue(relayed)
-    assert earlier == ["Ich trinke gerne Tee.", "Gern."]
+    (report,) = _dialogue(relayed)
+    assert any("Ich trinke gerne Tee." in m.text for m in relayed.messages)
     assert "Sencha ist mild." in report
     (done,) = await _automations(tmp_path)
     assert done.status is AutomationStatus.DONE
@@ -481,7 +481,7 @@ async def _run(
     prompts: ScriptedPrompts,
     task_workers: ScriptedWorkers | None = None,
 ) -> None:
-    thread_store = ThreadStore(directory / "threads.sqlite3")
+    conversation_store = ConversationStore(directory / "conversations.sqlite3")
     scheduler = _scheduler(directory, task_workers)
     host = cara_host(
         model,
@@ -491,8 +491,7 @@ async def _run(
             AutomationTools(),
         ],
         host_plugins=[Automations(scheduler), prompts],
-        thread_store=thread_store,
-        thread_settings=ALWAYS_CONTINUE,
+        conversation_store=conversation_store,
     )
     await run_channels(host)
 

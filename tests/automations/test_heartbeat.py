@@ -20,9 +20,8 @@ from cara.automations import (
     Scheduler,
 )
 from cara.automations.heartbeat import Heartbeat, HeartbeatTools
-from cara.threads import ThreadSettings, ThreadStore
+from cara.conversations import ConversationStore
 
-ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 HOURLY = "0 7-22 * * *"
 
 
@@ -126,8 +125,7 @@ async def _converse(
         model,
         plugins=[heartbeat_service, HeartbeatTools()],
         host_plugins=[Automations(scheduler), prompts],
-        thread_store=ThreadStore(directory / "threads.sqlite3"),
-        thread_settings=ALWAYS_CONTINUE,
+        conversation_store=ConversationStore(directory / "conversations.sqlite3"),
     )
     await run_channels(host)
 

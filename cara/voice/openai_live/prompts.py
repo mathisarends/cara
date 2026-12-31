@@ -4,6 +4,7 @@ from harnessed.openai_live import VoiceInstructions, VoiceOptions
 from openai.types.live import InitialItemParam
 from openai.types.live.media_session_config_param import AudioOutputVoice
 
+from cara.conversations import Exchange
 from cara.situation import VOICE_ORIGIN
 from cara.voice.wording import reply_language_instruction
 
@@ -43,6 +44,7 @@ _INTERRUPTIONS = (
 _DELEGATION = """\
 Delegate to the backend when:
 - The user requests an action, a lookup, personal context or careful reasoning.
+- The user explicitly asks to reset the conversation or start over.
 - The user corrects, extends or cancels work. Stopping speech leaves work running.
 - A fact is missing, may be stale or needs checking again.
 
@@ -92,16 +94,35 @@ def live_instructions(
     )
 
 
-def live_options(settings: OpenAILiveSettings) -> VoiceOptions:
+def live_options(
+    settings: OpenAILiveSettings, recent: tuple[Exchange, ...]
+) -> VoiceOptions:
     voice: AudioOutputVoice
     if isinstance(settings.voice, CustomVoice):
         voice = {"id": settings.voice.id}
     else:
         voice = settings.voice
-    message = _call_context()
+    history: list[InitialItemParam] = []
+    for exchange in recent:
+        history.append(
+            {
+                "type": "message",
+                "role": "user",
+                "content": [{"type": "input_text", "text": exchange.utterance}],
+            }
+        )
+        if exchange.reply:
+            history.append(
+                {
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": exchange.reply}],
+                }
+            )
+    history.append(_call_context())
     return VoiceOptions(
         audio={"output": {"voice": voice}},
-        input=(message,),
+        input=tuple(history),
         speech_eagerness=settings.speech_eagerness,
         delegation={
             "type": "client",
@@ -116,7 +137,11 @@ def _call_context() -> InitialItemParam:
     origin = VOICE_ORIGIN.get()
     if origin is not None:
         context += f" The microphone is in {origin.room_id}."
-    context += " Use this as background. Do not announce it."
+    context += (
+        " Use earlier dialogue only to understand follow-ups. Never respond to "
+        "past requests on their own or announce this context. "
+        "'Here' means the current microphone room."
+    )
     return {
         "type": "message",
         "role": "developer",

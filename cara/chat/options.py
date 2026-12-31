@@ -40,7 +40,7 @@ def parse_chat_options(argv: Sequence[str]) -> ChatOptions:
     parser.add_argument(
         "--reset",
         action="store_true",
-        help="seed the chat directory again, dropping its threads and changes",
+        help="seed the chat directory again, dropping its conversations and changes",
     )
     parser.add_argument("--model", help="model name from cara.yml to start with")
     parser.add_argument(

@@ -16,7 +16,7 @@ from harnessed import Agent, Plugin, Service, hook, needs, tool
 from harnessed.events import TextDeltaEvent
 from harnessed.models import InputOrigin, Message, Model, ModelRequest, UserMessage
 
-from cara.agent import AgentStarted, Conversations, LiveThread, ProactivePrompts
+from cara.agent import AgentStarted, Conversation, ConversationHost, ProactivePrompts
 from cara.audio import (
     AudioFormat,
     AudioFrame,
@@ -26,7 +26,7 @@ from cara.audio import (
     Ducking,
     Speaker,
 )
-from cara.threads import ThreadSettings, ThreadStore
+from cara.conversations import ConversationSettings, ConversationStore
 from cara.voice import Activation, ActivationSource, BargeInSignal
 from cara.voice.backend import (
     BackendAudio,
@@ -85,6 +85,7 @@ class Interrupt:
 @dataclass(frozen=True, slots=True)
 class PlaybackCompleted:
     turn: TurnRef
+    follow_up_room: str | None = None
 
 
 class FakeVoiceBackend(VoiceBackend):
@@ -159,8 +160,10 @@ class FakeVoiceBackend(VoiceBackend):
         sequence = interruption.sequence if interruption is not None else None
         self.commands.append(Interrupt(turn, sequence))
 
-    async def playback_completed(self, turn: TurnRef) -> None:
-        self.commands.append(PlaybackCompleted(turn))
+    async def playback_completed(
+        self, turn: TurnRef, *, follow_up_room: str | None = None
+    ) -> None:
+        self.commands.append(PlaybackCompleted(turn, follow_up_room))
 
     async def close(self) -> None:
         self.close_calls += 1
@@ -317,7 +320,7 @@ class RecordingObserver(VoiceLifecycleObserver):
 
 
 class ScriptedPrompts(Plugin):
-    _live_thread = needs(LiveThread)
+    _conversation = needs(Conversation)
     _proactive_prompts = needs(ProactivePrompts)
 
     def __init__(
@@ -344,7 +347,7 @@ class ScriptedPrompts(Plugin):
 
     async def _send(self, prompt: str, origin: InputOrigin) -> None:
         deltas: list[str] = []
-        answer = await self._live_thread.start(prompt, origin=origin)
+        answer = await self._conversation.start(prompt, origin=origin)
         async with aclosing(answer) as stream:
             deltas.extend(
                 [
@@ -368,22 +371,22 @@ def cara_host(
     *,
     plugins: Iterable[Plugin] = (),
     host_plugins: Iterable[Plugin] = (),
-    thread_store: ThreadStore | None = None,
-    thread_settings: ThreadSettings | None = None,
+    conversation_store: ConversationStore | None = None,
+    conversation_settings: ConversationSettings | None = None,
 ) -> list[Plugin]:
     proactive_prompts = ProactivePrompts()
     session_plugins: list[Plugin] = [
         Service(ProactivePrompts, proactive_prompts),
         *plugins,
     ]
-    if thread_store is not None:
-        thread_service = Service(ThreadStore, thread_store)
-        session_plugins.append(thread_service)
+    if conversation_store is not None:
+        conversation_service = Service(ConversationStore, conversation_store)
+        session_plugins.append(conversation_service)
     conversation_agent = Agent(model=model, plugins=session_plugins)
-    conversations = Conversations(
+    conversation_host = ConversationHost(
         conversation_agent,
         proactive_prompts,
-        thread_store=thread_store,
-        thread_settings=thread_settings,
+        conversation_store=conversation_store,
+        conversation_settings=conversation_settings,
     )
-    return [conversations, *host_plugins]
+    return [conversation_host, *host_plugins]

@@ -14,7 +14,7 @@ from harnessed.models.values import to_dict
 from harnessed.sessions import HistoryEntry
 from pydantic import Field
 
-from cara.threads import CompletedThread, ThreadStore
+from cara.conversations import CompletedConversation, ConversationStore
 
 from .edits import SkillEdits
 from .files import SkillFiles
@@ -36,15 +36,18 @@ expand excerpts or page through earlier turns."""
 
 class SkillReviewer:
     def __init__(
-        self, model: Model, thread_store: ThreadStore, skill_files: SkillFiles
+        self,
+        model: Model,
+        conversation_store: ConversationStore,
+        skill_files: SkillFiles,
     ) -> None:
         self._model = model
-        self._thread_store = thread_store
+        self._conversation_store = conversation_store
         self._skill_files = skill_files
 
-    async def review(self, thread: CompletedThread, *, after: int) -> None:
-        entries = await self._thread_store.turn_evidence(
-            thread.thread_id, after=after, through=thread.through
+    async def review(self, conversation: CompletedConversation, *, after: int) -> None:
+        entries = await self._conversation_store.turn_evidence(
+            conversation.conversation_id, after=after, through=conversation.through
         )
         lines = _transcript(entries)
         if not lines:
@@ -52,7 +55,7 @@ class SkillReviewer:
         names = self._skill_files.names()
         if not names:
             return
-        evidence = _Evidence(self._thread_store, thread, lines)
+        evidence = _Evidence(self._conversation_store, conversation, lines)
         edits = SkillEdits(self._skill_files)
         limits = Limits(default_steps=32)
         reviewer = Agent(
@@ -72,11 +75,14 @@ class SkillReviewer:
 
 class _Evidence(Plugin):
     def __init__(
-        self, thread_store: ThreadStore, thread: CompletedThread, lines: dict[int, str]
+        self,
+        conversation_store: ConversationStore,
+        conversation: CompletedConversation,
+        lines: dict[int, str],
     ) -> None:
         super().__init__()
-        self._thread_store = thread_store
-        self._thread = thread
+        self._conversation_store = conversation_store
+        self._conversation = conversation
         self._lines = lines.copy()
         self._includes_history = False
 
@@ -96,8 +102,10 @@ class _Evidence(Plugin):
         if not self._includes_history and (
             sequence not in self._lines or sequence == 0
         ):
-            entries = await self._thread_store.turn_evidence(
-                self._thread.thread_id, after=-1, through=self._thread.through
+            entries = await self._conversation_store.turn_evidence(
+                self._conversation.conversation_id,
+                after=-1,
+                through=self._conversation.through,
             )
             self._lines.update(_transcript(entries))
             self._includes_history = True

@@ -13,7 +13,7 @@ from harnessed.openai_live import (
 )
 from openai import AsyncOpenAI
 
-from cara.agent import LiveThread
+from cara.agent import Conversation
 from cara.devices import LiveCameras
 from cara.situation import VoiceOrigin
 from cara.voice.backend import VoiceBackend
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAILive(Plugin):
-    _live_thread = needs(LiveThread)
+    _conversation = needs(Conversation)
 
     def __init__(
         self,
@@ -52,12 +52,12 @@ class OpenAILive(Plugin):
     async def setup(self, scope: PluginScope) -> None:
         openai = _live_client()
         await scope.enter(openai)
-        sessions: LiveThread | VideoSessions = self._live_thread
+        sessions: Conversation | VideoSessions = self._conversation
         settings = self._live_settings
         if settings.video:
             if self._cameras is None:
                 raise ValueError("Live video needs a camera")
-            sessions = VideoSessions(self._live_thread, self._cameras)
+            sessions = VideoSessions(self._conversation, self._cameras)
         announcements = Announcements(approval="")
 
         @asynccontextmanager
@@ -73,7 +73,9 @@ class OpenAILive(Plugin):
                     instructions=instructions,
                     answer_instructions=ANSWER_INSTRUCTIONS,
                     announcements=announcements,
-                    provider_options=live_options(settings),
+                    provider_options=live_options(
+                        settings, self._conversation.recent_dialogue
+                    ),
                     client=openai,
                 )
                 async with connect(
@@ -83,6 +85,7 @@ class OpenAILive(Plugin):
 
         backend = LiveTurns(
             open_call,
+            self._conversation,
             speech_start_timeout_seconds=settings.speech_start_timeout_seconds,
             voice_effect=self._voice_effect,
             on_speech=self._on_speech,
@@ -91,11 +94,11 @@ class OpenAILive(Plugin):
         scope.provide(VoiceBackend, backend)
 
 
-async def attach_live(live_thread: LiveThread, session_id: str) -> VoiceResult:
+async def attach_live(conversation: Conversation, session_id: str) -> VoiceResult:
     announcements = Announcements(approval="")
     async with _live_client() as openai:
         voice_agent = VoiceAgent(
-            live_thread,
+            conversation,
             answer_instructions=ANSWER_INSTRUCTIONS,
             announcements=announcements,
             client=openai,

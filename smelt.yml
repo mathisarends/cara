@@ -15,14 +15,14 @@ architecture:
   # dependencies listed here. Only the hosts and entry points wire them together.
   layer_root: cara
   layers:
-    agent: [situation, threads]
+    agent: [situation, conversations]
     audio: [situation]
     audio.echo_cancellation: [audio]
     audio.local: [audio]
     audio.sonos: [audio]
     automations: [agent, situation, tasks]
     automations.heartbeat: [agent]
-    chat: [agent, threads, voice]
+    chat: [agent, voice]
     devices: [situation]
     devices.camera: [devices]
     devices.nodes: [audio, devices]
@@ -36,21 +36,21 @@ architecture:
     situation: []
     tasks: []
     tasks.codex: [tasks]
-    threads: [situation]
+    conversations: []
     tracing: [voice]
     voice: [agent, audio, situation, voice.speech_detection]
     voice.barge_in: [audio, voice, voice.speech_detection]
     voice.earcons: [audio, voice]
-    voice.openai_live: [agent, audio, devices, situation, voice]
+    voice.openai_live: [agent, audio, conversations, devices, situation, voice]
     voice.recording: [audio, voice]
     voice.speech_detection: []
     voice.wake_word: [audio, voice]
     weather: [providers]
     websearch: [providers]
-    workspace: [threads, workspace.bundles, workspace.memory, workspace.skills]
+    workspace: [conversations, workspace.bundles, workspace.memory, workspace.skills]
     workspace.bundles: []
-    workspace.memory: [file_changes, threads]
-    workspace.skills: [file_changes, threads]
+    workspace.memory: [file_changes, conversations]
+    workspace.skills: [file_changes, conversations]
   third_party:
     agent: [harnessed]
     audio: [harnessed, pydantic]
@@ -70,7 +70,7 @@ architecture:
     providers: [httpx2, pydantic]
     situation: [harnessed, pydantic, tzlocal]
     tasks.codex: [pydantic]
-    threads: [aiosqlite, harnessed, pydantic]
+    conversations: [aiosqlite, harnessed, pydantic]
     tracing: [harnessed, opentelemetry, pydantic]
     voice: [harnessed, numpy, pydantic]
     voice.barge_in: [harnessed, numpy]
@@ -133,7 +133,7 @@ architecture:
         - cara.llms
         - cara.situation
         - cara.tasks.*
-        - cara.threads
+        - cara.conversations
         - cara.tracing
         - cara.voice.*
         - cara.weather

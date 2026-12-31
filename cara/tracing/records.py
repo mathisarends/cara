@@ -175,7 +175,7 @@ class VoiceTurnRecord(BaseModel):
     conversation_id: str | None = Field(
         default=None, validation_alias=VOICE_CONVERSATION_ID
     )
-    thread_id: str | None = Field(default=None, validation_alias=SESSION_ID)
+    session_id: str | None = Field(default=None, validation_alias=SESSION_ID)
     initiated_by: str = Field(validation_alias=VOICE_INITIATED_BY)
     started_at: datetime
     duration_ms: int | None

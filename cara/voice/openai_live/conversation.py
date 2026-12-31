@@ -23,6 +23,7 @@ from harnessed.openai_live import (
     VoiceStream,
 )
 
+from cara.agent import Conversation
 from cara.situation import VoiceOrigin
 from cara.voice import audible_pcm, backend
 
@@ -45,6 +46,7 @@ class LiveConversation:
         self,
         open_call: OpenCall,
         streams: backend.BackendStreams,
+        agent_conversation: Conversation,
         *,
         speech_start_timeout_seconds: float,
         voice_effect: VoiceEffect | None,
@@ -53,6 +55,7 @@ class LiveConversation:
     ) -> None:
         self._open_call = open_call
         self._streams = streams
+        self._agent_conversation = agent_conversation
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._voice_effect = voice_effect
         self._on_speech = on_speech
@@ -65,6 +68,7 @@ class LiveConversation:
         self._phase = _Phase.LISTENING
         self._working = False
         self._last_interrupted_audio: float | None = None
+        self._user_text: list[str] = []
         self._text: list[str] = []
         self._audio_bytes = 0
         self._timeout: asyncio.Timeout | None = None
@@ -77,6 +81,7 @@ class LiveConversation:
         )
         self._delegation_id = None
         self._phase = _Phase.LISTENING if listening else _Phase.WAITING
+        self._user_text.clear()
         self._text.clear()
         self._audio_bytes = 0
         self._changed.set()
@@ -85,7 +90,10 @@ class LiveConversation:
         if self._turn is not None and self._phase in (_Phase.LISTENING, _Phase.HEARING):
             self._microphone.append(pcm)
 
-    def interrupt(self, played_seconds: float) -> None:
+    async def delivered(self) -> None:
+        await self._record("".join(self._text))
+
+    async def interrupt(self, played_seconds: float) -> None:
         stream = self._stream
         if self._turn is not None and self._audio_bytes:
             self._last_interrupted_audio = asyncio.get_running_loop().time()
@@ -106,6 +114,7 @@ class LiveConversation:
         stream.session.observe(notice, source="voice_interruption")
         self._interruption = notice.text
         self._changed.set()
+        await self._record(heard)
 
     async def run(self, prompt: str | None, *, verbatim: bool) -> None:
         async with self._open_call(self._microphone) as call:
@@ -122,6 +131,12 @@ class LiveConversation:
                 await self._watch(call.stream)
                 events.cancel()
                 audio.cancel()
+
+    async def _record(self, heard: str) -> None:
+        room = self._origin.room_id if self._origin is not None else None
+        await self._agent_conversation.record_exchange(
+            "".join(self._user_text), heard, room
+        )
 
     async def _watch(self, stream: VoiceStream | SocketVoiceStream) -> None:
         while True:
@@ -198,7 +213,8 @@ class LiveConversation:
         if turn is None:
             return
         match event:
-            case SpeechDeltaEvent(speaker=Speaker.USER):
+            case SpeechDeltaEvent(speaker=Speaker.USER, text=text):
+                self._user_text.append(text)
                 self._on_user_speech(turn)
             case DelegationEvent(delegation_id=delegation_id):
                 self._delegation_id = delegation_id

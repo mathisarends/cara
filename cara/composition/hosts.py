@@ -11,7 +11,7 @@ from cara.tracing import TracingSettings
 from cara.voice.openai_live import OpenAILiveSettings
 
 from .automations import build_automation_plugins
-from .conversations import build_conversations
+from .conversations import build_conversation_host
 from .devices import build_device_routing
 from .home import build_home_channel
 from .plugins import ChannelPlugins, present_plugins
@@ -53,7 +53,7 @@ def _build_host(
     automations = build_automation_plugins(
         root, settings, devices.rooms, enable_heartbeat=chat is None
     )
-    conversations = build_conversations(
+    conversation_host = build_conversation_host(
         settings, workspace, devices, automation_tools=automations.tools
     )
     if chat is None:
@@ -61,7 +61,7 @@ def _build_host(
     else:
         channel = _chat_channel(chat)
     plugins: list[Plugin | None] = [
-        conversations,
+        conversation_host,
         *channel.services,
         *automations.host_plugins,
         devices.video.recording,

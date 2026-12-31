@@ -21,10 +21,6 @@ type RoomLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_len
 class VoiceOrigin:
     room_id: str
 
-    @property
-    def thread_scope(self) -> str:
-        return f"room:{self.room_id}"
-
 
 VOICE_ORIGIN = ContextVar[VoiceOrigin | None]("cara.voice_origin", default=None)
 
@@ -107,11 +103,14 @@ class RoomRouting:
         self._origins = _microphone_rooms(rooms)
 
     async def accept_microphone(self, microphone: str) -> str:
-        room_id = self._origins[microphone]
+        room_id = self.microphone_room(microphone)
         room = self._rooms[room_id]
         output = room.output_beside(microphone) or self.speech_output(room_id)
         await self._select_output(output, room.music_output)
         return room_id
+
+    def microphone_room(self, microphone: str) -> str:
+        return self._origins[microphone]
 
     async def select_room(self, room_id: str | None) -> tuple[str, ...]:
         if room_id is None:

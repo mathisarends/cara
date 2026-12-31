@@ -4,11 +4,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from cara.conversations import CONVERSATIONS_DATABASE, ConversationStore
 from cara.extras import Extra, require_extra
 from cara.llms import SwitchableModel
 from cara.settings import CaraSettings
 from cara.situation import Situation
-from cara.threads import CONVERSATIONS_DATABASE, ThreadStore
 from cara.workspace import WorkspaceFiles
 
 if TYPE_CHECKING:
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 class ConversationWorkspace:
     root: Path
     model: SwitchableModel
-    threads: ThreadStore
+    conversation_store: ConversationStore
     files: WorkspaceFiles
     tracing: Tracing | None
     situation: Situation = field(default_factory=Situation)
@@ -28,7 +28,7 @@ class ConversationWorkspace:
 def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace:
     llms = settings.llms
     model = SwitchableModel(llms.models, llms.default, service_tier=llms.service_tier)
-    threads = ThreadStore(root / CONVERSATIONS_DATABASE)
+    conversation_store = ConversationStore(root / CONVERSATIONS_DATABASE)
     files = WorkspaceFiles(root)
     tracing = None
     if settings.tracing.enabled:
@@ -36,4 +36,4 @@ def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace
         from cara.tracing import Tracing
 
         tracing = Tracing(settings.tracing, root / "traces")
-    return ConversationWorkspace(root, model, threads, files, tracing)
+    return ConversationWorkspace(root, model, conversation_store, files, tracing)

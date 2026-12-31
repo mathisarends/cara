@@ -508,7 +508,10 @@ class VoiceRuntime:
             return
         self._publish(AssistantSpeechCompleted(turn_id=turn.id))
         self._prompt_delivery.finish(delivered=True)
-        await self._backend.playback_completed(turn)
+        follow_up_room = None
+        if self._room_routing is not None and self._answers_listener:
+            follow_up_room = self._room_routing.microphone_room(self._active_microphone)
+        await self._backend.playback_completed(turn, follow_up_room=follow_up_room)
 
     async def _fail_turn(self, turn: TurnRef, error: Exception) -> None:
         self._publish(VoiceTurnFailed(turn_id=turn.id, message=str(error)))

@@ -9,7 +9,7 @@ from harnessed import Plugin, Session, ToolError, tool
 from harnessed.errors import ProviderError, SessionClosed
 from harnessed.openai_live import LiveControl, VoiceStream
 
-from cara.agent import LiveThread
+from cara.agent import Conversation
 from cara.devices import LiveCameras
 from cara.situation import VOICE_ORIGIN
 
@@ -32,14 +32,14 @@ _STOPPED = (
 
 
 class VideoSessions:
-    def __init__(self, live_thread: LiveThread, cameras: LiveCameras) -> None:
-        self._live_thread = live_thread
+    def __init__(self, conversation: Conversation, cameras: LiveCameras) -> None:
+        self._conversation = conversation
         self._cameras = cameras
 
     @asynccontextmanager
     async def session(self) -> AsyncGenerator[Session]:
         tools = LiveVideo(self._cameras)
-        async with self._live_thread.session() as session, session.mount(tools):
+        async with self._conversation.session() as session, session.mount(tools):
             yield session
 
 

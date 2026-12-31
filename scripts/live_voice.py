@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from harnessed import Agent, Plugin, Service, hook
 from harnessed.openai_live import Voice
 
-from cara import Conversations, LiveThread, run_channels
+from cara import Conversation, ConversationHost, run_channels
 from cara.agent import ProactivePrompts
 from cara.audio import BufferedAudio, Devices
 from cara.audio.local import LocalMicrophone
@@ -55,20 +55,20 @@ async def _run(
     root: Path, settings: CaraSettings, session_id: str | None, *, persona: str
 ) -> None:
     workspace = build_workspace(root, settings)
-    conversation: list[Plugin] = [SpokenReplies(), Language(settings.language)]
+    agent_plugins: list[Plugin] = [SpokenReplies(), Language(settings.language)]
     if persona:
-        conversation.append(Service(SOUL, persona))
-    agent = Agent(model=workspace.model, instructions=persona, plugins=conversation)
+        agent_plugins.append(Service(SOUL, persona))
+    agent = Agent(model=workspace.model, instructions=persona, plugins=agent_plugins)
     if session_id is not None:
-        thread = LiveThread(agent)
-        result = await openai_live.attach_live(thread, session_id)
+        conversation = Conversation(agent)
+        result = await openai_live.attach_live(conversation, session_id)
         print(f"Call ended ({result.reason}).")
         return
     devices = build_device_routing(root, settings)
     prompts = ProactivePrompts()
     microphone = LocalMicrophone()
     plugins = [
-        Conversations(agent, prompts),
+        ConversationHost(agent, prompts),
         Devices({"local": microphone}, devices.output),
         BufferedAudio(),
         openai_live.OpenAILive(
@@ -90,7 +90,7 @@ def _voice(value: str) -> Voice | openai_live.CustomVoice:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Try a paid GPT-Live call without home tools or saved threads."
+        description="Try a paid GPT-Live call without home tools or history."
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(

@@ -55,18 +55,18 @@ Cara can check why a tool is unavailable with `explain_tool` and inspect the act
 
 ## Conversation history
 
-Cara keeps conversations in `conversations.sqlite3`. A `threads.sqlite3` from an older version is no longer read and can be deleted.
+Cara stores conversations in `conversations.sqlite3`. Older room histories remain searchable. Both models receive recent user exchanges, including direct voice replies. Reminders and announcements alone never extend the window.
 
-After a restart Cara waits for a new request. She discards interrupted work when reopening the session so an unconfirmed voice command cannot run unexpectedly. Check the result of an interrupted action before asking her to repeat it.
+After a restart Cara waits for a new request. Only recent dialogue carries over. Check the result of an interrupted action before asking her to repeat it.
 
 Only human input goes into the index of your messages. Prompts from timers, routines and background work remain available to the model. The skill reviewer reads completed user turns and their tool results.
 
 ## Nightly dream
 
-Each night after `dreaming.dreams_at`, Cara reads what you said in the day's threads and adds lasting facts to `USER.md` and `MEMORY.md`. `DREAMS.md` lists every change with the messages behind it.
+Each night after `dreaming.dreams_at`, Cara reads what you said in the day's conversations and adds lasting facts to `USER.md` and `MEMORY.md`. `DREAMS.md` lists every change with the messages behind it.
 
 ## Skill review
 
-After two quiet minutes in a thread, Cara's selected model reviews the completed user turns in the background. It sees a short transcript with tool calls and results, can read more of the thread, and decides whether to edit an existing workspace skill. Later turns can continue while the review runs.
+After two quiet minutes in a conversation, Cara's selected model reviews the completed user turns in the background. It sees a short transcript with tool calls and results, can read more of the conversation, and decides whether to edit an existing workspace skill. Later turns can continue while the review runs.
 
 Replaced instructions are kept under `~/.cara/skill-review/versions/<skill>/`. Set `skill_review.idle_delay_seconds` in `cara.yml` to change the delay, or set it to `null` to disable reviews. Tracking starts with turns recorded by this version. Pending work resumes after a restart.
