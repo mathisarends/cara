@@ -12,6 +12,7 @@ class BargeInSignal:
     microphone: str | None = None
 
 
+# smelt: ignore[modeling/missing-dataclass-option] -- plugins append their inputs while the event is collected.
 @dataclass
 class CollectVoiceInputs(Emit):
     activations: list[ActivationSource] = field(default_factory=list)

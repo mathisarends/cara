@@ -453,6 +453,7 @@ async def test_sse_reconnect_rereads_settings_before_restoring(tmp_path, monkeyp
     assert bridge.lights[0]["dimming"]["brightness"] == 18
 
 
+# smelt: ignore[tests/missing-outcome-check] -- the last wait raises on timeout.
 async def test_a_burst_of_events_does_not_freeze_the_light_settings(
     tmp_path, monkeypatch
 ):

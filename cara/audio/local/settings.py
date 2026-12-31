@@ -10,6 +10,7 @@ type LocalDeviceName = Annotated[
 
 
 class LocalOutputSettings(AudioOutputSettings):
+    # smelt: ignore[modeling/prefer-str-enum-discriminator] -- each output owns its type, so the audio contract does not list the speakers.
     type: Literal["local"] = "local"
     device: LocalDeviceName | None = None
     device_index: int | None = Field(default=None, ge=0)

@@ -215,6 +215,7 @@ async def test_speech_plays_on_the_node_and_ends_once_the_node_has_played_it():
         assert node_speaker.finish_calls == 1
 
 
+# smelt: ignore[tests/missing-outcome-check] -- the last wait raises on timeout.
 async def test_an_interruption_stops_the_speech_on_the_node():
     node_speaker = _StuckSpeaker()
     devices = NodeDevices(speaker=node_speaker)
