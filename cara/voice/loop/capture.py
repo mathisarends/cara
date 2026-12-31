@@ -4,6 +4,7 @@ from collections.abc import Callable
 from cara.audio import AudioFormat, BufferedAudioInput
 from cara.voice.activation import ActivationKind
 from cara.voice.backend import TurnRef, VoiceBackend
+from cara.voice.conversation_audio import ConversationAudio
 from cara.voice.speech_detection import SileroVoiceActivityDetector
 
 from .ducking import ConversationDucking
@@ -38,11 +39,19 @@ class CaptureController:
         from_sequence: int | None = None,
         end_after: float | None = None,
         activation: ActivationKind,
+        recording: ConversationAudio | None = None,
     ) -> None:
         reader = await microphone.open_reader(
             from_sequence=from_sequence,
             pre_roll_seconds=_PRE_ROLL_SECONDS,
         )
+        on_input = None
+        if recording is not None:
+            on_input = recording.listen(
+                microphone,
+                from_sequence=from_sequence,
+                max_echo_confidence=self._max_echo_confidence,
+            )
         await self._ducking.speech()
         music = await self._ducking.music_playing()
         gate = None
@@ -60,6 +69,7 @@ class CaptureController:
             max_echo_confidence=self._max_echo_confidence,
             end_after=end_after,
             speech_gate=gate,
+            on_input=on_input,
         )
         self._upload = asyncio.create_task(
             self._upload_input(turn, uploader),

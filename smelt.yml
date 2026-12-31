@@ -42,6 +42,7 @@ architecture:
     voice.barge_in: [audio, voice, voice.speech_detection]
     voice.earcons: [audio, voice]
     voice.openai_live: [agent, audio, devices, situation, voice]
+    voice.recording: [audio, voice]
     voice.speech_detection: []
     voice.wake_word: [audio, voice]
     weather: [providers]
@@ -75,6 +76,7 @@ architecture:
     voice.barge_in: [harnessed, numpy]
     voice.earcons: [harnessed]
     voice.openai_live: [aiortc, av, harnessed, numpy, openai, pydantic]
+    voice.recording: [av, harnessed]
     voice.speech_detection: [pysilero_vad]
     voice.wake_word: [harnessed, numpy, openwakeword, pydantic]
     weather: [harnessed, httpx2, pydantic]
@@ -115,6 +117,7 @@ architecture:
         - earcons
         - lifecycle
         - openai_live
+        - recording
         - wake_word
         - wording
     - match: cara.workspace

@@ -83,6 +83,12 @@ Set `audio.timeout_sound` in `~/.cara/cara.yml` to `kiesel_fein` (default), `vel
 
 **Threads**: Cara continues the latest thread until `threads.idle_hours` or `threads.day_starts_at` ends it. Each new conversation in it begins as a request of its own; earlier messages only serve as background where the user refers back to them.
 
+### Conversation recordings
+
+Recording is off by default. With everyone's consent, set `record_conversations: true` under `audio` in `~/.cara/cara.yml` and restart Cara. Each conversation started by a wake word gets one timestamped MP3 in `~/.cara/recordings/`. Files stay there until you delete them.
+
+To include the wake word, Cara saves up to 1.2 seconds from the selected microphone's buffer before detection. She combines echo-cancelled input while listening with her replies through the last follow-up. Text chats and announcements do not start recordings.
+
 ## Changing a request and background tasks
 
 You can change a request while Cara is working. For example, ask her to look for trains to Hamburg, then add “Direct connections only.” While the search continues, Cara can briefly confirm what she understood in her own words. If the result is ready first, she answers directly with the updated constraint.

@@ -5,6 +5,7 @@ from .activation import (
     ListenActivation,
     WakeWordDetection,
 )
+from .conversation_audio import START_RECORDING, ConversationAudio
 from .hooks import BargeInSignal, CollectVoiceInputs, RespondingActivation
 from .loop import audible_pcm
 from .plugin import RoomAnnouncements, VoiceTurns
@@ -24,6 +25,7 @@ from .tracing import (
 )
 
 __all__ = [
+    "START_RECORDING",
     "VOICE_CONVERSATION_ID",
     "VOICE_FIRST_TEXT_MS",
     "VOICE_INITIATED_BY",
@@ -37,6 +39,7 @@ __all__ = [
     "ActivationSource",
     "BargeInSignal",
     "CollectVoiceInputs",
+    "ConversationAudio",
     "ListenActivation",
     "RespondingActivation",
     "RoomAnnouncements",

@@ -31,6 +31,7 @@ class AudioSettings(BaseModel):
         LocalOutputSettings(),
     )
     barge_in: BargeInStrategy = "speech"
+    record_conversations: bool = Field(default=False, strict=True)
     timeout_sound: TimeoutSound | None = TimeoutSound.KIESEL_FEIN
 
     @property

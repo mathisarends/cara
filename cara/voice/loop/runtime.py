@@ -23,6 +23,7 @@ from cara.voice.backend import (
     TurnRef,
     VoiceBackend,
 )
+from cara.voice.conversation_audio import START_RECORDING, ConversationAudio
 from cara.voice.hooks import (
     BargeInSignal,
     CollectVoiceInputs,
@@ -109,6 +110,7 @@ class VoiceRuntime:
         )
         self._supervisor = PumpSupervisor(self._signals.put_nowait)
         self._scope = scope
+        self._recording: ConversationAudio | None = None
         self._lifecycle = LifecycleDispatcher(self._dispatch_lifecycle)
         self._state: TurnState = Ready()
         self._prompt_delivery = PromptDelivery()
@@ -287,6 +289,7 @@ class VoiceRuntime:
             logger.debug("Holding the assistant's prompt until the backend is free")
             return False
         self._prompt_delivery.started()
+        self._finish_recording()
         self._answers_listener = False
         self._allow_interruption = bool(microphones)
         if microphones:
@@ -403,6 +406,8 @@ class VoiceRuntime:
             case backend.ConversationStarted():
                 self._publish(VoiceConversationStarted())
             case backend.ConversationEnded(reason=reason):
+                if isinstance(self._state, Ready):
+                    self._finish_recording()
                 self._publish(VoiceConversationEnded(reason=reason))
             case backend.AssistantTextStarted(turn=turn):
                 self._publish(AssistantTextStarted(turn_id=turn.id))
@@ -431,7 +436,12 @@ class VoiceRuntime:
     ) -> None:
         self._state = Capturing(turn, follow_up=activation is ActivationKind.FOLLOW_UP)
         self._answers_listener = True
-        await self._playback.select(turn)
+        if activation is ActivationKind.WAKE_WORD:
+            self._finish_recording()
+            start_recording = self._scope.get(START_RECORDING)
+            if start_recording is not None:
+                self._recording = start_recording()
+        await self._playback.select(turn, recording=self._recording)
         self._publish(UserTurnStarted(turn_id=turn.id))
         microphone = self._microphones[self._active_microphone]
         await self._capture.start(
@@ -440,6 +450,7 @@ class VoiceRuntime:
             from_sequence=from_sequence,
             end_after=end_after,
             activation=activation,
+            recording=self._recording,
         )
 
     async def _on_transcript_completed(self, turn: TurnRef) -> None:
@@ -590,8 +601,14 @@ class VoiceRuntime:
         self._prompt_delivery.close()
 
     async def _stop_observers(self) -> None:
+        self._finish_recording()
         self._publish(SessionStopped())
         await self._lifecycle.aclose()
+
+    def _finish_recording(self) -> None:
+        if self._recording is not None:
+            self._recording.finish()
+            self._recording = None
 
     async def _dispatch_lifecycle(self, event: VoiceLifecycleEvent) -> None:
         if isinstance(event, ListeningTimeoutWarning) and not self._still_listening(

@@ -76,6 +76,10 @@ llms:
       reasoning_efforts: [none, low, medium, high, xhigh, max]
       reasoning_effort: low
 audio:
+  # Save each wake-word conversation as an MP3 in ~/.cara/recordings/.
+  # Only enable this with everyone's consent. Restart Cara after changing it.
+  record_conversations: false
+
   # What interrupts Cara while she speaks. speech lets you talk over her;
   # wake_word only stops her when you say the wake word. Use wake_word when
   # she interrupts herself: some microphones, such as conference
