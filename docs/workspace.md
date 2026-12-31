@@ -11,13 +11,14 @@ Cara keeps everything she knows in `~/.cara`:
 ├── TOOLS.md                   which device belongs to which room
 ├── DREAMS.md                  log of the nightly memory changes
 ├── HEARTBEAT.md               what the hourly check follows up on
-├── heartbeat.json             when the last check ran and whether checks are paused
+├── heartbeat.json             last check and pause status
 ├── hue.yaml                   lights that react to voice events
 ├── skills/                    one folder per skill
 ├── skill-review/              review positions and earlier skill versions
-├── bundles/                   one folder per bundle, described by its bundle.yaml
+├── bundles/                   one folder and bundle.yaml per bundle
 ├── bundles.yaml               which bundles are enabled
 ├── conversations.sqlite3      conversations
+├── timeline.sqlite3           optional integration events and sync cursors
 ├── traces/                    turn log, one JSON line per turn (optional)
 └── automations.sqlite3        reminders, routines and notices from the checks
 ```

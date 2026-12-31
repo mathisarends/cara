@@ -70,7 +70,7 @@ async def test_ringing_on_a_day_without_an_alarm_sets_a_one_time_alarm(tmp_path)
 
 
 async def test_a_due_alarm_wakes_the_user_as_they_asked_and_rings_again_later(tmp_path):
-    wake_up = "Use the huerise CLI for a 15 minute sunrise"
+    wake_up = "Play quiet music for 15 minutes"
 
     async with _scheduler(tmp_path) as scheduler:
         alarm = await scheduler.alarm_planner.add_alarm(

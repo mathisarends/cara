@@ -23,6 +23,7 @@ def build_conversation_host(
     devices: DeviceRouting,
     *,
     automation_tools: tuple[Plugin, ...],
+    integration_tools: Plugin | None,
 ) -> ConversationHost:
     root = workspace.root
     situation = workspace.situation
@@ -50,6 +51,7 @@ def build_conversation_host(
         Service(ConversationStore, workspace.conversation_store),
         ConversationHistory(),
         *automation_tools,
+        integration_tools,
         Service(ProactivePrompts, proactive_prompts),
         RoomAnnouncements(devices.rooms) if devices.rooms is not None else None,
         Memory(root),

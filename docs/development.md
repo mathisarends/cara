@@ -5,6 +5,8 @@
 ```
 cara/
   composition/             voice host, device routing and plugin selection
+  integrations/            public contracts for application integrations
+  runtime/, timeline/      worker supervision, session tools and local history
   settings/                configuration and live reload
   agent/                   conversations and agent hooks
   voice/                   how others start, interrupt and extend a voice conversation
@@ -22,6 +24,7 @@ cara/
   automations/, tasks/     schedules, alarms, heartbeat and background work
   weather/, websearch/     weather and web search
   llms/, tracing/          models and observability
+integrations/              Huerise, Spotify and other application integrations
 tests/                     offline tests grouped by domain
 docs/, examples/           guides and sample configuration
 ```
@@ -41,6 +44,8 @@ Give every model-facing tool a description with `@tool(description="...")`. For 
 Use names, types and tests to explain behavior. Smelt rejects prose comments and module docstrings in `cara` and `tests`. Tests also forbid class and function docstrings. In `cara`, keep docstrings for interface contracts and descriptions that Pydantic includes in generated schemas. When changing a description, check the generated schema for the tool and any enums or nested types it uses.
 
 ## Optional integrations
+
+For applications that contribute background work or session tools, see the [integration contract](integrations.md#adding-an-integration). The composition root selects the providers at startup.
 
 An integration that only some homes have, such as Hue or the camera, brings its libraries through an extra in `pyproject.toml`, listed in `cara.extras.Extra`.
 

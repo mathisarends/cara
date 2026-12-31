@@ -4,7 +4,7 @@ The [README](../README.md) gets Cara running. This page covers the rest. Every s
 
 ## Installing integrations
 
-Each integration is an extra, so a home without Hue lights or a camera does not install their libraries:
+Install extras for the features that need additional libraries.
 
 | Extra        | For                                                  |
 | ------------ | ---------------------------------------------------- |
@@ -12,6 +12,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | `hue`        | Hue lights and lights that follow Cara's voice       |
 | `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
+| `spotify`    | [Spotify listening history](integrations.md#spotify) |
 | `tracing`    | traces in Phoenix and the turn log                   |
 | `all`        | everything above                                     |
 
@@ -266,7 +267,7 @@ The connection is not encrypted. Use it on your home network, or over a private 
 
   For a visual warning, use the [status light example](../examples/hue-conversation-light.yaml) in `~/.cara/hue.yaml` and set its target to a dedicated lamp. It dims from 25% to 5% during `timeout_warning`. Starting to speak restores the `listening` brightness. The lamp fades out at `idle` when you need the wake word again.
 - **Sonos and Spotify**: install the `sonos` and `spogo` CLIs, put them on `PATH`, and run `spogo auth import` once.
-- **Sunrise alarm**: set up `huego` as described for Hue lights, install [huerise](https://github.com/mathisarends/huerise) with `go install github.com/mathisarends/huerise@latest`, and copy [the bundle](../examples/bundles/sunrise) to `~/.cara/bundles/sunrise`. Ask Cara to enable the `sunrise` bundle; then she wakes you by fading in a Hue scene until your wake time.
+- [Huerise](integrations.md#huerise) runs sunrise alarms independently and lets Cara manage them via MCP. [Spotify history](integrations.md#spotify) lets Cara look up recently played tracks. Both are off by default.
 - **Fitbit and Pixel Watch**: install [fitbitctl](https://github.com/mathisarends/fitbitctl) with `go install github.com/mathisarends/fitbitctl/cmd/fitbitctl@v0.1.0`, set up a [Google Health OAuth client](https://github.com/mathisarends/fitbitctl#configure-google-health), export `FITBITCTL_CLIENT_ID` and `FITBITCTL_CLIENT_SECRET` before starting Cara, and sign in once with `fitbitctl auth login --open`. Copy [the bundle](../examples/bundles/fitbit) to `~/.cara/bundles/fitbit` and ask Cara to enable the `fitbit` bundle; then she answers how you slept, how many steps you took or how your resting pulse developed.
 
 ## Tracing
