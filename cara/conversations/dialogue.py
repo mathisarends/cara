@@ -15,21 +15,11 @@ class RecentDialogue:
         self._limit = settings.max_recent_exchanges
         self._exchanges: tuple[Exchange, ...] = ()
         self._revision = 0
-        self._expires_at: datetime | None = None
 
     @property
     def was_reset(self) -> bool:
         store = self._conversation_store
         return store is not None and store.context_revision != self._revision
-
-    async def reset(self) -> None:
-        self._exchanges = ()
-        self._expires_at = None
-        if self._conversation_store is not None:
-            await self._conversation_store.reset_context()
-
-    def expired(self, now: datetime) -> bool:
-        return self._expires_at is not None and now >= self._expires_at
 
     async def snapshot(self, now: datetime) -> tuple[Exchange, ...]:
         store = self._conversation_store
@@ -39,8 +29,6 @@ class RecentDialogue:
         self._exchanges = tuple(
             item for item in self._exchanges if now - item.ended_at < self._timeout
         )
-        last = self._exchanges[-1].ended_at if self._exchanges else now
-        self._expires_at = last + self._timeout
         return self._exchanges
 
     async def record(self, session_id: str, exchange: Exchange) -> None:
@@ -51,5 +39,4 @@ class RecentDialogue:
                 session_id, exchange, context_revision=self._revision, limit=self._limit
             )
         if exchange.user and not self.was_reset:
-            self._expires_at = exchange.ended_at + self._timeout
             self._exchanges = (*self._exchanges, exchange)[-self._limit :]

@@ -1,13 +1,12 @@
 import asyncio
 import json
 import sqlite3
-from contextlib import AsyncExitStack, aclosing, closing
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from doubles import ScriptedPrompts, cara_host, is_conversation_notice
 from harnessed import Agent
-from harnessed.events import TextDeltaEvent
 from harnessed.models import (
     AssistantMessage,
     InputOrigin,
@@ -91,22 +90,16 @@ async def test_a_conversation_left_paused_by_a_crash_answers_after_a_restart(tmp
 
     agent = Agent(model=model)
     store = ConversationStore(tmp_path / "conversations.sqlite3")
-    async with asyncio.timeout(5), store, AsyncExitStack() as resources:
+    async with asyncio.timeout(5), store:
         conversation_id = await store.start_conversation()
         async with agent.session(id=conversation_id, store=store) as session:
             await session.pause()
             await session.submit("Old command that was never confirmed.")
         conversation = Conversation(agent, store, DEFAULTS)
-        resources.push_async_callback(conversation.close)
-        answer = await conversation.start("Hallo")
-        async with aclosing(answer) as stream:
-            spoken = [
-                event.text
-                async for event in stream
-                if isinstance(event, TextDeltaEvent)
-            ]
+        async with conversation.session() as fresh:
+            result = await fresh.run("Hallo")
 
-    assert spoken == ["Hallo!"]
+    assert result.text == "Hallo!"
     (request,) = model.requests
     assert _dialogue(request) == ["Hallo"]
 
@@ -129,15 +122,13 @@ async def test_an_automatic_prompt_stays_in_context_without_becoming_user_histor
     agent = Agent(model=model)
     async with ConversationStore(tmp_path / "conversations.sqlite3") as store:
         conversation = Conversation(agent, store)
-        for text, origin in [
-            ("Tea timer expired.", InputOrigin.APPLICATION),
-            ("Danke.", InputOrigin.USER),
-        ]:
-            answer = await conversation.start(text, origin=origin)
-            async with aclosing(answer) as stream:
-                async for _ in stream:
-                    pass
-        await conversation.close()
+        async with conversation.session() as session:
+            reminder = await session.run(
+                UserMessage("Tea timer expired.", origin=InputOrigin.APPLICATION)
+            )
+            await conversation.record_exchange("", reminder.text, None)
+            reply_to_user = await session.run("Danke.")
+            await conversation.record_exchange("Danke.", reply_to_user.text, None)
         (saved,) = await store.recent_conversations(1)
         messages = await store.messages(saved.conversation_id, offset=0, limit=10)
         (exchange,) = await store.recent_dialogue(5)

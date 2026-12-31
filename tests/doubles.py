@@ -6,14 +6,13 @@ from collections.abc import (
     Coroutine,
     Iterable,
 )
-from contextlib import aclosing, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Self
 from uuid import uuid4
 
-from harnessed import Agent, Plugin, Service, hook, needs, tool
-from harnessed.events import TextDeltaEvent
+from harnessed import Agent, Plugin, Service, Session, hook, needs, tool
 from harnessed.models import InputOrigin, Message, Model, ModelRequest, UserMessage
 
 from cara.agent import AgentStarted, Conversation, ConversationHost, ProactivePrompts
@@ -336,28 +335,30 @@ class ScriptedPrompts(Plugin):
 
     @hook(AgentStarted)
     async def _send_prompts(self, event: AgentStarted) -> None:
-        for prompt in self._prompts:
-            await self._send(prompt, InputOrigin.USER)
-        if self._proactive:
-            async with asyncio.timeout(10):
-                proactive_prompts = aiter(self._proactive_prompts.prompts())
-                for _ in range(self._proactive):
-                    scheduled = await anext(proactive_prompts)
-                    await self._send(scheduled.prompt, InputOrigin.APPLICATION)
+        async with AsyncExitStack() as sessions:
+            session = await sessions.enter_async_context(self._conversation.session())
+            for prompt in self._prompts:
+                if self._conversation.context_reset:
+                    await sessions.aclose()
+                    session = await sessions.enter_async_context(
+                        self._conversation.session()
+                    )
+                await self._send(session, prompt, InputOrigin.USER)
+            if self._proactive:
+                async with asyncio.timeout(10):
+                    proactive_prompts = aiter(self._proactive_prompts.prompts())
+                    for _ in range(self._proactive):
+                        scheduled = await anext(proactive_prompts)
+                        await self._send(
+                            session, scheduled.prompt, InputOrigin.APPLICATION
+                        )
 
-    async def _send(self, prompt: str, origin: InputOrigin) -> None:
-        deltas: list[str] = []
-        answer = await self._conversation.start(prompt, origin=origin)
-        async with aclosing(answer) as stream:
-            deltas.extend(
-                [
-                    update.text
-                    async for update in stream
-                    if isinstance(update, TextDeltaEvent)
-                ]
-            )
+    async def _send(self, session: Session, prompt: str, origin: InputOrigin) -> None:
+        result = await session.run(UserMessage(prompt, origin=origin))
+        user = prompt if origin is InputOrigin.USER else ""
+        await self._conversation.record_exchange(user, result.text, None)
         if self._on_reply is not None:
-            self._on_reply("".join(deltas))
+            self._on_reply(result.text)
 
 
 class Calculator(Plugin):

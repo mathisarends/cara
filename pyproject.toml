@@ -21,7 +21,6 @@ dependencies = [
     "pyyaml>=6.0.4",
     "aiosqlite>=0.22.1",
     "croniter>=6.0.0",
-    "rich>=15.0.0",
     "websockets>=17.0",
     "ruamel-yaml>=0.19.1",
     "pycaw>=20251023 ; sys_platform == 'win32'",

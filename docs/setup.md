@@ -87,7 +87,7 @@ Each wake-up opens a fresh session with **recent dialogue**. GPT-Live and the ba
 
 Recording is off by default. With everyone's consent, set `record_conversations: true` under `audio` in `~/.cara/cara.yml` and restart Cara. Each conversation started by a wake word gets one timestamped MP3 in `~/.cara/recordings/`. Files stay there until you delete them.
 
-To include the wake word, Cara saves up to 1.2 seconds from the selected microphone's buffer before detection. She combines echo-cancelled input while listening with her replies through the last follow-up. Text chats and announcements do not start recordings.
+To include the wake word, Cara saves up to 1.2 seconds from the selected microphone's buffer before detection. She combines echo-cancelled input while listening with her replies through the last follow-up. Announcements do not start recordings.
 
 ## Changing a request and background tasks
 
@@ -158,7 +158,7 @@ When Sonos reports playback, Cara waits for local speech detection before forwar
 
 ## Room activity
 
-Add `--extra presence` to your usual `uv sync` command. Put each sensor in its room in `~/.cara/cara.yml` and restart Cara. One sensor is enough to enable the voice host's Zigbee2MQTT listener. Terminal chat never starts it.
+Add `--extra presence` to your usual `uv sync` command. Put each sensor in its room in `~/.cara/cara.yml` and restart Cara. One sensor is enough to enable the voice host's Zigbee2MQTT listener.
 
 ```yaml
 rooms:

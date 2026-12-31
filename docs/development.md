@@ -4,9 +4,9 @@
 
 ```
 cara/
-  composition/             Home and Chat hosts, device routing and plugin selection
+  composition/             voice host, device routing and plugin selection
   settings/                configuration and live reload
-  agent/, chat/            conversations, agent hooks and terminal chat
+  agent/                   conversations and agent hooks
   voice/                   how others start, interrupt and extend a voice conversation
     loop/                  microphone, turns and playback, independent of the engine
     backend/               contract between the loop and a voice engine
@@ -28,7 +28,7 @@ docs/, examples/           guides and sample configuration
 
 Keep each integration with its domain. Import a package through its facade. [GPT-Live](../cara/voice/openai_live/turns.py) implements [VoiceBackend](../cara/voice/backend/port.py) and publishes events and audio through [BackendStreams](../cara/voice/backend/streams.py). The loop knows only this contract, so its tests run without a network. Plugins outside the loop use the hooks and activations that `cara.voice` exports.
 
-[The host factories](../cara/composition/hosts.py) share one workspace, device routing and conversation setup per host. [Home](../cara/composition/home.py) adds microphones, GPT-Live, presence and workspace maintenance. Chat uses a terminal and leaves the heartbeat off. [AGENTS.md](../AGENTS.md) covers the coding conventions.
+[The voice host](../cara/composition/hosts.py) sets up the workspace, devices, automations and conversations. [Home](../cara/composition/home.py) connects microphones, GPT-Live, presence and workspace maintenance. [AGENTS.md](../AGENTS.md) covers the coding conventions.
 
 ## Plugin lifetimes
 
@@ -71,33 +71,11 @@ uv run --python 3.14 pytest tests
 
 `uv run` keeps the extras, while a later `uv sync` without `--all-extras` removes them again.
 
-## Text chat
-
-To try Cara without a microphone, or to let an agent dogfood her, chat with her in the terminal:
-
-```sh
-uv run --env-file .env python -m cara chat
-```
-
-The chat runs the same model, tools and memory that GPT-Live delegates to, and shows what Cara would say, each tool call with its arguments and result, and the time until her first words. Its tools act on the real home, but it never touches `~/.cara`: on the first start it copies settings, persona, memory, skills and bundles into `~/.cara-chat` (`--home`).
-
-Conversations and automations start empty there, so a copied reminder never fires twice. `--reset` seeds the directory again.
-
-- `-m TEXT` (repeatable) or piped lines script a conversation; Cara answers each in turn and the chat ends after them. `--wait SECONDS` keeps it open for reminders and background tasks that finish later.
-
-  [examples/chat](../examples/chat) holds conversations to compare after a prompt change, for example `uv run --env-file .env python -m cara chat < examples/chat/lookups.txt`.
-- `--model` picks another model from `cara.yml`.
-- `/new` clears recent dialogue, `/prompt` writes the complete latest model request to `~/.cara-chat/last-request.md`, `/quit` ends the chat.
-
-Each turn is traced into the Phoenix project `<tracing.project>-chat` and the turn log in `~/.cara-chat/traces/`. `spoken_text` holds what Cara would say and `speech_findings` what a listener would stumble over in it: Markdown, lists, code, cron expressions, paths, URLs, IDs, machine timestamps, emoji, letters of another script, or a reply longer than half a minute.
-
 ## Tracing
 
-The [span of a chat turn](../cara/voice/tracing.py) is named `cara.voice_turn`. Its child agent turns use the [Harnessed and OpenInference names](../cara/tracing/attributes.py). Use `session.id` to find the conversation and `cara.voice.turn_id` to identify a single turn.
+GPT-Live delegates work to the agent. Each delegation has its own trace. Use `session.id` to group traces from one conversation. Agent turns use the [Harnessed and OpenInference names](../cara/tracing/attributes.py).
 
-To see which context Cara had in each turn, where time goes, and to collect cases for evals, she can trace every turn. An agent turn holds each model call's full context (instructions, history, tool results) and answer, and each tool call with its arguments and result.
-
-In the text chat, the turn is the root of the trace: what you wrote, what Cara would say and how long it took until her first words. A GPT-Live call records no span of its own, so each piece of work it delegates is a trace by itself.
+Each agent turn includes the context sent to the model, its answer, and each tool call with its arguments and result.
 
 `prefix_change` on a model call names the first reason why the request did not extend the previous one, such as `tools` or `messages`. The provider's prompt cache misses from there on. It is empty when the request only grew at the end.
 
@@ -106,7 +84,7 @@ Functions marked with harnessed's `@traced`, such as the web search and weather 
 - **Phoenix**: start [Arize Phoenix](https://arize.com/docs/phoenix), for example `docker run -d -p 6006:6006 -e PHOENIX_WORKING_DIR=/mnt/data -v phoenix-data:/mnt/data arizephoenix/phoenix:latest`, and set `tracing.endpoint: http://localhost:6006/v1/traces` in `cara.yml`. Traces appear in the project `tracing.project` (default `cara`); the Sessions view groups them by session. Phoenix's REST API returns the same spans, for example `curl 'http://localhost:6006/v1/projects/cara/spans?span_kind=LLM&limit=20'`.
 - **Turn log**: with `tracing.turn_log: true`, Cara also writes each finished trace as one JSON line to `~/.cara/traces/turns-<date>.jsonl`, so an agent can find a turn without Phoenix, for example `jq 'select(any(.agent_turns[]; .input | tostring | test("Hamburg")))' ~/.cara/traces/turns-*.jsonl`.
 
-  A line has the `trace_id` (the same as in Phoenix), `voice` (`turn_id`, transcript, `session_id`, `first_text_ms`, `spoken_text`, `speech_findings`; null outside the text chat) and `agent_turns`, each with `input`, `output`, `model_calls` (with `messages`, the complete context, and the model's `response`) and `tool_calls`.
+  Each line contains a `trace_id` matching Phoenix and an `agent_turns` list. Each turn includes `session_id`, `input`, `output`, `model_calls` and `tool_calls`.
 
   An agent turn that outlives the root of its trace follows in a line of its own with the same `trace_id`. [records.py](../cara/tracing/records.py) describes the format. The files grow with every turn and are never pruned.
 

@@ -8,8 +8,7 @@ from harnessed import Agent
 from harnessed.testing import ScriptedModel
 
 from cara.automations.heartbeat import Heartbeat, HeartbeatChecks
-from cara.chat import parse_chat_options
-from cara.composition import conversations, create_chat_host, create_host
+from cara.composition import conversations, create_host
 from cara.composition.automations import build_automation_plugins
 from cara.settings import CaraSettings
 from cara.voice.recording import ConversationRecording
@@ -27,14 +26,9 @@ _HOME_PLUGINS = frozenset(
         "SkillReview",
     }
 )
-_CHAT_PLUGINS = frozenset({"TextChat"})
 
 
-def _home_host(root: Path):
-    return create_host()
-
-
-def test_chat_help_without_tracing_extra():
+def test_help_without_tracing_extra():
     command = (
         "import runpy, sys\n"
         "sys.modules['opentelemetry.sdk'] = None\n"
@@ -42,18 +36,13 @@ def test_chat_help_without_tracing_extra():
         "runpy.run_module('cara', run_name='__main__')\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", command, "chat", "--help"],
+        [sys.executable, "-c", command, "--help"],
         text=True,
         capture_output=True,
         check=True,
         timeout=90,
     )
-    assert "python -m cara chat" in result.stdout
-
-
-def _chat_host(root: Path):
-    options = parse_chat_options(["--home", str(root), "-m", "hello"])
-    return create_chat_host(options)
+    assert "wake word" in result.stdout
 
 
 def test_recording_requires_explicit_opt_in_on_the_voice_host(tmp_path, monkeypatch):
@@ -67,41 +56,14 @@ def test_recording_requires_explicit_opt_in_on_the_voice_host(tmp_path, monkeypa
         "audio: {record_conversations: true}\n", encoding="utf-8"
     )
     assert any(isinstance(p, ConversationRecording) for p in create_host())
-    assert not any(isinstance(p, ConversationRecording) for p in _chat_host(root))
-
-
-def test_text_chat_needs_no_live_camera(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
-    (tmp_path / "cara.yml").write_text(
-        "openai_live: {video: true}\ncamera: null\n", encoding="utf-8"
-    )
-    plugins = {type(plugin).__name__ for plugin in _chat_host(tmp_path)}
-    assert "TextChat" in plugins
-    assert plugins.isdisjoint({"OpenAILive", "VoiceTurns", "CameraRecording"})
 
 
 @pytest.mark.parametrize(
-    (
-        "build_host",
-        "heartbeat_schedule",
-        "channel_plugins",
-        "heartbeat_tool",
-        "beat_sync",
-    ),
-    [
-        (_home_host, '"0 8 * * *"', _HOME_PLUGINS, True, False),
-        (_home_host, "null", _HOME_PLUGINS, False, True),
-        (_chat_host, '"0 8 * * *"', _CHAT_PLUGINS, False, True),
-    ],
+    ("heartbeat_schedule", "heartbeat_tool", "beat_sync"),
+    [('"0 8 * * *"', True, False), ("null", False, True)],
 )
 async def test_channel_and_session_plugins(
-    tmp_path,
-    monkeypatch,
-    build_host,
-    heartbeat_schedule,
-    channel_plugins,
-    heartbeat_tool,
-    beat_sync,
+    tmp_path, monkeypatch, heartbeat_schedule, heartbeat_tool, beat_sync
 ):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
@@ -119,12 +81,12 @@ async def test_channel_and_session_plugins(
         return agent
 
     monkeypatch.setattr(conversations, "Agent", record_agent)
-    host = build_host(root)
+    host = create_host()
     host_plugins = {type(plugin).__name__ for plugin in host}
     (agent,) = conversation_agents
     session_plugins = {plugin.name for plugin in agent.describe().plugins}
     assert {"ConversationHost", "Automations"} <= host_plugins
-    assert host_plugins & (_HOME_PLUGINS | _CHAT_PLUGINS) == channel_plugins
+    assert host_plugins >= _HOME_PLUGINS
     assert ("HeartbeatChecks" in host_plugins) is heartbeat_tool
     assert {
         "AutomationTools",
@@ -149,10 +111,9 @@ async def test_channel_and_session_plugins(
 
 @pytest.mark.parametrize("enabled", [True, False])
 async def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
-    settings = CaraSettings()
-    plugins = build_automation_plugins(
-        tmp_path, settings, None, enable_heartbeat=enabled
-    )
+    schedule = "0 8 * * *" if enabled else None
+    settings = CaraSettings.model_validate({"heartbeat": {"schedule": schedule}})
+    plugins = build_automation_plugins(tmp_path, settings, None)
     model = ScriptedModel([])
     agent = Agent(model=model, plugins=plugins.tools)
 

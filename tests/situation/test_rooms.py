@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Generator
-from contextlib import AsyncExitStack, aclosing, asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -299,16 +299,15 @@ async def test_dialogue_follows_the_user_and_the_source_room_tracks_the_micropho
         (VoiceOrigin("kitchen"), "Boil the kettle"),
         (VoiceOrigin("office"), "Continue my trip"),
     ]
-    async with store, AsyncExitStack() as resources:
+    async with store:
         conversation = Conversation(agent, store)
-        resources.push_async_callback(conversation.close)
         for origin, prompt in turns:
             with _spoken_from(origin):
-                answer = await conversation.start(prompt)
-                async with aclosing(answer) as stream:
-                    async for _ in stream:
-                        pass
-                await conversation.close()
+                async with conversation.session() as session:
+                    answer = await session.run(prompt)
+                    await conversation.record_exchange(
+                        prompt, answer.text, origin.room_id
+                    )
     messages = [
         [message.text for message in request.messages] for request in model.requests
     ]
