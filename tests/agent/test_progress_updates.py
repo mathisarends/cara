@@ -17,7 +17,7 @@ from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
 from cara.agent import ProgressUpdates
-from cara.threads import ThreadStore
+from cara.conversations import ConversationStore
 
 
 class Research(Plugin):
@@ -53,7 +53,7 @@ async def test_a_quiet_turn_is_nudged_once_until_the_user_hears_progress(tmp_pat
 
 
 async def _run(model: ScriptedModel, directory: Path, prompt: str) -> None:
-    thread_store = ThreadStore(directory / "threads.sqlite3")
+    conversation_store = ConversationStore(directory / "conversations.sqlite3")
     progress_updates = ProgressUpdates(silence=timedelta(seconds=0.2))
     research = Research()
     scripted_prompts = ScriptedPrompts(prompt)
@@ -61,7 +61,7 @@ async def _run(model: ScriptedModel, directory: Path, prompt: str) -> None:
         model,
         plugins=[progress_updates, research],
         host_plugins=[scripted_prompts],
-        thread_store=thread_store,
+        conversation_store=conversation_store,
     )
     await run_channels(host)
 

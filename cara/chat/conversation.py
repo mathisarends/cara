@@ -15,13 +15,12 @@ from harnessed.events.stream import StreamItem
 from harnessed.models import InputOrigin, ModelInfo, ModelRequest
 from harnessed.tracing import Span
 
-from cara.agent import LiveThread, ProactivePrompts, PromptActivation, StreamedText
-from cara.threads import ThreadStore
+from cara.agent import Conversation, ProactivePrompts, PromptActivation, StreamedText
 from cara.voice import (
     VOICE_FIRST_TEXT_MS,
     record_heard,
+    record_session,
     record_spoken,
-    record_thread,
     voice_turn_span,
 )
 
@@ -31,7 +30,7 @@ from .terminal import ChatTerminal
 _MS_PER_SECOND = 1_000
 
 _HELP = (
-    "/new starts a new thread, /prompt saves what the model saw in its latest "
+    "/new starts a new conversation, /prompt saves what the model saw in its latest "
     "request, /quit ends the chat."
 )
 
@@ -39,16 +38,14 @@ _HELP = (
 class ChatConversation:
     def __init__(
         self,
-        live_thread: LiveThread,
+        conversation: Conversation,
         terminal: ChatTerminal,
-        thread_store: ThreadStore,
         *,
         request_path: Path,
         wait: timedelta,
     ) -> None:
-        self._live_thread = live_thread
+        self._conversation = conversation
         self._terminal = terminal
-        self._thread_store = thread_store
         self._request_path = request_path
         self._wait = wait
         self._conversation_id = uuid4()
@@ -116,10 +113,9 @@ class ChatConversation:
             case "/quit" | "/exit":
                 return False
             case "/new":
-                await self._thread_store.start_thread()
-                await self._live_thread.close()
+                await self._conversation.reset_context()
                 self._conversation_id = uuid4()
-                self._terminal.note("The next message starts a new thread.")
+                self._terminal.note("The next message starts a new conversation.")
             case "/prompt":
                 self._save_request()
             case "/help":
@@ -136,7 +132,7 @@ class ChatConversation:
             self._announce(activation.prompt)
             activation.finish(delivered=True)
             return
-        await self._live_thread.stop()
+        await self._conversation.stop()
         delivered = await self._turn(activation.prompt, InputOrigin.APPLICATION)
         activation.finish(delivered=delivered)
 
@@ -151,10 +147,10 @@ class ChatConversation:
                 if initiated_by is InputOrigin.USER:
                     record_heard(turn_span, text)
                 try:
-                    updates = await self._live_thread.start(text, origin=initiated_by)
-                    thread_id = self._live_thread.thread_id
-                    if thread_id is not None:
-                        record_thread(turn_span, thread_id)
+                    updates = await self._conversation.start(text, origin=initiated_by)
+                    session_id = self._conversation.session_id
+                    if session_id is not None:
+                        record_session(turn_span, session_id)
                     await turn.follow(updates)
                 finally:
                     turn.finish(turn_span)

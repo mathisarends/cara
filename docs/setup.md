@@ -41,7 +41,7 @@ openai_live:
   speech_start_timeout_seconds: 8
 ```
 
-Audio defaults to WebSocket. Follow-ups share the room’s thread and call until nobody has spoken for `speech_start_timeout_seconds`.
+Audio defaults to WebSocket. Follow-ups share one call until nobody has spoken for `speech_start_timeout_seconds`.
 
 Choose a [voice](https://developers.openai.com/api/docs/guides/live-conversations#voice-options) for its sound. Try `vesper` for British English or `juni` and `flitz` for German. For a [custom voice](https://developers.openai.com/api/docs/guides/custom-voices), set `voice: {id: voice_123}` using the ID from your OpenAI project. Set `voice_effect: metallic` at the top level for a slight metallic resonance.
 
@@ -55,7 +55,7 @@ Give each room its `cameras`, as in [the example](../examples/cara.yml), so that
 
 An announcement for a room opens a short call of its own, in which GPT-Live reads the text out as written and hangs up.
 
-Try one billable conversation with headphones, without home tools or saved threads. The test uses its own settings. Pass `--soul` to share a persona with both models. It reads no other workspace files.
+Try one billable conversation with headphones, without home tools or saved conversations. The test uses its own settings. Pass `--soul` to share a persona with both models. It reads no other workspace files.
 
 ```sh
 uv run --env-file .env python scripts/live_voice.py --microphone --soul ~/.cara/SOUL.md --voice vesper --language en
@@ -81,7 +81,7 @@ After a wake word or a reply, Cara waits eight seconds by default for you to sta
 
 Set `audio.timeout_sound` in `~/.cara/cara.yml` to `kiesel_fein` (default), `velvet`, `wood`, `glass`, or `null` to mute only the warning. To replace either sound, save a short 16-bit PCM WAV in `~/.cara/sounds/` and restart Cara. Use `wake.wav` for the wake tone and the selected filename (by default `kiesel_fein.wav`) for the warning.
 
-**Threads**: Cara continues the latest thread until `threads.idle_hours` or `threads.day_starts_at` ends it. Each new conversation in it begins as a request of its own; earlier messages only serve as background where the user refers back to them.
+Each wake-up opens a fresh session with **recent dialogue**. GPT-Live and the backend share up to five recent exchanges across rooms. Each exchange expires after five minutes. Set `conversation.context_timeout_minutes` and `conversation.max_recent_exchanges` to adjust these limits. Ask Cara to start over to clear this context. You can still ask about older conversations.
 
 ### Conversation recordings
 
@@ -119,7 +119,7 @@ For example, from the office, “Play some jazz in the living room” uses the l
 
 For a second microphone, set `audio.inputs` to a mapping of microphone IDs to devices on the Cara host. Part of a device's name is enough, such as `Yeti`, as long as it fits only one. Local speech outputs take the same kind of name as `device`. Without a name both follow the system default. PortAudio indices still work, as an input or `device_index`, but shift when devices come and go.
 
-The microphone nearest to you owns the interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. Every room continues its own thread.
+The microphone nearest to you owns the interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. “Here” follows the microphone. A follow-up about a device keeps its previous target. People in different rooms share recent dialogue. Cara does not identify individual speakers.
 
 ### Several devices in one room
 

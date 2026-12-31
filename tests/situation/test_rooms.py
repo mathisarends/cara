@@ -9,6 +9,7 @@ from doubles import (
     CHUNK,
     FakeVoiceBackend,
     ManualActivationSource,
+    PlaybackCompleted,
     RecordingAudioOutput,
     StreamingAudioInput,
     settle,
@@ -18,7 +19,7 @@ from harnessed.kernel import Scope
 from harnessed.testing import ScriptedModel, mount_plugin, reply
 from pydantic import ValidationError
 
-from cara.agent import LiveThread, PromptActivation
+from cara.agent import Conversation, PromptActivation
 from cara.audio import BufferedAudioInput, SwitchableOutput
 from cara.automations import (
     AutomationStore,
@@ -26,6 +27,7 @@ from cara.automations import (
     BackgroundTasks,
     Scheduler,
 )
+from cara.conversations import ConversationStore
 from cara.devices import LiveCameras
 from cara.home.presence import PresenceTracker, room_sensors
 from cara.settings import CaraSettings, load_settings
@@ -37,7 +39,6 @@ from cara.situation import (
     VoiceOrigin,
     Whereabouts,
 )
-from cara.threads import ThreadStore
 from cara.voice import CollectVoiceInputs, ListenActivation
 from cara.voice.backend import (
     BackendAudioEnd,
@@ -243,6 +244,9 @@ async def test_a_reply_follows_its_listener_into_the_next_room(tmp_path):
             [CHUNK],
             [CHUNK, CHUNK],
         )
+        assert (
+            PlaybackCompleted(turn, follow_up_room="kitchen") in home.backend.commands
+        )
 
         home.backend.emit(TurnCompleted(turn))
         await settle()
@@ -284,32 +288,35 @@ async def test_reminders_keep_their_delivery_room_after_restart(tmp_path, house)
     ]
 
 
-async def test_each_room_continues_its_own_thread(tmp_path):
+async def test_dialogue_follows_the_user_and_the_source_room_tracks_the_microphone(
+    tmp_path,
+):
     model = ScriptedModel([reply("OK") for _ in range(3)])
     agent = Agent(model=model)
-    store = ThreadStore(tmp_path / "threads.sqlite3")
+    store = ConversationStore(tmp_path / "conversations.sqlite3")
     turns = [
         (VoiceOrigin("office"), "Plan my trip"),
         (VoiceOrigin("kitchen"), "Boil the kettle"),
         (VoiceOrigin("office"), "Continue my trip"),
     ]
     async with store, AsyncExitStack() as resources:
-        live_thread = LiveThread(agent, store)
-        resources.push_async_callback(live_thread.close)
+        conversation = Conversation(agent, store)
+        resources.push_async_callback(conversation.close)
         for origin, prompt in turns:
             with _spoken_from(origin):
-                answer = await live_thread.start(prompt)
+                answer = await conversation.start(prompt)
                 async with aclosing(answer) as stream:
                     async for _ in stream:
                         pass
+                await conversation.close()
     messages = [
         [message.text for message in request.messages] for request in model.requests
     ]
     assert "Source room of this interaction: kitchen" in messages[1]
-    assert "Plan my trip" not in messages[1]
+    assert any("office] User: Plan my trip" in text for text in messages[1])
     assert "Source room of this interaction: office" in messages[2]
-    assert "Plan my trip" in messages[2]
-    assert "Boil the kettle" not in messages[2]
+    assert any("Plan my trip" in text for text in messages[2])
+    assert any("kitchen] User: Boil the kettle" in text for text in messages[2])
 
 
 @contextmanager

@@ -24,12 +24,12 @@ from harnessed.testing import ScriptedModel, call
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from websockets.asyncio.server import ServerConnection, serve
 
-from cara import LiveThread
+from cara import Conversation
 from cara.audio import AudioFrame
+from cara.conversations import ConversationHistory, ConversationStore
 from cara.devices import LiveCameras, VideoSource
 from cara.devices.camera.frames import encode_jpeg
 from cara.situation import VOICE_ORIGIN
-from cara.threads import ThreadStore
 from cara.voice import ActivationKind, backend
 from cara.voice.openai_live import (
     LiveTransport,
@@ -56,7 +56,7 @@ class _Locate(Plugin):
 
 
 @pytest.mark.parametrize("transport", list(LiveTransport))
-async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
+async def test_live_audio_delegates_with_the_source_room_and_reuses_the_call(
     tmp_path, transport, caplog
 ):
     caplog.set_level(logging.INFO, logger="cara.voice.openai_live")
@@ -67,10 +67,10 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
         response = call(_Locate.locate)
         model = ScriptedModel([response, "In the kitchen."])
         agent = Agent(model=model, plugins=[locate])
-        store = ThreadStore(tmp_path / "live.sqlite3")
+        store = ConversationStore(tmp_path / "live.sqlite3")
         await resources.enter_async_context(store)
-        thread = LiveThread(agent, store)
-        turns = _live_turns(thread, openai, transport)
+        conversation = Conversation(agent, store)
+        turns = _live_turns(conversation, openai, transport)
         resources.push_async_callback(turns.close)
         events = turns.events()
         request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="kitchen")
@@ -109,16 +109,126 @@ async def test_live_audio_delegates_to_the_room_agent_and_reuses_the_call(
         with pytest.raises(backend.TurnAlreadyActiveError):
             await turns.start_turn(request)
         await _expect_idle_timeout(events, replacement.turn)
-        assert thread.thread_id is None
-        assert await _saved_messages(store, "room:kitchen") >= 2
-        assert await store.latest_thread() is None
+        assert conversation.session_id is None
+        (saved,) = await store.recent_conversations(1)
+        messages = await store.messages(saved.conversation_id, offset=0, limit=10)
+        assert [m.text for m in messages] == ["Where am I?", "Repeat that."]
         assert caplog.text.count("billable seconds=2") == 1
+
+
+@pytest.mark.parametrize("move_during_reply", [True, False])
+async def test_a_voice_only_exchange_reaches_both_models_in_another_room(
+    tmp_path, monkeypatch, move_during_reply
+):
+    peer = _LivePeer()
+    model = ScriptedModel(["Backend result."])
+    store = ConversationStore(tmp_path / "live.sqlite3")
+    conversation = Conversation(Agent(model=model), store)
+    live = OpenAILive(OpenAILiveSettings(), persona_key=SOUL, language="en")
+    async with (
+        asyncio.timeout(15),
+        store,
+        _live_server(peer, monkeypatch),
+        Scope() as scope,
+    ):
+        await scope.install(
+            [Service(Conversation, conversation), live], strict=True, settle=True
+        )
+        turns = scope[backend.VoiceBackend]
+        office = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="office")
+        turn = await turns.start_turn(office)
+        await peer.started.get()
+        first_session = conversation.session_id
+        await peer.transcribe("Which city?", start_ms=0, end_ms=500)
+        await peer.say("Barcelona.")
+        assert any(await _spoken_audio(turns.output_audio(), turn.turn))
+        destination = "kitchen" if move_during_reply else None
+        await turns.playback_completed(turn.turn, follow_up_room=destination)
+        assert not model.requests
+
+        events = turns.events()
+        await _expect(
+            events,
+            backend.ConversationStarted,
+            backend.InputSpeechStarted,
+            backend.TranscriptCompleted,
+            backend.AssistantTextStarted,
+            backend.TurnCompleted,
+        )
+        follow_up = await anext(events)
+        assert isinstance(follow_up, backend.TurnStarted)
+        if move_during_reply:
+            next_turn = follow_up.turn
+        else:
+            await turns.interrupt(follow_up.turn, None)
+            kitchen = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="kitchen")
+            next_turn = (await turns.start_turn(kitchen)).turn
+        started = await peer.started.get()
+        assert conversation.session_id != first_session
+        _check_call_history(started["input"])
+
+        await peer.ask("How far is that?", offset_ms=500)
+        assert await peer.commentary.get() == "Backend result."
+        (request,) = model.requests
+        texts = [m.text for m in request.messages]
+        assert "Source room of this interaction: kitchen" in texts
+        assert any("Which city?" in text and "Barcelona." in text for text in texts)
+        await peer.say("About 500 miles.")
+        assert any(await _spoken_audio(turns.output_audio(), next_turn))
+        await turns.playback_completed(next_turn)
+        exchanges = await store.recent_dialogue(5)
+        assert [e.reply for e in exchanges] == ["Barcelona.", "About 500 miles."]
+        assert len(await store.search("Barcelona", limit=10)) == 1
+        assert not await store.search("Backend result", limit=10)
+
+
+def _check_call_history(history: object) -> None:
+    assert isinstance(history, list)
+    user, reply, current = history
+    assert user["role"] == "user"
+    assert "office] User: Which city?" in user["content"][0]["text"]
+    assert reply["role"] == "assistant"
+    assert reply["content"][0]["text"] == "Barcelona."
+    assert "microphone is in kitchen" in current["content"][0]["text"]
+
+
+async def test_explicit_reset_ends_the_live_call_and_keeps_history(
+    tmp_path, monkeypatch
+):
+    peer = _LivePeer()
+    store = ConversationStore(tmp_path / "live.sqlite3")
+    model = ScriptedModel([call(ConversationHistory.reset_context), "Done."])
+    agent = Agent(
+        model=model, plugins=[Service(ConversationStore, store), ConversationHistory()]
+    )
+    conversation = Conversation(agent, store)
+    live = OpenAILive(OpenAILiveSettings(), persona_key=SOUL, language="en")
+    async with (
+        asyncio.timeout(15),
+        store,
+        _live_server(peer, monkeypatch),
+        Scope() as scope,
+    ):
+        await scope.install(
+            [Service(Conversation, conversation), live], strict=True, settle=True
+        )
+        turns = scope[backend.VoiceBackend]
+        turn = await turns.start_turn(backend.StartTurn(ActivationKind.WAKE_WORD))
+        await peer.started.get()
+        await peer.ask("Start over please.", offset_ms=500)
+        assert await peer.commentary.get() == "Done."
+        await peer.say("A fresh start.")
+        assert any(await _spoken_audio(turns.output_audio(), turn.turn))
+        await turns.playback_completed(turn.turn)
+        assert conversation.session_id is None
+        assert await store.recent_dialogue(5) == ()
+        assert len(await store.search("please", limit=1)) == 1
 
 
 async def test_speech_after_the_warning_still_reaches_the_live_call():
     peer = _LivePeer()
-    thread = LiveThread(Agent(model=ScriptedModel([])))
-    async with _live_conversation(peer, thread) as turns:
+    conversation = Conversation(Agent(model=ScriptedModel([])))
+    async with _live_conversation(peer, conversation) as turns:
         events = turns.events()
         request = backend.StartTurn(ActivationKind.WAKE_WORD)
         turn = (await turns.start_turn(request)).turn
@@ -141,7 +251,7 @@ async def test_the_metallic_voice_spans_a_reply_and_starts_fresh_with_the_next(
     monkeypatch,
 ):
     peer = _LivePeer()
-    thread = LiveThread(Agent(model=ScriptedModel([])))
+    conversation = Conversation(Agent(model=ScriptedModel([])))
     live = OpenAILive(
         OpenAILiveSettings(),
         persona_key=SOUL,
@@ -149,7 +259,7 @@ async def test_the_metallic_voice_spans_a_reply_and_starts_fresh_with_the_next(
         voice_effect=VoiceEffect.METALLIC,
     )
     async with asyncio.timeout(15), _live_server(peer, monkeypatch), Scope() as scope:
-        conversations = Service(LiveThread, thread)
+        conversations = Service(Conversation, conversation)
         await scope.install([conversations, live], strict=True, settle=True)
         turns = scope[backend.VoiceBackend]
         events, audio = turns.events(), turns.output_audio()
@@ -184,8 +294,8 @@ async def test_live_and_backend_share_only_the_current_calls_persona(
     peer = _LivePeer()
     model = ScriptedModel(["Done."])
     agent = Agent(model=model, plugins=[Memory(tmp_path), _Locate()])
-    thread = LiveThread(agent)
-    conversations = Service(LiveThread, thread)
+    conversation = Conversation(agent)
+    conversations = Service(Conversation, conversation)
     settings = OpenAILiveSettings.model_validate({"voice": {"id": "voice_example"}})
     live = OpenAILive(
         settings,
@@ -236,8 +346,8 @@ async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatc
     peer = _LivePeer(reject_reply=True)
     model = ScriptedModel(["Done."])
     agent = Agent(model=model)
-    thread = LiveThread(agent)
-    conversations = Service(LiveThread, thread)
+    conversation = Conversation(agent)
+    conversations = Service(Conversation, conversation)
     settings = OpenAILiveSettings(speech_eagerness="low", acknowledgement_delay_ms=850)
     live = OpenAILive(
         settings,
@@ -277,7 +387,7 @@ async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatc
         assert failure.turn == started.turn
         assert "reply_rejected" in failure.message
         await _expect(events, backend.ConversationEnded)
-        assert thread.thread_id is None
+        assert conversation.session_id is None
         assert len(model.requests) == 1
 
 
@@ -287,20 +397,20 @@ async def test_existing_call_delegates_speech_and_a_frame_without_local_audio(
     peer = _LivePeer()
     model = ScriptedModel(["A pixel."])
     agent = Agent(model=model)
-    thread = LiveThread(agent)
+    conversation = Conversation(agent)
     async with (
         asyncio.timeout(15),
         _live_server(peer, monkeypatch),
         asyncio.TaskGroup() as group,
     ):
-        listener = group.create_task(attach_live(thread, "existing"))
+        listener = group.create_task(attach_live(conversation, "existing"))
         await peer.transcribe("What do you see?", start_ms=0, end_ms=800)
         await peer.delegate(offset_ms=800, frames=1)
         await peer.send_picture()
         assert await peer.commentary.get() == "A pixel."
         await peer.hang_up("remote_hangup")
     assert listener.result().reason is VoiceEndReason.USER_LEFT
-    assert thread.thread_id is None
+    assert conversation.session_id is None
     assert peer.started.empty()
     (message,) = [
         item
@@ -319,10 +429,10 @@ async def test_video_tools_share_stop_and_restart_on_the_same_call():
     restart = call(LiveVideo.start_live_video)
     model = ScriptedModel([start, "On.", stop, "Off.", restart, "Back on."])
     agent = Agent(model=model)
-    thread = LiveThread(agent)
+    conversation = Conversation(agent)
     cameras = LiveCameras({})
     cameras.register("desktop", lambda: {"webcam": VideoSource(camera.frames)})
-    sessions = VideoSessions(thread, cameras)
+    sessions = VideoSessions(conversation, cameras)
     settings = OpenAILiveSettings(video=True)
     microphone = MicrophoneTrack()
     async with asyncio.timeout(30), _live_client(peer) as openai:
@@ -344,8 +454,8 @@ async def test_video_tools_share_stop_and_restart_on_the_same_call():
             assert await peer.commentary.get() == "Back on."
             await peer.see_color(0)
         assert camera.opened == camera.closed == 2
-        assert thread.thread_id is None
-        async with thread.session() as ordinary:
+        assert conversation.session_id is None
+        async with conversation.session() as ordinary:
             assert "start_live_video" not in ordinary.tools
 
 
@@ -389,8 +499,8 @@ async def test_camera_switch_keeps_the_call_and_releases_the_old_view_only_on_su
         ]
     )
     agent = Agent(model=model)
-    thread = LiveThread(agent)
-    sessions = VideoSessions(thread, cameras)
+    conversation = Conversation(agent)
+    sessions = VideoSessions(conversation, cameras)
     settings = OpenAILiveSettings(video=True)
     microphone = MicrophoneTrack()
     async with asyncio.timeout(30), _live_client(peer) as openai:
@@ -431,10 +541,10 @@ async def test_unavailable_live_camera_leaves_audio_connected():
     start = call(LiveVideo.start_live_video)
     model = ScriptedModel([start, "Camera unavailable."])
     agent = Agent(model=model)
-    thread = LiveThread(agent)
+    conversation = Conversation(agent)
     cameras = LiveCameras({})
     cameras.register("desktop", lambda: {"webcam": VideoSource(_offline_camera)})
-    sessions = VideoSessions(thread, cameras)
+    sessions = VideoSessions(conversation, cameras)
     settings = OpenAILiveSettings(video=True)
     microphone = MicrophoneTrack()
     async with asyncio.timeout(20), _live_client(peer) as openai:
@@ -453,7 +563,7 @@ async def test_unavailable_live_camera_leaves_audio_connected():
             await peer.hear_the_microphone()
 
 
-async def test_failed_connection_releases_the_thread_for_the_next_activation():
+async def test_failed_connection_releases_the_conversation_for_the_next_activation():
     def reject(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(403, json={"error": {"message": "Access denied"}})
 
@@ -462,8 +572,8 @@ async def test_failed_connection_releases_the_thread_for_the_next_activation():
     openai = AsyncOpenAI(api_key="offline", http_client=http_client, max_retries=0)
     model = ScriptedModel([])
     agent = Agent(model=model)
-    thread = LiveThread(agent)
-    turns = _live_turns(thread, openai, LiveTransport.WEBRTC)
+    conversation = Conversation(agent)
+    turns = _live_turns(conversation, openai, LiveTransport.WEBRTC)
     async with asyncio.timeout(10), openai, AsyncExitStack() as resources:
         resources.push_async_callback(turns.close)
         events = turns.events()
@@ -474,7 +584,7 @@ async def test_failed_connection_releases_the_thread_for_the_next_activation():
         assert isinstance(failure, backend.TurnFailed)
         assert failure.turn == first.turn
         assert isinstance(await anext(events), backend.ConversationEnded)
-        assert thread.thread_id is None
+        assert conversation.session_id is None
         second = await turns.start_turn(request)
         assert second.turn != first.turn
         await turns.close()
@@ -485,8 +595,8 @@ async def test_failed_connection_releases_the_thread_for_the_next_activation():
 
 async def test_an_interruption_tells_gpt_live_which_words_were_heard():
     peer = _LivePeer()
-    thread = LiveThread(Agent(model=ScriptedModel([])))
-    async with _live_conversation(peer, thread) as turns:
+    conversation = Conversation(Agent(model=ScriptedModel([])))
+    async with _live_conversation(peer, conversation) as turns:
         events = turns.events()
         request = backend.StartTurn(ActivationKind.WAKE_WORD)
         turn = (await turns.start_turn(request)).turn
@@ -502,13 +612,17 @@ async def test_an_interruption_tells_gpt_live_which_words_were_heard():
 
         notice = await peer.thinking.get()
         assert 'heard your reply only up to "Five. That is"' in notice
+    async with conversation.session():
+        (exchange,) = conversation.recent_dialogue
+        assert exchange.user == "What is two plus three?"
+        assert exchange.reply == "Five. That is"
 
 
 async def test_a_reminder_is_phrased_by_the_agent_and_leaves_room_for_an_answer():
     peer = _LivePeer()
     model = ScriptedModel(["Time for your tea."])
-    thread = LiveThread(Agent(model=model))
-    async with _live_conversation(peer, thread) as turns:
+    conversation = Conversation(Agent(model=model))
+    async with _live_conversation(peer, conversation) as turns:
         events = turns.events()
         started = await turns.start_assistant_turn("Reminder: tea")
         assert await peer.commentary.get() == "Time for your tea."
@@ -531,8 +645,8 @@ async def test_a_reminder_is_phrased_by_the_agent_and_leaves_room_for_an_answer(
 async def test_an_announcement_is_read_out_word_for_word_and_ends_the_call():
     peer = _LivePeer()
     model = ScriptedModel([])
-    thread = LiveThread(Agent(model=model))
-    async with _live_conversation(peer, thread) as turns:
+    conversation = Conversation(Agent(model=model))
+    async with _live_conversation(peer, conversation) as turns:
         events = turns.events()
         started = await turns.start_assistant_turn(
             "Dinner is ready.", room_id="hall", follow_up=False, verbatim=True
@@ -549,13 +663,13 @@ async def test_an_announcement_is_read_out_word_for_word_and_ends_the_call():
         )
         assert await anext(events) == backend.ConversationEnded("completed")
         assert not model.requests
-        assert thread.thread_id is None
+        assert conversation.session_id is None
 
 
 async def test_a_rejected_announcement_fails_instead_of_getting_lost():
     peer = _LivePeer(reject_reply=True)
-    thread = LiveThread(Agent(model=ScriptedModel([])))
-    async with _live_conversation(peer, thread) as turns:
+    conversation = Conversation(Agent(model=ScriptedModel([])))
+    async with _live_conversation(peer, conversation) as turns:
         events = turns.events()
         started = await turns.start_assistant_turn(
             "Dinner is ready.", follow_up=False, verbatim=True
@@ -565,12 +679,13 @@ async def test_a_rejected_announcement_fails_instead_of_getting_lost():
 
 
 def _live_turns(
-    thread: LiveThread, client: AsyncOpenAI, transport: LiveTransport
+    conversation: Conversation, client: AsyncOpenAI, transport: LiveTransport
 ) -> LiveTurns:
-    voice = VoiceAgent(thread, client=client)
+    voice = VoiceAgent(conversation, client=client)
     live_settings = OpenAILiveSettings(transport=transport)
     return LiveTurns(
         lambda microphone: connect(voice, microphone, live_settings),
+        conversation,
         speech_start_timeout_seconds=3,
     )
 
@@ -583,11 +698,6 @@ async def _speak_a_turn(
     await turns.send_input(started.turn, microphone)
     await turns.end_input(started.turn, 1)
     return started.turn
-
-
-async def _saved_messages(store: ThreadStore, scope: str) -> int:
-    saved = await store.latest_thread(scope=scope)
-    return 0 if saved is None else saved.message_count
 
 
 async def _expect_idle_timeout(
@@ -874,10 +984,10 @@ async def _live_client(peer: _LivePeer) -> AsyncGenerator[AsyncOpenAI]:
 
 @asynccontextmanager
 async def _live_conversation(
-    peer: _LivePeer, thread: LiveThread
+    peer: _LivePeer, conversation: Conversation
 ) -> AsyncGenerator[LiveTurns]:
     async with asyncio.timeout(15), _live_client(peer) as openai:
-        turns = _live_turns(thread, openai, LiveTransport.WEBSOCKET)
+        turns = _live_turns(conversation, openai, LiveTransport.WEBSOCKET)
         try:
             yield turns
         finally:

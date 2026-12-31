@@ -11,7 +11,7 @@ from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
 from cara.chat import ChatTerminal, TextChat
-from cara.threads import ThreadStore
+from cara.conversations import ConversationStore
 from cara.tracing import Tracing, TracingSettings
 
 _TIMEOUT_SECONDS = 5
@@ -67,12 +67,12 @@ async def test_a_chat_turn_links_the_dialogue_to_what_the_model_saw(tracing, tmp
     text_chat = TextChat(
         terminal, request_path=tmp_path / "last-request.md", wait=timedelta(0)
     )
-    thread_store = ThreadStore(tmp_path / "threads.sqlite3")
+    conversation_store = ConversationStore(tmp_path / "conversations.sqlite3")
     host = cara_host(
         model,
         plugins=[tracing.agent_tracer()],
         host_plugins=[tracing.runtime_tracer(), text_chat],
-        thread_store=thread_store,
+        conversation_store=conversation_store,
     )
 
     async with asyncio.timeout(_TIMEOUT_SECONDS):
@@ -85,7 +85,7 @@ async def test_a_chat_turn_links_the_dialogue_to_what_the_model_saw(tracing, tmp
     assert voice["initiated_by"] == "user"
     assert voice["first_text_ms"] is not None
     (agent_turn,) = line["agent_turns"]
-    assert agent_turn["session_id"] == voice["thread_id"]
+    assert agent_turn["session_id"] == voice["session_id"]
     (model_call,) = agent_turn["model_calls"]
     question = {"role": "user", "content": "Wie spät ist es?"}
     assert question in model_call["messages"]

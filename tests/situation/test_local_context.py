@@ -11,8 +11,8 @@ from harnessed.plugins import FileTools, LocalWorkspace
 from harnessed.testing import ScriptedModel, call, mount_plugin, reply
 
 from cara import run_channels
+from cara.conversations import ConversationStore
 from cara.situation import Clock, Situation, clock as clock_plugin
-from cara.threads import ThreadStore
 from cara.workspace.memory import Memory, MemoryNotes, MemoryTool
 
 
@@ -107,12 +107,12 @@ def _workspace_host(
     filesystem = FileTools()
     memory_tool = MemoryTool(MemoryNotes(workspace))
     memory = Memory(workspace)
-    store = ThreadStore(workspace / "threads.sqlite3")
+    store = ConversationStore(workspace / "conversations.sqlite3")
     return cara_host(
         model,
         plugins=[local_workspace, filesystem, memory_tool, memory],
         host_plugins=[prompts],
-        thread_store=store,
+        conversation_store=store,
     )
 
 

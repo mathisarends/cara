@@ -33,7 +33,7 @@ _INSTRUCTIONS = (
     "file as it is now; the section below shows the change from the next "
     f"conversation on. Each file has a character budget ({_LIMITS}); when one "
     "is full, remove or merge entries that matter less before you add.\n\n"
-    "Each night you consolidate the user's messages from earlier threads into "
+    "Each night you consolidate the user's messages from earlier conversations into "
     "USER.md and MEMORY.md with the same memory tool. DREAMS.md lists each "
     "entry added, updated or removed that way with the messages behind it. "
     "Read it when the user asks what you remembered overnight or why an entry "

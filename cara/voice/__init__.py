@@ -19,8 +19,8 @@ from .tracing import (
     VOICE_TURN_ID,
     VOICE_TURN_SPAN,
     record_heard,
+    record_session,
     record_spoken,
-    record_thread,
     voice_turn_span,
 )
 
@@ -47,7 +47,7 @@ __all__ = [
     "WakeWordDetection",
     "audible_pcm",
     "record_heard",
+    "record_session",
     "record_spoken",
-    "record_thread",
     "voice_turn_span",
 ]

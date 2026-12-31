@@ -74,11 +74,13 @@ class VoiceBackend(ABC):
         """Stop the turn; ``interruption`` says how, None when the user did not speak.
 
         A turn the user spoke over keeps the conversation going, and the
-        thread learns which part of the response they heard.
+        conversation learns which part of the response they heard.
         """
 
     @abstractmethod
-    async def playback_completed(self, turn: TurnRef) -> None: ...
+    async def playback_completed(
+        self, turn: TurnRef, *, follow_up_room: str | None = None
+    ) -> None: ...
 
     @abstractmethod
     async def close(self) -> None: ...

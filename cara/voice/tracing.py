@@ -37,8 +37,8 @@ def record_heard(turn_span: Span, transcript: str) -> None:
     turn_span.set_attribute("input.mime_type", "text/plain")
 
 
-def record_thread(turn_span: Span, thread_id: str) -> None:
-    turn_span.set_attribute("session.id", thread_id)
+def record_session(turn_span: Span, session_id: str) -> None:
+    turn_span.set_attribute("session.id", session_id)
 
 
 def record_spoken(turn_span: Span, text: str) -> list[SpeechFinding]:

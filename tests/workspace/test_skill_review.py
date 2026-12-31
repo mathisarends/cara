@@ -9,7 +9,7 @@ from harnessed.kernel import Scope
 from harnessed.models import ModelStream, ToolMessage, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
-from cara.threads import ThreadStore
+from cara.conversations import ConversationStore
 from cara.workspace.skills import (
     SkillFiles,
     SkillReview,
@@ -52,16 +52,16 @@ async def test_idle_review_edits_a_loaded_skill_and_keeps_followup_pending(tmp_p
             reply("No change."),
         ]
     )
-    async with ThreadStore(tmp_path / "threads.db") as store:
-        thread_id = await store.start_thread()
+    async with ConversationStore(tmp_path / "conversations.db") as store:
+        conversation_id = await store.start_conversation()
         settings = SkillReviewSettings(idle_delay_seconds=0.15)
         reviewer = SkillReviewer(reviewer_model, store, skill_files)
         plugin = SkillReview(reviewer, settings, checkpoint)
-        thread_store_service = Service(ThreadStore, store)
-        async with agent.session(id=thread_id, store=store) as session:
+        conversation_store_service = Service(ConversationStore, store)
+        async with agent.session(id=conversation_id, store=store) as session:
             await session.run("Play music.")
             async with Scope() as scope:
-                await scope.install([thread_store_service, plugin], strict=True)
+                await scope.install([conversation_store_service, plugin], strict=True)
                 await session.run("I meant the kitchen.")
                 await asyncio.wait_for(reviewer_model.started.wait(), timeout=5)
                 await session.run("A new request during the review.")
@@ -94,30 +94,30 @@ async def test_restart_catches_up_and_no_edit_advances_the_cursor(tmp_path):
     (directory / "SKILL.md").write_text(
         "---\nname: music\ndescription: Play music.\n---\n"
     )
-    database = tmp_path / "threads.db"
+    database = tmp_path / "conversations.db"
     checkpoint = tmp_path / "positions.json"
     live_model = ScriptedModel([reply("Yes."), reply("Yes."), reply("Yes.")])
     agent = Agent(model=live_model)
-    async with ThreadStore(database) as store:
-        thread_id = await store.start_thread()
-        async with agent.session(id=thread_id, store=store) as session:
+    async with ConversationStore(database) as store:
+        conversation_id = await store.start_conversation()
+        async with agent.session(id=conversation_id, store=store) as session:
             routine = UserMessage("Scheduled routine.")
             await session.run(routine)
             await session.run("First request.")
     settings = SkillReviewSettings(idle_delay_seconds=0.01)
     for followup in (False, True):
         model = ScriptedModel([reply("No change.")])
-        async with ThreadStore(database) as store, Scope() as scope:
+        async with ConversationStore(database) as store, Scope() as scope:
             if followup:
-                async with agent.session(id=thread_id, store=store) as session:
+                async with agent.session(id=conversation_id, store=store) as session:
                     await session.run("Second request.")
             skill_files = SkillFiles(
                 tmp_path / "skills", tmp_path / "skill-review" / "versions"
             )
             reviewer = SkillReviewer(model, store, skill_files)
             plugin = SkillReview(reviewer, settings, checkpoint)
-            thread_store_service = Service(ThreadStore, store)
-            await scope.install([thread_store_service, plugin], strict=True)
+            conversation_store_service = Service(ConversationStore, store)
+            await scope.install([conversation_store_service, plugin], strict=True)
             await _wait_until_reviewed(store, checkpoint)
         prompt = _prompt(model.requests[0])
         assert ("First request." in prompt) == (not followup)
@@ -182,17 +182,20 @@ class _PausedModel(ScriptedModel):
             yield stream
 
 
-async def _wait_until_reviewed(store: ThreadStore, checkpoint: Path):
-    (thread,) = await store.idle_threads()
+async def _wait_until_reviewed(store: ConversationStore, checkpoint: Path):
+    (conversation,) = await store.idle_conversations()
     async with asyncio.timeout(5):
-        while _reviewed_through(checkpoint, thread.thread_id) != thread.through:
+        while (
+            _reviewed_through(checkpoint, conversation.conversation_id)
+            != conversation.through
+        ):
             await asyncio.sleep(0.01)
 
 
-def _reviewed_through(checkpoint: Path, thread_id: str) -> str | None:
+def _reviewed_through(checkpoint: Path, conversation_id: str) -> str | None:
     if not checkpoint.exists():
         return None
-    return json.loads(checkpoint.read_text()).get(thread_id)
+    return json.loads(checkpoint.read_text()).get(conversation_id)
 
 
 def _prompt(request):

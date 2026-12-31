@@ -1,6 +1,6 @@
-from .conversations import AgentStarted, Conversations, run_channels
+from .conversation import Conversation
+from .host import AgentStarted, ConversationHost, run_channels
 from .isolated import ISOLATED_TURN, IsolatedTurns
-from .live_thread import LiveThread
 from .proactive import ProactivePrompts, PromptActivation
 from .progress_updates import ProgressUpdates
 from .runs import StreamedText
@@ -9,9 +9,9 @@ from .tool_log import ToolLog, one_line
 __all__ = [
     "ISOLATED_TURN",
     "AgentStarted",
-    "Conversations",
+    "Conversation",
+    "ConversationHost",
     "IsolatedTurns",
-    "LiveThread",
     "ProactivePrompts",
     "ProgressUpdates",
     "PromptActivation",

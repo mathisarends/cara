@@ -13,10 +13,10 @@ from harnessed.testing import ScriptedModel, reply
 
 from cara import run_channels
 from cara.chat import ChatTerminal, TextChat
-from cara.threads import ThreadStore
+from cara.conversations import ConversationStore
 
 
-async def test_a_scripted_chat_answers_each_message_and_starts_new_threads(
+async def test_a_scripted_chat_answers_each_message_and_starts_new_conversations(
     tmp_path, capsys
 ):
     progress = TextPartRef(0, TextPurpose.PROGRESS)
@@ -27,11 +27,13 @@ async def test_a_scripted_chat_answers_each_message_and_starts_new_threads(
     response = ModelResponse(message)
     model = ScriptedModel([response, reply("Gern.")])
     terminal = ChatTerminal(("Mach lauter.", "/new", "Danke."), interactive=False)
-    thread_store = ThreadStore(tmp_path / "threads.sqlite3")
+    conversation_store = ConversationStore(tmp_path / "conversations.sqlite3")
     text_chat = TextChat(
         terminal, request_path=tmp_path / "last-request.md", wait=timedelta(0)
     )
-    host = cara_host(model, host_plugins=[text_chat], thread_store=thread_store)
+    host = cara_host(
+        model, host_plugins=[text_chat], conversation_store=conversation_store
+    )
 
     await asyncio.wait_for(run_channels(host), 10)
 

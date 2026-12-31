@@ -9,7 +9,7 @@ from typing import Annotated
 from harnessed import Plugin, PluginScope, needs
 from pydantic import BaseModel, ConfigDict, Field
 
-from cara.threads import ThreadStore
+from cara.conversations import ConversationStore
 
 from .reviewer import SkillReviewer
 
@@ -25,7 +25,7 @@ class SkillReviewSettings(BaseModel):
 
 
 class SkillReview(Plugin):
-    _thread_store = needs(ThreadStore)
+    _conversation_store = needs(ConversationStore)
 
     def __init__(
         self,
@@ -60,25 +60,26 @@ class SkillReview(Plugin):
             positions = {}
         retry_at: dict[str, float] = {}
         while True:
-            activity = self._thread_store.turn_activity
-            threads = await self._thread_store.idle_threads()
+            activity = self._conversation_store.turn_activity
+            conversations = await self._conversation_store.idle_conversations()
             pending = [
                 (
                     max(
-                        thread.completed_at + idle_delay_seconds,
-                        retry_at.get(thread.thread_id, 0),
+                        conversation.completed_at + idle_delay_seconds,
+                        retry_at.get(conversation.conversation_id, 0),
                     ),
-                    thread,
+                    conversation,
                 )
-                for thread in threads
-                if thread.through > positions.get(thread.thread_id, -1)
+                for conversation in conversations
+                if conversation.through
+                > positions.get(conversation.conversation_id, -1)
             ]
             if activity.is_set():
                 continue
             if not pending:
                 await activity.wait()
                 continue
-            due, thread = min(pending, key=lambda item: item[0])
+            due, conversation = min(pending, key=lambda item: item[0])
             wait_seconds = due - time.time()
             if wait_seconds > 0:
                 with contextlib.suppress(TimeoutError):
@@ -86,15 +87,23 @@ class SkillReview(Plugin):
                 continue
             try:
                 await self._reviewer.review(
-                    thread, after=positions.get(thread.thread_id, -1)
+                    conversation, after=positions.get(conversation.conversation_id, -1)
                 )
-                updated = {**positions, thread.thread_id: thread.through}
+                updated = {
+                    **positions,
+                    conversation.conversation_id: conversation.through,
+                }
                 _save_positions(self._checkpoint_path, updated)
                 positions = updated
-                retry_at.pop(thread.thread_id, None)
+                retry_at.pop(conversation.conversation_id, None)
             except Exception:
-                logger.exception("Skill review failed for thread %s", thread.thread_id)
-                retry_at[thread.thread_id] = time.time() + max(idle_delay_seconds, 60.0)
+                logger.exception(
+                    "Skill review failed for conversation %s",
+                    conversation.conversation_id,
+                )
+                retry_at[conversation.conversation_id] = time.time() + max(
+                    idle_delay_seconds, 60.0
+                )
 
 
 def _save_positions(path: Path, positions: dict[str, int]) -> None:

@@ -1,4 +1,3 @@
-from datetime import datetime, time
 from pathlib import Path
 
 import pytest
@@ -6,28 +5,8 @@ from pydantic import ValidationError
 
 from cara.audio.local import LocalOutputSettings
 from cara.audio.sonos import SonosSettings
+from cara.conversations import ConversationSettings
 from cara.settings import AudioSettings, CaraSettings, load_settings
-from cara.threads import ThreadSettings
-
-
-@pytest.mark.parametrize(
-    ("last_active", "now", "starts_new"),
-    [
-        ("2026-12-01T23:30", "2026-12-02T01:30", False),
-        ("2026-12-01T23:30", "2026-12-02T04:10", True),
-        ("2026-12-02T04:30", "2026-12-02T07:00", False),
-        ("2026-12-02T08:00", "2026-12-02T12:00", True),
-        ("2026-12-02T08:00", "2026-12-02T11:59", False),
-    ],
-)
-def test_thread_ends_after_idle_hours_or_at_the_start_of_the_day(
-    last_active, now, starts_new
-):
-    settings = ThreadSettings(idle_hours=4, day_starts_at=time(4, 0))
-
-    result = settings.starts_new_thread(_local(last_active), _local(now))
-
-    assert result is starts_new
 
 
 def test_the_example_configuration_loads_without_retired_sections(caplog):
@@ -68,33 +47,30 @@ def test_settings_name_the_retired_sections_they_ignore(tmp_path, caplog):
         "language: de\n"
         "commands: {language: en}\n"
         "deepgram: {tts_model: flux-janine-de}\n"
-        "acknowledgements: null\n",
+        "acknowledgements: null\n"
+        "threads: {idle_hours: 2}\n",
         encoding="utf-8",
     )
 
     settings = load_settings(path)
 
     assert settings == CaraSettings(language="de")
-    assert "acknowledgements, commands, deepgram" in caplog.text
+    assert "acknowledgements, commands, deepgram, threads" in caplog.text
 
 
-def test_settings_load_from_yaml_and_reject_an_unquoted_time(tmp_path):
+def test_conversation_settings_load_from_yaml(tmp_path):
     path = tmp_path / "cara.yml"
-    assert load_settings(path).threads == ThreadSettings()
+    assert load_settings(path).conversation == ConversationSettings()
 
     path.write_text(
-        'threads:\n  idle_hours: 2\n  day_starts_at: "05:30"\n'
+        "conversation:\n  context_timeout_minutes: 2.5\n  max_recent_exchanges: 3\n"
         "automations:\n  catch_up_hours: 1.5\n",
         encoding="utf-8",
     )
     settings = load_settings(path)
-    assert settings.threads.idle_hours == 2
-    assert settings.threads.day_starts_at == time(5, 30)
+    assert settings.conversation.context_timeout_minutes == 2.5
+    assert settings.conversation.max_recent_exchanges == 3
     assert settings.automations.catch_up_hours == 1.5
-
-    path.write_text("threads:\n  day_starts_at: 5:30\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match="quote the time"):
-        load_settings(path)
 
 
 def test_audio_outputs_load_by_type_and_require_a_listed_unique_default(tmp_path):
@@ -147,7 +123,3 @@ def test_a_node_device_requires_a_token_for_its_node():
     settings = CaraSettings.model_validate(devices | tokens)
 
     assert settings.audio.node_names == {"buero"}
-
-
-def _local(value: str) -> datetime:
-    return datetime.fromisoformat(value).astimezone()

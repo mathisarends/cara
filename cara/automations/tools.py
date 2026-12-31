@@ -65,8 +65,8 @@ class AutomationTools(Plugin):
             "Remind the user of message once, in in_minutes or at a local time.\n\n"
             "Give exactly one of in_minutes and at. at is an ISO 8601 date and "
             "time such as 2026-12-03T07:30; without an offset it is the device's "
-            "local time. When the reminder is due, you tell the user in the "
-            "current thread."
+            "local time. When the reminder is due, you speak it in the chosen "
+            "room or the room where the user asked."
         )
     )
     async def remind(
@@ -117,7 +117,7 @@ class AutomationTools(Plugin):
             "the web, run programs and change files. Give workspace when the task "
             "concerns one of the named workspaces. It can ask the user a question "
             "through you. It cannot speak or schedule anything. When it is done, "
-            "tell the user its result in the current thread. The returned ID is "
+            "tell the user its result aloud. The returned ID is "
             "for message_background_task, background_task_progress and "
             "cancel_automation."
         )

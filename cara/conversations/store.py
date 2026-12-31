@@ -2,7 +2,7 @@ import asyncio
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -12,9 +12,7 @@ from types import TracebackType
 from typing import Self
 
 import aiosqlite
-from harnessed import Agent, Session, SessionStatus
 from harnessed.events import TurnEndedEvent, TurnOutcome, TurnStartedEvent
-from harnessed.models import AssistantMessage, InputOrigin, UserMessage
 from harnessed.sessions import (
     HistoryEntry,
     SessionCommit,
@@ -25,9 +23,8 @@ from harnessed.sessions import (
 CONVERSATIONS_DATABASE = "conversations.sqlite3"
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS threads (
+CREATE TABLE IF NOT EXISTS conversations (
     session_id TEXT PRIMARY KEY,
-    scope TEXT,
     started_at REAL NOT NULL,
     last_active_at REAL NOT NULL
 );
@@ -58,6 +55,11 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at REAL NOT NULL,
     UNIQUE (session_id, position)
 );
+CREATE TABLE IF NOT EXISTS recent_dialogue (
+    user_id INTEGER PRIMARY KEY,
+    reply_id INTEGER,
+    room_id TEXT
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
     text,
     content = 'messages',
@@ -78,8 +80,8 @@ class MessageRole(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class StoredThread:
-    thread_id: str
+class StoredConversation:
+    conversation_id: str
     started_at: datetime
     last_active_at: datetime
     message_count: int
@@ -88,25 +90,39 @@ class StoredThread:
 
 @dataclass(frozen=True, slots=True)
 class StoredMessage:
-    thread_id: str
+    conversation_id: str
     role: MessageRole
     text: str
     said_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
-class CompletedThread:
-    thread_id: str
+class CompletedConversation:
+    conversation_id: str
     through: int
     completed_at: float
 
 
-class ThreadStore:
+@dataclass(frozen=True, slots=True)
+class Exchange:
+    user: str
+    reply: str
+    room_id: str | None
+    ended_at: datetime
+
+    @property
+    def utterance(self) -> str:
+        room = f", {self.room_id}" if self.room_id else ""
+        return f"[{self.ended_at:%Y-%m-%d %H:%M:%S}{room}] User: {self.user}"
+
+
+class ConversationStore:
     def __init__(self, path: Path) -> None:
         self._path = path
         self._connection: aiosqlite.Connection | None = None
         self._write_lock = asyncio.Lock()
-        self._active_threads: set[str] = set()
+        self._context_revision = 0
+        self._active_conversations: set[str] = set()
         self._turn_activity = asyncio.Event()
 
     async def __aenter__(self) -> Self:
@@ -115,12 +131,17 @@ class ThreadStore:
         try:
             await connection.execute("PRAGMA journal_mode=WAL")
             await connection.execute("PRAGMA synchronous=NORMAL")
+            legacy = await connection.execute_fetchall(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='threads'"
+            )
+            if any(legacy):
+                await connection.execute("ALTER TABLE threads RENAME TO conversations")
             await connection.executescript(_SCHEMA)
             await connection.commit()
         except BaseException:
             await connection.close()
             raise
-        self._active_threads.clear()
+        self._active_conversations.clear()
         self._connection = connection
         return self
 
@@ -135,50 +156,113 @@ class ThreadStore:
         if connection is not None:
             await connection.close()
 
-    async def start_thread(self, *, scope: str | None = None) -> str:
+    @asynccontextmanager
+    async def _transaction(self) -> AsyncGenerator[aiosqlite.Connection]:
         connection = self._require_connection()
-        thread_id = str(uuid.uuid4())
-        now = time.time()
         async with self._write_lock:
             try:
-                await connection.execute(
-                    "INSERT INTO threads (session_id, scope, started_at, "
-                    "last_active_at) "
-                    "VALUES (?, ?, ?, ?)",
-                    (thread_id, scope, now, now),
-                )
+                yield connection
                 await connection.commit()
             except BaseException:
                 await connection.rollback()
                 raise
-        return thread_id
 
-    async def latest_thread(self, *, scope: str | None = None) -> StoredThread | None:
-        threads = await self._threads(
-            "WHERE t.scope IS ? ORDER BY t.started_at DESC, t.rowid DESC LIMIT 1",
-            (scope,),
+    async def start_conversation(self) -> str:
+        conversation_id = str(uuid.uuid4())
+        now = time.time()
+        async with self._transaction() as connection:
+            await connection.execute(
+                "INSERT INTO conversations (session_id, started_at, last_active_at) "
+                "VALUES (?, ?, ?)",
+                (conversation_id, now, now),
+            )
+        return conversation_id
+
+    @property
+    def context_revision(self) -> int:
+        return self._context_revision
+
+    async def reset_context(self) -> None:
+        async with self._transaction() as connection:
+            await connection.execute("DELETE FROM recent_dialogue")
+            self._context_revision += 1
+
+    async def record_exchange(
+        self,
+        conversation_id: str,
+        exchange: Exchange,
+        *,
+        context_revision: int,
+        limit: int,
+    ) -> None:
+        ended_at = exchange.ended_at.timestamp()
+        async with self._transaction() as connection:
+
+            async def append(role: MessageRole, text: str) -> int | None:
+                if not text:
+                    return None
+                cursor = await connection.execute(
+                    "INSERT INTO messages "
+                    "(session_id, position, role, text, created_at) "
+                    "SELECT ?, COALESCE(MAX(position), -1) + 1, ?, ?, ? "
+                    "FROM messages WHERE session_id = ?",
+                    (conversation_id, role, text, ended_at, conversation_id),
+                )
+                return cursor.lastrowid
+
+            user_id = await append(MessageRole.USER, exchange.user)
+            reply_id = await append(MessageRole.ASSISTANT, exchange.reply)
+            await connection.execute(
+                "UPDATE conversations SET last_active_at = ? WHERE session_id = ?",
+                (ended_at, conversation_id),
+            )
+            if user_id is not None and context_revision == self._context_revision:
+                await connection.execute(
+                    "INSERT INTO recent_dialogue VALUES (?, ?, ?)",
+                    (user_id, reply_id, exchange.room_id),
+                )
+                await connection.execute(
+                    "DELETE FROM recent_dialogue WHERE user_id < ("
+                    "SELECT user_id FROM recent_dialogue ORDER BY user_id DESC "
+                    "LIMIT 1 OFFSET ?)",
+                    (limit - 1,),
+                )
+
+    async def recent_dialogue(self, limit: int) -> tuple[Exchange, ...]:
+        connection = self._require_connection()
+        rows = await connection.execute_fetchall(
+            "SELECT u.text, a.text, d.room_id, u.created_at FROM recent_dialogue d "
+            "JOIN messages u ON u.id = d.user_id "
+            "LEFT JOIN messages a ON a.id = d.reply_id "
+            "ORDER BY d.user_id DESC LIMIT ?",
+            (limit,),
         )
-        return threads[0] if threads else None
+        return tuple(
+            Exchange(user, reply or "", room, _local_time(ended_at))
+            for user, reply, room, ended_at in reversed(list(rows))
+        )
 
-    async def thread(self, thread_id: str) -> StoredThread | None:
-        threads = await self._threads("WHERE t.session_id = ?", (thread_id,))
-        return threads[0] if threads else None
+    async def conversation(self, conversation_id: str) -> StoredConversation | None:
+        conversations = await self._conversations(
+            "WHERE t.session_id = ?", (conversation_id,)
+        )
+        return conversations[0] if conversations else None
 
-    async def recent_threads(self, limit: int) -> list[StoredThread]:
-        return await self._threads(
+    async def recent_conversations(self, limit: int) -> list[StoredConversation]:
+        return await self._conversations(
             "WHERE EXISTS (SELECT 1 FROM messages m WHERE m.session_id = t.session_id) "
-            "ORDER BY t.last_active_at DESC LIMIT ?",
+            "ORDER BY t.last_active_at DESC, t.rowid DESC LIMIT ?",
             (limit,),
         )
 
     async def messages(
-        self, thread_id: str, *, offset: int, limit: int
+        self, conversation_id: str, *, offset: int, limit: int
     ) -> list[StoredMessage]:
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
             "SELECT session_id, role, text, created_at FROM messages "
             "WHERE session_id = ? ORDER BY position LIMIT ? OFFSET ?",
-            (thread_id, limit, offset),
+            (conversation_id, limit, offset),
         )
         return [_message(row) for row in rows]
 
@@ -188,7 +272,7 @@ class ThreadStore:
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
             "SELECT m.session_id, m.role, m.text, m.created_at FROM messages m "
-            "JOIN threads t ON t.session_id = m.session_id "
+            "JOIN conversations t ON t.session_id = m.session_id "
             "WHERE m.role = 'user' AND m.created_at > ? AND m.created_at <= ? "
             "ORDER BY m.created_at, m.id",
             (after.timestamp(), until.timestamp()),
@@ -204,7 +288,7 @@ class ThreadStore:
             "SELECT m.session_id, m.role, m.text, m.created_at "
             "FROM messages_fts "
             "JOIN messages m ON m.id = messages_fts.rowid "
-            "JOIN threads t ON t.session_id = m.session_id "
+            "JOIN conversations t ON t.session_id = m.session_id "
             "WHERE messages_fts MATCH ? "
             "ORDER BY messages_fts.rank LIMIT ?",
             (expression, limit),
@@ -215,20 +299,22 @@ class ThreadStore:
     def turn_activity(self) -> asyncio.Event:
         return self._turn_activity
 
-    async def idle_threads(self) -> list[CompletedThread]:
+    async def idle_conversations(self) -> list[CompletedConversation]:
         connection = self._require_connection()
         async with self._write_lock:
             rows = await connection.execute_fetchall(
                 "SELECT session_id, MAX(boundary), MAX(completed_at) FROM "
                 "completed_turns "
-                "JOIN threads USING (session_id) GROUP BY session_id"
+                "JOIN conversations USING (session_id) GROUP BY session_id"
             )
         return [
-            CompletedThread(*row) for row in rows if row[0] not in self._active_threads
+            CompletedConversation(*row)
+            for row in rows
+            if row[0] not in self._active_conversations
         ]
 
     async def turn_evidence(
-        self, thread_id: str, *, after: int, through: int
+        self, conversation_id: str, *, after: int, through: int
     ) -> list[HistoryEntry]:
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
@@ -237,16 +323,9 @@ class ThreadStore:
             "(session_id, turn_id) "
             "WHERE m.session_id = ? AND m.position >= ? AND m.position < ? "
             "AND t.boundary <= ? ORDER BY m.position",
-            (thread_id, after, through, through),
+            (conversation_id, after, through, through),
         )
         return [SessionMessage.from_json(row[0]) for row in rows]
-
-    @asynccontextmanager
-    async def session(self, agent: Agent, session_id: str) -> AsyncGenerator[Session]:
-        async with agent.session(id=session_id, store=self) as session:
-            if session.status is SessionStatus.PAUSED:
-                await session.abort()
-            yield session
 
     async def read(self, session_id: str) -> StoredSession | None:
         connection = self._require_connection()
@@ -275,10 +354,6 @@ class ThreadStore:
             for entry in commit.messages
         ]
         checkpoint = commit.checkpoint.to_json()
-        messages = [
-            (session_id, message.position, message.role, message.text, now)
-            for message in _spoken_messages(commit)
-        ]
         boundaries = [
             event
             for event in commit.events
@@ -302,21 +377,10 @@ class ThreadStore:
                     "excluded.document",
                     (session_id, checkpoint),
                 )
-                if messages:
-                    await connection.executemany(
-                        "INSERT INTO messages (session_id, position, "
-                        "role, text, created_at) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        messages,
-                    )
                 if completed:
                     await connection.executemany(
                         "INSERT INTO completed_turns VALUES (?, ?, ?, ?)", completed
                     )
-                await connection.execute(
-                    "UPDATE threads SET last_active_at = ? WHERE session_id = ?",
-                    (now, session_id),
-                )
                 await connection.commit()
             except BaseException:
                 await connection.rollback()
@@ -324,61 +388,39 @@ class ThreadStore:
 
             if boundaries:
                 if commit.checkpoint.turn is None:
-                    self._active_threads.discard(session_id)
+                    self._active_conversations.discard(session_id)
                 else:
-                    self._active_threads.add(session_id)
+                    self._active_conversations.add(session_id)
                 self._turn_activity.set()
                 self._turn_activity = asyncio.Event()
 
-    async def _threads(
+    async def _conversations(
         self, clause: str, parameters: tuple[object, ...]
-    ) -> list[StoredThread]:
+    ) -> list[StoredConversation]:
         connection = self._require_connection()
         rows = await connection.execute_fetchall(
             "SELECT t.session_id, t.started_at, t.last_active_at, "
             "(SELECT COUNT(*) FROM messages m WHERE m.session_id = t.session_id), "
             "(SELECT m.text FROM messages m WHERE m.session_id = t.session_id "
-            f"AND m.role = 'user' ORDER BY m.position LIMIT 1) FROM threads t {clause}",
+            "AND m.role = 'user' ORDER BY m.position LIMIT 1) "
+            f"FROM conversations t {clause}",
             parameters,
         )
         return [
-            StoredThread(
-                thread_id=thread_id,
+            StoredConversation(
+                conversation_id=conversation_id,
                 started_at=_local_time(started_at),
                 last_active_at=_local_time(last_active_at),
                 message_count=count,
                 opening_message=opening,
             )
-            for thread_id, started_at, last_active_at, count, opening in rows
+            for conversation_id, started_at, last_active_at, count, opening in rows
         ]
 
     def _require_connection(self) -> aiosqlite.Connection:
         if self._connection is None:
-            raise RuntimeError("Enter the ThreadStore before using it")
+            raise RuntimeError("Enter the ConversationStore before using it")
         return self._connection
-
-
-@dataclass(frozen=True, slots=True)
-class _SpokenMessage:
-    position: int
-    role: MessageRole
-    text: str
-
-
-def _spoken_messages(commit: SessionCommit) -> Iterator[_SpokenMessage]:
-    for entry in commit.messages:
-        if entry.observation is not None:
-            continue
-        match entry.message:
-            case UserMessage(origin=InputOrigin.USER):
-                role = MessageRole.USER
-            case AssistantMessage():
-                role = MessageRole.ASSISTANT
-            case _:
-                continue
-        text = entry.message.text.strip()
-        if text:
-            yield _SpokenMessage(entry.position, role, text)
 
 
 def _match_expression(query: str) -> str | None:
@@ -389,9 +431,9 @@ def _match_expression(query: str) -> str | None:
 
 
 def _message(row: aiosqlite.Row) -> StoredMessage:
-    thread_id, role, text, created_at = row
+    conversation_id, role, text, created_at = row
     return StoredMessage(
-        thread_id=thread_id,
+        conversation_id=conversation_id,
         role=MessageRole(role),
         text=text,
         said_at=_local_time(created_at),

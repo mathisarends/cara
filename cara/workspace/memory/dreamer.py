@@ -8,7 +8,7 @@ from harnessed.backends import LocalFilesystem
 from harnessed.models import Model, UserMessage
 from pydantic import BaseModel, Field
 
-from cara.threads import StoredMessage, ThreadStore
+from cara.conversations import ConversationStore, StoredMessage
 
 from .entries import comparable_entry
 from .notes import MemoryEdit, MemoryNotes
@@ -71,18 +71,18 @@ class _DreamReport(BaseModel):
 class Dreamer:
     def __init__(
         self,
-        thread_store: ThreadStore,
+        conversation_store: ConversationStore,
         model: Model,
         memory_notes: MemoryNotes,
         workspace: Path,
     ) -> None:
-        self._thread_store = thread_store
+        self._conversation_store = conversation_store
         self._model = model
         self._memory_notes = memory_notes
         self._workspace_files = LocalFilesystem(workspace)
 
     async def dream(self, since: datetime, until: datetime) -> list[MemoryChange]:
-        stored = await self._thread_store.user_messages_between(since, until)
+        stored = await self._conversation_store.user_messages_between(since, until)
         messages = [m for m in stored if not m.text.startswith(_AUTOMATION_PREFIX)]
         if not messages:
             return []

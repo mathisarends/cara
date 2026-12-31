@@ -10,7 +10,7 @@ from harnessed.plugins import (
     ToolOutputPreview,
 )
 
-from cara.threads import ThreadStore
+from cara.conversations import ConversationStore
 
 from .bundles import BundleLibrary, Bundles
 from .file_guard import ReadBeforeOverwrite
@@ -51,13 +51,13 @@ class WorkspaceFiles:
     def maintenance(
         self,
         model: Model,
-        threads: ThreadStore,
+        conversation_store: ConversationStore,
         *,
         dreaming: DreamingSettings,
         skill_review: SkillReviewSettings,
     ) -> tuple[Dreaming, SkillReview]:
-        dreamer = Dreamer(threads, model, self._notes, self._root)
-        reviewer = SkillReviewer(model, threads, self._skills)
+        dreamer = Dreamer(conversation_store, model, self._notes, self._root)
+        reviewer = SkillReviewer(model, conversation_store, self._skills)
         return (
             Dreaming(dreamer, dreaming, self._root / "dreaming.json"),
             SkillReview(

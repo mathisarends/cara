@@ -6,11 +6,10 @@ from harnessed.models import ModelRequest, UserMessage
 from harnessed.testing import ScriptedModel, call, reply
 
 from cara import run_channels
-from cara.threads import ThreadSettings, ThreadStore
+from cara.conversations import ConversationStore
 from cara.workspace.memory import Dreamer, MemoryNotes
 from cara.workspace.memory.nights import next_dream_at
 
-ALWAYS_CONTINUE = ThreadSettings(idle_hours=None, day_starts_at=None)
 _BEFORE_ANY_MESSAGE = datetime(2000, 1, 1, tzinfo=UTC)
 _AFTER_ANY_MESSAGE = datetime(2100, 1, 1, tzinfo=UTC)
 
@@ -134,21 +133,22 @@ def _memory(action: str, file: str, **arguments: str):
 async def _talk(directory: Path, *prompts: str) -> None:
     replies = [reply("Okay.") for _ in prompts]
     model = ScriptedModel(replies)
-    thread_store = ThreadStore(directory / "threads.sqlite3")
+    conversation_store = ConversationStore(directory / "conversations.sqlite3")
     scripted_prompts = ScriptedPrompts(*prompts)
     host = cara_host(
         model,
         host_plugins=[scripted_prompts],
-        thread_store=thread_store,
-        thread_settings=ALWAYS_CONTINUE,
+        conversation_store=conversation_store,
     )
     await run_channels(host)
 
 
 async def _dream(model: ScriptedModel, directory: Path):
-    async with ThreadStore(directory / "threads.sqlite3") as thread_store:
+    async with ConversationStore(
+        directory / "conversations.sqlite3"
+    ) as conversation_store:
         memory_notes = MemoryNotes(directory)
-        dreamer = Dreamer(thread_store, model, memory_notes, directory)
+        dreamer = Dreamer(conversation_store, model, memory_notes, directory)
         return await dreamer.dream(_BEFORE_ANY_MESSAGE, _AFTER_ANY_MESSAGE)
 
 

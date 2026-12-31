@@ -45,7 +45,7 @@ def build_home_channel(
     echo_settings = EchoCancellationSettings()
     maintenance = workspace.files.maintenance(
         workspace.model,
-        workspace.threads,
+        workspace.conversation_store,
         dreaming=settings.dreaming,
         skill_review=settings.skill_review,
     )

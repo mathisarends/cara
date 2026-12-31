@@ -1,8 +1,8 @@
-from .agent import AgentStarted, Conversations, LiveThread, run_channels
+from .agent import AgentStarted, Conversation, ConversationHost, run_channels
 
 __all__ = [
     "AgentStarted",
-    "Conversations",
-    "LiveThread",
+    "Conversation",
+    "ConversationHost",
     "run_channels",
 ]

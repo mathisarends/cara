@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from cara.automations import AutomationSettings
 from cara.automations.heartbeat import HeartbeatSettings
+from cara.conversations import ConversationSettings
 from cara.devices.camera import CameraSettings
 from cara.devices.nodes import NodeSettings
 from cara.home.hue import BeatSyncSettings
@@ -15,7 +16,6 @@ from cara.home.presence import PresenceSettings, room_sensors
 from cara.llms import LlmSettings
 from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.tasks.codex import CodexSettings
-from cara.threads import ThreadSettings
 from cara.tracing import TracingSettings
 from cara.voice.openai_live import OpenAILiveSettings, VoiceEffect
 from cara.voice.wake_word import WakeWordSettings
@@ -43,7 +43,7 @@ class CaraSettings(BaseModel):
     rooms: Mapping[RoomLabel, RoomSettings] = Field(default_factory=dict)
     hue_beatsync: BeatSyncSettings | None = None
     presence: PresenceSettings = Field(default_factory=PresenceSettings)
-    threads: ThreadSettings = Field(default_factory=ThreadSettings)
+    conversation: ConversationSettings = Field(default_factory=ConversationSettings)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     heartbeat: HeartbeatSettings = Field(default_factory=HeartbeatSettings)
     codex: CodexSettings = Field(default_factory=CodexSettings)
@@ -158,6 +158,7 @@ _RETIRED_SECTIONS = frozenset(
         "deepgram",
         "fast_path",
         "openai_transcription",
+        "threads",
         "turn_taking",
     }
 )
