@@ -1,6 +1,6 @@
 # Cara
 
-Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, and she answers out loud. She runs on your own computer, switches your lights and music, remembers what matters to you, and keeps working on longer jobs while you go on talking to her.
+Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, and she answers out loud. She runs on your own computer and keeps talking with you while longer jobs run.
 
 ## What you can say
 
@@ -13,22 +13,19 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
 | “Research which heat pump would suit our house.”              | researches in the background and reports back |
 | “Look, what am I holding?”                                    | turns on the camera of that room and answers  |
-| “Remember that I don't like cilantro.”                        | remembers it from now on                      |
 
 ## What she can do
 
-- **Talk like a person**: interrupt her, ask a follow-up without the wake word, or change a request while she works on it (“Direct connections only.”).
-- **Run your home**: Philips Hue, Sonos and Spotify. Lights can breathe with her voice, and every room can have its own microphone and speaker.
-- **Remember**: what she knows about you lives in plain Markdown files that you can read and correct. Every night she tidies them up.
-- **Work in the background**: longer research or a change to one of your code repositories goes to [Codex](https://developers.openai.com/codex). She stays available meanwhile and tells you when it is done.
-- **Follow through**: reminders, recurring routines and a silent hourly check of what she promised to keep an eye on.
-- **See**: live video when you ask her to look, and short recordings.
-- **Grow**: she writes and improves her own skills, switches between models, and turns on bundles with new tools.
-- **Speak your language**: she listens and answers in English or German.
+- **Conversation**: interrupt her, follow up without the wake word or change a request while she works. She speaks English and German.
+- **Home**: Philips Hue, Sonos and Spotify. Every room can have its own microphone and speaker.
+- **Memory**: read and correct what she knows in Markdown files. She tidies them every night.
+- **Background work**: [Codex](https://developers.openai.com/codex) handles research and changes to your repositories.
+- **Routines**: schedule recurring tasks. A silent hourly check covers what she promised to watch.
+- **Skills**: she writes her own, switches models and turns on bundles with new tools.
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker and an OpenAI API key. [GPT-Live](docs/setup.md#gpt-live) holds the conversation; the model that does the work can also run on a Codex subscription. Give Cara a voice and manner of her own in [SOUL.md](docs/workspace.md#personality).
+You need [uv](https://docs.astral.sh/uv/), Python 3.14, a microphone, a speaker and an OpenAI API key. [GPT-Live](docs/setup.md#gpt-live) holds the conversation; the model that does the work can also run on a Codex subscription. Shape her personality in [SOUL.md](docs/workspace.md#personality).
 
 ```sh
 export OPENAI_API_KEY=...
@@ -45,7 +42,7 @@ Every setting is optional and explained in [cara.yml](examples/cara.yml). Most c
 
 ## Integrations
 
-[Huerise alarms and Spotify history](docs/integrations.md) are opt-in. Huerise works with the base installation. Install extras for features that need additional libraries.
+[Huerise alarms and Spotify history](docs/integrations.md) are opt-in. Huerise needs no extra.
 
 | Extra        | Adds                                                          |
 | ------------ | ------------------------------------------------------------- |
@@ -54,7 +51,7 @@ Every setting is optional and explained in [cara.yml](examples/cara.yml). Most c
 | `sonos`      | Sonos speakers for her voice and your music                   |
 | `spotify`    | listening history for the authorized Spotify account          |
 | `camera`     | live video and recordings                                     |
-| `tracing`    | a look inside every turn, for debugging                       |
+| `tracing`    | traces of every turn for debugging                            |
 
 ## Learn more
 
