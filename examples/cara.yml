@@ -155,6 +155,15 @@ wake_word:
   # How sure the detector must be, from 0 to 1. Higher misses more often;
   # lower wakes Cara on similar sounds. Try 0.8 for hey_cara or 0.9 for hey_argus.
   sensitivity: 0.5
+# Optional guest mode for every spoken request, including your own. Enroll
+# first with uv run --extra voice-id python -m cara.voice.identity enroll.
+# Each turn starts fresh. Private tools, memory and cameras stay unavailable.
+# See docs/voice-id.md before enabling. Pair a passkey on Windows before
+# setting passkey to true.
+# voice_id:
+#   name: Alex
+#   threshold: 0.6
+#   passkey: false
 # GPT-Live listens, speaks and passes requests on to the model above. It needs
 # OPENAI_API_KEY. Both share ~/.cara/SOUL.md: edit it to change the personality
 # and delivery from the next call.

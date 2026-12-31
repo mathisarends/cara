@@ -23,10 +23,12 @@ class LiveTurns(backend.VoiceBackend):
         agent_conversation: Conversation,
         *,
         speech_start_timeout_seconds: float,
+        guest_call: OpenCall | None = None,
         voice_effect: VoiceEffect | None = None,
         on_speech: Callable[[VoiceOrigin], None] | None = None,
     ) -> None:
         self._open_call = open_call
+        self._guest_call = guest_call
         self._agent_conversation = agent_conversation
         self._speech_start_timeout_seconds = speech_start_timeout_seconds
         self._voice_effect = voice_effect
@@ -96,7 +98,8 @@ class LiveTurns(backend.VoiceBackend):
         completed = backend.TurnCompleted(turn)
         self._streams.emit(completed)
         self._turn = None
-        if not self._follow_up or self._agent_conversation.context_reset:
+        reset = self._guest_call is None and self._agent_conversation.context_reset
+        if not self._follow_up or reset:
             await self._stop()
             self._end("completed")
             return
@@ -144,6 +147,7 @@ class LiveTurns(backend.VoiceBackend):
             self._streams.emit(started_conversation)
         elif (
             prompt is not None
+            or self._guest_call is not None
             or self._room_id != room_id
             or self._agent_conversation.context_reset
         ):
@@ -158,10 +162,13 @@ class LiveTurns(backend.VoiceBackend):
             self._conversation.begin(turn)
             return backend.StartedTurn(turn)
         origin = VoiceOrigin(room_id) if room_id is not None else None
+        guest = self._guest_call if prompt is None else None
+        open_call = self._open_call if guest is None else guest
+        history = self._agent_conversation if guest is None else None
         conversation = LiveConversation(
-            self._open_call,
+            open_call,
             self._streams,
-            self._agent_conversation,
+            history,
             speech_start_timeout_seconds=self._speech_start_timeout_seconds,
             voice_effect=self._voice_effect,
             on_speech=self._on_speech,

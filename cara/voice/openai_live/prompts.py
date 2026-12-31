@@ -79,13 +79,15 @@ def read_aloud(text: str) -> str:
 
 
 def live_instructions(
-    persona: str | None, language: str | None, *, video: bool
+    persona: str | None, language: str | None, *, video: bool, extra_policy: str = ""
 ) -> VoiceInstructions:
     identity = _DEFAULT_PERSONA if persona is None else persona
     speaking = "\n\n".join((identity, _DELIVERY, reply_language_instruction(language)))
     delegation = _DELEGATION
     if video:
         delegation += "\n\n" + _VIDEO_POLICY
+    if extra_policy:
+        delegation += "\n\n" + extra_policy
     return VoiceInstructions(
         persona=speaking,
         backchannels=_BACKCHANNELS,

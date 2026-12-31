@@ -40,7 +40,8 @@ architecture:
     voice: [agent, audio, situation, voice.speech_detection]
     voice.barge_in: [audio, voice, voice.speech_detection]
     voice.earcons: [audio, voice]
-    voice.openai_live: [agent, audio, conversations, devices, situation, voice]
+    voice.identity: [audio.local, voice.speech_detection]
+    voice.openai_live: [agent, audio, conversations, devices, situation, voice, voice.identity]
     voice.recording: [audio, voice]
     voice.speech_detection: []
     voice.wake_word: [audio, voice]
@@ -73,6 +74,7 @@ architecture:
     voice: [harnessed, numpy, pydantic]
     voice.barge_in: [harnessed, numpy]
     voice.earcons: [harnessed]
+    voice.identity: [fido2, numpy, pydantic, sherpa_onnx]
     voice.openai_live: [aiortc, av, harnessed, numpy, openai, pydantic]
     voice.recording: [av, harnessed]
     voice.speech_detection: [pysilero_vad]
@@ -95,6 +97,7 @@ architecture:
       sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
       tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
       typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
+      voice-id: {add_entries: [cara.voice.identity], imports: [fido2, sherpa_onnx]}
   packages:
     # Each domain exposes its facade and the facades of its named subpackages.
     - match: cara.audio
@@ -113,6 +116,7 @@ architecture:
         - backend
         - barge_in
         - earcons
+        - identity
         - lifecycle
         - openai_live
         - recording
@@ -166,6 +170,7 @@ docs:
     docs/development.md: 1800
     docs/hue.md: 450
     docs/setup.md: 3500
+    docs/voice-id.md: 650
     docs/workspace.md: 800
     cara/voice/wake_word/resources/README.md: 300
 

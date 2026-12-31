@@ -13,6 +13,7 @@ Each integration is an extra, so a home without Hue lights or a camera does not 
 | `presence`   | room activity from Zigbee2MQTT                       |
 | `sonos`      | Sonos speakers as audio outputs                      |
 | `tracing`    | traces in Phoenix and the turn log                   |
+| `voice-id`   | [speaker recognition in guest mode](voice-id.md)     |
 | `all`        | everything above                                     |
 
 ```sh
@@ -54,7 +55,7 @@ openai_live:
   speech_start_timeout_seconds: 8
 ```
 
-Audio defaults to WebSocket. Follow-ups share one call until nobody has spoken for `speech_start_timeout_seconds`.
+Audio defaults to WebSocket. Unless you enable [guest mode](voice-id.md), follow-ups share one call until nobody has spoken for `speech_start_timeout_seconds`.
 
 Choose a [voice](https://developers.openai.com/api/docs/guides/live-conversations#voice-options) for its sound. Try `vesper` for British English or `juni` and `flitz` for German. For a [custom voice](https://developers.openai.com/api/docs/guides/custom-voices), set `voice: {id: voice_123}` using the ID from your OpenAI project. Set `voice_effect: metallic` at the top level for a slight metallic resonance.
 
@@ -132,7 +133,7 @@ For example, from the office, “Play some jazz in the living room” uses the l
 
 For a second microphone, set `audio.inputs` to a mapping of microphone IDs to devices on the Cara host. Part of a device's name is enough, such as `Yeti`, as long as it fits only one. Local speech outputs take the same kind of name as `device`. Without a name both follow the system default. PortAudio indices still work, as an input or `device_index`, but shift when devices come and go.
 
-The microphone nearest to you owns the interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. “Here” follows the microphone. A follow-up about a device keeps its previous target. People in different rooms share recent dialogue. Cara does not identify individual speakers.
+The microphone nearest to you owns the interaction, including follow-ups and interruptions. A wake word in another room can take over during an idle follow-up. “Here” follows the microphone. By default, a follow-up about a device keeps its previous target and people in different rooms share recent dialogue. [Voice ID](voice-id.md) isolates each spoken request.
 
 ### Several devices in one room
 

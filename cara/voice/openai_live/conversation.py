@@ -46,7 +46,7 @@ class LiveConversation:
         self,
         open_call: OpenCall,
         streams: backend.BackendStreams,
-        agent_conversation: Conversation,
+        agent_conversation: Conversation | None,
         *,
         speech_start_timeout_seconds: float,
         voice_effect: VoiceEffect | None,
@@ -133,6 +133,8 @@ class LiveConversation:
                 audio.cancel()
 
     async def _record(self, heard: str) -> None:
+        if self._agent_conversation is None:
+            return
         room = self._origin.room_id if self._origin is not None else None
         await self._agent_conversation.record_exchange(
             "".join(self._user_text), heard, room

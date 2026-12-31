@@ -45,6 +45,18 @@ def test_help_without_tracing_extra():
     assert "wake word" in result.stdout
 
 
+def test_missing_voice_profile_never_falls_back_to_full_voice_access(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
+    root = tmp_path / ".cara"
+    root.mkdir()
+    (root / "cara.yml").write_text("voice_id: {name: Alex}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Enroll first"):
+        create_host()
+
+
 def test_recording_requires_explicit_opt_in_on_the_voice_host(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")

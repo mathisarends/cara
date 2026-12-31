@@ -47,8 +47,12 @@ tracing = [
 typesafe = [
     "pydantic-ai-slim[typesafe]>=2.67,<3",
 ]
+voice-id = [
+    "fido2>=2.3,<3",
+    "sherpa-onnx>=2.0.4,<3",
+]
 all = [
-    "cara[camera,hue,presence,sonos,tracing,typesafe]",
+    "cara[camera,hue,presence,sonos,tracing,typesafe,voice-id]",
 ]
 
 [build-system]
@@ -102,6 +106,7 @@ extend-select = [
 "cara/devices/camera/__init__.py" = ["PLC0415"]
 "cara/home/hue/__init__.py" = ["PLC0415"]
 "cara/tracing/__init__.py" = ["PLC0415"]
+"cara/voice/identity/__init__.py" = ["PLC0415"]
 "examples/**" = ["T20"]
 "scripts/**" = ["T20"]
 

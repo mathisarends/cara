@@ -24,6 +24,7 @@ from cara.workspace.memory import SOUL
 
 from .devices import DeviceRouting
 from .plugins import ChannelPlugins
+from .speakers import guest_access
 from .workspace import ConversationWorkspace
 
 
@@ -69,6 +70,7 @@ def build_home_channel(
             voice_effect=settings.voice_effect,
             cameras=devices.video.cameras,
             on_speech=on_speech,
+            guest_access=guest_access(workspace, settings),
         ),
         WakeWordActivation(devices.wake_word),
         SettingsReload(devices.settings_file),

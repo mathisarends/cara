@@ -53,6 +53,7 @@ Each integration is an extra, so you only install what your home has.
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
 | `camera`     | live video and recordings                                     |
+| `voice-id`   | [local voice recognition and optional Windows passkey verification](docs/voice-id.md) in guest mode |
 | `tracing`    | a look inside every turn, for debugging                       |
 
 ## Learn more

@@ -17,6 +17,7 @@ from cara.llms import LlmSettings
 from cara.situation import RoomId, RoomLabel, RoomSettings
 from cara.tasks.codex import CodexSettings
 from cara.tracing import TracingSettings
+from cara.voice.identity import VoiceIdSettings
 from cara.voice.openai_live import OpenAILiveSettings, VoiceEffect
 from cara.voice.wake_word import WakeWordSettings
 from cara.workspace.memory import DreamingSettings
@@ -39,6 +40,7 @@ class CaraSettings(BaseModel):
     wake_word: WakeWordSettings = Field(default_factory=WakeWordSettings)
     openai_live: OpenAILiveSettings = Field(default_factory=OpenAILiveSettings)
     voice_effect: VoiceEffect | None = None
+    voice_id: VoiceIdSettings | None = None
     nodes: NodeSettings = Field(default_factory=NodeSettings)
     rooms: Mapping[RoomLabel, RoomSettings] = Field(default_factory=dict)
     hue_beatsync: BeatSyncSettings | None = None

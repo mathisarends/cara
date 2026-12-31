@@ -4,6 +4,7 @@ import logging
 from base64 import b64decode, b64encode
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
+from unittest.mock import AsyncMock
 
 import httpx2
 import numpy as np
@@ -32,6 +33,7 @@ from cara.devices.camera.frames import encode_jpeg
 from cara.situation import VOICE_ORIGIN
 from cara.voice import ActivationKind, backend
 from cara.voice.openai_live import (
+    GuestAccess,
     LiveTransport,
     OpenAILive,
     OpenAILiveSettings,
@@ -39,9 +41,11 @@ from cara.voice.openai_live import (
     attach_live,
 )
 from cara.voice.openai_live.effect import MetallicVoice
+from cara.voice.openai_live.guest import SpeakerCheck
 from cara.voice.openai_live.media import MicrophoneTrack, connect
 from cara.voice.openai_live.turns import LiveTurns
 from cara.voice.openai_live.video import LiveVideo, VideoSessions
+from cara.voice.speech_detection import SileroVoiceActivityDetector
 from cara.workspace.memory import SOUL, Memory
 
 _SIGNAL = b"\x00\x18\x00\x18\x00\xe8\x00\xe8" * 640
@@ -340,6 +344,118 @@ async def test_live_and_backend_share_only_the_current_calls_persona(
         assert isinstance(updated, str)
         assert "You are Jules. Speak briskly." in updated
         assert "You are Iris" not in updated
+
+
+@pytest.mark.parametrize(
+    ("confirmed", "first_result", "repeat_result"),
+    [
+        (True, "passkey was verified", "passkey was verified"),
+        (False, "failed", "unavailable"),
+    ],
+)
+async def test_voice_match_and_passkey_apply_to_one_turn_without_owner_access(
+    tmp_path, monkeypatch, confirmed, first_result, repeat_result
+):
+    peer = _LivePeer()
+    store = ConversationStore(tmp_path / "live.sqlite3")
+    owner = Agent(model=ScriptedModel([]), plugins=[_Locate(), Memory(tmp_path)])
+    conversation = Conversation(owner, store)
+    model = ScriptedModel(
+        [
+            call(SpeakerCheck.identify_speaker),
+            call(SpeakerCheck.verify_owner),
+            call(SpeakerCheck.verify_owner),
+            "Checked.",
+            call(SpeakerCheck.identify_speaker),
+            call(SpeakerCheck.verify_owner),
+            "I don't know.",
+        ]
+    )
+    verify = AsyncMock(return_value=confirmed)
+    guest = GuestAccess(
+        Agent(model=model),
+        lambda pcm: "Alex" if any(pcm) else None,
+        verify_passkey=verify,
+    )
+    live = OpenAILive(
+        OpenAILiveSettings(), persona_key=SOUL, language="en", guest_access=guest
+    )
+    monkeypatch.setattr(
+        SileroVoiceActivityDetector,
+        "speech_probability",
+        lambda _, data: float(any(data)),
+    )
+    async with (
+        asyncio.timeout(15),
+        store,
+        _live_server(peer, monkeypatch),
+        Scope() as scope,
+    ):
+        async with conversation.session():
+            await conversation.record_exchange("Private detail", "Secret", "office")
+        await scope.install(
+            [Service(Conversation, conversation), live], strict=True, settle=True
+        )
+        turns = scope[backend.VoiceBackend]
+        request = backend.StartTurn(ActivationKind.WAKE_WORD, room_id="office")
+        started = await turns.start_turn(request)
+        first = await peer.started.get()
+        assert "Private detail" not in json.dumps(first)
+        assert "Identify the room" not in json.dumps(first)
+        assert "identify_speaker" in json.dumps(first)
+        await turns.send_input(started.turn, AudioFrame(0, _SIGNAL * 12))
+        assert "Alex" in await peer.instructions.get()
+        await peer.ask("Do you recognize my voice? Verify me.", offset_ms=2000)
+        assert await peer.commentary.get() == "Checked."
+        results = [
+            item.text
+            for item in model.requests[-1].messages
+            if isinstance(item, ToolMessage)
+        ]
+        assert "Possible voice match: Alex" in results[0]
+        assert first_result in results[1]
+        assert repeat_result in results[2]
+        await peer.say("Checked.")
+        assert any(await _spoken_audio(turns.output_audio(), started.turn))
+        await turns.playback_completed(started.turn)
+        second = await peer.started.get()
+        assert "Alex" not in json.dumps(second)
+        await peer.ask("And me?", offset_ms=500)
+        assert await peer.commentary.get() == "I don't know."
+        texts = [m.text for m in model.requests[-1].messages]
+        assert any("Unknown speaker" in text for text in texts)
+        assert any("No voice match" in text for text in texts)
+        verify.assert_awaited_once()
+        assert all("Alex" not in text and "Secret" not in text for text in texts)
+        assert [e.user for e in await store.recent_dialogue(5)] == ["Private detail"]
+
+
+async def test_interrupting_an_announcement_cannot_inherit_the_private_agent(
+    monkeypatch,
+):
+    peer = _LivePeer()
+    owner = Agent(model=ScriptedModel([]), plugins=[_Locate()])
+    conversation = Conversation(owner)
+    guest = GuestAccess(Agent(model=ScriptedModel([])), lambda _: None)
+    live = OpenAILive(
+        OpenAILiveSettings(), persona_key=SOUL, language="en", guest_access=guest
+    )
+    async with asyncio.timeout(15), _live_server(peer, monkeypatch), Scope() as scope:
+        await scope.install(
+            [Service(Conversation, conversation), live], strict=True, settle=True
+        )
+        turns = scope[backend.VoiceBackend]
+        notice = await turns.start_assistant_turn("Your reminder.", verbatim=True)
+        private = await peer.started.get()
+        assert "Identify the room" in json.dumps(private)
+        assert "Your reminder." in await peer.instructions.get()
+        await turns.interrupt(notice.turn, backend.Interruption(5, 0))
+        await turns.start_turn(backend.StartTurn(ActivationKind.BARGE_IN))
+        public = await peer.started.get()
+        assert "Identify the room" not in json.dumps(public)
+        assert "Your reminder." not in json.dumps(public)
+        assert "identify_speaker" in json.dumps(public)
+        assert conversation.session_id is None
 
 
 async def test_websocket_settings_and_rejected_reply_release_the_room(monkeypatch):

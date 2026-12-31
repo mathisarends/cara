@@ -9,6 +9,7 @@ class Extra(StrEnum):
     SONOS = "sonos"
     TRACING = "tracing"
     TYPESAFE = "typesafe"
+    VOICE_ID = "voice-id"
 
 
 class MissingExtraError(RuntimeError):
@@ -37,4 +38,5 @@ _MODULES = {
     Extra.SONOS: "sonosify",
     Extra.TRACING: "opentelemetry.sdk",
     Extra.TYPESAFE: "typesafe_sdk",
+    Extra.VOICE_ID: "sherpa_onnx",
 }

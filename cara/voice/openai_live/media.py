@@ -41,6 +41,7 @@ _CONNECT_SECONDS = 15.0
 class MicrophoneTrack(AudioStreamTrack):
     def __init__(self) -> None:
         super().__init__()
+        self.on_packet: Callable[[bytes], None] | None = None
         self._pending = bytearray()
         self._started_at: float | None = None
         self._samples = 0
@@ -62,7 +63,10 @@ class MicrophoneTrack(AudioStreamTrack):
         packet = self._pending[:_PACKET_BYTES]
         del self._pending[:_PACKET_BYTES]
         frame = av.AudioFrame(format="s16", layout="mono", samples=_PACKET_SAMPLES)
-        frame.planes[0].update(packet.ljust(_PACKET_BYTES, b"\0"))
+        audio = bytes(packet).ljust(_PACKET_BYTES, b"\0")
+        if self.on_packet is not None:
+            self.on_packet(audio)
+        frame.planes[0].update(audio)
         frame.sample_rate = INPUT_FORMAT.sample_rate
         frame.time_base = _TIME_BASE
         frame.pts = self._samples
