@@ -23,6 +23,19 @@ Camera and Hue turn on when their extra is installed. A Sonos output, presence s
 
 Background tasks need the [Codex CLI](https://developers.openai.com/codex/cli), logged in with `codex login`.
 
+## Codex subscription and API fallback
+
+Run `codex login` and set `OPENAI_API_KEY`. To authorize one paid retry when the subscription runs out, map a listed Codex model to an API model:
+
+```yaml
+llms:
+  default: codex-gpt-6-luna
+  quota_fallbacks:
+    codex-gpt-6-luna: gpt-6-luna
+```
+
+Cara logs each retry and tries Codex first on the next request. Temporary rate limits, login errors and interrupted streams never trigger a switch. GPT-Live and `codex app-server` are independent.
+
 ## Voice and wake word
 
 Cara ignores sections of `cara.yml` that only older versions used, such as `deepgram`, `turn_taking` and `acknowledgements`. She names them in the log at startup, and you can delete them.
