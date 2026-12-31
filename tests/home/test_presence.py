@@ -12,6 +12,7 @@ from cara.home.presence import (
     Presence,
     PresenceSettings,
     PresenceTracker,
+    RoomEntries,
     room_sensors,
     zigbee,
 )
@@ -178,6 +179,7 @@ async def test_reconnection_cannot_replay_a_person_into_a_room():
         client,
         (sensor,),
         changed=tracker.sensor_changed,
+        reported=lambda sensor, *, active: None,
         disconnected=tracker.disconnected,
     )
     client.on(None, sensors.handle)
@@ -211,7 +213,10 @@ def test_only_fresh_zigbee_changes_count_and_outages_invalidate_the_estimate(
     situation = Situation()
     settings = PresenceSettings()
     tracker = PresenceTracker(situation, Whereabouts(), clock=lambda: 0)
-    plugin = Presence(settings, (_HALL, _SOFA), tracker)
+    room_entries = RoomEntries(
+        (_HALL, _SOFA), lambda room_id: None, motion_quiet=settings.motion_quiet
+    )
+    plugin = Presence(settings, (_HALL, _SOFA), tracker, room_entries)
 
     async def scenario():
         await broker.report("hall/pir", {"occupancy": True})
@@ -259,7 +264,10 @@ async def test_shutdown_while_waiting_for_the_registry(monkeypatch):
     settings = PresenceSettings()
     situation = Situation()
     tracker = PresenceTracker(situation, Whereabouts())
-    plugin = Presence(settings, (_HALL,), tracker)
+    room_entries = RoomEntries(
+        (_HALL,), lambda room_id: None, motion_quiet=settings.motion_quiet
+    )
+    plugin = Presence(settings, (_HALL,), tracker, room_entries)
 
     async with asyncio.timeout(5), Scope() as scope:
         await scope.plugin(plugin)

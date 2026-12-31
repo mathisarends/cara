@@ -129,6 +129,10 @@ class RoomRouting:
         await self._move_output(room.speech_output, room.music_output)
         return room.microphones_by_output
 
+    def has_speech_output(self, room_id: str) -> bool:
+        room = self._rooms.get(room_id)
+        return room is not None and room.speech_output is not None
+
     def speech_output(self, room_id: str) -> str:
         room = self._rooms.get(room_id)
         if room is None:

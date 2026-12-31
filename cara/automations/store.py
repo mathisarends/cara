@@ -24,6 +24,7 @@ from .models import (
     AutomationKind,
     AutomationRun,
     AutomationStatus,
+    RoomEntry,
     RunOutcome,
 )
 
@@ -72,9 +73,14 @@ DROP TABLE IF EXISTS notices;
 
 _COLUMNS = (
     "id, kind, instruction, status, next_run_at, created_at, cron, timezone, "
-    "room_id, follow_up, workspace"
+    "room_id, follow_up, workspace, room_entry"
 )
-_ADDED_COLUMNS = {"room_id": "TEXT", "follow_up": "TEXT", "workspace": "TEXT"}
+_ADDED_COLUMNS = {
+    "room_id": "TEXT",
+    "follow_up": "TEXT",
+    "workspace": "TEXT",
+    "room_entry": "TEXT",
+}
 
 _ALARM_COLUMNS = (
     "a.id, a.timezone, a.room_id, a.next_run_at, s.label, s.wake_up, "
@@ -140,7 +146,7 @@ class AutomationStore:
         async with self._write_lock:
             await connection.execute(
                 f"INSERT INTO automations ({_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL)",
                 (
                     automation_id,
                     kind,
@@ -152,6 +158,31 @@ class AutomationStore:
                     timezone,
                     room_id,
                     workspace,
+                ),
+            )
+            await connection.commit()
+        automation = await self.automation(automation_id)
+        assert automation is not None
+        return automation
+
+    async def add_trigger(
+        self, instruction: str, room_entry: RoomEntry, *, room_id: str | None
+    ) -> Automation:
+        connection = self._require_connection()
+        automation_id = uuid.uuid4().hex[:8]
+        async with self._write_lock:
+            await connection.execute(
+                "INSERT INTO automations "
+                "(id, kind, instruction, status, created_at, room_id, room_entry) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    automation_id,
+                    AutomationKind.TRIGGER,
+                    instruction,
+                    AutomationStatus.SCHEDULED,
+                    time.time(),
+                    room_id,
+                    queries.ROOM_ENTRY_ADAPTER.dump_json(room_entry).decode(),
                 ),
             )
             await connection.commit()
@@ -239,6 +270,20 @@ class AutomationStore:
             (now.timestamp(),),
         )
 
+    async def triggers(self) -> list[Automation]:
+        return await self._automations(
+            "WHERE status = 'scheduled' AND kind = ? ORDER BY created_at",
+            (AutomationKind.TRIGGER,),
+        )
+
+    async def claim_trigger(
+        self, automation_id: str, now: datetime, status: AutomationStatus
+    ) -> int | None:
+        async with self._write_lock:
+            return await self._claim_while_locked(
+                automation_id, now, status, next_run_at=None
+            )
+
     async def next_run_at(self) -> datetime | None:
         connection = self._require_connection()
         async with connection.execute(
@@ -296,7 +341,7 @@ class AutomationStore:
             try:
                 await connection.execute(
                     f"INSERT INTO automations ({_COLUMNS}) "
-                    "VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, NULL, NULL)",
+                    "VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, NULL, NULL, NULL)",
                     (
                         automation_id,
                         AutomationKind.ALARM,

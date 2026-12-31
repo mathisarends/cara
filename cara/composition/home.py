@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 from harnessed import Plugin
@@ -7,7 +8,7 @@ from cara.audio.echo_cancellation import EchoCancellation, EchoCancellationSetti
 from cara.devices.nodes import NodeServer
 from cara.extras import Extra, installed, require_extra
 from cara.home.hue import HueBeatSync
-from cara.home.presence import Presence, PresenceTracker, room_sensors
+from cara.home.presence import Presence, PresenceTracker, RoomEntries, room_sensors
 from cara.settings import (
     BargeInStrategy,
     CaraSettings,
@@ -27,7 +28,11 @@ from .workspace import ConversationWorkspace
 
 
 def build_home_channel(
-    settings: CaraSettings, workspace: ConversationWorkspace, devices: DeviceRouting
+    settings: CaraSettings,
+    workspace: ConversationWorkspace,
+    devices: DeviceRouting,
+    *,
+    room_entered: Callable[[str], None],
 ) -> ChannelPlugins:
     root = workspace.root
     presence = None
@@ -38,7 +43,10 @@ def build_home_channel(
         require_extra(Extra.PRESENCE, "presence sensors")
         whereabouts = Whereabouts()
         presence_tracker = PresenceTracker(workspace.situation, whereabouts)
-        presence = Presence(settings.presence, sensors, presence_tracker)
+        room_entries = RoomEntries(
+            sensors, room_entered, motion_quiet=settings.presence.motion_quiet
+        )
+        presence = Presence(settings.presence, sensors, presence_tracker, room_entries)
     on_speech = presence_tracker.heard if presence_tracker is not None else None
 
     echo_settings = EchoCancellationSettings()

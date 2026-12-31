@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from enum import StrEnum
 
 from pydantic import with_config
@@ -10,6 +10,7 @@ class AutomationKind(StrEnum):
     ROUTINE = "routine"
     TASK = "task"
     ALARM = "alarm"
+    TRIGGER = "trigger"
 
 
 class AutomationStatus(StrEnum):
@@ -29,6 +30,21 @@ class RunOutcome(StrEnum):
     CANCELLED = "cancelled"
 
 
+@with_config(
+    json_schema_extra={
+        "description": "Fires when someone enters room_id while it was empty, "
+        "between starts_at and ends_at if given. Without cooldown_minutes it "
+        "fires once."
+    }
+)
+@dataclass(frozen=True, slots=True)
+class RoomEntry:
+    room_id: str
+    starts_at: time | None = None
+    ends_at: time | None = None
+    cooldown_minutes: float | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class Automation:
     automation_id: str
@@ -42,6 +58,7 @@ class Automation:
     room_id: str | None = None
     follow_up: str | None = None
     workspace: str | None = None
+    room_entry: RoomEntry | None = None
 
 
 @dataclass(frozen=True, slots=True)

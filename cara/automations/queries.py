@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
 import aiosqlite
+from pydantic import TypeAdapter
 
 from .alarms import Alarm, AlarmDay, AlarmSchedule, Weekday, clock_time, weekdays
 from .models import (
@@ -8,8 +9,11 @@ from .models import (
     AutomationKind,
     AutomationRun,
     AutomationStatus,
+    RoomEntry,
     RunOutcome,
 )
+
+ROOM_ENTRY_ADAPTER = TypeAdapter(RoomEntry)
 
 _UNSUCCESSFUL = (RunOutcome.FAILED, RunOutcome.MISSED, RunOutcome.INTERRUPTED)
 
@@ -46,6 +50,9 @@ async def last_run_at(
 
 def automation_from_row(row: aiosqlite.Row) -> Automation:
     next_run_at = row["next_run_at"]
+    room_entry = None
+    if row["room_entry"] is not None:
+        room_entry = ROOM_ENTRY_ADAPTER.validate_json(row["room_entry"])
     return Automation(
         automation_id=row["id"],
         kind=AutomationKind(row["kind"]),
@@ -58,6 +65,7 @@ def automation_from_row(row: aiosqlite.Row) -> Automation:
         room_id=row["room_id"],
         follow_up=row["follow_up"],
         workspace=row["workspace"],
+        room_entry=room_entry,
     )
 
 

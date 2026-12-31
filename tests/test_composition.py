@@ -11,7 +11,7 @@ from cara.automations.heartbeat import Heartbeat, HeartbeatChecks
 from cara.chat import parse_chat_options
 from cara.composition import conversations, create_chat_host, create_host
 from cara.composition.automations import build_automation_plugins
-from cara.settings import CaraSettings
+from cara.settings import CaraSettings, load_settings
 
 _HOME_PLUGINS = frozenset(
     {
@@ -132,7 +132,11 @@ async def test_channel_and_session_plugins(
 async def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled):
     settings = CaraSettings()
     plugins = build_automation_plugins(
-        tmp_path, settings, None, enable_heartbeat=enabled
+        tmp_path,
+        settings,
+        None,
+        enable_heartbeat=enabled,
+        enable_sensors=False,
     )
     model = ScriptedModel([])
     agent = Agent(model=model, plugins=plugins.tools)
@@ -147,3 +151,31 @@ async def test_heartbeat_tool_and_service_are_enabled_together(tmp_path, enabled
         any(isinstance(plugin, HeartbeatChecks) for plugin in plugins.host_plugins)
         is enabled
     )
+
+
+@pytest.mark.parametrize(
+    ("sensors", "enabled", "offered"),
+    [
+        ("{motion: hall/pir}", True, True),
+        ("{motion: hall/pir}", False, False),
+        ("{}", True, False),
+    ],
+)
+async def test_only_a_host_that_hears_sensors_offers_room_triggers(
+    tmp_path, sensors, enabled, offered
+):
+    path = tmp_path / "cara.yml"
+    path.write_text(
+        "rooms:\n"
+        "  office: {name: Office, microphones: [local], speech_output: local}\n"
+        f"  hall: {{name: Hall, sensors: {sensors}}}\n",
+        encoding="utf-8",
+    )
+    settings = load_settings(path)
+    plugins = build_automation_plugins(
+        tmp_path, settings, None, enable_heartbeat=False, enable_sensors=enabled
+    )
+    agent = Agent(model=ScriptedModel([]), plugins=plugins.tools)
+
+    async with asyncio.timeout(5), agent.session() as session:
+        assert ("when_room_entered" in session.tools) is offered

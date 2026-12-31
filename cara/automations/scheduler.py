@@ -10,6 +10,7 @@ from croniter import croniter
 from tzlocal import get_localzone_name
 
 from cara.agent import IsolatedTurns, ProactivePrompts, PromptActivation
+from cara.situation import RoomRouting
 from cara.tasks import TaskWorkers
 
 from .alarms import AlarmPlanner
@@ -22,6 +23,7 @@ from .prompts import (
     routine_prompt,
     routine_report,
 )
+from .room_triggers import RoomTriggers
 from .settings import AutomationSettings
 from .store import AutomationStore
 
@@ -39,6 +41,7 @@ class Scheduler:
         settings: AutomationSettings | None = None,
         *,
         task_workers: TaskWorkers | None = None,
+        room_routing: RoomRouting | None = None,
     ) -> None:
         self._automation_store = automation_store
         if settings is None:
@@ -50,6 +53,9 @@ class Scheduler:
         self._alarm_planner = AlarmPlanner(automation_store, self._changed.set)
         self._background_tasks = BackgroundTasks(
             automation_store, settings, task_workers, self._changed.set
+        )
+        self._room_triggers = RoomTriggers(
+            automation_store, room_routing, self._changed.set
         )
 
     async def __aenter__(self) -> Self:
@@ -73,6 +79,10 @@ class Scheduler:
     @property
     def background_tasks(self) -> BackgroundTasks:
         return self._background_tasks
+
+    @property
+    def room_triggers(self) -> RoomTriggers:
+        return self._room_triggers
 
     async def remind(
         self, message: str, at: datetime, *, room_id: str | None = None
@@ -147,6 +157,13 @@ class Scheduler:
                             await self._ring(
                                 automation, now, proactive_prompts, tasks=running
                             )
+                for trigger_run in await self._room_triggers.claim_entered(now):
+                    scheduled = proactive_prompts.submit(
+                        trigger_run.prompt, room_id=trigger_run.room_id
+                    )
+                    running.create_task(
+                        self._finish_delivery(trigger_run.run_id, scheduled)
+                    )
                 await self._sleep(now)
 
     async def _remind(

@@ -2,7 +2,8 @@
 
 Publishes what Zigbee2MQTT would publish for the motion and presence sensors
 listed under ``rooms`` to the MQTT broker Cara listens on. A running Cara then
-believes that you walk from room to room and takes her reply along.
+believes that you walk from room to room, takes her reply along and carries out
+what you asked for when someone enters a room.
 
 A broker for the simulation:
 
@@ -95,6 +96,13 @@ class _SimulatedHome:
         if not self._rooms:
             return "nobody home"
         return ", ".join(f"{person}: {room}" for person, room in self._rooms.items())
+
+    async def report_empty(self) -> None:
+        """Clear every presence sensor, so the first visit counts as entering."""
+        for room_id, sensors in self._sensors_by_room.items():
+            for sensor in sensors:
+                if sensor.sees_seated_person:
+                    await self._report(room_id, sensor, active=False)
 
     async def enter(self, step: _Step) -> None:
         """Let the person leave their room and trip the sensors of the next."""
@@ -207,6 +215,7 @@ async def _simulate(arguments: argparse.Namespace) -> None:
                 clear_delay_seconds=arguments.clear_delay,
             )
             try:
+                await home.report_empty()
                 if route:
                     await _walk(home, route, arguments.pause)
                 else:

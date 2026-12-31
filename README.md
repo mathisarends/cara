@@ -11,6 +11,7 @@ Cara is a voice assistant for your home. Say “Hey Jarvis”, ask something, an
 | “Play some jazz in the living room.”                          | starts music on the speaker in that room      |
 | “Lass das Licht im Takt der Musik pulsieren.”                 | starts [Hue music sync](docs/hue.md) |
 | “Remind me about the laundry at 6 pm.”                        | sets a reminder that survives a restart       |
+| “Remind me about the laundry when I'm next in the kitchen.”    | speaks up when [someone comes in](docs/setup.md#when-someone-enters-a-room) |
 | “Research which heat pump would suit our house.”              | researches in the background and reports back |
 | “Look, what am I holding?”                                    | turns on the camera of that room and answers  |
 | “Remember that I don't like cilantro.”                        | remembers it from now on                      |

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,10 +9,13 @@ from cara.automations import (
     AutomationStore,
     AutomationTools,
     BackgroundTasks,
+    RoomTriggers,
+    RoomTriggerTools,
     Scheduler,
 )
 from cara.automations.alarms import AlarmPlanner, AlarmTools
 from cara.automations.heartbeat import Heartbeat, HeartbeatChecks, HeartbeatTools
+from cara.home.presence import room_sensors
 from cara.settings import CaraSettings
 from cara.situation import RoomRouting
 from cara.tasks.codex import CodexTasks
@@ -21,6 +25,7 @@ from cara.tasks.codex import CodexTasks
 class AutomationPlugins:
     host_plugins: tuple[Plugin, ...]
     tools: tuple[Plugin, ...]
+    room_entered: Callable[[str], None]
 
 
 def build_automation_plugins(
@@ -29,11 +34,15 @@ def build_automation_plugins(
     rooms: RoomRouting | None,
     *,
     enable_heartbeat: bool,
+    enable_sensors: bool,
 ) -> AutomationPlugins:
     automation_store = AutomationStore(root / "automations.sqlite3")
     codex_tasks = CodexTasks(settings.codex, root / "codex")
     scheduler = Scheduler(
-        automation_store, settings.automations, task_workers=codex_tasks
+        automation_store,
+        settings.automations,
+        task_workers=codex_tasks,
+        room_routing=rooms,
     )
     automations = Automations(scheduler)
     automation_tools = AutomationTools(rooms, workspaces=codex_tasks.workspaces)
@@ -46,6 +55,11 @@ def build_automation_plugins(
         automation_tools,
         alarm_tools,
     ]
+    room_ids = {sensor.room for sensor in room_sensors(settings.rooms)}
+    if enable_sensors and room_ids:
+        trigger_tools = RoomTriggerTools(tuple(sorted(room_ids)))
+        room_triggers = Service(RoomTriggers, scheduler.room_triggers)
+        tools.extend((room_triggers, trigger_tools))
     heartbeat = (
         _heartbeat(settings, automation_store, root) if enable_heartbeat else None
     )
@@ -55,7 +69,9 @@ def build_automation_plugins(
         host_plugins.append(heartbeat_checks)
         heartbeat_service = Service(Heartbeat, heartbeat)
         tools.extend((heartbeat_service, heartbeat_tools))
-    return AutomationPlugins(tuple(host_plugins), tuple(tools))
+    return AutomationPlugins(
+        tuple(host_plugins), tuple(tools), scheduler.room_triggers.room_entered
+    )
 
 
 def _heartbeat(
