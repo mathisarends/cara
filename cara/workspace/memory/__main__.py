@@ -35,6 +35,7 @@ async def _dream(hours: float) -> None:
         llm_settings.models,
         llm_settings.default,
         service_tier=llm_settings.service_tier,
+        quota_fallbacks=llm_settings.quota_fallbacks,
     )
     conversation_store = ConversationStore(cara_directory / CONVERSATIONS_DATABASE)
     memory_notes = MemoryNotes(cara_directory)

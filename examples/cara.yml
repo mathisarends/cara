@@ -7,6 +7,13 @@ llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.
   default: gpt-6-luna
+  # Optional. To use the subscription first, set default to codex-gpt-6-luna.
+  # Each entry authorizes one paid retry via OPENAI_API_KEY when Codex
+  # reports an exhausted quota. Both names refer to models listed below.
+  # quota_fallbacks:
+  #   codex-gpt-6-luna: gpt-6-luna
+  #   codex-gpt-6.1-terra: gpt-6.1-terra
+  #   codex-gpt-6.2-sol: gpt-6.2-sol
   # Optional. The OpenAI service tier for every openai: model that sets none
   # of its own below; openai-codex: models ignore it.
   # - fast: faster answers at a higher price per token. priority is its

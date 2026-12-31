@@ -27,7 +27,12 @@ class ConversationWorkspace:
 
 def build_workspace(root: Path, settings: CaraSettings) -> ConversationWorkspace:
     llms = settings.llms
-    model = SwitchableModel(llms.models, llms.default, service_tier=llms.service_tier)
+    model = SwitchableModel(
+        llms.models,
+        llms.default,
+        service_tier=llms.service_tier,
+        quota_fallbacks=llms.quota_fallbacks,
+    )
     conversation_store = ConversationStore(root / CONVERSATIONS_DATABASE)
     files = WorkspaceFiles(root)
     tracing = None

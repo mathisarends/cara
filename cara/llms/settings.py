@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -127,6 +128,7 @@ class LlmSettings(BaseModel):
     default: str = "gpt-6-luna"
     service_tier: ServiceTier | None = None
     models: Annotated[tuple[LlmOption, ...], Field(min_length=1)] = _DEFAULT_MODELS
+    quota_fallbacks: Mapping[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_names(self) -> Self:
@@ -139,4 +141,20 @@ class LlmSettings(BaseModel):
             raise ValueError(
                 f"default {self.default!r} is not a listed model: {listed}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _check_quota_fallbacks(self) -> Self:
+        models = {option.name: option for option in self.models}
+        for source, target in self.quota_fallbacks.items():
+            if source not in models or not models[source].model.startswith(
+                "openai-codex:"
+            ):
+                raise ValueError(
+                    f"quota_fallbacks requires an openai-codex: source, got {source!r}"
+                )
+            if target not in models or not models[target].model.startswith("openai:"):
+                raise ValueError(
+                    f"quota_fallbacks requires an openai: target, got {target!r}"
+                )
         return self
