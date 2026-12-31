@@ -3,6 +3,17 @@
 # Omit to follow the user's language.
 language: de
 
+# Independent applications. Enable either section or both, then restart Cara.
+# See docs/integrations.md for credentials and local history.
+# integrations:
+#   huerise:
+#     url: http://127.0.0.1:8000
+#     api_key_env: HUERISE_API_KEY
+#   spotify:
+#     history:
+#       enabled: true
+#       interval_seconds: 300
+
 llms:
   # The model Cara starts with. She can switch to any listed model with her
   # switch_model tool; the switch lasts until Cara restarts.

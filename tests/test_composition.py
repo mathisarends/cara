@@ -50,12 +50,12 @@ def test_recording_requires_explicit_opt_in_on_the_voice_host(tmp_path, monkeypa
     monkeypatch.setenv("OPENAI_API_KEY", "offline-composition-test")
     root = tmp_path / ".cara"
     root.mkdir()
-    assert not any(isinstance(p, ConversationRecording) for p in create_host())
+    assert not any(isinstance(p, ConversationRecording) for p in create_host().plugins)
 
     (root / "cara.yml").write_text(
         "audio: {record_conversations: true}\n", encoding="utf-8"
     )
-    assert any(isinstance(p, ConversationRecording) for p in create_host())
+    assert any(isinstance(p, ConversationRecording) for p in create_host().plugins)
 
 
 @pytest.mark.parametrize(
@@ -82,7 +82,7 @@ async def test_channel_and_session_plugins(
 
     monkeypatch.setattr(conversations, "Agent", record_agent)
     host = create_host()
-    host_plugins = {type(plugin).__name__ for plugin in host}
+    host_plugins = {type(plugin).__name__ for plugin in host.plugins}
     (agent,) = conversation_agents
     session_plugins = {plugin.name for plugin in agent.describe().plugins}
     assert {"ConversationHost", "Automations"} <= host_plugins
@@ -95,6 +95,8 @@ async def test_channel_and_session_plugins(
         "WakeWordSwitching",
     } <= session_plugins
     assert ("HeartbeatTools" in session_plugins) is heartbeat_tool
+    assert "IntegrationTools" not in session_plugins
+    assert not (root / "timeline.sqlite3").exists()
 
     async with asyncio.timeout(10), agent.session() as session:
         tools = {name: tool.description for name, tool in session.tools.items()}

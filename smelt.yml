@@ -30,12 +30,17 @@ architecture:
     home: []
     home.hue: [voice]
     home.presence: [situation]
+    huerise: [integrations]
+    integrations: []
     llms: [extras]
     providers: []
+    runtime: [agent, integrations, timeline]
     situation: []
+    spotify: [integrations]
     tasks: []
     tasks.codex: [tasks]
     conversations: []
+    timeline: [integrations]
     tracing: []
     voice: [agent, audio, situation, voice.speech_detection]
     voice.barge_in: [audio, voice, voice.speech_detection]
@@ -50,6 +55,9 @@ architecture:
     workspace.bundles: []
     workspace.memory: [file_changes, conversations]
     workspace.skills: [file_changes, conversations]
+  layer_modules:
+    huerise: [integrations.huerise]
+    spotify: [integrations.spotify]
   third_party:
     agent: [harnessed]
     audio: [harnessed, pydantic]
@@ -64,9 +72,13 @@ architecture:
     file_changes: [harnessed]
     home.hue: [harnessed, httpx2, hueify, pydantic, yaml]
     home.presence: [harnessed, pydantic, z2mify]
+    huerise: [harnessed, httpx2, pydantic]
+    integrations: [harnessed, pydantic]
     llms: [harnessed, pydantic, pydantic_ai]
     providers: [httpx2, pydantic]
+    runtime: [harnessed, pydantic]
     situation: [harnessed, pydantic, tzlocal]
+    spotify: [pydantic, spotifyify]
     tasks.codex: [pydantic]
     conversations: [aiosqlite, harnessed, pydantic]
     tracing: [harnessed, opentelemetry, pydantic]
@@ -84,7 +96,7 @@ architecture:
     workspace.memory: [harnessed, pydantic, tzlocal]
     workspace.skills: [harnessed, pydantic]
   composition_root: [cara.__main__, cara.composition]
-  wiring: [cara.settings, cara.settings.*, cara.*.*.__main__]
+  wiring: [cara, cara.settings, cara.settings.*, cara.*.*.__main__]
   # Keep settings, startup and integration facades usable without extras.
   optional_imports:
     default_entries: [cara.__main__, cara.settings]
@@ -93,6 +105,7 @@ architecture:
       hue: {add_entries: [cara.home.hue], imports: [hueify]}
       presence: {add_entries: [cara.home.presence], imports: [z2mify]}
       sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
+      spotify: {add_entries: [integrations.spotify], imports: [spotifyify]}
       tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
       typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
   packages:
@@ -127,7 +140,10 @@ architecture:
         - cara.automations.*
         - cara.devices.*
         - cara.home.*
+        - cara.integrations
         - cara.llms
+        - cara.runtime
+        - cara.timeline
         - cara.situation
         - cara.tasks.*
         - cara.conversations
@@ -138,6 +154,7 @@ architecture:
         - cara.websearch
         - cara.websearch.providers
         - cara.workspace.*
+        - integrations.*
       public: ['.']
 
 style:
@@ -165,6 +182,7 @@ docs:
     AGENTS.md: 250
     docs/development.md: 1800
     docs/hue.md: 450
+    docs/integrations.md: 800
     docs/setup.md: 3500
     docs/workspace.md: 800
     cara/voice/wake_word/resources/README.md: 300

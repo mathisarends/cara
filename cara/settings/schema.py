@@ -4,7 +4,14 @@ from pathlib import Path
 from typing import Annotated, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    model_validator,
+)
 
 from cara.automations import AutomationSettings
 from cara.automations.heartbeat import HeartbeatSettings
@@ -44,6 +51,7 @@ class CaraSettings(BaseModel):
     hue_beatsync: BeatSyncSettings | None = None
     presence: PresenceSettings = Field(default_factory=PresenceSettings)
     conversation: ConversationSettings = Field(default_factory=ConversationSettings)
+    integrations: Mapping[str, JsonValue] = Field(default_factory=dict)
     automations: AutomationSettings = Field(default_factory=AutomationSettings)
     heartbeat: HeartbeatSettings = Field(default_factory=HeartbeatSettings)
     codex: CodexSettings = Field(default_factory=CodexSettings)

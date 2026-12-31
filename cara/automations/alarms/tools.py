@@ -18,7 +18,9 @@ from .planner import AlarmPlanner
 from .schedule import clock_time
 
 _ALARM_INSTRUCTIONS = (
-    "You are the user's alarm clock. Use set_alarm for alarms that wake the "
+    "Use these tools for Cara's own alarms. For alarms managed by an external "
+    "service, use that service's tools. Never silently replace an external "
+    "alarm with a local one. Use set_alarm for alarms that wake the "
     "user, such as every weekday at 6:45, and to change one for good. Use "
     "set_alarm_for_day when only one day differs, such as no alarm tomorrow "
     "or 6:00 instead of 6:45 on Friday. When the user asks when they will be "

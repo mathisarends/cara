@@ -230,6 +230,7 @@ all = [
     { name = "opencv-python-headless" },
     { name = "pydantic-ai-slim", extra = ["typesafe"] },
     { name = "sonosify" },
+    { name = "spotifyify" },
     { name = "z2mify" },
 ]
 camera = [
@@ -243,6 +244,9 @@ presence = [
 ]
 sonos = [
     { name = "sonosify" },
+]
+spotify = [
+    { name = "spotifyify" },
 ]
 tracing = [
     { name = "harnessed", extra = ["otel"] },
@@ -267,7 +271,7 @@ requires-dist = [
     { name = "aiortc", specifier = ">=1.17,<2" },
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "av", specifier = ">=16,<20" },
-    { name = "cara", extras = ["camera", "hue", "presence", "sonos", "tracing", "typesafe"], marker = "extra == 'all'" },
+    { name = "cara", extras = ["camera", "hue", "presence", "sonos", "spotify", "tracing", "typesafe"], marker = "extra == 'all'" },
     { name = "croniter", specifier = ">=6.0.0" },
     { name = "harnessed", extras = ["mcp", "openai", "openai-live", "skills"], specifier = "==0.42.0" },
     { name = "harnessed", extras = ["otel"], marker = "extra == 'tracing'", specifier = "==0.42.0" },
@@ -288,11 +292,12 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
     { name = "sonosify", marker = "extra == 'sonos'", specifier = ">=0.8.0" },
+    { name = "spotifyify", marker = "extra == 'spotify'", specifier = ">=0.9,<0.10" },
     { name = "tzlocal", specifier = ">=5.4.5" },
     { name = "websockets", specifier = ">=17.0" },
     { name = "z2mify", marker = "extra == 'presence'", specifier = ">=0.8,<0.9" },
 ]
-provides-extras = ["camera", "hue", "presence", "sonos", "tracing", "typesafe", "all"]
+provides-extras = ["camera", "hue", "presence", "sonos", "spotify", "tracing", "typesafe", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2396,6 +2401,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/f3/21/c2e949c9d94fddbcdf8ff8bbbf2781b8bf85c4e3338874976cf0e3953f33/sonosify-0.8.0.tar.gz", hash = "sha256:574053b2378ed985f0dd54facbc447fc82d11feed73f99437d41289e5c543987", size = 154608, upload-time = "2026-12-27T09:19:56.688Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8e/48/176b2769cde368a81290c10d72c7f9fa02a1ee58914b04dbc7ff51cc1fe0/sonosify-0.8.0-py3-none-any.whl", hash = "sha256:9561aead25cb6ba24981603302ba220570a784bfb16cfd82dbc8a8b6da55de58", size = 51533, upload-time = "2026-12-27T09:19:55.433Z" },
+]
+
+[[package]]
+name = "spotifyify"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/28/10/b94b80376a631bb0f488143c0fcc7000904d2e4607a85eb9d4ebff06b471/spotifyify-0.9.0.tar.gz", hash = "sha256:40e02f73f4dea74d20975da794f25d46f492d24844a63e2a55cee92531cff9e4", size = 129329, upload-time = "2026-11-03T16:27:43.691Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bd/0e/d8accdb9fc224c87a0bd9ab7bbd1088e9b4fe07a7aeb95a773d6c6075f3e/spotifyify-0.9.0-py3-none-any.whl", hash = "sha256:432f3e6e1ca65381f67e0c1474f5e4cb766264dff00a73f51d12b4f549704161", size = 73778, upload-time = "2026-11-03T16:27:42.039Z" },
 ]
 
 [[package]]

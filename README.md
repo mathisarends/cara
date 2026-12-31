@@ -45,13 +45,14 @@ Every setting is optional and explained in [cara.yml](examples/cara.yml). Most c
 
 ## Integrations
 
-Each integration is an extra, so you only install what your home has.
+[Huerise alarms and Spotify history](docs/integrations.md) are opt-in. Huerise works with the base installation. Install extras for features that need additional libraries.
 
 | Extra        | Adds                                                          |
 | ------------ | ------------------------------------------------------------- |
 | `hue`        | Hue lights, including lights that follow her voice            |
 | `presence`   | [room activity and possible speaker movements](docs/setup.md#room-activity) from Zigbee2MQTT |
 | `sonos`      | Sonos speakers for her voice and your music                   |
+| `spotify`    | listening history for the authorized Spotify account          |
 | `camera`     | live video and recordings                                     |
 | `tracing`    | a look inside every turn, for debugging                       |
 

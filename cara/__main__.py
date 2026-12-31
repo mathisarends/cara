@@ -3,7 +3,6 @@ import asyncio
 import logging
 from contextlib import suppress
 
-from .agent import run_channels
 from .composition import create_host
 
 
@@ -20,7 +19,7 @@ def main() -> None:
     for name in ("httpx", "httpx2"):
         logging.getLogger(name).setLevel(logging.WARNING)
     with suppress(KeyboardInterrupt):
-        asyncio.run(run_channels(create_host()))
+        asyncio.run(create_host().run())
 
 
 if __name__ == "__main__":

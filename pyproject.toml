@@ -26,6 +26,10 @@ dependencies = [
     "pycaw>=20251023 ; sys_platform == 'win32'",
 ]
 
+[project.entry-points."cara.integrations"]
+huerise = "integrations.huerise:create_integration"
+spotify = "integrations.spotify:create_integration"
+
 # Integrations that only some homes have. cara/extras.py names the module each
 # one brings, so Cara can tell whether it is installed.
 [project.optional-dependencies]
@@ -41,6 +45,9 @@ presence = [
 sonos = [
     "sonosify>=0.8.0",
 ]
+spotify = [
+    "spotifyify>=0.9,<0.10",
+]
 tracing = [
     "harnessed[otel]==0.42.0",
 ]
@@ -48,7 +55,7 @@ typesafe = [
     "pydantic-ai-slim[typesafe]>=2.67,<3",
 ]
 all = [
-    "cara[camera,hue,presence,sonos,tracing,typesafe]",
+    "cara[camera,hue,presence,sonos,spotify,tracing,typesafe]",
 ]
 
 [build-system]
@@ -67,7 +74,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["cara"]
+packages = ["cara", "integrations"]
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
@@ -106,7 +113,7 @@ extend-select = [
 "scripts/**" = ["T20"]
 
 [tool.pyright]
-include = ["cara", "tests"]
+include = ["cara", "integrations", "tests"]
 venvPath = "."
 venv = ".venv"
 pythonVersion = "3.14"
@@ -115,7 +122,7 @@ pythonVersion = "3.14"
 python-version = "3.14"
 
 [tool.ty.src]
-include = ["cara", "tests"]
+include = ["cara", "integrations", "tests"]
 
 [tool.ty.analysis]
 # pyaudio is the non-Windows PortAudio binding.

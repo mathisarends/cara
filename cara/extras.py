@@ -7,6 +7,7 @@ class Extra(StrEnum):
     HUE = "hue"
     PRESENCE = "presence"
     SONOS = "sonos"
+    SPOTIFY = "spotify"
     TRACING = "tracing"
     TYPESAFE = "typesafe"
 
@@ -35,6 +36,7 @@ _MODULES = {
     Extra.HUE: "hueify",
     Extra.PRESENCE: "z2mify",
     Extra.SONOS: "sonosify",
+    Extra.SPOTIFY: "spotifyify",
     Extra.TRACING: "opentelemetry.sdk",
     Extra.TYPESAFE: "typesafe_sdk",
 }
