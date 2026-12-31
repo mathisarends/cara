@@ -22,7 +22,6 @@ architecture:
     audio.sonos: [audio]
     automations: [agent, situation, tasks]
     automations.heartbeat: [agent]
-    chat: [agent, voice]
     devices: [situation]
     devices.camera: [devices]
     devices.nodes: [audio, devices]
@@ -37,7 +36,7 @@ architecture:
     tasks: []
     tasks.codex: [tasks]
     conversations: []
-    tracing: [voice]
+    tracing: []
     voice: [agent, audio, situation, voice.speech_detection]
     voice.barge_in: [audio, voice, voice.speech_detection]
     voice.earcons: [audio, voice]
@@ -59,7 +58,6 @@ architecture:
     audio.sonos: [pydantic, sonosify]
     automations: [aiosqlite, croniter, harnessed, pydantic, tzlocal]
     automations.heartbeat: [croniter, harnessed, pydantic, tzlocal]
-    chat: [harnessed, rich]
     devices: [numpy, pydantic]
     devices.camera: [cv2, harnessed, numpy, pydantic]
     devices.nodes: [harnessed, pydantic, websockets]
@@ -127,7 +125,6 @@ architecture:
         - cara.audio.*
         - cara.audio.echo_cancellation.cancellers
         - cara.automations.*
-        - cara.chat
         - cara.devices.*
         - cara.home.*
         - cara.llms

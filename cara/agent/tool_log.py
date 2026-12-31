@@ -21,9 +21,7 @@ class ToolLog(Plugin):
         prefix = _BACKGROUND_PREFIX if ISOLATED_TURN.get() else ""
         arguments = to_dict(event.call.arguments)
         encoded = json.dumps(arguments, ensure_ascii=False)
-        logger.info(
-            "%s> %s %s", prefix, name, one_line(encoded, _MAX_DETAIL_CHARACTERS)
-        )
+        logger.info("%s> %s %s", prefix, name, _one_line(encoded))
         started = time.perf_counter()
         result = await next_()
         elapsed_ms = (time.perf_counter() - started) * 1000
@@ -35,7 +33,7 @@ class ToolLog(Plugin):
             name,
             result.status,
             elapsed_ms,
-            one_line(result.text, _MAX_DETAIL_CHARACTERS),
+            _one_line(result.text),
         )
         return result
 
@@ -44,8 +42,8 @@ _BACKGROUND_PREFIX = "[background] "
 _MAX_DETAIL_CHARACTERS = 200
 
 
-def one_line(text: str, max_characters: int) -> str:
+def _one_line(text: str) -> str:
     flat = " ".join(text.split())
-    if len(flat) <= max_characters:
+    if len(flat) <= _MAX_DETAIL_CHARACTERS:
         return flat
-    return flat[: max_characters - 3] + "..."
+    return flat[: _MAX_DETAIL_CHARACTERS - 3] + "..."

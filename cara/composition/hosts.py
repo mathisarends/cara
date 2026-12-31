@@ -1,65 +1,27 @@
-import copy
 from pathlib import Path
 
 from harnessed import Plugin
 
-from cara.chat import ChatOptions, ChatTerminal, TextChat
-from cara.extras import Extra, installed
-from cara.llms import LlmSettings
-from cara.settings import CaraSettings, load_settings
-from cara.tracing import TracingSettings
-from cara.voice.openai_live import OpenAILiveSettings
+from cara.settings import load_settings
 
 from .automations import build_automation_plugins
 from .conversations import build_conversation_host
 from .devices import build_device_routing
 from .home import build_home_channel
-from .plugins import ChannelPlugins, present_plugins
+from .plugins import present_plugins
 from .workspace import build_workspace
 
 
 def create_host() -> list[Plugin]:
     root = Path.home() / ".cara"
     settings = load_settings(root / "cara.yml")
-    return _build_host(root, settings)
-
-
-def create_chat_host(options: ChatOptions) -> list[Plugin]:
-    settings = load_settings(options.home / "cara.yml")
-    llms = settings.llms
-    if options.model is not None:
-        llms = LlmSettings(
-            default=options.model,
-            models=llms.models,
-            service_tier=llms.service_tier,
-        )
-    tracing = TracingSettings(
-        endpoint=settings.tracing.endpoint,
-        project=f"{settings.tracing.project}-chat",
-        turn_log=installed(Extra.TRACING),
-    )
-    audio_only = OpenAILiveSettings()
-    chat_settings = copy.replace(
-        settings, llms=llms, tracing=tracing, openai_live=audio_only
-    )
-    return _build_host(options.home, chat_settings, chat=options)
-
-
-def _build_host(
-    root: Path, settings: CaraSettings, *, chat: ChatOptions | None = None
-) -> list[Plugin]:
     workspace = build_workspace(root, settings)
     devices = build_device_routing(root, settings)
-    automations = build_automation_plugins(
-        root, settings, devices.rooms, enable_heartbeat=chat is None
-    )
+    automations = build_automation_plugins(root, settings, devices.rooms)
     conversation_host = build_conversation_host(
         settings, workspace, devices, automation_tools=automations.tools
     )
-    if chat is None:
-        channel = build_home_channel(settings, workspace, devices)
-    else:
-        channel = _chat_channel(chat)
+    channel = build_home_channel(settings, workspace, devices)
     plugins: list[Plugin | None] = [
         conversation_host,
         *channel.services,
@@ -69,11 +31,3 @@ def _build_host(
         workspace.tracing.runtime_tracer() if workspace.tracing is not None else None,
     ]
     return present_plugins(plugins)
-
-
-def _chat_channel(options: ChatOptions) -> ChannelPlugins:
-    terminal = ChatTerminal(options.messages, interactive=options.interactive)
-    turns = TextChat(
-        terminal, request_path=options.home / "last-request.md", wait=options.wait
-    )
-    return ChannelPlugins((), turns)

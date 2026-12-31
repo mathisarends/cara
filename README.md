@@ -59,6 +59,6 @@ Each integration is an extra, so you only install what your home has.
 
 - [Setup](docs/setup.md): voice and wake word, rooms, extra devices and integrations
 - [Cara's workspace](docs/workspace.md): what she keeps in `~/.cara` and how she edits it
-- [Development](docs/development.md): tests, text chat, tracing and decision models
+- [Development](docs/development.md): tests, tracing and decision models
 
 Cara is built on [Harnessed](https://github.com/mathisarends/harnessed), so the model, tools and devices are plugins you can swap or extend.

@@ -2,7 +2,6 @@
 # Start Cara from the repository root.
 #
 #   scripts/start.sh          Cara listens for the wake word
-#   scripts/start.sh chat     talk to Cara in the terminal
 #
 # Variables in .env (API keys, HUE_*, ...) are passed to Cara when the file exists.
 set -eu

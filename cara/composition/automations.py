@@ -27,8 +27,6 @@ def build_automation_plugins(
     root: Path,
     settings: CaraSettings,
     rooms: RoomRouting | None,
-    *,
-    enable_heartbeat: bool,
 ) -> AutomationPlugins:
     automation_store = AutomationStore(root / "automations.sqlite3")
     codex_tasks = CodexTasks(settings.codex, root / "codex")
@@ -46,9 +44,7 @@ def build_automation_plugins(
         automation_tools,
         alarm_tools,
     ]
-    heartbeat = (
-        _heartbeat(settings, automation_store, root) if enable_heartbeat else None
-    )
+    heartbeat = _heartbeat(settings, automation_store, root)
     if heartbeat is not None:
         heartbeat_checks = HeartbeatChecks(heartbeat)
         heartbeat_tools = HeartbeatTools()

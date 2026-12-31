@@ -47,6 +47,5 @@ class ConversationHost(Plugin):
 async def run_channels(host_plugins: Iterable[Plugin]) -> None:
     async with Scope() as scope:
         await scope.install(host_plugins, strict=True, settle=True)
-        scope.effect(scope[Conversation].close)
         started = AgentStarted()
         await scope.dispatch(started)

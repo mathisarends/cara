@@ -12,7 +12,7 @@
 
    Check [areas](http://127.0.0.1:8765/areas), [audio inputs](http://127.0.0.1:8765/devices) and [status](http://127.0.0.1:8765/status) locally. Keep this unauthenticated server on loopback.
 
-4. Add the following to `~/.cara/cara.yml` and restart Cara. Text chat uses its own settings file. The tools use HTTP and work without the Cara `hue` extra. That extra enables voice feedback.
+4. Add the following to `~/.cara/cara.yml` and restart Cara. The tools use HTTP and work without the Cara `hue` extra. That extra enables voice feedback.
 
    ```yaml
    hue_beatsync:

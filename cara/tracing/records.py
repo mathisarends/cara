@@ -6,17 +6,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.util.types import AttributeValue
 from pydantic import BaseModel, ConfigDict, Field
 
-from cara.voice import (
-    VOICE_CONVERSATION_ID,
-    VOICE_FIRST_TEXT_MS,
-    VOICE_INITIATED_BY,
-    VOICE_SPEECH_FINDINGS,
-    VOICE_SPOKEN_TEXT,
-    VOICE_TRANSCRIPT,
-    VOICE_TURN_ID,
-    VOICE_TURN_SPAN,
-)
-
 from .attributes import (
     AGENT_TURN_SPAN,
     INPUT_VALUE,
@@ -168,61 +157,25 @@ class AgentTurnRecord(BaseModel):
         )
 
 
-class VoiceTurnRecord(BaseModel):
-    model_config = _FROM_ATTRIBUTES
-
-    turn_id: str = Field(validation_alias=VOICE_TURN_ID)
-    conversation_id: str | None = Field(
-        default=None, validation_alias=VOICE_CONVERSATION_ID
-    )
-    session_id: str | None = Field(default=None, validation_alias=SESSION_ID)
-    initiated_by: str = Field(validation_alias=VOICE_INITIATED_BY)
-    started_at: datetime
-    duration_ms: int | None
-    transcript: str | None = Field(default=None, validation_alias=VOICE_TRANSCRIPT)
-    spoken_text: str | None = Field(default=None, validation_alias=VOICE_SPOKEN_TEXT)
-    speech_findings: JsonText = Field(
-        default=None, validation_alias=VOICE_SPEECH_FINDINGS
-    )
-    first_text_ms: int | None = Field(
-        default=None, validation_alias=VOICE_FIRST_TEXT_MS
-    )
-
-    @classmethod
-    def from_span(cls, turn: ReadableSpan) -> Self:
-        return cls.model_validate(
-            {
-                **_attributes(turn),
-                "started_at": _started_at(turn),
-                "duration_ms": _duration_ms(turn),
-            }
-        )
-
-
 class TraceRecord(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     trace_id: str
     started_at: datetime
-    voice: VoiceTurnRecord | None
     agent_turns: tuple[AgentTurnRecord, ...]
 
     @classmethod
     def from_spans(cls, trace_id: int, spans: Sequence[ReadableSpan]) -> Self:
         ordered = sorted(spans, key=_start_time)
-        voice = None
         agent_turns = []
         for span in ordered:
-            if span.name == VOICE_TURN_SPAN:
-                voice = VoiceTurnRecord.from_span(span)
-            elif span.name == AGENT_TURN_SPAN:
+            if span.name == AGENT_TURN_SPAN:
                 inner = _inside_turn(span, ordered)
                 agent_turn = AgentTurnRecord.from_spans(span, inner)
                 agent_turns.append(agent_turn)
         return cls(
             trace_id=format(trace_id, "032x"),
             started_at=_started_at(ordered[0]),
-            voice=voice,
             agent_turns=tuple(agent_turns),
         )
 

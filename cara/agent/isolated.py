@@ -2,10 +2,9 @@ from contextvars import ContextVar
 from typing import Any
 
 from harnessed import Agent, RunResult
+from harnessed.events import ApprovalNeededEvent
 from harnessed.events.stream import RunResultEvent
 from harnessed.models import UserMessage
-
-from .runs import run_updates
 
 ISOLATED_TURN = ContextVar[bool]("cara.isolated_turn", default=False)
 
@@ -31,11 +30,16 @@ class IsolatedTurns:
                 self._agent.session() as session,
                 session.stream(message, output=output) as run,
             ):
-                async for event in run_updates(session, aiter(run)):
-                    if isinstance(event, RunResultEvent):
-                        result = event.result
+                async for event in run:
+                    match event:
+                        case ApprovalNeededEvent(request_id=request_id):
+                            await session.approvals.deny(request_id)
+                        case RunResultEvent():
+                            result = event.result
         finally:
             ISOLATED_TURN.reset(token)
         if result is None:
             raise RuntimeError("The isolated turn ended without a result")
+        if not result.completed:
+            raise RuntimeError(f"Agent turn ended with {result.outcome}")
         return result
