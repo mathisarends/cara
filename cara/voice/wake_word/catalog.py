@@ -8,6 +8,7 @@ _OPENWAKEWORD_MODELS = Path(openwakeword.__file__).parent / "resources" / "model
 
 
 class WakeWord(StrEnum):
+    # smelt: ignore[layout/forbidden-docstring] -- the switch_wake_word schema carries it.
     """The wake words Cara can listen for, by the name cara.yml uses."""
 
     HEY_MYCROFT = "hey_mycroft"

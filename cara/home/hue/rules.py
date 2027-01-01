@@ -86,6 +86,7 @@ class RecallScene(_Target):
 
 type LightAction = Pulse | FadeOff | _FadeOn
 type StaticAction = LightAction | RecallScene
+# smelt: ignore[modeling/discriminator-name-convention] -- users write `action` in ~/.cara/hue.yaml.
 type HueAction = Annotated[StaticAction | Ambient, Field(discriminator="action")]
 _rules_adapter = TypeAdapter(dict[Activity, list[HueAction]])
 
