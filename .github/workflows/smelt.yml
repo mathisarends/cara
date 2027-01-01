@@ -19,8 +19,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: latest-known
-      - name: Check the policy
-        run: uv run --locked --only-dev --python 3.14 smelt policy check --active
+      - name: Check the House Style copy
+        run: uv run --locked --only-dev --python 3.14 smelt style sync --check --active
       - name: Check Ruff
         if: ${{ !cancelled() }}
         run: uv run --locked --only-dev --python 3.14 ruff check --no-fix --no-fix-only --output-format github
