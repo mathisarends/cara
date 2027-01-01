@@ -1,6 +1,6 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
 
 project:
   source_roots: [.]
@@ -10,182 +10,41 @@ project:
     "scripts/**": Developer tools run by hand, such as start.sh and measurements; not part of the cara package.
 
 architecture:
-  # Domains own their contracts. Each adapter can use its domain and the
-  # dependencies listed here. Only the hosts and entry points wire them together.
-  layer_root: cara
-  layers:
-    agent: [situation, conversations]
-    audio: [situation]
-    audio.echo_cancellation: [audio]
-    audio.local: [audio]
-    audio.sonos: [audio]
-    automations: [agent, situation, tasks]
-    automations.heartbeat: [agent]
-    devices: [situation]
-    devices.camera: [devices]
-    devices.nodes: [audio, devices]
-    extras: []
-    file_changes: []
-    home: []
-    home.hue: [voice]
-    home.presence: [situation]
-    huerise: [integrations]
-    integrations: []
-    llms: [extras]
-    providers: []
-    runtime: [agent, integrations, timeline]
-    situation: []
-    spotify: [integrations]
-    tasks: []
-    tasks.codex: [tasks]
-    conversations: []
-    timeline: [integrations]
-    tracing: []
-    voice: [agent, audio, situation, voice.speech_detection]
-    voice.barge_in: [audio, voice, voice.speech_detection]
-    voice.earcons: [audio, voice]
-    voice.openai_live: [agent, audio, conversations, devices, situation, voice]
-    voice.recording: [audio, voice]
-    voice.speech_detection: []
-    voice.wake_word: [audio, voice]
-    weather: [providers]
-    websearch: [providers]
-    workspace: [conversations, workspace.bundles, workspace.memory, workspace.skills]
-    workspace.bundles: []
-    workspace.memory: [file_changes, conversations]
-    workspace.skills: [file_changes, conversations]
-  layer_modules:
-    huerise: [integrations.huerise]
-    spotify: [integrations.spotify]
-  third_party:
-    agent: [harnessed]
-    audio: [harnessed, pydantic]
-    audio.echo_cancellation: [harnessed, numpy, pydantic, pywebrtc_audio]
-    audio.local: [comtypes, pyaudio, pyaudiowpatch, pycaw, pydantic]
-    audio.sonos: [pydantic, sonosify]
-    automations: [aiosqlite, croniter, harnessed, pydantic, tzlocal]
-    automations.heartbeat: [croniter, harnessed, pydantic, tzlocal]
-    devices: [numpy, pydantic]
-    devices.camera: [cv2, harnessed, numpy, pydantic]
-    devices.nodes: [harnessed, pydantic, websockets]
-    file_changes: [harnessed]
-    home.hue: [harnessed, httpx2, hueify, pydantic, yaml]
-    home.presence: [harnessed, pydantic, z2mify]
-    huerise: [harnessed, httpx2, pydantic]
-    integrations: [harnessed, pydantic]
-    llms: [harnessed, pydantic, pydantic_ai]
-    providers: [httpx2, pydantic]
-    runtime: [harnessed, pydantic]
-    situation: [harnessed, pydantic, tzlocal]
-    spotify: [pydantic, spotifyify]
-    tasks.codex: [pydantic]
-    conversations: [aiosqlite, harnessed, pydantic]
-    tracing: [harnessed, opentelemetry, pydantic]
-    voice: [harnessed, numpy, pydantic]
-    voice.barge_in: [harnessed, numpy]
-    voice.earcons: [harnessed]
-    voice.openai_live: [aiortc, av, harnessed, numpy, openai, pydantic]
-    voice.recording: [av, harnessed]
-    voice.speech_detection: [pysilero_vad]
-    voice.wake_word: [harnessed, numpy, openwakeword, pydantic]
-    weather: [harnessed, httpx2, pydantic]
-    websearch: [harnessed, httpx2, pydantic]
-    workspace: [harnessed]
-    workspace.bundles: [harnessed, pydantic, yaml]
-    workspace.memory: [harnessed, pydantic, tzlocal]
-    workspace.skills: [harnessed, pydantic]
-  composition_root: [cara.__main__, cara.composition]
-  wiring: [cara, cara.settings, cara.settings.*, cara.*.*.__main__]
-  # Keep settings, startup and integration facades usable without extras.
+  # Only the entry points start the composition.
+  composition_root: [cara.__main__, cara.composition, cara.devices.nodes.__main__]
+  import_graph: {cycles: [modules]}
+  # Cara starts without any extra installed. Startup also loads cara.settings.
   optional_imports:
-    default_entries: [cara.__main__, cara.settings]
+    default_entries: [cara.__main__]
     extras:
-      camera: {add_entries: [cara.devices.camera], imports: [cv2]}
-      hue: {add_entries: [cara.home.hue], imports: [hueify]}
-      presence: {add_entries: [cara.home.presence], imports: [z2mify]}
-      sonos: {add_entries: [cara.audio.sonos], imports: [sonosify]}
-      spotify: {add_entries: [integrations.spotify], imports: [spotifyify]}
-      tracing: {add_entries: [cara.tracing], imports: [opentelemetry.sdk, opentelemetry.exporter]}
-      typesafe: {add_entries: [cara.llms], imports: [pydantic_ai.models.typesafe]}
+      camera: {imports: [cv2]}
+      hue: {imports: [hueify]}
+      presence: {imports: [z2mify]}
+      sonos: {imports: [sonosify]}
+      spotify: {imports: [spotifyify]}
+      tracing: {imports: [opentelemetry.sdk, opentelemetry.exporter]}
+      typesafe: {imports: [pydantic_ai.models.typesafe]}
   packages:
-    # Each domain exposes its facade and the facades of its named subpackages.
-    - match: cara.audio
-      public: ['.', echo_cancellation, local, sonos]
-    - match: cara.automations
-      public: ['.', alarms, heartbeat]
-    - match: cara.devices
-      public: ['.', camera, nodes]
-    - match: cara.home
-      public: [hue, presence]
-    - match: cara.tasks
-      public: ['.', codex]
-    - match: cara.voice
-      public:
-        - '.'
-        - backend
-        - barge_in
-        - earcons
-        - lifecycle
-        - openai_live
-        - recording
-        - wake_word
-        - wording
-    - match: cara.workspace
-      public: ['.', bundles, memory, skills]
-    - match:
-        - cara.agent
-        - cara.audio.*
-        - cara.audio.echo_cancellation.cancellers
-        - cara.automations.*
-        - cara.devices.*
-        - cara.home.*
-        - cara.integrations
-        - cara.llms
-        - cara.runtime
-        - cara.timeline
-        - cara.situation
-        - cara.tasks.*
-        - cara.conversations
-        - cara.tracing
-        - cara.voice.*
-        - cara.weather
-        - cara.weather.providers
-        - cara.websearch
-        - cara.websearch.providers
-        - cara.workspace.*
-        - integrations.*
-      public: ['.']
-
-style:
-  public_attribute_boundary: class
-  private_attribute_boundary: module
-  discriminator_name: type
-
-overrides:
-  # The switch_wake_word schema carries the docstring of WakeWord.
-  wake-word-schema:
-    match: cara.voice.wake_word
-    style:
-      docstring_readers: [enum.StrEnum]
-  # Users write `action` in ~/.cara/hue.yaml.
-  hue-actions:
-    match: cara.home.hue
-    style: {discriminator_name: action}
+    # Providers load through entry points, so a broken one cannot stop Cara.
+    - match: integrations.*
+      public: ['**']
+      public_by_consumer: {"cara.**": []}
 
 docs:
   allow:
-    extend:
-      - docs/development.md
-      - docs/hue.md
-      - docs/integrations.md
-      - docs/setup.md
-      - docs/workspace.md
-      - cara/voice/wake_word/resources/README.md
-      - review.md
-  # Maintained documentation. review.md is a dated architecture review of one
-  # commit, not a page that grows with the code.
-  markdown: [README.md, AGENTS.md, "docs/*.md", "cara/**/README.md"]
+    - README.md
+    - AGENTS.md
+    - docs/development.md
+    - docs/hue.md
+    - docs/integrations.md
+    - docs/setup.md
+    - docs/workspace.md
+    - cara/voice/wake_word/resources/README.md
+    - review.md
+    - "**/SKILL.md"
   prose_budgets:
+    "**/README.md": 400
+    "**/AGENTS.md": 150
     docs/development.md: 1550
     docs/hue.md: 450
     docs/integrations.md: 800
@@ -193,11 +52,12 @@ docs:
     docs/workspace.md: 700
     cara/voice/wake_word/resources/README.md: 300
 
-ignore:
-  - rule: api/forbidden-module-import
-    paths: ["tests/**"]
-    reason: Tests are grouped by behavior, not by module, and exercise internals such as providers, controllers and cancellers directly.
-
 rules:
-  docs/missing-document-budget: on
-  layout/forbidden-nested-class: on
+  api/misplaced-dunder-all: on
+  architecture/import-cycle: on
+  complexity/inline-constructor-receiver: on
+  docs/excess-instruction-words: {max: 250}
+  modeling/discriminator-name-convention: {name: type}
+  modeling/duplicate-str-enum: on
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on

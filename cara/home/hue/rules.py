@@ -33,6 +33,14 @@ class TargetKind(StrEnum):
     ROOM = "room"
 
 
+class ActionKind(StrEnum):
+    PULSE = "pulse"
+    AMBIENT = "ambient"
+    FADE_OFF = "fade_off"
+    FADE_ON = "fade_on"
+    SCENE = "scene"
+
+
 class _Target(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -51,20 +59,20 @@ class _ControlTarget(_Target):
 
 
 class Pulse(_ControlTarget):
-    action: Literal["pulse"]
+    action: Literal[ActionKind.PULSE]
 
 
 class Ambient(_ControlTarget):
-    action: Literal["ambient"]
+    action: Literal[ActionKind.AMBIENT]
 
 
 class FadeOff(_ControlTarget):
-    action: Literal["fade_off"]
+    action: Literal[ActionKind.FADE_OFF]
     seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.3
 
 
 class _FadeOn(_ControlTarget):
-    action: Literal["fade_on"]
+    action: Literal[ActionKind.FADE_ON]
     seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.3
     brightness: Annotated[float, Field(gt=0, le=100)] = 60
     color: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
@@ -72,12 +80,13 @@ class _FadeOn(_ControlTarget):
 
 class RecallScene(_Target):
     kind: Literal[TargetKind.ROOM]
-    action: Literal["scene"]
+    action: Literal[ActionKind.SCENE]
     scene: Selector
 
 
 type LightAction = Pulse | FadeOff | _FadeOn
 type StaticAction = LightAction | RecallScene
+# smelt: ignore[modeling/discriminator-name-convention] -- users write `action` in ~/.cara/hue.yaml.
 type HueAction = Annotated[StaticAction | Ambient, Field(discriminator="action")]
 _rules_adapter = TypeAdapter(dict[Activity, list[HueAction]])
 

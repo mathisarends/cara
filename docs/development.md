@@ -51,7 +51,7 @@ An integration that only some homes have, such as Hue or the camera, brings its 
 
 - `cara.settings` must load without any extra. Keep the package facade importable too. Load library-bound exports on first access through `__getattr__` or import the library when the plugin starts using it.
 - In the composition root, use `installed(Extra.X)` for automatic integrations and `require_extra(Extra.X, feature)` for ones enabled in `cara.yml`. Import a lazily exported class inside the function that builds it.
-- A new extra needs an entry under `architecture.optional_imports.extras` and one under `architecture.third_party` in `smelt.yml`, so Smelt keeps its library out of startup and inside the package that integrates it.
+- A new extra needs an entry under `architecture.optional_imports.extras` in `smelt.yml`, so Smelt keeps its library out of startup.
 
 ## Audio and video streams
 
